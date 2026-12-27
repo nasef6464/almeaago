@@ -77,7 +77,7 @@ test('admin downloads a complete AI export ZIP with real taxonomy, schema and a 
   expect([...entries.keys()].every((name)=>name.startsWith('almeaa-question-factory-tah-mth/'))).toBe(true);
   expect([...entries.keys()].some((name)=>name.includes('..'))).toBe(false);
   const paths=[...entries.keys()].map((name)=>name.split('/').slice(1).join('/'));
-  expect(paths).toEqual(expect.arrayContaining(['manifest.json','AGENTS.md','README_AR.md','taxonomy.json','skills-guide.json','questions.schema.json','questions.template.json','examples.json','rendering-rules.json','validate-package.mjs','question-factory-kit.json']));
+  expect(paths).toEqual(expect.arrayContaining(['manifest.json','AGENTS.md','README_AR.md','taxonomy.json','skills-guide.json','questions.schema.json','questions.template.json','examples.json','rendering-rules.json','validate-package.mjs','local-agent.mjs','question-factory-kit.json']));
   const text=(path:string)=>entries.get('almeaa-question-factory-tah-mth/'+path)!.toString('utf8');
   const manifest=JSON.parse(text('manifest.json')) as {bundleFormat:string;rootDirectory:string;taxonomySnapshot:string;files:Array<{path:string;bytes:number}>;limits:{maxItemsPerPackage:number}};
   expect(manifest.bundleFormat).toBe('almeaa-question-factory-export-bundle/v1');
@@ -101,6 +101,9 @@ test('admin downloads a complete AI export ZIP with real taxonomy, schema and a 
   expect(examples.examples[0].package.items).toHaveLength(2);
   expect(JSON.parse(text('rendering-rules.json')).forbiddenItemKeys).toEqual(expect.arrayContaining(['imageHash','pdfPageIndex','owner','workflowStatus']));
   expect(text('validate-package.mjs')).toContain('export function validatePackage');
+  expect(text('local-agent.mjs')).toContain('export function validatePackage');
+  expect(text('README_AR.md')).toContain('--offline');
+  await expect(page.getByText('التأليف المحلي بدون اشتراك إضافي (اختياري)')).toBeVisible();
   expect(JSON.parse(text('question-factory-kit.json')).schemaVersion).toBe('almeaa-question-factory-kit/v2');
 
   const dir=await mkdtemp(join(tmpdir(),'almeaa-export-'));
@@ -118,4 +121,64 @@ test('admin downloads a complete AI export ZIP with real taxonomy, schema and a 
   }finally{
     await rm(dir,{recursive:true,force:true});
   }
+});
+
+test('admin selects actual skills and downloads exact 20 and 100 item non-importable authoring requests', async ({page})=>{
+  const calls={count:0};
+  await openExport(page,calls);
+  const panel=page.getByRole('region',{name:'طلب تأليف دفعة أسئلة'});
+  await panel.getByRole('button',{name:'تحميل المهارات للتوزيع'}).click();
+  await panel.getByRole('checkbox',{name:/الجبر/}).check();
+  await panel.getByRole('checkbox',{name:/المعادلات الخطية/}).check();
+  await panel.getByLabel('البنك المطلوب (اختياري)').selectOption('col-1');
+  await panel.getByLabel('نوع المصدر').selectOption('authorized_reference');
+  await expect(panel.getByRole('button',{name:'تنزيل طلب التأليف (JSON)'})).toBeDisabled();
+  await panel.getByLabel('عنوان المصدر (اختياري)').fill('مرجع مصرح');
+  await panel.getByLabel('مرجع المصدر (اختياري)').fill('REF-123');
+  await panel.getByLabel('حقوق الاستخدام').selectOption('operator_confirmed');
+  await expect(panel.getByRole('status')).toContainText('مجموع التوزيع: 20 / 20 سؤال');
+  const [zipDownload]=await Promise.all([page.waitForEvent('download'),panel.getByRole('button',{name:'تنزيل حزمة طلب التأليف (ZIP)'}).click()]);
+  const zip=readStoredZip(await readFile((await zipDownload.path())!));
+  const content=(name:string)=>zip.get('almeaa-question-factory-tah-mth/'+name)!.toString('utf8');
+  const request20=JSON.parse(content('authoring-request.json'));
+  expect(request20.kind).toBe('almeaa-authoring-request/v1');
+  expect(request20.count).toBe(20);
+  expect(request20.bank).toEqual({id:'col-1',name:'بنك الجبر'});
+  expect(request20.sourceDeclaration).toEqual({mode:'authorized_reference',title:'مرجع مصرح',reference:'REF-123',rights:'operator_confirmed'});
+  expect(request20.questionType).toBe('mcq');
+  expect(request20.slots).toHaveLength(20);
+  expect(request20.allocation).toEqual([{skillCode:'ALG',count:10},{skillCode:'ALG-LIN',count:10}]);
+  expect(request20.taxonomySnapshot).toBe('TAX-SNAPSHOT-TEST-1');
+  expect(request20.slots.every((s:Record<string,unknown>)=>!('text' in s)&&!('correctOptionIndex' in s))).toBe(true);
+  expect(JSON.parse(content('questions.template.json')).items).toHaveLength(1);
+  expect(JSON.parse(content('manifest.json')).files.some((f:{path:string})=>f.path==='authoring-request.json')).toBe(true);
+  const [jsonSame]=await Promise.all([page.waitForEvent('download'),panel.getByRole('button',{name:'تنزيل طلب التأليف (JSON)'}).click()]);
+  expect(JSON.parse(await readFile((await jsonSame.path())!,'utf8'))).toEqual(request20);
+  await panel.getByLabel('عدد الأسئلة (1–100)').fill('1');
+  await expect(panel.getByRole('button',{name:'تنزيل طلب التأليف (JSON)'})).toBeDisabled();
+  await expect(panel.getByText(/عدد المهارات أكبر من عدد الأسئلة/)).toBeVisible();
+  await panel.getByRole('button',{name:'100 سؤال',exact:true}).click();
+  await panel.getByLabel('لغة المحتوى').selectOption('en');
+  await panel.getByLabel('اتجاه الرياضيات').selectOption('ltr');
+  await panel.getByLabel('حروف الاختيارات').selectOption('latin');
+  await expect(panel.getByRole('status')).toContainText('مجموع التوزيع: 100 / 100 سؤال');
+  const [json100]=await Promise.all([page.waitForEvent('download'),panel.getByRole('button',{name:'تنزيل طلب التأليف (JSON)'}).click()]);
+  const request100=JSON.parse(await readFile((await json100.path())!,'utf8'));
+  expect(request100.count).toBe(100);
+  expect(request100.slots).toHaveLength(100);
+  expect(request100.allocation).toEqual([{skillCode:'ALG',count:50},{skillCode:'ALG-LIN',count:50}]);
+  expect(request100.requestId).not.toBe(request20.requestId);
+  expect(request100.language).toBe('en');
+  expect(request100.presentation).toEqual({mathDirection:'ltr',optionLabelStyle:'latin'});
+  expect(request100.skills.map((s:{id:string})=>s.id)).toEqual(['skill-1','skill-2']);
+  await panel.getByLabel('عدد الأسئلة (1–100)').fill('101');
+  await expect(panel.getByRole('button',{name:'تنزيل طلب التأليف (JSON)'})).toBeDisabled();
+  await panel.getByRole('button',{name:'20 سؤال',exact:true}).click();
+  await page.route('**/api/v1/questions/collections?**',r=>json(r,{items:[{...collection,isArchived:true}]}));
+  await panel.getByRole('button',{name:'تنزيل طلب التأليف (JSON)'}).click();
+  await expect(panel.getByRole('alert')).toContainText('تغيّر التصنيف أو البنك');
+  await page.route('**/api/v1/questions/collections?**',r=>json(r,{items:[collection]}));
+  await page.route('**/api/v1/taxonomy/admin/bootstrap',r=>json(r,{...adminTaxonomy,snapshot:'CHANGED-SNAPSHOT'}));
+  await panel.getByRole('button',{name:'تنزيل طلب التأليف (JSON)'}).click();
+  await expect(panel.getByRole('alert')).toContainText('تغيّر التصنيف');
 });

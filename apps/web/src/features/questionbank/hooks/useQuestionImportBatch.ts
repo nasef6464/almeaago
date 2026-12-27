@@ -290,7 +290,8 @@ export function useQuestionImportBatch({
     }
   }
 
-  async function submit(dryRun: boolean) {
+  async function submit(dryRun: boolean, verified?: {snapshot:string;isCurrent:()=>boolean}) {
+    if (verified && !verified.isCurrent()) return;
     if (pending || (!dryRun && !canImport)) return;
     clearReport();
     if (!batchId.trim()) return setError('أدخل معرف دفعة الاستيراد.');
@@ -304,12 +305,14 @@ export function useQuestionImportBatch({
     }
     setPending(dryRun ? 'check' : 'write');
     try {
-      const report = await client.importBatch(batchId.trim(), dryRun, items, await requireCsrf(), {
+      const csrf=await requireCsrf();
+      if(verified&&!verified.isCurrent())return;
+      const report = await client.importBatch(batchId.trim(), dryRun, items, csrf, {
         allowRepeatedImages: allowRepeatedImages || undefined,
         collectionIds: collectionId ? [collectionId] : undefined,
         assignedTeacherId: assignedTeacherId || undefined,
         assignedReviewerId: assignedReviewerId || undefined,
-        taxonomySnapshot: taxonomySnapshot || undefined,
+        taxonomySnapshot: verified ? verified.snapshot : taxonomySnapshot || undefined,
       });
       setResult(report);
       if (!dryRun && report.status === 'IMPORTED') {

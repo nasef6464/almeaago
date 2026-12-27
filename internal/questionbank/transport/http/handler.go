@@ -219,7 +219,8 @@ func presentStaff(row question.Question) map[string]any {
 }
 
 func presentLearner(row question.Question) map[string]any {
-	return map[string]any{
+	presentation, _ := question.ParseLearnerPresentation(row.Version.SourceMeta)
+	out := map[string]any{
 		"id": row.ID, "questionCode": row.QuestionCode, "version": row.CurrentVersion,
 		"pathId": row.PathID, "subjectId": row.SubjectID, "type": row.Version.QuestionType,
 		"text": row.Version.TextContent, "imageAssetId": row.Version.ImageAssetID, "imageUrl": row.Version.ImageURL, "imageAlt": row.Version.ImageAlt,
@@ -228,6 +229,10 @@ func presentLearner(row question.Question) map[string]any {
 		"embeddedOptionTexts": learnerEmbeddedOptionTexts(row.Version.AIContext),
 		"options":             presentOptions(row.Options), "skillLinks": presentSkillLinks(row.SkillLinks),
 	}
+	if presentation != nil {
+		out["learnerPresentation"] = presentation
+	}
+	return out
 }
 
 func presentOptions(options []question.Option) []map[string]any {

@@ -60,7 +60,8 @@ export function useQuestionImportDraft({
       text.trim() === '[]' &&
       !batchId.trim() &&
       sourceArchiveCacheRef.current.size === 0 &&
-      !activePdfMeta
+      !activePdfMeta &&
+      !pendingResumePdf
     ) {
       return;
     }

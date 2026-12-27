@@ -1,6 +1,8 @@
+import DOMPurify from 'dompurify';
+
 /**
  * Normalizes clipboard content pasted from Microsoft Word, Google Docs, or plain text
- * into clean text + KaTeX-compatible LaTeX ($...$) while preserving Arabic/English flow.
+ * into the existing safe rich HTML + LaTeX ($...$) content contract while preserving Arabic/English flow.
  */
 
 function mathMlNodeToLatex(node: Node): string {
@@ -11,7 +13,13 @@ function mathMlNodeToLatex(node: Node): string {
 
   const el = node as Element;
   const tag = el.localName.toLowerCase();
-  const children = Array.from(el.childNodes).map(mathMlNodeToLatex).filter(Boolean);
+  if (tag === 'annotation' || tag === 'annotation-xml') return '';
+  const children = () => Array.from(el.childNodes).map(mathMlNodeToLatex).filter(Boolean);
+  const operands = (count: number) => {
+    const parts = Array.from(el.children).map(mathMlNodeToLatex);
+    if (parts.length !== count || parts.some((part) => !part)) throw new Error('Unsupported MathML operands');
+    return parts;
+  };
 
   switch (tag) {
     case 'math':
@@ -19,10 +27,7 @@ function mathMlNodeToLatex(node: Node): string {
     case 'mstyle':
     case 'mpadded':
     case 'semantics':
-      return children.join(' ');
-    case 'annotation':
-    case 'annotation-xml':
-      return '';
+      return children().join(' ');
     case 'mi':
     case 'mn':
     case 'mo':
@@ -47,102 +52,126 @@ function mathMlNodeToLatex(node: Node): string {
       return raw;
     }
     case 'mfrac': {
-      const [num = '', den = ''] = Array.from(el.children).map(mathMlNodeToLatex);
+      const [num, den] = operands(2);
       return `\\frac{${num}}{${den}}`;
     }
-    case 'msqrt':
-      return `\\sqrt{${children.join(' ')}}`;
+    case 'msqrt': {
+      const radicand = children();
+      if (!radicand.length) throw new Error('Empty MathML square root');
+      return `\\sqrt{${radicand.join(' ')}}`;
+    }
     case 'mroot': {
-      const [base = '', index = ''] = Array.from(el.children).map(mathMlNodeToLatex);
-      return index ? `\\sqrt[${index}]{${base}}` : `\\sqrt{${base}}`;
+      const [base, index] = operands(2);
+      return `\\sqrt[${index}]{${base}}`;
     }
     case 'msup': {
-      const [base = '', exp = ''] = Array.from(el.children).map(mathMlNodeToLatex);
+      const [base, exp] = operands(2);
       return `${base}^{${exp}}`;
     }
     case 'msub': {
-      const [base = '', sub = ''] = Array.from(el.children).map(mathMlNodeToLatex);
+      const [base, sub] = operands(2);
       return `${base}_{${sub}}`;
     }
     case 'msubsup': {
-      const [base = '', sub = '', exp = ''] = Array.from(el.children).map(mathMlNodeToLatex);
+      const [base, sub, exp] = operands(3);
       return `${base}_{${sub}}^{${exp}}`;
     }
     case 'mover': {
-      const [base = '', over = ''] = Array.from(el.children).map(mathMlNodeToLatex);
+      const [base, over] = operands(2);
       if (over.includes('rightarrow') || over === '→' || over === '⃗') {
         return `\\vec{${base}}`;
       }
-      return `${base}`;
+      throw new Error('Unsupported MathML accent');
     }
     case 'mfenced': {
+      const separators = el.getAttribute('separators');
+      if (separators && separators !== ',') throw new Error('Unsupported MathML separator');
       const open = el.getAttribute('open') ?? '(';
       const close = el.getAttribute('close') ?? ')';
-      return `${open}${children.join(', ')}${close}`;
+      return `${open}${children().join(', ')}${close}`;
     }
     default:
-      return children.join(' ');
+      throw new Error('Unsupported MathML element');
   }
 }
 
-export function extractPlainTextFromWordHtml(html: string): string {
-  if (!html || !html.trim()) return '';
+// Clipboard storage accepts only the existing authored rich-text subset.
+// Remote images and links are intentionally not imported from arbitrary markup.
+const RICH_TAGS = [
+  'p', 'br', 'div', 'span', 'strong', 'b', 'em', 'i', 'u', 's', 'sub', 'sup', 'mark', 'small',
+  'ul', 'ol', 'li', 'blockquote', 'code', 'pre', 'hr', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption',
+];
+const RICH_MARKUP = /<(?:math|sup|sub|p|div|span|strong|b|em|i|u|s|mark|table|thead|tbody|tfoot|tr|th|td|caption|li|ul|ol|blockquote|br)(?:\s|>|\/)|MsoNormal|urn:schemas-microsoft-com/i;
+const OFFICE_EQUATION = /<\/?(?:[a-z][\w-]*:)?(?:oMathPara|oMath)(?:\s|>|\/)/i;
 
-  // Strip Word conditional comments, <style>, <xml>, <script>, and <head> blocks
+export function hasRichQuestionMarkup(html: string): boolean {
+  return RICH_MARKUP.test(html) || OFFICE_EQUATION.test(html);
+}
+
+export function extractRichTextFromWordHtml(html: string, protectLatex: (value: string) => string): string {
+  if (!html.trim() || typeof document === 'undefined' || typeof DOMPurify.sanitize !== 'function') return '';
+  // Word OMML objects are not MathML. Do not silently concatenate their
+  // numerator/denominator or approximate their formula; use the plain fallback.
+  if (OFFICE_EQUATION.test(html)) return '';
   const cleaned = html
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<\s*(style|script|xml|head)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '')
     .replace(/<\/?o:p[^>]*>/gi, '')
     .replace(/<\/?w:[^>]*>/gi, '');
-
-  if (typeof DOMParser !== 'undefined') {
-    try {
-      const doc = new DOMParser().parseFromString(cleaned, 'text/html');
-      const walk = (node: Node): string => {
-        if (node.nodeType === 3) {
-          return (node.textContent || '').replace(/\u00a0/g, ' ');
-        }
-        if (node.nodeType !== 1) return '';
-        const el = node as Element;
-        const tag = el.localName.toLowerCase();
-
-        if (tag === 'math') {
-          const latex = mathMlNodeToLatex(el).trim();
-          return latex ? ` $${latex}$ ` : '';
-        }
-        if (tag === 'br') return '\n';
-        if (tag === 'sup') {
-          const inner = Array.from(el.childNodes).map(walk).join('').trim();
-          return inner ? `^{${inner}}` : '';
-        }
-        if (tag === 'sub') {
-          const inner = Array.from(el.childNodes).map(walk).join('').trim();
-          return inner ? `_{${inner}}` : '';
-        }
-
-        const inner = Array.from(el.childNodes).map(walk).join('');
-        if (tag === 'p' || tag === 'div' || tag === 'li' || tag === 'tr' || /^h[1-6]$/.test(tag)) {
-          return `${inner}\n`;
-        }
-        if (tag === 'td' || tag === 'th') {
-          return `${inner} `;
-        }
-        return inner;
-      };
-
-      const raw = walk(doc.body);
-      return normalizeWordPlainText(wrapBareSupSubWithMath(raw));
-    } catch {
-      // Fallback to plain-text regex strip below
+  try {
+    // A detached template is inert; no copied image or link reaches the page.
+    const template = document.createElement('template');
+    template.innerHTML = protectLatex(cleaned);
+    for (const math of Array.from(template.content.querySelectorAll('math'))) {
+      const latex = mathMlNodeToLatex(math).trim();
+      if (!latex) return '';
+      math.replaceWith(document.createTextNode(`$${latex}$`));
     }
+    for (const script of Array.from(template.content.querySelectorAll('sup, sub'))) {
+      const previous = script.previousSibling;
+      const content = script.textContent?.trim();
+      // Convert adjacent plain token superscripts/subscripts into canonical
+      // math; preserve other safe semantic superscripts as HTML.
+      if (previous?.nodeType !== Node.TEXT_NODE || !content ||
+          !/[A-Za-z0-9\u0600-\u06FF}]$/.test(previous.textContent || '') ||
+          /[{}$]/.test(content)) continue;
+      previous.textContent += `${script.localName === 'sup' ? '^' : '_'}{${content}}`;
+      script.remove();
+    }
+    template.content.normalize();
+    const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      node.textContent = wrapBareSupSubWithMath(node.textContent || '');
+    }
+    const fragment = DOMPurify.sanitize(template.innerHTML, {
+      RETURN_DOM_FRAGMENT: true,
+      ALLOWED_TAGS: RICH_TAGS,
+      ALLOWED_ATTR: ['dir', 'lang', 'title', 'colspan', 'rowspan', 'scope', 'align', 'start'],
+      ALLOW_DATA_ATTR: false,
+      ALLOW_ARIA_ATTR: false,
+    }) as DocumentFragment;
+    // Restrict attributes to the same element scopes as the server policy.
+    for (const element of Array.from(fragment.querySelectorAll('*'))) {
+      for (const attribute of Array.from(element.attributes)) {
+        const tag = element.localName;
+        const name = attribute.name;
+        const directionAllowed = ['p', 'div', 'span', 'blockquote', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'th', 'td', 'caption'].includes(tag);
+        const cellAllowed = tag === 'td' || tag === 'th';
+        const keep = (directionAllowed && ['dir', 'lang', 'title'].includes(name)) ||
+          (cellAllowed && ['colspan', 'rowspan', 'scope', 'align'].includes(name)) ||
+          (tag === 'ol' && name === 'start');
+        if (!keep || (name === 'dir' && !/^(ltr|rtl|auto)$/i.test(attribute.value))) element.removeAttribute(name);
+      }
+    }
+    const container = document.createElement('div');
+    container.append(fragment);
+    const value = container.innerHTML.trim();
+    return container.textContent?.trim() ? value : '';
+  } catch {
+    return '';
   }
-
-  return normalizeWordPlainText(
-    cleaned
-      .replace(/<\s*br\s*\/?>/gi, '\n')
-      .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n')
-      .replace(/<[^>]+>/g, ''),
-  );
 }
 
 /**
@@ -175,12 +204,9 @@ export function normalizeWordPlainText(text: string): string {
     .trim();
 }
 
-export function normalizePastedQuestionText(plainText: string, htmlText?: string): string {
-  const hasRichWordMarkup = Boolean(
-    htmlText && /(<math|<sup|<sub|MsoNormal|urn:schemas-microsoft-com)/i.test(htmlText),
-  );
-  if (hasRichWordMarkup && htmlText) {
-    const extracted = extractPlainTextFromWordHtml(htmlText);
+export function normalizePastedQuestionText(plainText: string, htmlText?: string, protectLatex?: (value: string) => string): string {
+  if (htmlText && protectLatex && hasRichQuestionMarkup(htmlText)) {
+    const extracted = extractRichTextFromWordHtml(htmlText, protectLatex);
     if (extracted) return extracted;
   }
   return normalizeWordPlainText(plainText);

@@ -1,5 +1,6 @@
+import type { FactoryAuthoringRequest } from './factoryAuthoringRequest';
 import type { QuestionFactoryKit } from './questionFactoryKit';
-import { FACTORY_PACKAGE_SCHEMA_TEXT, FACTORY_PACKAGE_VALIDATOR_SOURCE } from './factoryPackageDocuments';
+import { FACTORY_LOCAL_AGENT_SOURCE, FACTORY_PACKAGE_SCHEMA_TEXT, FACTORY_PACKAGE_VALIDATOR_SOURCE } from './factoryPackageDocuments';
 import { buildStoredZip, downloadZip } from './factoryExportZip';
 
 export interface FactoryExportBundleFile {
@@ -94,6 +95,7 @@ function buildReadme(kit: QuestionFactoryKit): string {
     '- examples.json — أمثلة اصطناعية صالحة للتحقق فقط.',
     '- rendering-rules.json — قواعد العرض والاتجاه والاختيارات.',
     '- validate-package.mjs — المدقق المحلي (Node.js) مع CLI.',
+    '- local-agent.mjs — مشغّل تأليف محلي اختياري، لا يتصل بالمنصة.',
     '- question-factory-kit.json — عقد التأليف الداخلي v2 الذي بُني منه التصدير.',
     '',
     '## الخطوات',
@@ -102,12 +104,23 @@ function buildReadme(kit: QuestionFactoryKit): string {
     '3. شغّل: node validate-package.mjs package.json ثم أصلح كل الأخطاء.',
     '4. أعد الملف الناتج إلى المشغّل؛ سيتحقق منه adapter المنصة ويحوّله إلى manifest الاستيراد.',
     '',
+    '## تأليف محلي اختياري على جهازك',
+    'يتطلب Node.js ونموذج Ollama محليًا مثبتًا ومحمّلًا مسبقًا. لا يثبت أو ينزّل نموذجًا، ولا يتصل بالمنصة أو بمزود سحابي. افصل الإنترنت عن جهاز النموذج قبل تشغيله؛ العلامة --offline تؤكد ذلك ولا تستطيع فرضه على برنامج Ollama نفسه.',
+    'شغّل فقط local-agent.mjs من ZIP الرسمي الذي نزّلته الآن من المنصة، وليس سكربتًا أرسله طرف آخر. افتح المجلد بعد فك ZIP، واختر اسم النموذج الذي لديك بالضبط ورمز مهارة من skills-guide.json. مثال (عدّل النموذج والمهارة إن لزم):',
+    'node local-agent.mjs http://127.0.0.1:11434 qwen2.5:7b ' + (kit.skills[0]?.code || 'SKILL_CODE') + ' 3 RUN001 --offline',
+    'يدعم 1–5 أسئلة أصلية في كل تشغيل. استخدم معرّف تشغيل جديدًا، بحروف لاتينية كبيرة وأرقام. لا يُقبل النموذج السحابي أو غير المحمّل.',
+    'ستجد questions.json وprovenance.json داخل local-output-RUN001. احتفظ بملف المصدر والتدقيق، واستورد questions.json يدويًا عبر مصنع الأسئلة ثم الفحص والحفظ للمراجعة. لا تُرفع أو تُعتمد الأسئلة تلقائيًا؛ افحص الإجابة والأصالة والترخيص والتصنيف بشريًا.',
+    'للمراجعة النصية من PDF (تجريبي): نزّل حزمة مرشح من مصنع الكتب وضع ملف book-candidate-…json في هذا المجلد. استخدم الأمر: node local-agent.mjs extract http://127.0.0.1:11434 qwen2.5:7b book-candidate-…json RUN002 --offline',
+    'استبدل اسم الملف والنموذج بالقيم الفعلية. أعد ملف suggestions.json الناتج إلى مساعد مراجعة النص في مصنع الكتب وأنت على نفس المرشح. هو اقتراح مراجع فقط، لا يغيّر النص أو الإجابة أو القص أو يرفع المحتوى.',
+    'AI-LOCAL رمز عمل اصطناعي مرتبط بالنطاق ومعرّف التشغيل، وليس كتابًا أو اختبارًا حقيقيًا. أرقام P001/Qnn الناتجة عند الاستيراد مجرد ترتيب اصطناعي.',
+    '',
     'لا تضف owner أو workflowStatus أو reviewerId أو asset IDs أو imageHash/pdfPageIndex للنص. clientKey محلي فقط. لا تفترض أن كل الدفعات معاملة واحدة.',
     '',
   ].join('\n');
 }
 
-export function buildQuestionFactoryExportBundle(kit: QuestionFactoryKit): FactoryExportBundle {
+export function buildQuestionFactoryExportBundle(kit: QuestionFactoryKit, request?: FactoryAuthoringRequest): FactoryExportBundle {
+  if (request && (request.taxonomySnapshot !== kit.taxonomySnapshot || request.scope.pathId !== kit.scope.pathId || request.scope.subjectId !== kit.scope.subjectId)) throw new Error('request_scope_mismatch');
   const root = 'almeaa-question-factory-' + kit.codePrefix.toLowerCase();
   const baseExample = structuredClone(kit.packageContract.example) as Record<string, unknown>;
   const exampleItems: Array<Record<string, unknown>> = [baseExample];
@@ -152,8 +165,8 @@ export function buildQuestionFactoryExportBundle(kit: QuestionFactoryKit): Facto
     ],
   };
   const coreFiles: FactoryExportBundleFile[] = [
-    { path: 'AGENTS.md', description: 'External authoring agent instructions', content: buildAgentsDocument(kit) },
-    { path: 'README_AR.md', description: 'دليل الحزمة بالعربية', content: buildReadme(kit) },
+    { path: 'AGENTS.md', description: 'External authoring agent instructions', content: buildAgentsDocument(kit) + (request ? '\nUse authoring-request.json as the exact allocation and slot instruction. Do not return that request as the package.\n' : '') },
+    { path: 'README_AR.md', description: 'دليل الحزمة بالعربية', content: buildReadme(kit) + (request ? '\n## طلب التأليف المحدد\nملف authoring-request.json يحدد العدد والمهارات ومعرفات الأسئلة الأصلية المطلوبة. أرسله للوكيل مع الحزمة. يجب أن يعيد questions.json مطابقًا للعقد، وليس ملف الطلب نفسه؛ ثم تحقق واستورد الدفعة يدويًا بعد المراجعة.\n' : '') },
     { path: 'taxonomy.json', description: 'Scoped active taxonomy and snapshot', content: json(taxonomy) },
     { path: 'skills-guide.json', description: 'Skill descriptions and parent links for authoring', content: json(skillsGuide) },
     { path: 'questions.schema.json', description: 'External package JSON Schema (v1)', content: FACTORY_PACKAGE_SCHEMA_TEXT },
@@ -161,8 +174,10 @@ export function buildQuestionFactoryExportBundle(kit: QuestionFactoryKit): Facto
     { path: 'examples.json', description: 'Synthetic valid package examples for validation only', content: json({ examples: [{ id: 'example-1', synthetic: true, package: examplePackage }] }) },
     { path: 'rendering-rules.json', description: 'Presentation and answer-safety rules', content: json(renderingRules) },
     { path: 'validate-package.mjs', description: 'Standalone local validator with CLI', content: FACTORY_PACKAGE_VALIDATOR_SOURCE },
+    { path: 'local-agent.mjs', description: 'Optional local-only original MCQ executor; no import or publish', content: FACTORY_LOCAL_AGENT_SOURCE },
     { path: 'question-factory-kit.json', description: 'Internal authoring kit v2 used for this export', content: json(kit) },
   ];
+  if (request) coreFiles.push({ path: 'authoring-request.json', description: 'Non-importable original question authoring request and exact skill allocation', content: json(request) });
   const manifest = {
     bundleSchemaVersion: 1,
     rootDirectory: root,
@@ -182,11 +197,12 @@ export function buildQuestionFactoryExportBundle(kit: QuestionFactoryKit): Facto
     ...coreFiles,
   ];
   const zip = buildStoredZip(files.map((file) => ({ path: root + '/' + file.path, data: file.content })));
-  return { filename: questionFactoryBundleFilename(kit.scope.pathCode, kit.scope.subjectCode), root, files, zip };
+  const filename = questionFactoryBundleFilename(kit.scope.pathCode, kit.scope.subjectCode);
+  return { filename: request ? filename.replace(/\.zip$/, '-request-' + request.count + '-' + request.requestId.slice(0,8).toLowerCase() + '.zip') : filename, root, files, zip };
 }
 
-export function downloadQuestionFactoryBundle(kit: QuestionFactoryKit): FactoryExportBundle {
-  const bundle = buildQuestionFactoryExportBundle(kit);
+export function downloadQuestionFactoryBundle(kit: QuestionFactoryKit, request?: FactoryAuthoringRequest): FactoryExportBundle {
+  const bundle = buildQuestionFactoryExportBundle(kit, request);
   downloadZip(bundle.filename, bundle.zip);
   return bundle;
 }

@@ -62,6 +62,28 @@ async function mockBase(page:Page){
   await page.route('**/api/v1/questions?**',r=>json(r,{items:[summary()],page:1,limit:50,hasMore:false}));
 }
 
+test('question usage cells never claim invented attempts, accuracy or elapsed time', async ({page}) => {
+  await auth(page, admin);
+  await mockBase(page);
+  await page.route('**/api/v1/questions?**', r => json(r, {
+    items: [summary('draft'), {...summary('approved'), id: 'question-2', questionCode: 'Q-002'}],
+    page: 1, limit: 50, hasMore: false,
+  }));
+  await page.goto('/admin-dashboard/questions');
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({width, height: 844});
+    const table = page.getByRole('table');
+    await expect(table.getByRole('columnheader', {name: 'الاستخدام والأداء'})).toBeVisible();
+    for (const code of ['Q-001', 'Q-002']) {
+      const row = table.getByRole('row').filter({hasText: code});
+      await expect(row).toBeVisible();
+      const usage = row.getByRole('cell').nth(4);
+      await expect(usage).toHaveText('لا تتوفر بيانات');
+      await expect(usage).not.toContainText(/١٠٠٪|المحاولات:|متوسط الوقت:/);
+    }
+  }
+});
+
 async function openAnswerDraft(page:Page){
   await auth(page,admin);await mockBase(page);
   await page.goto('/admin-dashboard/questions');

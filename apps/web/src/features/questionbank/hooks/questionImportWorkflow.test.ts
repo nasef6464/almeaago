@@ -66,6 +66,14 @@ test('draft storage helpers persist, resume, ignore empty defaults, and discard 
   assert.equal(writeSavedImportDraft(key, populated, storage), true);
   assert.deepEqual(readSavedImportDraft(key, storage), populated);
 
+  const identityOnly = { ...populated, batchId: '', text: '[]', archivedSources: [], sourcePdfSha256: 'a'.repeat(64) };
+  writeSavedImportDraft(key, identityOnly, storage);
+  assert.deepEqual(readSavedImportDraft(key, storage), identityOnly);
+  writeSavedImportDraft(key, { ...identityOnly, pdfPage: 21 }, storage);
+  assert.equal(readSavedImportDraft(key, storage), null);
+  writeSavedImportDraft(key, { ...identityOnly, sourcePdfSha256: 'invalid' }, storage);
+  assert.equal(readSavedImportDraft(key, storage), null);
+
   removeSavedImportDraft(key, storage);
   assert.equal(readSavedImportDraft(key, storage), null);
 });

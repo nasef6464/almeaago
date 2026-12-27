@@ -1,57 +1,14 @@
 import { useState } from 'react';
 import { renderFigureTemplateSvg } from '../utils/figureTemplates/renderTemplates';
+import { buildValidatedFigureSvg } from '../utils/figureTemplates/buildValidatedFigureSvg';
+import { editFigureTemplateField } from '../utils/figureTemplates/templateEditing';
+import { toAsciiDigits } from '../utils/svgToWebp';
 import type { FigureTemplateSpec } from '../utils/figureTemplates/types';
 
 type SpecField = { key: string; label: string; get: (spec: FigureTemplateSpec) => string };
 type FigurePreset = { id: string; label: string; hint: string; spec: FigureTemplateSpec; fields: readonly SpecField[] };
 
-const syncFacts = (spec: FigureTemplateSpec): FigureTemplateSpec => {
-  const values: Array<string | number> = [];
-  const visit = (value: unknown, key?: string) => {
-    if (key === 'facts' || key === 'kind') return;
-    if (typeof value === 'number') values.push(value);
-    else if (typeof value === 'string') for (const match of value.matchAll(/-?\d+(?:\.\d+)?/g)) values.push(Number(match[0]));
-    else if (Array.isArray(value)) value.forEach((item) => visit(item));
-    else if (value && typeof value === 'object') for (const [childKey, child] of Object.entries(value)) visit(child, childKey);
-  };
-  visit(spec);
-  return { ...spec, facts: Array.from(new Set(values)) };
-};
 const text = (value: unknown) => value === undefined || value === null ? '' : String(value);
-const edit = (spec: FigureTemplateSpec, fieldKey: string, value: string): FigureTemplateSpec => {
-  if (value.length > 60 || /[<>]/.test(value)) return spec;
-  if (spec.kind === 'triangle') {
-    if (fieldKey === 'a' || fieldKey === 'b' || fieldKey === 'c') return syncFacts({ ...spec, sides: { ...spec.sides, [fieldKey]: value } });
-    if (fieldKey === 'angleA') return syncFacts({ ...spec, angles: { ...spec.angles, A: value } });
-  }
-  if (spec.kind === 'circle') {
-    if (fieldKey === 'radius') return syncFacts({ ...spec, radiusLabel: value });
-    if (fieldKey === 'centralAngle') return syncFacts({ ...spec, centralAngleLabel: value });
-  }
-  if (spec.kind === 'rectangle') {
-    if (fieldKey === 'width') return syncFacts({ ...spec, widthLabel: value });
-    if (fieldKey === 'height') return syncFacts({ ...spec, heightLabel: value });
-    if (fieldKey === 'diagonal') return syncFacts({ ...spec, diagonalLabel: value });
-  }
-  if (spec.kind === 'parallel_lines') {
-    if (fieldKey === 'upperRight') return syncFacts({ ...spec, angles: { ...spec.angles, upperRight: value } });
-    if (fieldKey === 'lowerLeft') return syncFacts({ ...spec, angles: { ...spec.angles, lowerLeft: value } });
-  }
-  if (spec.kind === 'number_line') {
-    if ((fieldKey === 'min' || fieldKey === 'max') && Number.isFinite(Number(value))) return syncFacts({ ...spec, [fieldKey]: Number(value) });
-  }
-  if (spec.kind === 'coordinate_axes' && spec.points && spec.points.length > 1 && (fieldKey === 'x' || fieldKey === 'y') && Number.isFinite(Number(value))) {
-    return syncFacts({ ...spec, points: spec.points.map((point, index) => index === 1 ? { ...point, [fieldKey]: Number(value) } : point) });
-  }
-  if (spec.kind === 'simple_circuit') {
-    if (fieldKey === 'voltage') return syncFacts({ ...spec, voltageLabel: value });
-    if (fieldKey === 'r1' || fieldKey === 'r2') {
-      const index = fieldKey === 'r1' ? 0 : 1;
-      return syncFacts({ ...spec, resistors: spec.resistors.map((resistor, i) => i === index ? { ...resistor, valueLabel: value } : resistor) });
-    }
-  }
-  return spec;
-};
 
 const FIGURE_PRESETS: readonly FigurePreset[] = [
   { id: 'triangle', label: 'مثلث قائم', hint: 'أضلاع 3 و4 و5 سم', spec: { kind: 'triangle', rightAngle: true, vertices: ['أ', 'ب', 'ج'], sides: { a: '4 سم', b: '3 سم', c: '5 سم' }, angles: { A: '53°' }, facts: [3, 4, 5, 53] }, fields: [
@@ -114,14 +71,34 @@ async function svgToPngDataUrl(svg: string): Promise<string> {
 
 export function QuestionFigureLibrary({ onInsert }: { onInsert: (dataUrl: string) => void | Promise<void> }) {
   const [specs, setSpecs] = useState<Record<string, FigureTemplateSpec>>(() => Object.fromEntries(FIGURE_PRESETS.map((preset) => [preset.id, preset.spec])));
+  const [fieldValues, setFieldValues] = useState<Record<string, Record<string, string>>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, Record<string, string>>>({});
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  function updateField(preset: FigurePreset, field: SpecField, value: string) {
+    setFieldValues((prev) => ({ ...prev, [preset.id]: { ...prev[preset.id], [field.key]: value } }));
+    const edited = editFigureTemplateField(specs[preset.id], field.key, value, toAsciiDigits);
+    let message = edited.ok ? '' : edited.message;
+    if (edited.ok) {
+      if (buildValidatedFigureSvg(edited.spec).ok) {
+        setSpecs((prev) => ({ ...prev, [preset.id]: edited.spec }));
+      } else message = 'القيمة غير صالحة للرسم. تحقق من الأرقام والنص.';
+    }
+    setFieldErrors((prev) => ({ ...prev, [preset.id]: { ...prev[preset.id], [field.key]: message } }));
+  }
+  function resetPreset(preset: FigurePreset) {
+    setSpecs((prev) => ({ ...prev, [preset.id]: preset.spec }));
+    setFieldValues((prev) => ({ ...prev, [preset.id]: {} }));
+    setFieldErrors((prev) => ({ ...prev, [preset.id]: {} }));
+  }
   async function insert(preset: FigurePreset) {
-    if (busy) return;
+    if (busy || Object.values(fieldErrors[preset.id] ?? {}).some(Boolean)) return;
     setBusy(preset.id); setError(''); setMessage('');
     try {
-      const png = await svgToPngDataUrl(renderFigureTemplateSvg(specs[preset.id]));
+      const result = buildValidatedFigureSvg(specs[preset.id]);
+      if (!result.ok) throw new Error('Invalid figure');
+      const png = await svgToPngDataUrl(result.svg);
       await onInsert(png);
       setMessage('تم تجهيز رسم «' + preset.label + '» وإرساله للتحقق والرفع.');
     } catch {
@@ -137,6 +114,7 @@ export function QuestionFigureLibrary({ onInsert }: { onInsert: (dataUrl: string
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         {FIGURE_PRESETS.map((preset) => {
           const spec = specs[preset.id];
+          const hasInvalid = Object.values(fieldErrors[preset.id] ?? {}).some(Boolean);
           return (
             <article key={preset.id} className="rounded-xl border bg-white p-2 shadow-xs">
               <img src={svgDataUrl(renderFigureTemplateSvg(spec))} alt={'رسم ' + preset.label} className="h-28 w-full object-contain" />
@@ -147,13 +125,14 @@ export function QuestionFigureLibrary({ onInsert }: { onInsert: (dataUrl: string
                 <div className="mt-2 grid gap-2">
                   {preset.fields.map((field) => (
                     <label key={field.key} className="text-[11px] font-bold text-slate-700">{field.label}
-                      <input aria-label={'تعديل ' + preset.label + ': ' + field.label} value={field.get(spec)} onChange={(event) => setSpecs((prev) => ({ ...prev, [preset.id]: edit(prev[preset.id], field.key, event.target.value) }))} className="mt-1 w-full rounded-lg border p-1.5 text-xs" />
+                      <input aria-label={'تعديل ' + preset.label + ': ' + field.label} aria-invalid={Boolean(fieldErrors[preset.id]?.[field.key])} value={fieldValues[preset.id]?.[field.key] ?? field.get(spec)} onChange={(event) => updateField(preset, field, event.target.value)} className="mt-1 w-full rounded-lg border p-1.5 text-xs" />
+                      {fieldErrors[preset.id]?.[field.key] ? <span role="alert" className="mt-1 block text-red-700">{fieldErrors[preset.id][field.key]}</span> : null}
                     </label>
                   ))}
-                  <button type="button" onClick={() => setSpecs((prev) => ({ ...prev, [preset.id]: preset.spec }))} className="text-[11px] font-bold text-violet-800 underline">استعادة القيم الأصلية</button>
+                  <button type="button" onClick={() => resetPreset(preset)} className="text-[11px] font-bold text-violet-800 underline">استعادة القيم الأصلية</button>
                 </div>
               </details>
-              <button type="button" disabled={Boolean(busy)} onClick={() => void insert(preset)} aria-label={'إدراج رسم ' + preset.label} className="mt-2 w-full rounded-lg bg-violet-700 px-2 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+              <button type="button" disabled={Boolean(busy) || hasInvalid} onClick={() => void insert(preset)} aria-label={'إدراج رسم ' + preset.label} className="mt-2 w-full rounded-lg bg-violet-700 px-2 py-1.5 text-xs font-bold text-white disabled:opacity-50">
                 {busy === preset.id ? 'جاري التجهيز...' : 'إدراج الرسم'}
               </button>
             </article>

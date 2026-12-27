@@ -1,5 +1,6 @@
 import { useRef, useState, type ClipboardEvent, type FocusEvent } from 'react';
-import { normalizePastedQuestionText } from '../utils/wordPasteNormalize';
+import { protectLatexForHtmlSanitizer } from '../../../lib/questionMath';
+import { hasRichQuestionMarkup, normalizePastedQuestionText } from '../utils/wordPasteNormalize';
 
 export interface UseRichQuestionFieldsOptions<TField extends string> {
   defaultField: TField;
@@ -57,11 +58,12 @@ export function useRichQuestionFields<TField extends string>({
     const htmlText = event.clipboardData?.getData('text/html') || '';
     const plainText = event.clipboardData?.getData('text/plain') || '';
     if (!htmlText && !plainText) return;
-    if (!/(<math|<sup|<sub|MsoNormal|urn:schemas-microsoft-com)/i.test(htmlText)) return;
+    if (!hasRichQuestionMarkup(htmlText)) return;
 
     event.preventDefault();
     event.stopPropagation();
-    const normalized = normalizePastedQuestionText(plainText, htmlText);
+    const normalized = normalizePastedQuestionText(plainText, htmlText, protectLatexForHtmlSanitizer);
+    if (!normalized) return;
     const el = event.currentTarget;
     const start = el.selectionStart ?? el.value.length;
     const end = el.selectionEnd ?? el.value.length;

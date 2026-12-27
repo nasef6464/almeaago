@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  normalizePastedQuestionText,
+  hasRichQuestionMarkup, normalizePastedQuestionText,
   normalizeWordPlainText,
   wrapBareSupSubWithMath,
 } from './wordPasteNormalize.ts';
@@ -20,4 +20,12 @@ test('normalizePastedQuestionText preserves plain text equations and both Arabic
   const plain = 'احسب السرعة بوحدة m/s² عندما $v = \\frac{d}{t}$ والناتج ٢٥ أو 25';
   assert.equal(normalizePastedQuestionText(plain), plain);
   assert.equal(wrapBareSupSubWithMath('س^{٢} + 10^{3}'), '$س^{٢}$ + $10^{3}$');
+});
+
+test('clipboard markup detection includes semantic structure and Office equation objects', () => {
+  assert.equal(hasRichQuestionMarkup('<table><tr><td>٢٥</td></tr></table>'), true);
+  assert.equal(hasRichQuestionMarkup('<strong>نص</strong>'), true);
+  assert.equal(hasRichQuestionMarkup('<m:oMath />'), true);
+  assert.equal(hasRichQuestionMarkup('plain ٢٥ and 25'), false);
+  assert.equal(normalizePastedQuestionText('5/2', '<m:oMath><m:f>52</m:f></m:oMath>', value => value), '5/2');
 });

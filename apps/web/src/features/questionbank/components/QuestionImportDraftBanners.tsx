@@ -5,6 +5,7 @@ import type { ImportPendingKind } from '../hooks/useQuestionImportUpload';
 
 interface QuestionImportDraftBannersProps {
   savedDraft: SavedImportDraft | null;
+  canDiscardEmptyPdfProject: boolean;
   pendingResumePdf: { sha256: string; name: string; pageCount?: number } | null;
   cropper?: ReactNode;
   pdfPage: number;
@@ -27,6 +28,7 @@ interface QuestionImportDraftBannersProps {
 
 export function QuestionImportDraftBanners({
   savedDraft,
+  canDiscardEmptyPdfProject,
   pendingResumePdf,
   cropper,
   pdfPage,
@@ -85,6 +87,9 @@ export function QuestionImportDraftBanners({
           بانتظار إعادة اختيار ملف PDF المطابق (<bdi dir="ltr">{pendingResumePdf.name}</bdi> ·{' '}
           <bdi dir="ltr" className="font-mono">{pendingResumePdf.sha256.slice(0, 10)}…</bdi>)
           لمواصلة القص من صفحة {pdfPage} دون إعادة الرفع.
+          {canDiscardEmptyPdfProject ? (
+            <button type="button" disabled={pending !== null} onClick={onDiscardDraft} className="mt-2 block rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-bold disabled:opacity-50">مسح مشروع PDF الفارغ</button>
+          ) : null}
         </div>
       ) : null}
 

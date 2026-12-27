@@ -282,19 +282,9 @@ export function QuestionBankTable({
 
                     {/* 4. الاستخدام والأداء */}
                     <td className="px-6 py-4 align-top">
-                      <div className="min-w-[140px] p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1 text-xs font-bold text-gray-600">
-                        <div className="flex items-center justify-between">
-                          <span className="text-gray-600 font-medium">المحاولات:</span>
-                          <span className="text-gray-900 font-black">١</span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-gray-600 font-medium">الدقة:</span>
-                          <span className="text-gray-900 font-black">١٠٠٪</span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-gray-600 font-medium">متوسط الوقت:</span>
-                          <span className="text-gray-900 font-black">٠ ث</span>
-                        </div>
+                      <div className="min-w-[140px] p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs font-bold text-gray-600"
+                        title="إحصاءات المحاولات والدقة والوقت غير متاحة في هذا الجدول">
+                        لا تتوفر بيانات
                       </div>
                     </td>
 

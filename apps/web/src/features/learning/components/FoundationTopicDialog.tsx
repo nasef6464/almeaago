@@ -11,6 +11,7 @@ import { useServerCheckpointAnswers } from '../useServerCheckpointAnswers';
 import { assessmentPlacementClient } from '../../assessment/api/assessment-placement-client';
 import { subjectPackagesURL, type SubjectPackageContent } from '../../commerce/navigation/subjectPackages';
 import type { LearnerAssessmentPlacement } from '../../assessment/api/assessment-types';
+import { BankBadges, BankFilters, useBankCatalogState } from '../../questionbank/components/BankFilters';
 
 export type TopicContentTab = 'lessons' | 'quizzes' | 'support';
 
@@ -82,7 +83,13 @@ function FoundationTopicTraining({ pathId, subjectId, topicId }: { pathId: strin
   const { user, loading: authLoading, getCsrfToken } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const scope = JSON.stringify([user?.id || '', pathId, subjectId, topicId]);
+  const topicScope = JSON.stringify([user?.id || '', pathId, subjectId, topicId]);
+  const [bankSelection, setBankSelection] = useState({ scope: '', id: '' });
+  const bankId = bankSelection.scope === topicScope ? bankSelection.id : '';
+  const bankCatalog = useBankCatalogState(pathId, subjectId, 'skills');
+  const bankUnavailable = Boolean(bankId && !bankCatalog.loading && !bankCatalog.error && !bankCatalog.items.some(bank => bank.id === bankId));
+  const bankBlocked = Boolean(bankId && (bankCatalog.loading || bankCatalog.error || bankUnavailable));
+  const scope = JSON.stringify([topicScope, bankId]);
   const [pagination, setPagination] = useState({ scope: '', page: 1 });
   const page = pagination.scope === scope ? pagination.page : 1;
   const [retry, setRetry] = useState(0);
@@ -90,11 +97,11 @@ function FoundationTopicTraining({ pathId, subjectId, topicId }: { pathId: strin
   const [result, setResult] = useState<{ key: string; items: LearnerAssessmentPlacement[]; hasMore: boolean; error: string } | null>(null);
   const [startState, setStartState] = useState<{ token: object | null; id: string; error: string }>({ token: null, id: '', error: '' });
   const active = useRef({ key: '', token: {} });
-  const contextKey = JSON.stringify([scope, page, location.key, authLoading, user?.roles]);
+  const contextKey = JSON.stringify([scope, page, location.key, authLoading, user?.roles, bankBlocked]);
   if (active.current.key !== contextKey) active.current = { key: contextKey, token: {} };
   const mounted = useRef(true);
   const inFlight = useRef<{ token: object; id: string } | null>(null);
-  const ready = !authLoading && Boolean(pathId && subjectId && topicId);
+  const ready = !authLoading && !bankBlocked && Boolean(pathId && subjectId && topicId);
   const current = result?.key === requestKey ? result : null;
   const starting = startState.token === active.current.token ? startState.id : '';
   const startError = startState.token === active.current.token ? startState.error : '';
@@ -106,10 +113,10 @@ function FoundationTopicTraining({ pathId, subjectId, topicId }: { pathId: strin
   useEffect(() => {
     if (!ready) return;
     const controller = new AbortController();
-    assessmentPlacementClient.available({ slot: 'foundation', pathId, subjectId, topicId, page, limit: 30 }, controller.signal)
+    assessmentPlacementClient.available({ slot: 'foundation', pathId, subjectId, topicId, page, limit: 30, collectionId: bankId }, controller.signal)
       .then(response => {
         if (controller.signal.aborted) return;
-        if (!Array.isArray(response.items) || response.items.some(row => row.slot !== 'foundation' || row.pathId !== pathId || row.subjectId !== subjectId || row.topicId !== topicId)) {
+        if (!Array.isArray(response.items) || response.items.some(row => row.slot !== 'foundation' || row.pathId !== pathId || row.subjectId !== subjectId || row.topicId !== topicId || (bankId && !row.banks?.some(bank => bank.id === bankId)))) {
           throw new Error('تعذر تحميل تدريبات الموضوع؛ أعد المحاولة.');
         }
         setResult({ key: requestKey, items: response.items, hasMore: response.hasMore === true, error: '' });
@@ -118,7 +125,7 @@ function FoundationTopicTraining({ pathId, subjectId, topicId }: { pathId: strin
         if (!controller.signal.aborted) setResult({ key: requestKey, items: [], hasMore: false, error: reason instanceof Error ? reason.message : 'تعذر تحميل تدريبات الموضوع؛ أعد المحاولة.' });
       });
     return () => controller.abort();
-  }, [ready, pathId, subjectId, topicId, page, requestKey]);
+  }, [ready, pathId, subjectId, topicId, page, requestKey, bankId]);
 
   const start = async (placement: LearnerAssessmentPlacement) => {
     if (!ready || !current) return;
@@ -155,14 +162,26 @@ function FoundationTopicTraining({ pathId, subjectId, topicId }: { pathId: strin
     }
   };
 
-  if (authLoading || (ready && !current)) return <p role="status" className="py-10 text-center font-bold text-gray-500">جاري تحميل التدريبات...</p>;
-  if (!ready) return <p className="py-10 text-center text-gray-500">جاري التحقق من بيانات الموضوع...</p>;
-  if (current?.error) return <div role="alert" className="rounded-xl border border-rose-100 bg-rose-50 p-5 font-bold text-rose-700"><p>{current.error}</p><button type="button" onClick={() => setRetry(value => value + 1)} className="mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">إعادة المحاولة</button></div>;
+  const chooseBank = (id: string) => {
+    if (starting) return;
+    setBankSelection({ scope: topicScope, id });
+    setPagination({ scope: JSON.stringify([topicScope, id]), page: 1 });
+  };
+  const retryCatalog = () => { bankCatalog.retry(); setRetry(value => value + 1); };
   return <div className="space-y-4">
+    {bankCatalog.loading && <p role="status" className="text-sm text-gray-500">جارٍ تحميل بنوك التأسيس…</p>}
+    {bankCatalog.error && <div role="alert" className="rounded-xl border border-amber-200 p-3 text-sm">تعذر تحميل بنوك التأسيس. <button type="button" onClick={retryCatalog} className="font-bold underline">إعادة المحاولة</button></div>}
+    {bankUnavailable && <p role="alert" className="rounded-xl border border-amber-200 p-3 text-sm">البنك المحدد غير متاح لهذا الموضوع. اختر بنكًا آخر أو ألغِ اختياره.</p>}
+    {bankBlocked && <button type="button" onClick={() => chooseBank('')} className="rounded-lg border px-4 py-2 text-sm font-bold">إلغاء اختيار البنك</button>}
+    <fieldset disabled={Boolean(starting)} className="min-w-0 border-0 p-0"><BankFilters banks={bankCatalog.items} value={bankId} onChange={chooseBank} label="فلترة تدريبات التأسيس حسب البنك" /></fieldset>
+    {bankBlocked ? null : authLoading || (ready && !current) ? <p role="status" className="py-10 text-center font-bold text-gray-500">جاري تحميل التدريبات...</p>
+      : !ready ? <p className="py-10 text-center text-gray-500">جاري التحقق من بيانات الموضوع...</p>
+      : current?.error ? <div role="alert" className="rounded-xl border border-rose-100 bg-rose-50 p-5 font-bold text-rose-700"><p>{current.error}</p><button type="button" onClick={() => setRetry(value => value + 1)} className="mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">إعادة المحاولة</button></div>
+      : <>
     {startError ? <p role="alert" className="rounded-xl bg-rose-50 p-3 font-bold text-rose-700">{startError}</p> : null}
-    {!current?.items.length ? <p className="py-10 text-center text-gray-500">لا توجد تدريبات قصيرة لهذا الجزء بعد.</p> : current.items.map(row => (
+    {!current?.items.length ? <p className="py-10 text-center text-gray-500">{bankId ? "لا توجد تدريبات قصيرة مرتبطة بهذا البنك في الموضوع." : "لا توجد تدريبات قصيرة لهذا الجزء بعد."}</p> : current.items.map(row => (
       <article key={row.placementId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-100 bg-white p-4">
-        <div><h3 className="font-bold text-gray-900">{row.title}</h3><p className="mt-1 text-xs text-gray-500">المحاولات {row.attemptCount} من {row.maxAttempts}</p></div>
+        <div><h3 className="font-bold text-gray-900">{row.title}</h3><BankBadges banks={row.banks} /><p className="mt-1 text-xs text-gray-500">المحاولات {row.attemptCount} من {row.maxAttempts}</p></div>
         <button type="button" aria-label={`${!row.accessAllowed && (row.accessReason === 'package_required' || row.accessReason === 'paid_required') ? 'فتح باقة التدريب' : 'بدء التدريب'}: ${row.title}`} disabled={(!row.accessAllowed && row.accessReason !== 'package_required' && row.accessReason !== 'paid_required') || (row.accessAllowed && !row.canStart) || Boolean(starting)} onClick={() => void start(row)} className="rounded-lg bg-indigo-50 px-4 py-2 text-sm font-bold text-indigo-600 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-60">
           {starting === row.placementId ? 'جارٍ بدء التدريب...' : !row.accessAllowed ? (row.accessReason === 'package_required' || row.accessReason === 'paid_required' ? 'فتح الباقة' : 'التدريب غير متاح لحسابك') : !row.canStart ? 'استُنفدت المحاولات' : 'ابدأ التدريب'}
         </button>
@@ -173,6 +192,7 @@ function FoundationTopicTraining({ pathId, subjectId, topicId }: { pathId: strin
       <span className="text-sm text-gray-500">صفحة {page}</span>
       <button type="button" disabled={!current?.hasMore || Boolean(starting)} onClick={() => setPagination({ scope, page: page + 1 })} className="rounded-lg border px-4 py-2 font-bold disabled:opacity-40">التالي</button>
     </nav> : null}
+    </>}
   </div>;
 }
 

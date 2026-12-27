@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import {
     computeDHashFromCanvas,
@@ -8,6 +8,7 @@ import {
     type CropRect,
 } from '../utils/smartQuestionFactory';
 import { computeSha256Hex, verifyCroppedWebPFidelity } from '../utils/webpCropFidelity';
+import { bookCandidatesForPage, type BookImportHandoff } from '../utils/questionBookHandoff';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -45,6 +46,8 @@ export interface CroppedQuestionPayload {
 
 export interface QuestionPageCropProps {
   disabled: boolean;
+  bookHandoff?: BookImportHandoff;
+  onPdfClosed?: () => void;
   initialQuestionNumber: number;
   initialPdfPage?: number;
   expectedResumePdfSha256?: string;
@@ -56,6 +59,8 @@ export interface QuestionPageCropProps {
 
 export function useQuestionPageCrop({
   disabled,
+  bookHandoff,
+  onPdfClosed,
   initialQuestionNumber,
   initialPdfPage = 1,
   expectedResumePdfSha256 = '',
@@ -83,6 +88,7 @@ export function useQuestionPageCrop({
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  const loadingTaskRef = useRef<ReturnType<typeof pdfjsLib.getDocument> | null>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const cropLockRef = useRef(false);
   const renderGenerationRef = useRef(0);
@@ -96,7 +102,8 @@ export function useQuestionPageCrop({
   useEffect(() => {
     return () => {
       renderGenerationRef.current++;
-      void pdfDocRef.current?.loadingTask.destroy();
+      void (loadingTaskRef.current ?? pdfDocRef.current?.loadingTask)?.destroy().catch(() => undefined);
+      loadingTaskRef.current = null;
       pdfDocRef.current = null;
     };
   }, []);
@@ -104,6 +111,9 @@ export function useQuestionPageCrop({
   async function renderPdfPage(doc: pdfjsLib.PDFDocumentProxy, pageNum: number, scale: number, genOverride?: number) {
     const gen = genOverride ?? ++renderGenerationRef.current;
     setPdfLoading(true);
+    setPageUrl('');
+    setPageSha256('');
+    setNaturalSize(null);
     setCropError('');
     setCandidates([]);
     setSelectedCandidateText('');
@@ -143,6 +153,7 @@ export function useQuestionPageCrop({
       setPdfCurrentPage(clamped);
       setNaturalSize(null);
       onPdfPageChange?.(clamped);
+      return true;
     } catch (err) {
       if (renderGenerationRef.current !== gen) return;
       setCropError(err instanceof Error ? err.message : 'تعذر تصيير صفحة PDF.');
@@ -153,8 +164,14 @@ export function useQuestionPageCrop({
     }
   }
 
-  async function openPageFile(files: FileList | null) {
-    const file = files?.[0];
+  const openInitialBook = useEffectEvent((book: BookImportHandoff) => {
+    void openPageFile(book.file, book);
+  });
+  useEffect(() => {
+    if (bookHandoff) openInitialBook(bookHandoff);
+  }, [bookHandoff]);
+
+  async function openPageFile(file: File | null | undefined, book?: BookImportHandoff) {
     if (!file) return;
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     if (!isPdf && !file.type.startsWith('image/')) {
@@ -166,6 +183,7 @@ export function useQuestionPageCrop({
       return;
     }
     const gen = ++renderGenerationRef.current;
+    setPdfLoading(true);
     setCropError('');
     setCandidates([]);
     setSelectedCandidateText('');
@@ -174,23 +192,35 @@ export function useQuestionPageCrop({
       if (renderGenerationRef.current !== gen) return;
       const hash = await computeSha256Hex(buf);
       if (renderGenerationRef.current !== gen) return;
+      if (expectedResumePdfSha256 && (!isPdf || hash !== expectedResumePdfSha256)) {
+        setCropError(
+          `اختر ملف PDF المطابق؛ بصمة الملف المختار لا تطابق ملف المسودة المستأنفة (${expectedResumePdfName || expectedResumePdfSha256.slice(0, 10)}…).`,
+        );
+        return;
+      }
       if (isPdf) {
-        if (expectedResumePdfSha256 && hash !== expectedResumePdfSha256) {
-          setCropError(
-            `بصمة ملف PDF المختار لا تطابق ملف المسودة المستأنفة (${expectedResumePdfName || expectedResumePdfSha256.slice(0, 10)}…).`,
-          );
+        if (book && book.sha256 !== hash) {
+          setCropError('بصمة الكتاب لا تطابق الملف المحلل. أعد تحليل المصدر.');
           return;
         }
         await pdfDocRef.current?.loadingTask.destroy();
+        if (renderGenerationRef.current !== gen) return;
         pdfDocRef.current = null;
+        setPageUrl('');
+        setPageFile(null);
+        setNaturalSize(null);
+        setPdfPageCount(0);
+        setPdfSha256('');
         const loadingTask = pdfjsLib.getDocument({
           data: new Uint8Array(buf),
           disableAutoFetch: true,
           disableStream: true,
         });
+        loadingTaskRef.current = loadingTask;
         const doc = await loadingTask.promise;
+        if (loadingTaskRef.current === loadingTask) loadingTaskRef.current = null;
         if (renderGenerationRef.current !== gen) {
-          await doc.loadingTask.destroy();
+          await doc.loadingTask.destroy().catch(() => undefined);
           return;
         }
         if (doc.numPages < 1 || doc.numPages > MAX_PDF_PAGES) {
@@ -198,18 +228,25 @@ export function useQuestionPageCrop({
           setCropError(`عدد صفحات PDF (${doc.numPages}) خارج النطاق المسموح (1–${MAX_PDF_PAGES}).`);
           return;
         }
+        if (book && doc.numPages !== book.pageCount) {
+          await doc.loadingTask.destroy();
+          setCropError('عدد صفحات الكتاب لا يطابق التحليل السابق. أعد تحليل المصدر.');
+          return;
+        }
         pdfDocRef.current = doc;
         setPageFile(file);
         setPdfSha256(hash);
         setPdfPageCount(doc.numPages);
         setQuestionNum(initialQuestionNumber);
-        onPdfLoaded?.({ sha256: hash, name: file.name, pageCount: doc.numPages });
-        const target = Math.max(1, Math.min(doc.numPages, initialPdfPage || 1));
-        await renderPdfPage(doc, target, pdfScale, gen);
+        const target = Math.max(1, Math.min(doc.numPages, expectedResumePdfSha256 ? initialPdfPage : (book?.selectedPage ?? initialPdfPage)));
+        if (await renderPdfPage(doc, target, pdfScale, gen) && renderGenerationRef.current === gen) {
+          onPdfLoaded?.({ sha256: hash, name: file.name, pageCount: doc.numPages });
+        }
         return;
       }
 
       await pdfDocRef.current?.loadingTask.destroy();
+      if (renderGenerationRef.current !== gen) return;
       pdfDocRef.current = null;
       setPdfSha256('');
       setPdfPageCount(0);
@@ -223,15 +260,20 @@ export function useQuestionPageCrop({
       setQuestionNum(initialQuestionNumber);
     } catch {
       if (renderGenerationRef.current === gen) {
+        void loadingTaskRef.current?.destroy().catch(() => undefined);
+        loadingTaskRef.current = null;
         setCropError('تعذر قراءة ملف صفحة الأسئلة أو PDF وحساب بصمته.');
       }
+    } finally {
+      if (renderGenerationRef.current === gen) setPdfLoading(false);
     }
   }
 
   function closePage() {
     renderGenerationRef.current++;
     if (pageUrl) URL.revokeObjectURL(pageUrl);
-    void pdfDocRef.current?.loadingTask.destroy();
+    void (loadingTaskRef.current ?? pdfDocRef.current?.loadingTask)?.destroy().catch(() => undefined);
+    loadingTaskRef.current = null;
     pdfDocRef.current = null;
     setPdfLoading(false);
     setPageFile(null);
@@ -245,6 +287,7 @@ export function useQuestionPageCrop({
     setCandidates([]);
     setSelectedCandidateText('');
     setCropError('');
+    onPdfClosed?.();
   }
 
   function handleImageLoad() {
@@ -258,6 +301,7 @@ export function useQuestionPageCrop({
       return;
     }
     setNaturalSize({ w: nw, h: nh });
+    setCandidates(bookCandidatesForPage(bookHandoff, pdfSha256, pdfPageCount, pdfCurrentPage, { w: nw, h: nh }));
     setCrop({
       x: 0,
       y: 0,
@@ -313,7 +357,7 @@ export function useQuestionPageCrop({
   }
 
   async function cropAndUpload() {
-    if (disabled || cropping || cropLockRef.current || !imgRef.current || !naturalSize || !pageFile) return;
+    if (disabled || pdfLoading || cropping || cropLockRef.current || !imgRef.current || !naturalSize || !pageFile) return;
     setCropError('');
     if (
       !Number.isSafeInteger(questionNum) ||
@@ -333,6 +377,7 @@ export function useQuestionPageCrop({
       return;
     }
 
+    const gen = renderGenerationRef.current;
     cropLockRef.current = true;
     setCropping(true);
     try {
@@ -357,6 +402,7 @@ export function useQuestionPageCrop({
         type: 'image/webp',
       });
       const dhash = computeDHashFromCanvas(canvas);
+      if (renderGenerationRef.current !== gen) return;
       await onCropReady({
         file: croppedFile,
         sourceFile: pageFile,
@@ -396,6 +442,7 @@ export function useQuestionPageCrop({
 
   async function detectSmartCandidates() {
     if (!imgRef.current || !naturalSize || detectingCandidates || pdfLoading) return;
+    const gen = renderGenerationRef.current;
     setDetectingCandidates(true);
     setCropError('');
     try {
@@ -417,12 +464,13 @@ export function useQuestionPageCrop({
       } else if (fallbackData) {
         detected = detectCandidateRegionsFromImageData(fallbackData);
       }
+      if (renderGenerationRef.current !== gen) return;
       setCandidates(detected);
       if (detected.length === 0) {
         setCropError('لم يتم العثور على مناطق أسئلة واضحة تلقائيًا؛ يمكنك التحديد بالسحب اليدوي.');
       }
     } catch {
-      setCropError('تعذر تحليل الصفحة لاقتراح مناطق الأسئلة.');
+      if (renderGenerationRef.current === gen) setCropError('تعذر تحليل الصفحة لاقتراح مناطق الأسئلة.');
     } finally {
       setDetectingCandidates(false);
     }

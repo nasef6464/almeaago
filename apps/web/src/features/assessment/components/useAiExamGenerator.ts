@@ -16,7 +16,7 @@ export interface AiExamGeneratorModalProps {
 }
 
 export function useAiExamGenerator({ isOpen, onClose, schoolId, onCreated }: AiExamGeneratorModalProps) {
-  const { getCsrfToken } = useAuth();
+  const { user, getCsrfToken } = useAuth();
   const [activeTab, setActiveTab] = useState<'upload' | 'text'>('upload');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [promptText, setPromptText] = useState('');
@@ -103,6 +103,7 @@ export function useAiExamGenerator({ isOpen, onClose, schoolId, onCreated }: AiE
       if (controller.signal.aborted) return;
       const res = await aiClient.generateAssessment(
         {
+          actorId: user?.id,
           file: activeTab === 'upload' && selectedFile ? selectedFile : undefined,
           promptText:
             activeTab === 'text'

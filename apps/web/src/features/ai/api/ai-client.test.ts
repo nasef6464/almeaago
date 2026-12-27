@@ -112,3 +112,54 @@ test('provider credential CRUD requests hit exact paths with CSRF headers', { sk
   assert.equal(calls[3].init?.method, 'DELETE');
   assert.equal(new Headers(calls[3].init?.headers).get('X-CSRF-Token'), 'csrf-3');
 });
+
+test('generation transport retains request identity after lost response and renews only after success', { skip }, async (t) => {
+  const saved = new Map<string,string>();
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
+  Object.defineProperty(globalThis,'sessionStorage',{ configurable:true, value:{
+    getItem:(key:string)=>saved.get(key)||null,
+    setItem:(key:string,value:string)=>saved.set(key,value),
+    removeItem:(key:string)=>saved.delete(key),
+  }});
+  t.after(()=>{ if(oldStorage) Object.defineProperty(globalThis,'sessionStorage',oldStorage); else Reflect.deleteProperty(globalThis,'sessionStorage'); });
+  const originalFetch=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=originalFetch;});
+  const keys:string[]=[];
+  globalThis.fetch=(async (_input:RequestInfo|URL,init?:RequestInit)=>{
+    keys.push(JSON.parse(String(init?.body)).requestId);
+    if(keys.length===1) throw new TypeError('lost response');
+    return new Response(JSON.stringify({questions:[],provider:'none',model:'test',latencyMs:1}),{status:200,headers:{'Content-Type':'application/json'}});
+  }) as typeof fetch;
+  const input={actorId:'actor-1',promptText:'one intent',pathId:'path',subjectId:'subject'};
+  await assert.rejects(aiClient!.generateAssessment(input,'csrf'));
+  await aiClient!.generateAssessment(input,'csrf');
+  await aiClient!.generateAssessment(input,'csrf');
+  assert.ok(keys[0]);
+  assert.equal(keys[0],keys[1]);
+  assert.notEqual(keys[1],keys[2]);
+});
+
+test('generation explicit identity is sent with multipart file', { skip }, async (t) => {
+  const calls=stubJsonFetch(t);
+  await aiClient!.generateAssessment({requestId:'intent-1',file:new File(['test'],'test.pdf',{type:'application/pdf'})},'csrf');
+  assert.equal((calls[0].init?.body as FormData).get('requestId'),'intent-1');
+});
+
+test('proven no-dispatch error permits a new deliberate intent but never auto-retries', { skip }, async(t)=>{
+  const saved=new Map<string,string>();
+  const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
+  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:(key:string)=>saved.get(key)||null,setItem:(key:string,value:string)=>saved.set(key,value),removeItem:(key:string)=>saved.delete(key)}});
+  t.after(()=>{if(oldStorage) Object.defineProperty(globalThis,'sessionStorage',oldStorage);else Reflect.deleteProperty(globalThis,'sessionStorage');});
+  const previous=globalThis.fetch; t.after(()=>{globalThis.fetch=previous;});
+  const keys:string[]=[];
+  globalThis.fetch=(async (_input:RequestInfo|URL,init?:RequestInit)=>{
+    keys.push(JSON.parse(String(init?.body)).requestId);
+    return keys.length===1?new Response(JSON.stringify({code:'generation_not_dispatched',message:'busy'}),{status:503})
+      :new Response(JSON.stringify({questions:[],provider:'none',model:'fake',latencyMs:1}),{status:200});
+  }) as typeof fetch;
+  const input={actorId:'actor',promptText:'busy'};
+  await assert.rejects(aiClient!.generateAssessment(input,'csrf'));
+  assert.equal(keys.length,1);
+  await aiClient!.generateAssessment(input,'csrf');
+  assert.notEqual(keys[0],keys[1]);
+});

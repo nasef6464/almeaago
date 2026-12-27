@@ -29,6 +29,7 @@ import { StudentQuestionNotesPanel } from '../components/StudentQuestionNotesPan
 import { QuestionReviewDetailModal } from '../components/QuestionReviewDetailModal';
 import { WrittenQuestionUpdatePanel } from '../components/WrittenQuestionUpdatePanel';
 import type { QuestionFilters } from '../api/questionbank-client';
+import type { BookImportHandoff } from '../utils/questionBookHandoff';
 import { useQuestionBankList } from '../hooks/useQuestionBankList';
 import { useQuestionBankMutations } from '../hooks/useQuestionBankMutations';
 
@@ -77,6 +78,11 @@ export function QuestionBankAdminPage() {
 
   const [workspaceTab, setWorkspaceTab] = useState<QuestionFactoryWorkspaceTab>('bank');
   const [factoryOperation, setFactoryOperation] = useState<QuestionFactoryOperation>('create');
+  const bookScope = JSON.stringify([user?.id, list.filters.pathId, list.filters.subjectId, list.filters.collectionId]);
+  const [bookHandoff, setBookHandoff] = useState<{ scope: string; book: BookImportHandoff } | null>(null);
+  useEffect(() => {
+    setBookHandoff(null);
+  }, [bookScope]);
   const reviewReturnWorkflowStatusRef = useRef<QuestionFilters['workflowStatus']>('');
 
   if (authLoading) {
@@ -101,6 +107,7 @@ export function QuestionBankAdminPage() {
   }
 
   function openFactoryCreate() {
+    setBookHandoff(null);
     if (!mutations.showCreate) seedCreateScope();
     mutations.setShowCreate(true);
     setFactoryOperation('create');
@@ -117,6 +124,7 @@ export function QuestionBankAdminPage() {
 
   function toggleCollectionsPanel() {
     if (!isAdmin) return;
+    setBookHandoff(null);
     if (workspaceTab === 'collections' && list.showCollectionManager) {
       list.setShowCollectionManager(false);
       setWorkspaceTab('bank');
@@ -127,6 +135,7 @@ export function QuestionBankAdminPage() {
   }
 
   function selectWorkspaceTab(next: QuestionFactoryWorkspaceTab) {
+    if (next !== 'factory') setBookHandoff(null);
     if ((next === 'collections' || next === 'student-notes') && !isAdmin) return;
     if (next === 'collections' && !list.showCollectionManager) list.setShowCollectionManager(true);
     if (next === 'factory' && factoryOperation === 'create' && !mutations.showCreate) openFactoryCreate();
@@ -142,6 +151,7 @@ export function QuestionBankAdminPage() {
   }
 
   function selectFactoryOperation(next: QuestionFactoryOperation) {
+    if (next !== 'import') setBookHandoff(null);
     setFactoryOperation(next);
     if (next === 'create' && !mutations.showCreate) openFactoryCreate();
   }
@@ -276,9 +286,18 @@ export function QuestionBankAdminPage() {
         />
       ) : null}
 
-      {workspaceTab === 'factory' && factoryOperation === 'book' ? (
+      {workspaceTab === 'factory' && isAdmin && factoryOperation === 'book' ? (
         <Suspense fallback={<div role="status" className="rounded-2xl border border-emerald-200 bg-white p-4 text-sm font-bold text-emerald-800">جارٍ تحميل مصنع الكتب…</div>}>
-          <QuestionBookFactoryPanel onOpenImport={() => selectFactoryOperation('import')} />
+          <QuestionBookFactoryPanel
+            key={bookScope}
+            pathId={list.filters.pathId || ""}
+            subjectId={list.filters.subjectId || ""}
+            canOpenImport={Boolean(list.filters.pathId && list.filters.subjectId)}
+            onOpenImport={(book) => {
+              setBookHandoff({ scope: bookScope, book });
+              selectFactoryOperation('import');
+            }}
+          />
         </Suspense>
       ) : null}
 
@@ -425,7 +444,9 @@ export function QuestionBankAdminPage() {
 
       {workspaceTab === 'factory' && isAdmin && factoryOperation === 'import' && (
         <QuestionImportPanel
-          key={list.filters.collectionId || 'unscoped'}
+          key={bookScope}
+          bookHandoff={bookHandoff?.scope === bookScope ? bookHandoff.book : undefined}
+          onCancelBookHandoff={() => setBookHandoff(null)}
           collectionId={list.filters.collectionId}
           defaultPathId={list.filters.pathId}
           defaultSubjectId={list.filters.subjectId}

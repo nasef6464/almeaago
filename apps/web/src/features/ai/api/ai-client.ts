@@ -1,3 +1,4 @@
+import { generationIntent } from './generationIntent';
 import { apiFetch } from '../../../shared/api/http';
 import type {
   AiAdminCopilotResult,
@@ -59,7 +60,8 @@ const ASSESSMENT_GENERATION_TIMEOUT_MS = 120_000;
 
 export class AiRequestError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) { super(message); this.status = status; }
+  readonly code?: string;
+  constructor(message: string, status: number, code?: string) { super(message); this.status = status; this.code=code; }
 }
 
 async function request<T>(path: string, init: RequestInit = {}, signal?: AbortSignal, timeoutMs?: number): Promise<T> {
@@ -72,7 +74,7 @@ async function request<T>(path: string, init: RequestInit = {}, signal?: AbortSi
   if (!response.ok) {
     if (/\/credentials(?:\/|$)/.test(path)) throw new AiRequestError('تعذر تنفيذ طلب إدارة المفتاح', response.status);
     const body = await response.json().catch(() => ({ message: 'تعذر تنفيذ طلب الذكاء الاصطناعي' }));
-    throw new AiRequestError(body.message || 'تعذر تنفيذ طلب الذكاء الاصطناعي', response.status);
+    throw new AiRequestError(body.message || 'تعذر تنفيذ طلب الذكاء الاصطناعي', response.status, body.code);
   }
   return response.json() as Promise<T>;
 }
@@ -163,18 +165,21 @@ export const aiClient = {
     request<{ allowed: boolean }>('/api/v1/ai/generate-assessment/access', { cache: 'no-store' }, signal),
 
   generateAssessment: async (
-    input: { promptText?: string; schoolId?: string; pathId?: string; subjectId?: string; media?: { data: string; mimeType: string }; file?: File },
+    input: { actorId?: string; requestId?: string; promptText?: string; schoolId?: string; pathId?: string; subjectId?: string; media?: { data: string; mimeType: string }; file?: File },
     csrf: string,
     signal?: AbortSignal,
   ) => {
+    const intent = input.requestId ? { id: input.requestId, complete: () => {} } : await generationIntent(input);
+    try {
     if (input.file) {
       const formData = new FormData();
       formData.append('file', input.file);
+      if (intent.id) formData.append('requestId', intent.id);
       if (input.promptText) formData.append('prompt', input.promptText);
       if (input.schoolId) formData.append('schoolId', input.schoolId);
       if (input.pathId) formData.append('pathId', input.pathId);
       if (input.subjectId) formData.append('subjectId', input.subjectId);
-      return request<AiGenerateAssessmentResult>(
+      const result = await request<AiGenerateAssessmentResult>(
         '/api/v1/ai/generate-assessment',
         {
           method: 'POST',
@@ -186,8 +191,10 @@ export const aiClient = {
         signal,
         ASSESSMENT_GENERATION_TIMEOUT_MS,
       );
+      if (!signal?.aborted) intent.complete();
+      return result;
     }
-    return request<AiGenerateAssessmentResult>(
+    const result = await request<AiGenerateAssessmentResult>(
       '/api/v1/ai/generate-assessment',
       {
         method: 'POST',
@@ -196,6 +203,7 @@ export const aiClient = {
           'X-CSRF-Token': csrf,
         },
         body: JSON.stringify({
+          requestId: intent.id,
           promptText: input.promptText,
           schoolId: input.schoolId,
           pathId: input.pathId,
@@ -206,5 +214,13 @@ export const aiClient = {
       signal,
       ASSESSMENT_GENERATION_TIMEOUT_MS,
     );
+    if (!signal?.aborted) intent.complete();
+    return result;
+    } catch (err) {
+      // Server proved that no provider was contacted; only a later explicit
+      // user action can create a new intent. Never automatically retry.
+      if (err instanceof AiRequestError && err.code === 'generation_not_dispatched') intent.complete();
+      throw err;
+    }
   },
 };

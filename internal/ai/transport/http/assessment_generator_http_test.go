@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	aiapp "github.com/nasef6464/almeaago/internal/ai/application"
 	ai "github.com/nasef6464/almeaago/internal/ai/domain"
@@ -98,6 +99,9 @@ func TestGenerateAssessmentEndpoint_TeacherSuccess(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 OK for teacher, got %d (body: %s)", rec.Code, rec.Body.String())
 	}
+	if got := rec.Header().Get("Cache-Control"); got != "private, no-store" {
+		t.Fatalf("generation cache control: %q", got)
+	}
 }
 
 type generatorScopeStub struct {
@@ -188,5 +192,29 @@ func TestGenerateAssessmentAccessEndpoint(t *testing.T) {
 	adminHandler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"allowed":true`)) {
 		t.Fatalf("expected allowed=true for admin, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// These HTTP tests isolate transport from the separately tested real ledger.
+func (r repoWithGeminiStub) FindGeneration(context.Context, ai.GenerationRequest, time.Time) (ai.GenerationRecord, error) {
+	return ai.GenerationRecord{}, ai.ErrNotFound
+}
+func (r repoWithGeminiStub) ReserveGeneration(context.Context, ai.GenerationReservation) (bool, ai.GenerationRecord, error) {
+	return true, ai.GenerationRecord{}, nil
+}
+func (r repoWithGeminiStub) FinishGeneration(context.Context, ai.GenerationFinish) error { return nil }
+
+func TestGenerationErrorsReturnSafeStatus(t *testing.T) {
+	for _, c := range []struct {
+		err    error
+		status int
+	}{
+		{aiapp.ErrGenerationBudget, 429}, {aiapp.ErrGenerationPending, 409}, {aiapp.ErrGenerationUncertain, 409}, {aiapp.ErrGenerationOutput, 422}, {aiapp.ErrGenerationAttachment, 422}, {aiapp.ErrGenerationBusy, 503},
+	} {
+		rec := httptest.NewRecorder()
+		writeError(rec, c.err)
+		if rec.Code != c.status || rec.Body.Len() == 0 {
+			t.Fatalf("generation error %v: %d %s", c.err, rec.Code, rec.Body.String())
+		}
 	}
 }

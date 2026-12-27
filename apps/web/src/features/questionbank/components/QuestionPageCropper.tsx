@@ -32,12 +32,12 @@ export function QuestionPageCropper(props: QuestionPageCropProps) {
               disabled={disabled || cropping || pdfLoading}
               className="hidden"
               onChange={(e) => {
-                void openPageFile(e.target.files);
+                void openPageFile(e.target.files?.[0]);
                 e.target.value = '';
               }}
             />
           </label>
-          {pageUrl ? (
+          {pageUrl || pdfLoading || pdfPageCount > 0 ? (
             <button
               type="button"
               onClick={closePage}

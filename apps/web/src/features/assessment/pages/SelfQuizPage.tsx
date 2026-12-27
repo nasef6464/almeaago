@@ -1,4 +1,4 @@
-import { BankFilters, useBankCatalog } from '../../questionbank/components/BankFilters';
+import { BankFilters, useBankCatalogState } from '../../questionbank/components/BankFilters';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -26,7 +26,9 @@ export function SelfQuizPage() {
   const bankScope=`${path}:${subject}`;
   const bankID=bankChoice.scope===bankScope?bankChoice.id:'';
   const bankSurface=skills.length?'skills':'training';
-  const banks=useBankCatalog(path,subject,bankSurface);
+  const bankCatalog = useBankCatalogState(path, subject, bankSurface);
+  const bankUnavailable = Boolean(bankID && !bankCatalog.loading && !bankCatalog.error && !bankCatalog.items.some(bank => bank.id === bankID));
+  const bankBlocked = Boolean(bankID && (bankCatalog.loading || bankCatalog.error || bankUnavailable));
 
   const [count, setCount] = useState(Math.min(60, Math.max(params.has('collectionId')?1:5, Number(params.get('questionCount')) || 15)));
   const [minutes, setMinutes] = useState(Math.min(180, Math.max(5, Number(params.get('timeLimit')) || 20)));
@@ -67,8 +69,15 @@ export function SelfQuizPage() {
     return () => { active = false; };
   }, [user?.id]);
 
+  function chooseBank(id: string) {
+    autoStartRef.current = true; // Explicit selection or cancellation must not trigger a deferred automatic start.
+    setBankChoice({ scope: bankScope, id });
+    setError('');
+    if (!id) setCount(value => Math.max(5, value));
+  }
+
   const start = async () => {
-    if (!user || busy) return;
+    if (!user || busy || bankBlocked) return;
     if (evidence !== 'assessment' && skills.length === 0) { setError('اختر مهارة واحدة على الأقل للاختبار الموجّه.'); return; }
     const settings = { ...(bankID?{collectionId:bankID,collectionSurface:bankSurface}:{}), pathId: path, subjectId: subject, sectionId: section, skillIds: skills, difficulty, questionType, evidenceType: evidence, questionCount: count, timeLimitMinutes: minutes };
     const fingerprint = JSON.stringify([user.id, settings]);
@@ -94,7 +103,7 @@ export function SelfQuizPage() {
   };
 
   useEffect(() => {
-    if (params.get('autostart') === '1' && params.get('mode') === 'self' && !loading && user && !autoStartRef.current) {
+    if (params.get('autostart') === '1' && params.get('mode') === 'self' && !loading && user && !bankBlocked && !autoStartRef.current) {
       autoStartRef.current = true;
       void start();
     }
@@ -114,16 +123,24 @@ export function SelfQuizPage() {
         {section && <div className="flex items-center justify-between gap-3 rounded-xl bg-indigo-50 px-4 py-3 text-sm font-bold text-indigo-800"><span>القسم: {taxonomy.sections?.find(item => item.id === section)?.name || 'القسم المحدد'}</span><button type="button" onClick={() => { setSection(''); setSkills([]); }} className="text-xs underline">إزالة تحديد القسم</button></div>}
         {evidence !== 'assessment' && <div className="rounded-2xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm font-bold text-indigo-800">اختبار موجّه للمهارات المحددة؛ تُختار الأسئلة من نفس نطاقها.</div>}
         <div className="grid md:grid-cols-2 gap-4">
-          <label className="text-xs font-bold text-gray-700">المسار<select value={path} onChange={e => { setPath(e.target.value); setSubject(''); setSection(''); setSkills([]); }} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="">كل المسارات</option>{taxonomy.paths.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label className="text-xs font-bold text-gray-700">المادة<select value={subject} onChange={e => { setSubject(e.target.value); setSection(''); setSkills([]); }} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="">كل المواد</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="text-xs font-bold text-gray-700">المسار<select value={path} onChange={e => { setPath(e.target.value); setSubject(''); setSection(''); setSkills([]); chooseBank(''); }} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="">كل المسارات</option>{taxonomy.paths.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label className="text-xs font-bold text-gray-700">المادة<select value={subject} onChange={e => { setSubject(e.target.value); setSection(''); setSkills([]); chooseBank(''); }} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="">كل المواد</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label className="text-xs font-bold text-gray-700">عدد الأسئلة<input type="number" min={bankID ? 1 : 5} max={60} value={count} onChange={e => setCount(Math.max(bankID ? 1 : 5, Math.min(60, Number(e.target.value) || (bankID ? 1 : 5))))} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg" /></label>
           <label className="text-xs font-bold text-gray-700">الوقت (بالدقائق)<input type="number" min={5} max={180} value={minutes} onChange={e => setMinutes(Math.max(5, Math.min(180, Number(e.target.value) || 5)))} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg" /></label>
           <label className="text-xs font-bold text-gray-700">نوع الأسئلة<select value={questionType} onChange={e => setQuestionType(e.target.value)} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="all">الكل</option><option value="mcq">اختيار من متعدد</option><option value="true_false">صح / خطأ</option></select></label>
         </div>
         <SelfQuizSkillPicker skills={scopedSkills} sections={taxonomy.sections || []} selected={skills} onChange={setSkills} />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">{([['easy','سهل'],['medium','متوسط'],['hard','صعب']] as const).map(([value,label]) => <button key={value} type="button" onClick={() => setDifficulty(value)} className={`p-4 rounded-xl border-2 font-bold ${difficulty === value ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-700'}`}>{label}</button>)}</div>
-        <BankFilters banks={banks} value={bankID} onChange={id=>setBankChoice({scope:bankScope,id})} label="اختر بنك التدريب"/>
-        {!loading && !user ? <Link to="/login" className="block rounded-xl bg-indigo-600 px-4 py-4 text-center text-lg font-bold text-white">سجل الدخول لبدء الاختبار</Link> : <button type="button" disabled={loading || busy} onClick={() => void start()} className="w-full rounded-xl bg-indigo-600 px-4 py-4 text-lg font-bold text-white disabled:opacity-50">{busy ? 'جارٍ إعداد الاختبار...' : 'ابدأ الاختبار الذاتي الآن'}</button>}
+        {bankCatalog.loading && <p role="status" className="text-sm text-slate-600">جارٍ تحميل بنوك التدريب…</p>}
+        {bankCatalog.error && <div role="alert" className="rounded-xl border border-amber-200 p-3 text-sm">
+          تعذر تحميل البنوك. <button type="button" className="font-bold underline" onClick={bankCatalog.retry}>إعادة المحاولة</button>
+        </div>}
+        {bankUnavailable && <div role="alert" className="rounded-xl border border-amber-200 p-3 text-sm">
+          البنك المحدد غير متاح لنطاق المهارات الحالي. اختر بنكًا متاحًا أو ألغِ اختياره.
+        </div>}
+        {bankBlocked && <button type="button" className="rounded-lg border px-4 py-2 text-sm font-bold" onClick={() => chooseBank('')}>إلغاء اختيار البنك</button>}
+        <BankFilters banks={bankCatalog.items} value={bankID} onChange={chooseBank} label="اختر بنك التدريب"/>
+        {!loading && !user ? <Link to="/login" className="block rounded-xl bg-indigo-600 px-4 py-4 text-center text-lg font-bold text-white">سجل الدخول لبدء الاختبار</Link> : <button type="button" disabled={loading || busy || bankBlocked} onClick={() => void start()} className="w-full rounded-xl bg-indigo-600 px-4 py-4 text-lg font-bold text-white disabled:opacity-50">{busy ? 'جارٍ إعداد الاختبار...' : 'ابدأ الاختبار الذاتي الآن'}</button>}
       </div>}
     </div>
   </main>;
