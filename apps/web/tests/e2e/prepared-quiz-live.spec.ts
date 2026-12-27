@@ -845,6 +845,35 @@ test('شراء باقة الدورات يفتح اختبار الدرس بعد �
   await expect(page.getByRole('heading',{name:'سؤال تجريبي'})).toBeVisible();
 });
 
+// This real pinned fixture contains four short numeric choices. Assert that the
+// layout uses the available room without wrapping/clipping the choice text.
+async function assertShortNumericChoices(page: Page, grid: Locator, width: number, columns: number) {
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const tiles = grid.locator(':scope > *');
+  await expect(tiles).toHaveCount(4);
+  for (const value of ['٥ م/ث', '١٠ م/ث', '١٥ م/ث', '٢٠ م/ث']) {
+    await expect(grid.getByText(value, { exact: true })).toBeVisible();
+  }
+  await expect.poll(() => grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(columns);
+  await expect.poll(() => grid.evaluate(node => {
+    const gridBox = node.getBoundingClientRect();
+    const boxes = [...node.children].map(tile => tile.getBoundingClientRect());
+    const rows = new Set(boxes.map(box => Math.round(box.top))).size;
+    const readable = [...node.children].every(tile => {
+      const box = tile.getBoundingClientRect();
+      const text = tile.querySelector('.choice-fit-text');
+      if (!text) return false;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const glyphs = [...range.getClientRects()];
+      return glyphs.length > 0 && glyphs.every(rect => rect.left >= box.left - 1 && rect.right <= box.right + 1 && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1) &&
+        Math.max(...glyphs.map(rect => rect.bottom)) - Math.min(...glyphs.map(rect => rect.top)) <= Math.max(...glyphs.map(rect => rect.height)) + 1;
+    });
+    return { rows, readable, inside: boxes.every(box => box.width > 0 && box.height > 0 && box.left >= gridBox.left - 1 && box.right <= gridBox.right + 1) };
+  })).toEqual({ rows: 4 / columns, readable: true, inside: true });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+}
+
 test('Question notes and learner review layout on real Go and PostgreSQL', async ({ page, browser, baseURL }) => {
   test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_QUESTION_NOTES !== '1', 'requires isolated question note fixtures');
   const baseline = process.env.PREPARED_QUESTION_NOTES_BASELINE === '1';
@@ -871,9 +900,10 @@ test('Question notes and learner review layout on real Go and PostgreSQL', async
   await expect.poll(() => attemptImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(400);
   if (!baseline) {
     const grid = attemptCard.getByRole('group', { name: 'الاختيارات' });
-    for (const [width, count] of [[390, 2], [650, 2], [820, 2], [1100, 4], [1440, 4]]) {
+    for (const [width, count] of [[390, 2], [650, 2], [820, 4], [1100, 4], [1440, 4]]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect.poll(() => grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(count);
+      await assertShortNumericChoices(page, grid, width, count);
+      if (screenshots) await page.screenshot({ path: `${screenshots}/after-attempt-${width}.png`, fullPage: true, animations: 'disabled' });
     }
   }
   await page.getByRole('button', { name: /٥ م\/ث$/ }).first().click();
@@ -887,14 +917,14 @@ test('Question notes and learner review layout on real Go and PostgreSQL', async
   await expect.poll(() => reviewImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(400);
   await expect(card.getByRole('heading', { name: baseline ? `LIVE-Q · ${stem}` : stem, exact: true })).toBeVisible();
   if (!baseline) await expect(card).not.toContainText(/LIVE-Q|742|سؤال 1/);
-  for (const [width, height, count] of [[390, 844, 2], [820, 1180, 2], [1440, 900, 4]]) {
+  for (const [width, height, count] of [[390, 844, 2], [820, 1180, 4], [1440, 900, 4]]) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => document.fonts.ready.then(() => true));
     expect(await card.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     if (!baseline) {
       const grid = card.getByRole('group', { name: 'الاختيارات' });
-      await expect.poll(() => grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(count);
+      await assertShortNumericChoices(page, grid, width, count);
     }
     if (screenshots) await page.screenshot({ path: `${screenshots}/${baseline ? 'before' : 'after'}-review-${width}.png`, fullPage: true, animations: 'disabled' });
   }
@@ -1047,12 +1077,14 @@ async function assertLearnerGrid(page: Page, scope: Locator, testInfo: TestInfo,
   }
   for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
     await page.setViewportSize({ width, height });
-    await expect.poll(() => grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width === 1440 ? 4 : 2);
+    await assertShortNumericChoices(page, grid, width, width === 390 ? 2 : 4);
     await expect.poll(() => tiles.evaluateAll(els => {
       const boxes = els.map(el => el.getBoundingClientRect());
-      return boxes.every(box => Math.abs(box.width - boxes[0]!.width) < 1 && Math.abs(box.height - boxes[0]!.height) < 1);
+      // Correct-answer feedback may grow a row. Equal widths and aligned
+      // heights within each row matter; different rows need not match.
+      return boxes.every(box => Math.abs(box.width - boxes[0]!.width) < 1 &&
+        boxes.filter(other => Math.abs(other.top - box.top) < 1).every(other => Math.abs(other.height - box.height) < 1));
     })).toBe(true);
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await scope.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`), animations: 'disabled' });
   }
 }

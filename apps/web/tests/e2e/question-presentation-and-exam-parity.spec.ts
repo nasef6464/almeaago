@@ -143,6 +143,14 @@ test.describe('Question Presentation & Image Display Parity', () => {
     await expect(page.getByText('صورة السؤال المعتمدة:')).toBeVisible();
     const detailImage = page.locator('article img[alt="TAH-PHYS-01"]').nth(1);
     await expect(detailImage).toBeVisible();
+    const learnerPreview = page.locator('.learner-question-preview');
+    await expect(learnerPreview.getByText('صورة السؤال المعتمدة:')).toHaveCount(0);
+    await expect(learnerPreview.locator('img[alt="TAH-PHYS-01"]')).toHaveCount(1);
+    await expect.poll(()=>detailImage.evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(600);
+    await detailImage.click();
+    await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toHaveCount(0);
 
     // Capture visual screenshot
     await page.screenshot({

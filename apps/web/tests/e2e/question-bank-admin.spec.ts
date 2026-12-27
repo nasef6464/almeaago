@@ -147,7 +147,18 @@ test('review phone preview simulates a phone on a wide screen', async ({page})=>
   await page.goto('/admin-dashboard/questions');
   await page.getByRole('button',{name:'فتح',exact:true}).first().click();
   await expect(page.getByText('معاينة كما يراها الطالب')).toBeVisible();
+  const pendingCaption=page.getByText('صورة النسخة الحالية (غير معتمدة):',{exact:true});
+  await expect(pendingCaption).toBeVisible();
+  await expect(page.getByText('صورة السؤال المعتمدة:',{exact:true})).toHaveCount(0);
   const preview = page.locator('[data-preview-width]');
+  await expect(preview.getByText('صورة النسخة الحالية (غير معتمدة):')).toHaveCount(0);
+  const stemImage=preview.locator('.learner-stem-figure img');
+  await expect(stemImage).toHaveCount(1);
+  await expect.poll(()=>stemImage.evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(300);
+  await stemImage.click();
+  await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toHaveCount(0);
   const stemLayout = preview.locator('.learner-stem-layout');
   const grid = preview.locator('.automatic-choice-grid');
   const columns = () => grid.evaluate(el=>getComputedStyle(el).getPropertyValue('--automatic-choice-columns').trim());
