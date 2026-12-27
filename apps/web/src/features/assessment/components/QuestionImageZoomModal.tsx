@@ -16,6 +16,7 @@ export const QuestionImageZoomModal: React.FC<QuestionImageZoomModalProps> = ({
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0, initialPosX: 0, initialPosY: 0 });
+  const pinchRef = useRef<{ distance: number; scale: number } | null>(null);
 
   // Reset transform when new image opens
   useEffect(() => {
@@ -96,7 +97,11 @@ export const QuestionImageZoomModal: React.FC<QuestionImageZoomModalProps> = ({
 
   // Touch drag handlers
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    if (e.touches.length === 1) {
+    if (e.touches.length === 2) {
+      const [a, b] = [e.touches[0], e.touches[1]];
+      pinchRef.current = { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), scale };
+      setIsDragging(false);
+    } else if (e.touches.length === 1) {
       setIsDragging(true);
       dragStartRef.current = {
         x: e.touches[0].clientX,
@@ -105,9 +110,17 @@ export const QuestionImageZoomModal: React.FC<QuestionImageZoomModalProps> = ({
         initialPosY: position.y,
       };
     }
-  }, [position]);
+  }, [position, scale]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    if (e.touches.length === 2 && pinchRef.current) {
+      const [a, b] = [e.touches[0], e.touches[1]];
+      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (pinchRef.current.distance > 0) {
+        setScale(Math.min(Math.max(pinchRef.current.scale * (distance / pinchRef.current.distance), 0.5), 3.5));
+      }
+      return;
+    }
     if (!isDragging || e.touches.length !== 1) return;
     const deltaX = e.touches[0].clientX - dragStartRef.current.x;
     const deltaY = e.touches[0].clientY - dragStartRef.current.y;
@@ -117,8 +130,9 @@ export const QuestionImageZoomModal: React.FC<QuestionImageZoomModalProps> = ({
     });
   }, [isDragging]);
 
-  const handleTouchEnd = useCallback(() => {
-    setIsDragging(false);
+  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
+    if (e.touches.length < 2) pinchRef.current = null;
+    if (e.touches.length === 0) setIsDragging(false);
   }, []);
 
   // Keyboard shortcut listener
@@ -181,7 +195,7 @@ export const QuestionImageZoomModal: React.FC<QuestionImageZoomModalProps> = ({
 
       {/* Main Canvas Viewport */}
       <div
-        className={`flex-1 relative overflow-hidden flex items-center justify-center p-2 sm:p-6 ${
+        className={`flex-1 relative overflow-hidden touch-none flex items-center justify-center p-2 sm:p-6 ${
           isDragging ? 'cursor-grabbing' : scale > 1 ? 'cursor-grab' : 'cursor-zoom-in'
         }`}
         onWheel={handleWheel}
@@ -205,11 +219,8 @@ export const QuestionImageZoomModal: React.FC<QuestionImageZoomModalProps> = ({
             <img loading="lazy" decoding="async"
               src={imageUrl}
               alt={altText}
-              className="max-h-[65vh] sm:max-h-[72vh] md:max-h-[76vh] w-auto max-w-[90vw] object-contain rounded-xl select-none"
-              style={{
-                minWidth: 'min(100%, 380px)',
-                imageRendering: 'auto',
-              }}
+              className="max-h-[65dvh] sm:max-h-[72dvh] md:max-h-[76dvh] w-auto max-w-[calc(100vw-3rem)] object-contain rounded-xl select-none"
+              style={{ imageRendering: 'auto' }}
               draggable={false}
               referrerPolicy="no-referrer"
             />

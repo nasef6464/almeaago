@@ -7,6 +7,7 @@ interface QuestionFactoryWorkspaceNavProps {
   activeTab: QuestionFactoryWorkspaceTab;
   isAdmin: boolean;
   pendingReview?: number | null;
+  disabled?: boolean;
   onChange: (tab: QuestionFactoryWorkspaceTab) => void;
 }
 
@@ -22,12 +23,13 @@ export function QuestionFactoryWorkspaceNav({
   activeTab,
   isAdmin,
   pendingReview = null,
+  disabled = false,
   onChange,
 }: QuestionFactoryWorkspaceNavProps) {
   const visibleTabs = TAB_META.filter((tab) => !('adminOnly' in tab) || !tab.adminOnly || isAdmin);
 
   function moveTabFocus(event: KeyboardEvent<HTMLDivElement>) {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    if (disabled || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     const index = visibleTabs.findIndex((tab) => tab.id === activeTab);
     const delta = event.key === 'ArrowRight' ? -1 : 1;
@@ -50,6 +52,7 @@ export function QuestionFactoryWorkspaceNav({
               id={`question-factory-tab-${tab.id}`}
               type="button"
               role="tab"
+              disabled={disabled}
               aria-selected={selected}
               aria-controls="question-factory-workspace-panel"
               tabIndex={selected ? 0 : -1}

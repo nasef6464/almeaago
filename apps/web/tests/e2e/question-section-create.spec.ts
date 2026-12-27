@@ -33,6 +33,6 @@ test('question creation clears a section when the subject changes and sends the 
   await page.getByRole('button', { name: 'حفظ السؤال كمسودة' }).click();
   await expect.poll(() => payload?.sectionId).toBe('sec2');
   expect(payload.version.subjectId).toBe('s2');
-  await expect(page.getByText('تم حفظ السؤال الجديد كمسودة معتمدة.')).toBeVisible();
+  await expect(page.getByText('تم إنشاء السؤال كمسودة بإصدار أول.')).toBeVisible();
   expect(pageErrors).toEqual([]);
 });

@@ -103,6 +103,10 @@ test('admin downloads a complete AI export ZIP with real taxonomy, schema and a 
   expect(text('validate-package.mjs')).toContain('export function validatePackage');
   expect(text('local-agent.mjs')).toContain('export function validatePackage');
   expect(text('README_AR.md')).toContain('--offline');
+  expect(text('README_AR.md')).toContain('كل اختيار في حقل مستقل');
+  expect(text('README_AR.md')).toContain('لا تدمج السؤال والاختيارات في صورة واحدة');
+  expect(text('AGENTS.md')).toContain('never add manual option letters');
+  expect(JSON.parse(text('rendering-rules.json')).rules.join(' ')).toContain('automatically');
   await expect(page.getByText('التأليف المحلي بدون اشتراك إضافي (اختياري)')).toBeVisible();
   expect(JSON.parse(text('question-factory-kit.json')).schemaVersion).toBe('almeaa-question-factory-kit/v2');
 

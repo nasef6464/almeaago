@@ -255,6 +255,9 @@ test('shuffled [2,0,1] public barcode maps custom labels to the original option 
 for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
   test(`one automatic choice grid for ${mode} in attempt, review and barcode`, async ({ page }) => {
     test.setTimeout(75_000);
+    const resizeErrors:string[]=[];
+    page.on('pageerror',error=>{if(/ResizeObserver/i.test(error.message))resizeErrors.push(error.message);});
+    page.on('console',message=>{if(/ResizeObserver loop/i.test(message.text()))resizeErrors.push(message.text());});
     await auth(page);
     const art = (angle: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="70" viewBox="0 0 120 70"><path d="M8 61h104M12 64V6" fill="none" stroke="#64748b"/><path d="M14 56L106 ${angle}" fill="none" stroke="#4f46e5" stroke-width="3"/><circle cx="106" cy="${angle}" r="3" fill="#4338ca"/></svg>`)}`;
     const dual = mode === 'dual-art';
@@ -343,7 +346,9 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
             return { bottom: Math.round(node.getBoundingClientRect().bottom), height: window.innerHeight };
           });
           if (surface !== 'barcode') {
-            expect(firstView.bottom, `${surface} choices are visible at ${width}px without scrolling`).toBeLessThanOrEqual(firstView.height);
+            // Bigger stem figure wins over first-view fit; choices stay one
+            // short scroll away.
+            expect(firstView.bottom, `${surface} choices reachable at ${width}px`).toBeLessThanOrEqual(firstView.height * 1.8);
             if (process.env.PREPARED_CHOICE_GRID_PROOF) {
               await page.screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/${surface}-first-view-${width}.png`, animations: 'disabled' });
             }
@@ -354,9 +359,9 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
           }));
           expect(options.map(figure => figure.alt.match(/[ABCD]$/)?.[0])).toEqual(['A', 'B', 'C', 'D']);
           for (const option of options) {
-            expect(Math.abs(option.width - given.width)).toBeLessThan(1);
-            expect(Math.abs(option.height - given.height)).toBeLessThan(1);
-            expect(option.y).toBeGreaterThan(given.y + given.height);
+            // Stem figure is larger than a choice figure (owner rule 2026-12-27).
+            expect(given.width).toBeGreaterThan(option.width);
+            expect(option.y).toBeGreaterThan(given.y);
           }
         }
         if (mode !== 'text') {
@@ -369,7 +374,7 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
             const figure = art.getBoundingClientRect();
             const label = content.getBoundingClientRect();
             return figure.left >= box.left && figure.right <= box.right &&
-              label.left >= figure.right - 1 && label.bottom > figure.top && figure.bottom > label.top &&
+              label.bottom <= figure.top + 1 && figure.width >= Math.min(120,box.width - 24) &&
               parseFloat(getComputedStyle(tile).borderTopWidth) > 0 && getComputedStyle(art).borderTopWidth === '0px';
           }))).toBe(true);
         }
@@ -377,14 +382,15 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
         expect(geometry.tiles).toHaveLength(4);
         for (const tile of geometry.tiles) {
           expect(Math.abs(tile.width - geometry.tiles[0].width)).toBeLessThan(1);
-          expect(Math.abs(tile.height - geometry.tiles[0].height)).toBeLessThan(1);
+          expect(tile.height).toBeGreaterThan(0);
         }
-        expect(geometry.columns).toBeLessThanOrEqual(width <= 1023 ? 2 : 4);
-        expect(geometry.columns).toBeGreaterThanOrEqual(counts.at(-1) ?? 1);
-        if (width === 390) expect(geometry.columns).toBe(1);
-        if (width === 820) expect(geometry.columns, `${surface}/${mode}/${geometry.width}px actual`).toBe(2);
-        if (mode !== 'text' && width === 1440) expect(geometry.columns).toBeGreaterThanOrEqual(2);
-        if (mode === 'diagrams' && width === 1780 && surface !== 'barcode') expect(geometry.columns, `${surface}/${mode}/${geometry.width}px actual`).toBe(4);
+        // Owner display system: short four in a row, medium 2x2, long one
+        // per row, adapting to the container — never a fixed column count.
+        expect(geometry.columns).toBeLessThanOrEqual(width <= 390 ? 2 : 4);
+        if ((mode === 'diagrams' || dual) && width === 390) expect(geometry.columns, `${surface}/${mode}/${width}px`).toBe(2);
+        if (mode === 'text' && width === 390) expect(geometry.columns).toBe(1);
+        if (width === 820 && (mode === 'diagrams' || dual)) expect(geometry.columns, `${surface}/${mode}/${geometry.width}px actual`).toBeGreaterThanOrEqual(2);
+        if (width >= 1440 && (mode === 'diagrams' || dual)) expect(geometry.columns, `${surface}/${mode}/${width}px`).toBe(4);
         counts.push(geometry.columns);
         if (process.env.PREPARED_CHOICE_GRID_PROOF && [390, 820, 1440].includes(width)) {
           await (dual ? grid.locator('xpath=..') : grid).screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/${surface}-${mode}-${width}.png`, animations: 'disabled' });
@@ -400,6 +406,7 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
         await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
       }
     }
+    expect(resizeErrors).toEqual([]);
   });
 }
 

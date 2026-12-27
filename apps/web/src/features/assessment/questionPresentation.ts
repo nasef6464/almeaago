@@ -1,7 +1,7 @@
 import { normalizeQuestionHtml } from '../../lib/questionHtml';
 import { splitMathSegments } from '../../lib/questionMath';
 
-export { assessmentOptionLabel, optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText, resolveMathDirection, pathPresentation } from '../../shared/questionPresentation';
+export { assessmentOptionLabel, optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText, resolveMathDirection, pathPresentation, stripDuplicateOptionLabel } from '../../shared/questionPresentation';
 
 // Single shared display path for student/review/public screens and admin previews.
 export const formatQuestionHtmlForDisplay = (value?: string | null): string => normalizeQuestionHtml(value);

@@ -15,9 +15,8 @@ import {
 } from 'lucide-react';
 import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhiteboardCanvas';
 import { StepSolutionPlayer } from '../components/whiteboard/StepSolutionPlayer';
-import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
+import { ClassroomQuestionContent } from '../components/ClassroomQuestionContent';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionLabels, showOptionText } from '../../../shared/questionPresentation';
 
 
 export function ClassroomStudentPage() {
@@ -320,80 +319,9 @@ export function ClassroomStudentPage() {
                       )}
                     </div>
 
-                    {q.passage ? (
-                      <QuestionRichContent
-                        as="div"
-                        value={q.passage}
-                        mathDirection={presentation?.mathDirection}
-                        className="mt-3 rounded-2xl border border-slate-100 bg-slate-50 p-3 text-right text-xs font-bold leading-7 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
-                      />
-                    ) : null}
-                    {q.imageAssetId ? (
-                      <div className="mt-3">
-                        <QuestionAssetImage assetId={q.imageAssetId} alt={q.imageAlt || 'صورة السؤال'} />
-                      </div>
-                    ) : null}
-                    <QuestionRichContent
-                      as="div"
-                      value={q.text || q.imageAlt || 'سؤال بصري'}
-                      mathDirection={presentation?.mathDirection}
-                      className="mt-3 text-lg font-black leading-8 text-slate-900 dark:text-white sm:text-xl"
-                    />
-
-                    <div className="mt-6 grid gap-3">
-                      {q.options.map((o) => {
-                        const isSelected = q.selectedOptionIndex === o.index;
-                        const isCorrect = q.revealed && q.correctOptionIndex === o.index;
-                        const isWrong = q.revealed && isSelected && !isCorrect;
-                        const labelsVisible = showOptionLabels(presentation, q.optionsEmbeddedInImage);
-                        const textVisible = showOptionText(presentation, q.optionsEmbeddedInImage);
-
-                        return (
-                          <button
-                            key={o.index}
-                            type="button"
-                            aria-pressed={isSelected}
-                            data-testid={`classroom-answer-${q.ordinal}-${o.index}`}
-                            disabled={q.revealed || challengeClosed || remaining === 0 || action !== ''}
-                            onClick={() => void answer(q.ordinal, o.index)}
-                            className={`flex items-center justify-between rounded-2xl border-2 p-4 text-right font-black transition disabled:cursor-default ${
-                              isCorrect
-                                ? 'border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200'
-                                : isWrong
-                                ? 'border-rose-400 bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200'
-                                : isSelected
-                                ? 'border-indigo-600 bg-indigo-50 text-indigo-900 shadow-sm dark:bg-indigo-950/50 dark:text-indigo-200'
-                                : 'border-slate-100 bg-white hover:border-indigo-200 dark:border-slate-800 dark:bg-slate-900 text-slate-800 dark:text-slate-200'
-                            }`}
-                          >
-                            <div className="flex items-center gap-3">
-                              {labelsVisible ? (
-                                <span
-                                  className={`flex h-8 w-8 items-center justify-center rounded-xl text-xs font-black ${
-                                    isSelected
-                                      ? 'bg-indigo-600 text-white'
-                                      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                                  }`}
-                                >
-                                  {optionLabel(o.index, presentation, o.text)}
-                                </span>
-                              ) : null}
-                              {textVisible ? (
-                                <QuestionRichContent
-                                  className="text-sm"
-                                  value={o.text || `الخيار ${o.index + 1}`}
-                                  mathDirection={presentation?.mathDirection}
-                                />
-                              ) : null}
-                            </div>
-
-                            {action === `${q.ordinal}:${o.index}` && (
-                              <Loader2 className="animate-spin text-indigo-600" size={18} />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <ClassroomQuestionContent key={`${sessionId}:${q.questionId}:${q.questionVersion}:${q.ordinal}`}
+                      question={q} action={action} disabled={challengeClosed || remaining === 0}
+                      answer={(index) => void answer(q.ordinal, index)} />
 
                     {q.revealed ? (
                       <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">

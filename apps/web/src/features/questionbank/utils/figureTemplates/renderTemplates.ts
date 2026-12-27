@@ -21,7 +21,7 @@ export interface FigureSvgDeps {
 const INK = '#0f172a';
 const MUTED = '#475569';
 const ACCENT = '#2563eb';
-const GRID = '#e2e8f0';
+const GRID = '#94a3b8';
 const XSS_LABEL_RE = /<[a-z/!?]|javascript:|vbscript:|\bon[a-z]+\s*=|data\s*:\s*(?:text\/html|image\/svg\+xml)/i;
 
 function assertSafeText(value: FigureLabelValue | undefined, context: string): string {
@@ -57,11 +57,43 @@ function svgText(x: number, y: number, value: FigureLabelValue | undefined, opts
   const weight = opts.weight ?? 'normal';
   const fill = opts.fill ?? INK;
   const anchor = opts.anchor ?? 'middle';
-  return `<text x="${x}" y="${y}" font-family="Tajawal, sans-serif" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}" dominant-baseline="middle">${escaped}</text>`;
+  return `<text x="${x}" y="${y}" font-family="Tajawal, sans-serif" font-size="${size}" font-weight="${weight}" fill="${fill}" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke fill" text-anchor="${anchor}" dominant-baseline="middle">${escaped}</text>`;
+}
+
+// A coordinate tuple is intrinsically LTR even next to an Arabic point
+// label. Isolate each run so bidi cannot swap the x and y values visually.
+function svgPointCoordinates(px: number, py: number, label: string, x: number, y: number): string {
+  const name = assertSafeText(label, 'axes.point.label');
+  const tuple = assertSafeText(`(${x}, ${y})`, 'axes.point.coordinates');
+  const labelRun = name ? `<tspan direction="rtl" unicode-bidi="isolate">${name}</tspan> ` : '';
+  return `<text x="${px}" y="${py}" font-family="Tajawal, sans-serif" font-size="13" font-weight="bold" fill="${INK}" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke fill" text-anchor="middle" dominant-baseline="middle" direction="ltr" unicode-bidi="isolate">${labelRun}<tspan direction="ltr" unicode-bidi="isolate">${tuple}</tspan></text>`;
 }
 
 function arrowMarkerDef(id = 'arrow', color = INK): string {
-  return `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="${color}"/></marker>`;
+  return `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="${color}" stroke="#ffffff" stroke-width="1.1" stroke-linejoin="round" paint-order="stroke fill"/></marker>`;
+}
+
+// The source is produced exclusively by the templates below. Put a thin
+// light outline behind dark/blue semantic strokes, not around the canvas.
+// Preserve authored fill/geometry and avoid duplicating arrow markers.
+function contrastGeometry(body: string): string {
+  return body.replace(/<(?:line|polyline|polygon|circle|rect|path)\b[^>]*\/>/g, (shape) => {
+    const stroke = /stroke="(#[a-f0-9]{6})"/i.exec(shape);
+    const width = /stroke-width="([0-9.]+)"/.exec(shape);
+    if (stroke && width && stroke[1] !== GRID) {
+      const halo = shape
+        .replace(/fill="[^"]*"/g, 'fill="none"')
+        .replace(/fill-opacity="[^"]*"/g, '')
+        .replace(/stroke="#[a-f0-9]{6}"/i, 'stroke="#ffffff"')
+        .replace(/stroke-width="[0-9.]+"/, 'stroke-width="' + (Number(width[1]) + 2.6) + '"')
+        .replace(/marker-(?:start|end)="[^"]*"/g, '');
+      return halo + shape;
+    }
+    if (!stroke && /^<circle\b/.test(shape) && /fill="(?:#0f172a|#2563eb)"/.test(shape)) {
+      return shape.replace('/>', ' stroke="#ffffff" stroke-width="2.2" paint-order="stroke fill"/>');
+    }
+    return shape;
+  });
 }
 
 function wrapSvg(width: number, height: number, defs: string, body: string, title?: string): string {
@@ -69,7 +101,7 @@ function wrapSvg(width: number, height: number, defs: string, body: string, titl
   const h = Math.max(100, Math.round(height));
   const titleEl = title ? `<title>${assertSafeText(title, 'title')}</title>` : '';
   const defsEl = defs ? `<defs>${defs}</defs>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${titleEl}${defsEl}<rect x="0" y="0" width="${w}" height="${h}" rx="12" fill="#ffffff" stroke="${GRID}" stroke-width="1"/>${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${titleEl}${defsEl}${contrastGeometry(body)}</svg>`;
 }
 
 function renderTriangle(spec: TriangleTemplateSpec): string {
@@ -81,7 +113,7 @@ function renderTriangle(spec: TriangleTemplateSpec): string {
   const C = { x: w * 0.18, y: h * 0.8 };
   const rightMark = spec.rightAngle ? `<polyline points="${B.x - 16},${B.y} ${B.x - 16},${B.y - 16} ${B.x},${B.y - 16}" fill="none" stroke="${ACCENT}" stroke-width="1.8"/>` : '';
   const parts = [
-    `<polygon points="${A.x},${A.y} ${B.x},${B.y} ${C.x},${C.y}" fill="#eff6ff" fill-opacity="0.45" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
+    `<polygon points="${A.x},${A.y} ${B.x},${B.y} ${C.x},${C.y}" fill="#93c5fd" fill-opacity="0.45" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
     rightMark,
     svgText(A.x, A.y - 14, vA, { weight: 'bold', fill: ACCENT, context: 'triangle.vertexA' }),
     svgText(B.x + 14, B.y + 8, vB, { weight: 'bold', fill: ACCENT, context: 'triangle.vertexB' }),
@@ -106,8 +138,8 @@ function renderCircle(spec: CircleTemplateSpec): string {
   const sx = cx + r * Math.cos(angleRad);
   const sy = cy + r * Math.sin(angleRad);
   const parts = [
-    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#eff6ff" fill-opacity="0.35" stroke="${INK}" stroke-width="2.2"/>`,
-    spec.centralAngleLabel !== undefined ? `<path d="M ${cx} ${cy} L ${cx + r} ${cy} A ${r} ${r} 0 0 0 ${sx.toFixed(1)} ${sy.toFixed(1)} Z" fill="#dbeafe" fill-opacity="0.65" stroke="${ACCENT}" stroke-width="1.8"/>` : '',
+    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#93c5fd" fill-opacity="0.35" stroke="${INK}" stroke-width="2.2"/>`,
+    spec.centralAngleLabel !== undefined ? `<path d="M ${cx} ${cy} L ${cx + r} ${cy} A ${r} ${r} 0 0 0 ${sx.toFixed(1)} ${sy.toFixed(1)} Z" fill="#60a5fa" fill-opacity="0.65" stroke="${ACCENT}" stroke-width="1.8"/>` : '',
     spec.centralAngleLabel !== undefined ? svgText(cx + r * 0.42, cy - r * 0.22, spec.centralAngleLabel, { size: 13, weight: 'bold', fill: ACCENT, context: 'circle.centralAngleLabel' }) : '',
     spec.radiusLabel !== undefined ? `<line x1="${cx}" y1="${cy}" x2="${cx + r}" y2="${cy}" stroke="${ACCENT}" stroke-width="2"/>` : '',
     spec.radiusLabel !== undefined ? svgText(cx + r * 0.52, cy + 16, spec.radiusLabel, { size: 14, context: 'circle.radiusLabel' }) : '',
@@ -136,7 +168,7 @@ function renderRectangle(spec: RectangleTemplateSpec): string {
     ? `<line x1="${x + bw}" y1="${y}" x2="${x}" y2="${y + bh}" stroke="${ACCENT}" stroke-width="1.8" stroke-dasharray="6 4"/>${svgText(w / 2, h / 2 - 12, spec.diagonalLabel, { size: 14, fill: ACCENT, weight: 'bold', context: 'rectangle.diagonalLabel' })}`
     : '';
   const parts = [
-    `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="#eff6ff" fill-opacity="0.4" stroke="${INK}" stroke-width="2.2"/>`,
+    `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="#93c5fd" fill-opacity="0.4" stroke="${INK}" stroke-width="2.2"/>`,
     corners,
     diag,
     svgText(w / 2, y + bh + 18, spec.widthLabel, { context: 'rectangle.widthLabel' }),
@@ -245,8 +277,8 @@ function renderCoordinateAxes(spec: CoordinateAxesTemplateSpec): string {
     const px = toX(pt.x);
     const py = toY(pt.y);
     parts.push(`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4.5" fill="${ACCENT}"/>`);
-    const text = pt.showCoords ? `${pt.label ?? ''}(${pt.x}, ${pt.y})` : (pt.label ?? '');
-    if (text) parts.push(svgText(px, py - 14, text, { size: 13, weight: 'bold', context: 'axes.point' }));
+    if (pt.showCoords) parts.push(svgPointCoordinates(px, py - 14, pt.label ?? '', pt.x, pt.y));
+    else if (pt.label) parts.push(svgText(px, py - 14, pt.label, { size: 13, weight: 'bold', context: 'axes.point' }));
   }
   return wrapSvg(w, h, arrowMarkerDef(), parts.join(''), spec.title);
 }

@@ -68,6 +68,7 @@ export function QuestionBankAuthGuard({
 }
 
 export function QuestionBankHeader({
+  authoringBusy = false,
   isAdmin,
   showCollectionManager,
   onRefresh,
@@ -76,6 +77,7 @@ export function QuestionBankHeader({
 }: {
   isAdmin: boolean;
   showCollectionManager: boolean;
+  authoringBusy?: boolean;
   onRefresh: () => void;
   onToggleCreate: () => void;
   onToggleCollections: () => void;
@@ -103,6 +105,7 @@ export function QuestionBankHeader({
           </button>
           <button
             type="button"
+            disabled={authoringBusy}
             onClick={onToggleCreate}
             className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-sm font-black text-slate-950 cursor-pointer"
           >
@@ -113,6 +116,7 @@ export function QuestionBankHeader({
               type="button"
               className="rounded-xl border border-white/30 px-4 py-2 text-sm font-bold"
               aria-expanded={showCollectionManager}
+              disabled={authoringBusy}
               onClick={onToggleCollections}
             >
               إدارة البنوك

@@ -14,10 +14,11 @@ import { QuestionAssistantPanel } from '../../../ai/components/QuestionAssistant
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { ResultDetail, ReviewQuestion } from '../../api/attempt-client';
-import { assessmentOptionLabel, pathPresentation, showOptionLabels, showOptionText } from '../../questionPresentation';
+import { assessmentOptionLabel, pathPresentation, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../questionPresentation';
 import { ReviewFigure } from './ReviewFigure';
 import { QuestionNoteForm } from './QuestionNoteForm';
 import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
+import { QuestionStemLayout } from '../../../../shared/components/QuestionStemLayout';
 import { ChoiceArtwork } from '../../../learning/components/ChoiceArtwork';
 import { AssessmentReviewVideo } from '../AssessmentReviewVideo';
 import { resolveReviewImage } from './reviewQuestionHelpers';
@@ -123,28 +124,26 @@ export function ReviewQuestionCard({
         </div>
       ) : null}
 
-      {resolvedImageUrl || question.imageAssetId ? (
-        <div className={`my-4 overflow-hidden rounded-2xl border border-gray-100 bg-slate-50 p-3 text-center ${hasChoiceImages ? 'learner-dual-stem-figure learner-figure-scale' : ''}`}>
+      <QuestionStemLayout
+        text={!imageEmbeddedOptions && question.text ? (
+          <h3 className="whitespace-pre-wrap text-base font-black text-gray-900">
+            <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} />
+          </h3>
+        ) : !resolvedImageUrl && !question.imageAssetId ? (
+          <h3 className="text-base font-black text-gray-900">
+            <QuestionRichContent value={question.text || 'سؤال بصري'} mathDirection={presentation?.mathDirection} />
+          </h3>
+        ) : null}
+        figure={resolvedImageUrl || question.imageAssetId ? (
+        <div className="overflow-hidden rounded-2xl border border-gray-100 bg-slate-50 p-3 text-center">
           {resolvedImageUrl ? (
             <ReviewFigure key={resolvedImageUrl} url={resolvedImageUrl} alt={question.imageAlt || 'صورة السؤال'} onZoom={onZoomImage} />
           ) : question.imageAssetId ? (
             <QuestionAssetImage assetId={question.imageAssetId} alt={question.imageAlt || 'صورة السؤال'} onZoom={onZoomImage} />
           ) : null}
         </div>
-      ) : null}
-
-      {!imageEmbeddedOptions && question.text ? (
-        <h3 className="mt-3 whitespace-pre-wrap text-base font-black text-gray-900">
-          <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} />
-        </h3>
-      ) : !resolvedImageUrl && !question.imageAssetId ? (
-        <h3 className="mt-3 text-base font-black text-gray-900">
-          <QuestionRichContent
-            value={question.text || 'سؤال بصري'}
-            mathDirection={presentation?.mathDirection}
-          />
-        </h3>
-      ) : null}
+        ) : null}
+      />
 
       <AutomaticChoiceGrid
         className={dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-4 gap-3'}
@@ -182,7 +181,7 @@ export function ReviewQuestionCard({
                     </span>
                   ) : null}
                   {!imageEmbeddedOptions && choicesShowText ? (
-                    <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={presentation?.mathDirection} />
+                    <QuestionRichContent className="choice-fit-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.imageUrl || option.assetId), showOptionLabels(presentation, imageEmbeddedOptions))} mathDirection={presentation?.mathDirection} />
                   ) : null}
                   {dualArtwork ? feedback : null}
                 </div>

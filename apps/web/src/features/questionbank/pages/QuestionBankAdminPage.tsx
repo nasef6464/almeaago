@@ -93,6 +93,9 @@ export function QuestionBankAdminPage() {
     return <QuestionBankAuthGuard variant="forbidden" email={user.email} />;
   }
 
+  const authoringBusy = list.pending === 'media' || list.pending === 'create';
+  const authoringActionBlocked = () => authoringBusy || mutations.isOptionUploading();
+
   function seedCreateScope() {
     if (!list.filters.pathId || !list.filters.subjectId) return;
     mutations.setCreate((prev) => ({
@@ -107,6 +110,7 @@ export function QuestionBankAdminPage() {
   }
 
   function openFactoryCreate() {
+    if (authoringActionBlocked()) return;
     setBookHandoff(null);
     if (!mutations.showCreate) seedCreateScope();
     mutations.setShowCreate(true);
@@ -115,6 +119,7 @@ export function QuestionBankAdminPage() {
   }
 
   function toggleCreatePanel() {
+    if (authoringActionBlocked()) return;
     if (workspaceTab !== 'factory' || !mutations.showCreate) {
       openFactoryCreate();
       return;
@@ -123,6 +128,7 @@ export function QuestionBankAdminPage() {
   }
 
   function toggleCollectionsPanel() {
+    if (authoringActionBlocked()) return;
     if (!isAdmin) return;
     setBookHandoff(null);
     if (workspaceTab === 'collections' && list.showCollectionManager) {
@@ -135,6 +141,7 @@ export function QuestionBankAdminPage() {
   }
 
   function selectWorkspaceTab(next: QuestionFactoryWorkspaceTab) {
+    if (authoringActionBlocked()) return;
     if (next !== 'factory') setBookHandoff(null);
     if ((next === 'collections' || next === 'student-notes') && !isAdmin) return;
     if (next === 'collections' && !list.showCollectionManager) list.setShowCollectionManager(true);
@@ -151,6 +158,7 @@ export function QuestionBankAdminPage() {
   }
 
   function selectFactoryOperation(next: QuestionFactoryOperation) {
+    if (authoringActionBlocked()) return;
     if (next !== 'import') setBookHandoff(null);
     setFactoryOperation(next);
     if (next === 'create' && !mutations.showCreate) openFactoryCreate();
@@ -159,6 +167,7 @@ export function QuestionBankAdminPage() {
   return (
     <main dir="rtl" className="mx-auto max-w-7xl space-y-5 pb-12" data-testid="question-bank-admin">
       <QuestionBankHeader
+        authoringBusy={authoringBusy}
         isAdmin={isAdmin}
         showCollectionManager={list.showCollectionManager}
         onRefresh={() => list.setReload((x) => x + 1)}
@@ -221,6 +230,7 @@ export function QuestionBankAdminPage() {
       />
 
       <QuestionFactoryWorkspaceNav
+        disabled={authoringBusy}
         activeTab={workspaceTab}
         isAdmin={isAdmin}
         pendingReview={list.hasCurrentResults ? list.coverage.pendingReview : null}
@@ -280,6 +290,7 @@ export function QuestionBankAdminPage() {
 
       {workspaceTab === 'factory' ? (
         <QuestionFactoryOperationsNav
+          disabled={authoringBusy}
           active={factoryOperation}
           isAdmin={isAdmin}
           onChange={selectFactoryOperation}
@@ -331,6 +342,10 @@ export function QuestionBankAdminPage() {
           selectImage={mutations.selectImage}
           removeImage={mutations.removeImage}
           uploadMedia={mutations.uploadMedia}
+          uploadOptionImage={mutations.uploadOptionImage}
+          failedOptionUpload={mutations.failedOptionUpload}
+          cancelFailedOptionUpload={mutations.cancelFailedOptionUpload}
+          resetPrivateMedia={mutations.resetPrivateMedia}
           getCsrfToken={getCsrfToken}
           createQuestion={mutations.createQuestion}
           updateOption={mutations.updateOption}
@@ -394,7 +409,9 @@ export function QuestionBankAdminPage() {
         openRejectionDialog={mutations.openRejectionDialog}
         workflow={mutations.workflow}
         duplicateQuestion={mutations.duplicateQuestion}
-        cloneToBuilder={mutations.cloneToBuilder}
+        cloneToBuilder={async row => {
+          if (await mutations.cloneToBuilder(row)) { setWorkspaceTab('factory'); setFactoryOperation('create'); }
+        }}
         deleteQuestion={mutations.deleteQuestion}
       />
         </>

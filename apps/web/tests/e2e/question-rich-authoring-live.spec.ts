@@ -55,7 +55,7 @@ test.describe('real rich authoring acceptance',()=>{
     expect(await pasteHtml(stem,'<p class="MsoNormal"><m:oMath><m:f><m:num><m:r><m:t>5</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath></p>','5/2')).toBe(true);
     await expect(stem).toHaveValue('5/2');
     // Restore the genuinely pasted rich question for real persistence.
-    await pasteHtml(stem,WORD,'احسب ٢٥ و25\nCompute 25/5');
+    await pasteHtml(stem,WORD.replace('Compute <math',`Compute ${width} <math`),'احسب ٢٥ و25\nCompute 25/5');
     await expect(preview.locator('table')).toBeVisible();
     await expect(preview.locator('b,strong')).toHaveText('احسب');
     await expect(preview.locator('p[lang="en"][dir="ltr"]')).toBeVisible();
@@ -175,7 +175,7 @@ test.describe('real rich authoring acceptance',()=>{
           ? route.abort('blockedbyclient') : route.continue();
       });
       await page.getByLabel('كود السؤال الجديد').fill('QFRICHFIG-'+Date.now());
-      const completed=page.waitForResponse(r=>r.url().includes('/api/v1/media/uploads/')&&r.url().endsWith('/complete')&&r.request().method()==='POST');
+      const completed=page.waitForResponse(r=>/question-figures\/.+\/1$/.test(r.url())&&r.request().method()==='PUT');
       await circle.getByRole('button',{name:'إدراج رسم دائرة وقطاع'}).click();
       const media=await completed;expect(media.status()).toBe(200);
       expect((await media.json()).asset.status).toBe('active');

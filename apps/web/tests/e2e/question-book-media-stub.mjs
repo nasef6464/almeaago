@@ -6,6 +6,8 @@ if (process.env.QF9_LOCAL_MEDIA !== '1') throw new Error('QF9_LOCAL_MEDIA=1 is r
 const port = Number(process.env.QF9_LOCAL_MEDIA_PORT || 19092);
 if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid local media port');
 const maxObjectBytes = 15 * 1024 * 1024;
+const maxObjects = process.env.QF9_LOCAL_MEDIA_MANUAL === '1' ? 8 : 4;
+const putDelay = process.env.QF9_LOCAL_MEDIA_MANUAL === '1' ? 700 : 0;
 const objects = new Map();
 
 const server = http.createServer((req, res) => {
@@ -19,7 +21,7 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify([...objects].map(([key, object]) => ({ key, sha256: object.sha256, size: object.buf.length }))));
     return;
   }
-  if (!key.startsWith('/private/question-sources/v2/') && !key.startsWith('/public/questions/v2/')) {
+  if (!key.startsWith('/private/question-sources/v2/') && !key.startsWith('/public/questions/v2/') && !key.startsWith('/private/question-drafts/figures/v1/')) {
     res.writeHead(404).end();
     return;
   }
@@ -28,7 +30,11 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.method === 'PUT') {
-    if (!objects.has(key) && objects.size >= 4) {
+    if (req.headers['if-none-match'] === '*' && objects.has(key)) {
+      res.writeHead(412).end();
+      return;
+    }
+    if (!objects.has(key) && objects.size >= maxObjects) {
       res.writeHead(413).end();
       return;
     }
@@ -47,7 +53,7 @@ const server = http.createServer((req, res) => {
       const etag = createHash('md5').update(buf).digest('hex');
       const sha256 = createHash('sha256').update(buf).digest('hex');
       objects.set(key, { buf, mime: req.headers['content-type'] || 'application/octet-stream', etag, sha256 });
-      res.writeHead(200, { ETag: `"${etag}"` }).end();
+      setTimeout(() => res.writeHead(200, { ETag: `"${etag}"` }).end(), putDelay);
     });
     return;
   }

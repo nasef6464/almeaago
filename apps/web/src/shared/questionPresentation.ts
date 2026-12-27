@@ -97,3 +97,16 @@ export function assessmentOptionLabel(
     legacyLatin,
   );
 }
+
+/**
+ * Only an explicitly punctuated pure label matching an actually rendered chip
+ * is redundant. Bare letters may be variables, and prefixes or mismatched
+ * labels could be authored answer content; keep them exactly intact.
+ */
+export function stripDuplicateOptionLabel(text: string | null | undefined, label: string, hasArtwork: boolean, chipVisible = false): string {
+  const value = (text ?? '').trim();
+  const chip = label.trim();
+  if (!hasArtwork || !chipVisible || !chip || !value) return value;
+  const marked = [`(${chip})`, `[${chip}]`, `${chip})`, `${chip}.`, `${chip}:`, `${chip}：`];
+  return marked.includes(value) ? '' : value;
+}

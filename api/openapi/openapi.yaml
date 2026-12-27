@@ -427,12 +427,57 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Staff role required }
 
+  /api/v1/questions/duplicate-stem-preflight:
+    post:
+      operationId: questionBankDuplicateStemPreflight
+      description: Read-only advisory exact sanitized stem match for 1–100 items in an authorized path and subject. Returns existence flags and zero-based item index only; no answer keys or school question data. Never blocks saving.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [pathId, subjectId, text]
+                    properties:
+                      pathId: { type: string, format: uuid }
+                      subjectId: { type: string, format: uuid }
+                      text: { type: string, maxLength: 16384 }
+                      excludeQuestionId: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Advisory match flags, only for items with matches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  warningsUnavailable: { type: boolean, description: Bank lookup incomplete due to bounded short text or unavailable query }
+                  warnings:
+                    type: array
+                    items:
+                      type: object
+                      required: [index, existing, withinBatch]
+                      properties:
+                        index: { type: integer, minimum: 0 }
+                        existing: { type: boolean }
+                        withinBatch: { type: boolean }
+        "400": { description: Invalid request }
+        "401": { description: Authentication required }
+        "403": { description: Staff scope or CSRF denied }
   /api/v1/questions/import-batches:
     post:
       operationId: questionBankImportBatchV2
       description: >
         Platform-admin-only question import for any path/subject scope. dryRun defaults to true.
-        A write is accepted only after the server has recorded a successful matching durable PostgreSQL preflight for the exact normalized manifest. Maximum 100 items. Imported questions are saved in pending_review so an admin can direct-approve or return them through the question workflow; they are not visible to learners before approval. questionCode must end with a canonical source suffix: <documentCode>-P<printedPageNumber:03>-Q<printedQuestionNumber:02>; any safe path-subject prefix is accepted. Text-only questions are supported: imageAssetId, imageHash and pdfPageIndex are optional, sourceItemId may be any stable non-empty identifier, and printedPageNumber/printedQuestionNumber are still required for the questionCode suffix. Image questions still need photo coordinates, imageHash and bytes uploaded and verified by Media/R2; this endpoint accepts metadata/asset IDs only. Requests from the factory UI must include the current taxonomySnapshot from /api/v1/taxonomy/admin/bootstrap; missing or stale snapshots return an INVALID report with TAXONOMY_SNAPSHOT_MISMATCH. The snapshot is part of the preflight digest, so taxonomy changes require a new dry run.
+        A write is accepted only after the server has recorded a successful matching durable PostgreSQL preflight for the exact normalized manifest. Maximum 100 items. Dry-run warnings list zero-based item index and existing/withinBatch exact stem flags; warnings do not block import. warningsUnavailable indicates incomplete advisory bank lookup. Imported questions are saved in pending_review so an admin can direct-approve or return them through the question workflow; they are not visible to learners before approval. questionCode must end with a canonical source suffix: <documentCode>-P<printedPageNumber:03>-Q<printedQuestionNumber:02>; any safe path-subject prefix is accepted. Text-only questions are supported: imageAssetId, imageHash and pdfPageIndex are optional, sourceItemId may be any stable non-empty identifier, and printedPageNumber/printedQuestionNumber are still required for the questionCode suffix. Image questions still need photo coordinates, imageHash and bytes uploaded and verified by Media/R2; this endpoint accepts metadata/asset IDs only. Requests from the factory UI must include the current taxonomySnapshot from /api/v1/taxonomy/admin/bootstrap; missing or stale snapshots return an INVALID report with TAXONOMY_SNAPSHOT_MISMATCH. The snapshot is part of the preflight digest, so taxonomy changes require a new dry run.
       responses:
         "200": { description: Dry-run PASS report }
         "201": { description: Batch imported in pending_review, awaiting admin review }

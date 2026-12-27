@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,5 +145,84 @@ func TestPrivateInitialQuestionHTTPPostgres(t *testing.T) {
 	w := call(m, "GET", url, "", "", "", "", nil, 200)
 	if !bytes.Equal(w.Body.Bytes(), data) {
 		t.Fatal("released bytes differ")
+	}
+}
+
+// Real migrated PostgreSQL and HTTP question handler; synthetic auth fixture.
+// Old JSONB text is inserted directly to model a historical question.
+func TestLegacyTextAIContextRepairHTTPPostgres(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	db := openPublicationTestSchema(t, ctx)
+	if _, err := db.Exec(ctx, `INSERT INTO users(id,email,name,password_hash) VALUES ('00000000-0000-0000-0000-000000000001','legacy@example.invalid','Legacy','test');
+ INSERT INTO paths(id,code,name) VALUES ('00000000-0000-0000-0000-000000000002','P','Path');
+ INSERT INTO subjects(id,path_id,code,name) VALUES ('00000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000002','S','Subject');
+ INSERT INTO skills(id,subject_id,code,name,kind) VALUES ('00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000003','K','Skill','main');`); err != nil {
+		t.Fatal(err)
+	}
+	repo := New(db, sectionAudit{})
+	handler := questionhttp.New(questionapp.NewService(repo), creationHTTPAuth{})
+	call := func(method, path, actor string, body any, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		req := httptest.NewRequest(method, path, bytes.NewReader(raw)).WithContext(ctx)
+		req.AddCookie(&http.Cookie{Name: "almeaa_access_token", Value: actor})
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-CSRF-Token", "valid")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s %s status=%d want=%d body=%s", method, path, w.Code, want, w.Body.String())
+		}
+		return w
+	}
+	index := 0
+	input := questionapp.VersionInput{PathID: "00000000-0000-0000-0000-000000000002", SubjectID: "00000000-0000-0000-0000-000000000003", QuestionType: question.QuestionMCQ, TextContent: "stem", CorrectOptionIndex: &index, Options: []questionapp.OptionInput{{Text: "yes"}, {Text: "no"}}, SkillLinks: []questionapp.SkillLinkInput{{SkillID: "00000000-0000-0000-0000-000000000004", RelationType: question.RelationMain}}}
+	created := call("POST", "/", "admin", questionapp.CreateInput{QuestionCode: "LEGACY-CONTEXT-HTTP", OwnerType: question.OwnerPlatform, Version: input}, 201)
+	var result struct {
+		Question struct {
+			ID string `json:"id"`
+		} `json:"question"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &result); err != nil || result.Question.ID == "" {
+		t.Fatal("create response", err)
+	}
+	id := result.Question.ID
+	call("PATCH", "/"+id+"/workflow", "admin", map[string]any{"expectedCurrentVersion": 1, "status": "pending_review", "reviewerNotes": "test"}, 200)
+	call("PATCH", "/"+id+"/workflow", "admin", map[string]any{"expectedCurrentVersion": 1, "status": "approved", "reviewerNotes": "test"}, 200)
+	const legacy = "  سياق نصي قديم لرسم السؤال PRIVATE_SENTINEL  "
+	if _, err := db.Exec(ctx, "UPDATE question_versions SET ai_context=to_jsonb($2::text) WHERE question_id=$1::uuid AND version=1", id, legacy); err != nil {
+		t.Fatal(err)
+	}
+	denied := call("GET", "/"+id+"/staff", "student", nil, 403)
+	learner := call("GET", "/"+id, "student", nil, 200)
+	if strings.Contains(denied.Body.String(), "PRIVATE_SENTINEL") || strings.Contains(learner.Body.String(), "PRIVATE_SENTINEL") || strings.Contains(learner.Body.String(), "aiContext") {
+		t.Fatal("learner received unclassified historical context")
+	}
+	before := call("GET", "/"+id+"/staff", "admin", nil, 200)
+	var stored struct {
+		Question struct {
+			Version struct {
+				AIContext json.RawMessage `json:"aiContext"`
+			} `json:"version"`
+		} `json:"question"`
+	}
+	if err := json.Unmarshal(before.Body.Bytes(), &stored); err != nil {
+		t.Fatal(err)
+	}
+	var read string
+	if err := json.Unmarshal(stored.Question.Version.AIContext, &read); err != nil || read != legacy {
+		t.Fatalf("staff legacy read %q err=%v", read, err)
+	}
+	// Explicit staff classification: do not transfer the private portion.
+	const approvedText = "  سياق نصي قديم لرسم السؤال  "
+	input.AIContext, _ = json.Marshal(map[string]string{"readableText": approvedText})
+	call("POST", "/"+id+"/versions", "admin", map[string]any{"expectedCurrentVersion": 1, "version": input}, 200)
+	var oldType, newType, oldText, newText string
+	if err := db.QueryRow(ctx, `SELECT jsonb_typeof(a.ai_context), a.ai_context#>>'{}',jsonb_typeof(b.ai_context),b.ai_context->>'readableText' FROM question_versions a JOIN question_versions b ON b.question_id=a.question_id AND b.version=2 WHERE a.question_id=$1::uuid AND a.version=1`, id).Scan(&oldType, &oldText, &newType, &newText); err != nil {
+		t.Fatal(err)
+	}
+	if oldType != "string" || newType != "object" || oldText != legacy || newText != approvedText {
+		t.Fatalf("repair did not preserve immutable prior text: %s %q %s %q", oldType, oldText, newType, newText)
 	}
 }

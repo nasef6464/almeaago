@@ -478,3 +478,12 @@ export async function renderSvgToWebp3x(rawSvg: string, options: RenderSvgToWebp
     logicalWidth, logicalHeight, scale, sizeBytes: webpBlob.size, tajawalReady,
   };
 }
+
+/** Load validated SVG with embedded local fonts for the drawing adapter. */
+export async function loadGeneratedSvgImage(rawSvg: string, fontFaceCss: string) {
+  const sanitized = sanitizeSvgSource(rawSvg);
+  if (!sanitized.ok) throw new Error('Unsafe generated SVG');
+  await ensureFontLoaded(DEFAULT_FONT_FAMILY);
+  const blob = new Blob([injectFontStyleIntoSvg(sanitized.sanitizedSvg, DEFAULT_FONT_FAMILY, fontFaceCss)], { type: 'image/svg+xml;charset=utf-8' });
+  return { ...await defaultLoadSvgImage(blob), logicalWidth: sanitized.width, logicalHeight: sanitized.height };
+}

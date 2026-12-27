@@ -477,8 +477,8 @@ test('saved library and practice keep dual artwork labeled and make zoom indepen
       }));
       expect(options.map(option => option.label)).toEqual(['A', 'B', 'C', 'D'].map(label => `صورة الخيار ${label}`));
       for (const option of options) {
-        expect(Math.abs(option.width - givenBox.width)).toBeLessThan(1);
-        expect(Math.abs(option.height - givenBox.height)).toBeLessThan(1);
+        expect(option.width).toBeLessThan(givenBox.width);
+        expect(option.height).toBeGreaterThan(60);
         expect(option.y).toBeGreaterThan(givenBox.y + givenBox.height);
       }
       await candidates.first().focus();
@@ -492,5 +492,56 @@ test('saved library and practice keep dual artwork labeled and make zoom indepen
         await card.screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/saved-${name}-dual-art-${width}.png`, animations: 'disabled' });
       }
     }
+  }
+});
+
+test('staff repairs legacy plain textual AI context with explicit warning and canonical save', async ({ page }) => {
+  test.setTimeout(60000);
+  await authAdmin(page);
+  const detail = bankDetail('rtl');
+  const legacy = '  سياق قديم لشرح الرسم  ';
+  let current = { ...detail, version: { ...detail.version, aiContext: legacy } };
+  const posts: unknown[] = [];
+  await page.route('**/api/v1/taxonomy/bootstrap?**', route => json(route,taxonomyFull));
+  await page.route('**/api/v1/questions/coverage?**', route => json(route,{questionsTotal:1,approved:1,pendingReview:0,unlinked:0,mainSkillCoverage:1,subSkillCoverage:0,skills:[],skillPage:1,skillLimit:50,skillsHasMore:false}));
+  await page.route('**/api/v1/questions?**', route => json(route,{items:[bankSummary('rtl')],page:1,limit:50,hasMore:false}));
+  await page.route('**/api/v1/questions/question-1/staff',route=>json(route,{question:current}));
+  await page.route('**/api/v1/questions/question-1/versions',route=>{
+    const body=route.request().postDataJSON();posts.push(body);
+    current={...current,currentVersion:2,workflowStatus:'pending_review',version:{...body.version,version:2}};
+    return json(route,{question:current});
+  });
+  await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:'فتح',exact:true}).first().click();
+  await page.getByRole('button',{name:'تعديل نص السؤال والمعادلات والخيارات',exact:true}).click();
+  await expect(page.getByText(/سياق نصي قديم/)).toBeVisible();
+  const save = page.getByRole('button',{name:'حفظ التعديل كإصدار جديد'});
+  const accept = page.getByRole('checkbox',{name:/أوافق على تحويل النص/});
+  await expect(page.getByTestId('legacy-ai-context-preview')).toHaveJSProperty('textContent',legacy);
+  await expect(save).toBeDisabled();
+  await page.getByRole('textbox',{name:'تعديل نص السؤال',exact:true}).fill('unrelated edit');
+  await expect(save).toBeDisabled();
+  expect(posts).toHaveLength(0);
+  await accept.check();
+  await expect(save).toBeEnabled();
+  await page.getByRole('button',{name:'إغلاق محرر نص السؤال والمعادلات'}).click();
+  await page.getByRole('button',{name:'تعديل نص السؤال والمعادلات والخيارات',exact:true}).click();
+  await expect(save).toBeDisabled();
+  await expect(accept).not.toBeChecked();
+  await accept.check();
+  await page.getByText('سياق الذكاء الاصطناعي',{exact:true}).click();
+  await expect(page.getByRole('textbox',{name:'النص المقروء للسؤال',exact:true})).toHaveValue(legacy);
+  await page.getByRole('button',{name:'حفظ التعديل كإصدار جديد'}).click();
+  await expect.poll(()=>posts.length).toBe(1);
+  expect((posts[0] as {version:{aiContext:unknown}}).version.aiContext).toEqual({readableText:legacy});
+  for (const raw of [' {"private":"secret"}', '["secret"]', '"secret"', '```json\n{"private":"secret"}\n```', 'prefix {"private":"secret"}']) {
+    current = {...current, version:{...current.version, aiContext:raw}};
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.getByRole('button',{name:'فتح',exact:true}).first().click();
+    await page.getByRole('button',{name:'تعديل نص السؤال والمعادلات والخيارات',exact:true}).click();
+    await expect(save).toBeDisabled();
+    await expect(accept).toHaveCount(0);
+    await expect(page.getByText(/تعذر قراءة سياق الذكاء الاصطناعي الحالي بأمان/)).toBeVisible();
+    expect(posts).toHaveLength(1);
   }
 });
