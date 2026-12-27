@@ -61,7 +61,7 @@ test('a stale start key 409 asks for a fresh attempt instead of replaying the ke
   ]}));
   await page.route('**/api/v1/assessments/*/attempts',r=>{
     keys.push(JSON.parse(r.request().postData()||'{}').startKey);
-    if(keys.length===1)return json(r,{message:'Attempt already submitted'},409);
+    if(keys.length===1)return json(r,{code:'assessment_attempt_submitted',message:'Attempt already submitted'},409);
     return json(r,{attempt:{id:'fresh-attempt',status:'in_progress'}},201);
   });
   await page.goto('/quiz?mode=prepared');
@@ -91,5 +91,30 @@ test('an ambiguous start failure retries with the same key so no second attempt 
   await page.getByRole('button',{name:'ابدأ الاختبار'}).click();
   await expect(page).toHaveURL(/assessment-attempts\/replayed-attempt/);
   expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+});
+test('a legacy backend answer stays neutral and never claims a reason',async({page})=>{
+  const keys:string[]=[];
+  let prepared=0;
+  await page.route('**/api/v1/auth/me',r=>json(r,{user:student}));
+  await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf'}));
+  await page.route('**/api/v1/assessments/prepared-available',r=>{prepared++;return json(r,{quizzes:[
+    {id:'quiz-1',title:'اختبار جاهز',mode:'saher',subjectName:'فيزياء',questionCount:5}
+  ]})});
+  await page.route('**/api/v1/assessments/*/attempts',r=>{
+    keys.push(JSON.parse(r.request().postData()||'{}').startKey);
+    if(keys.length===1)return json(r,{message:'Attempt conflicts with assessment state'},409);
+    return json(r,{attempt:{id:'legacy-attempt',status:'in_progress'}},201);
+  });
+  await page.goto('/quiz?mode=prepared');
+  await expect(page.getByRole('button',{name:'ابدأ الاختبار'})).toBeEnabled();
+  await page.getByRole('button',{name:'ابدأ الاختبار'}).click();
+  const alert=page.getByRole('alert');
+  await expect(alert).toContainText('تعذر بدء الاختبار الآن');
+  await expect(alert).not.toContainText('استُنفدت محاولاتك');
+  await expect(alert).not.toContainText('لم يعد هذا البدء صالحًا');
+  expect(prepared).toBeGreaterThanOrEqual(2);
+  await page.getByRole('button',{name:'ابدأ الاختبار'}).click();
+  await expect(page).toHaveURL(/assessment-attempts\/legacy-attempt/);
   expect(keys[1]).toBe(keys[0]);
 });

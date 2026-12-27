@@ -192,8 +192,9 @@ func TestAttemptErrorContractSeparatesBudgetExhaustion(t *testing.T) {
 		message string
 	}{
 		{"budget", assessment.ErrAttemptBudgetExhausted, "assessment_attempt_budget_exhausted", "Attempt budget exhausted"},
-		{"expired", assessment.ErrAttemptExpired, "", "Attempt expired"},
-		{"submitted", assessment.ErrAttemptSubmitted, "", "Attempt already submitted"},
+		{"expired", assessment.ErrAttemptExpired, "assessment_attempt_expired", "Attempt expired"},
+		{"submitted", assessment.ErrAttemptSubmitted, "assessment_attempt_submitted", "Attempt already submitted"},
+		{"result", assessment.ErrResultUnavailable, "assessment_attempt_result_unavailable", "Result unavailable"},
 		{"conflict", assessment.ErrConflict, "", "Attempt conflicts with assessment state"},
 	}
 	for _, tc := range cases {

@@ -3,13 +3,19 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	assessmentapp "github.com/nasef6464/almeaago/internal/assessment/application"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
+	assessmenthttp "github.com/nasef6464/almeaago/internal/assessment/transport/http"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 )
 
 // TestPreparedQuizListReportsAttemptBudget pins the learner card contract to
@@ -57,7 +63,7 @@ CREATE TABLE subjects(id uuid PRIMARY KEY,name text NOT NULL,path_id uuid,level_
 CREATE TABLE assessment_versions(assessment_id uuid NOT NULL,version int NOT NULL,assessment_kind text NOT NULL,title text NOT NULL,version_status text NOT NULL,subject_id uuid,path_id uuid,max_attempts int NOT NULL DEFAULT 1, PRIMARY KEY(assessment_id,version));
 CREATE TABLE assessment_version_questions(assessment_id uuid NOT NULL,assessment_version int NOT NULL,question_id uuid NOT NULL,question_version int NOT NULL);
 CREATE TABLE question_versions(question_id uuid NOT NULL,version int NOT NULL,PRIMARY KEY(question_id,version));
-CREATE TABLE assessment_attempts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),assessment_id uuid,assessment_version int,student_id uuid,source text,assignment_id uuid,session_id uuid,placement_id uuid,status text NOT NULL DEFAULT 'in_progress',started_at timestamptz NOT NULL DEFAULT now(),expires_at timestamptz);
+CREATE TABLE assessment_attempts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),assessment_id uuid,assessment_version int,student_id uuid,source text,assignment_id uuid,session_id uuid,placement_id uuid,attempt_number int NOT NULL DEFAULT 1,start_key text UNIQUE,status text NOT NULL DEFAULT 'in_progress',started_at timestamptz NOT NULL DEFAULT now(),expires_at timestamptz);
 CREATE TABLE assessment_public_attempts(id integer GENERATED ALWAYS AS IDENTITY,assessment_id uuid,assessment_version int);
 INSERT INTO users(id,name,email) VALUES ('00000000-0000-0000-0000-000000000001','admin','admin@example.invalid'),('00000000-0000-0000-0000-000000000002','student','student@example.invalid');
 INSERT INTO assessments(id,current_version,published_version) VALUES ('`+assessmentID+`',1,1);
@@ -137,5 +143,22 @@ INSERT INTO assessment_version_questions VALUES ('`+assessmentID+`',1,'00000000-
 	}
 	if spent := card(); spent.AttemptCount != 3 || spent.CanStart || spent.InProgressAttemptID != resumable {
 		t.Fatalf("exhausted card: %+v", spent)
+	}
+	// Real HTTP layer over the same repository: the learner card carries the
+	// budget, and the start route answers the budget 409 with its own code so
+	// the page can tell exhaustion apart from a stale start key.
+	studentUser := identity.User{ID: student, Roles: []identity.Role{identity.RoleStudent}}
+	handler := assessmenthttp.New(assessmentapp.NewService(repo), selfQuizTestAuth{user: studentUser}, assessmentapp.NewAttemptService(repo))
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/prepared-available", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"attemptCount":3`) || !strings.Contains(w.Body.String(), `"maxAttempts":2`) || !strings.Contains(w.Body.String(), `"canStart":false`) || !strings.Contains(w.Body.String(), resumable) {
+		t.Fatalf("prepared list over HTTP: %d %s", w.Code, w.Body.String())
+	}
+	start := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/"+assessmentID+"/attempts", strings.NewReader(`{"startKey":"budget-http-key"}`))
+	request.Header.Set("X-CSRF-Token", "csrf")
+	handler.ServeHTTP(start, request)
+	if start.Code != http.StatusConflict || !strings.Contains(start.Body.String(), `"code":"assessment_attempt_budget_exhausted"`) {
+		t.Fatalf("exhausted start over HTTP: %d %s", start.Code, start.Body.String())
 	}
 }

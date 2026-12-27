@@ -251,11 +251,11 @@ func writeAttemptError(w http.ResponseWriter, e error) {
 	case errors.Is(e, assessment.ErrNotFound):
 		writeJSON(w, 404, map[string]string{"message": "Attempt not found"})
 	case errors.Is(e, assessment.ErrAttemptExpired):
-		writeJSON(w, 409, map[string]string{"message": "Attempt expired"})
+		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_expired", "message": "Attempt expired"})
 	case errors.Is(e, assessment.ErrAttemptSubmitted):
-		writeJSON(w, 409, map[string]string{"message": "Attempt already submitted"})
+		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_submitted", "message": "Attempt already submitted"})
 	case errors.Is(e, assessment.ErrResultUnavailable):
-		writeJSON(w, 409, map[string]string{"message": "Result unavailable"})
+		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_result_unavailable", "message": "Result unavailable"})
 	case errors.Is(e, assessment.ErrAttemptBudgetExhausted):
 		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_budget_exhausted", "message": "Attempt budget exhausted"})
 	case errors.Is(e, assessment.ErrAttemptSelectionRequired):

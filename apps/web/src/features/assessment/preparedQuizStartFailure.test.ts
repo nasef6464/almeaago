@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ATTEMPT_BUDGET_EXHAUSTED_CODE,
+  ATTEMPT_STALE_CODES,
   PREPARED_QUIZ_EXHAUSTED_MESSAGE,
   PREPARED_QUIZ_GENERIC_MESSAGE,
+  PREPARED_QUIZ_NEUTRAL_MESSAGE,
   PREPARED_QUIZ_STALE_MESSAGE,
   preparedQuizStartFailure,
 } from './preparedQuizStartFailure.ts';
@@ -16,28 +18,32 @@ test('budget exhaustion is the only 409 reported as an exhausted state', () => {
   assert.equal(exhausted.refresh, true);
 });
 
-test('other 409s are a stale start key, not exhaustion, and must not be replayed', () => {
-  for (const code of ['', 'assessment_attempt_selection_required']) {
+test('the server stale codes name the reason and retire the key', () => {
+  for (const code of ATTEMPT_STALE_CODES) {
     const stale = preparedQuizStartFailure({ status: 409, code });
     assert.equal(stale.kind, 'stale');
     assert.equal(stale.message, PREPARED_QUIZ_STALE_MESSAGE);
     assert.equal(stale.clearStartKey, true);
     assert.equal(stale.refresh, false);
   }
-  assert.equal(preparedQuizStartFailure({ status: 409, code: 'anything-else' }).kind, 'stale');
 });
 
-test('an ambiguous failure keeps the start key so a retry lands on the same attempt', () => {
-  for (const cause of [null, { status: 500 }, { status: 502 }, { status: 0 }]) {
+test('an unknown or missing 409 code stays neutral: no reason claimed, card refreshed, key kept', () => {
+  for (const code of ['', 'assessment_attempt_selection_required', 'anything-else']) {
+    const neutral = preparedQuizStartFailure({ status: 409, code });
+    assert.equal(neutral.kind, 'neutral');
+    assert.equal(neutral.message, PREPARED_QUIZ_NEUTRAL_MESSAGE);
+    assert.equal(neutral.clearStartKey, false);
+    assert.equal(neutral.refresh, true);
+  }
+});
+
+test('a non-409 failure keeps the generic line and the key', () => {
+  for (const cause of [null, { status: 500 }, { status: 502 }, { status: 0 }, { status: 403 }]) {
     const ambiguous = preparedQuizStartFailure(cause);
     assert.equal(ambiguous.kind, 'generic');
     assert.equal(ambiguous.message, PREPARED_QUIZ_GENERIC_MESSAGE);
-    // startDirect commits the attempt before the readback, so a lost response
-    // or a 5xx may already own an attempt: replaying the key is idempotent,
-    // a new key would start a second attempt and spend another slot.
     assert.equal(ambiguous.clearStartKey, false);
     assert.equal(ambiguous.refresh, false);
   }
-  assert.equal(preparedQuizStartFailure({ status: 403 }).kind, 'generic');
-  assert.equal(preparedQuizStartFailure({ status: 403 }).clearStartKey, false);
 });
