@@ -25,6 +25,14 @@ export const attemptStorageKey = (prefix: string, id: string): string => {
   return value;
 };
 
+// A start key identifies one attempt for the life of this browser tab. Once
+// that attempt is finished the tab must forget the key, otherwise the API keeps
+// resolving the same key back to the finished attempt and a retake replays it
+// instead of opening a new attempt.
+export const forgetAttemptStorageKey = (prefix: string, id: string): void => {
+  sessionStorage.removeItem(`${prefix}:${id}`);
+};
+
 export function resolveQuestionImageUrl(imageUrl?: string | null, text?: string | null): string | null {
   if (imageUrl) return imageUrl;
   const txt = text?.trim() || '';

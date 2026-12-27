@@ -44,13 +44,6 @@ jobs:
       - name: Install PostgreSQL client
         run: bash "$GITHUB_WORKSPACE/.github/scripts/drop-broken-microsoft-apt.sh" && sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
       - name: Apply complete migrations to disposable database
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t migrations < <(find migrations -maxdepth 1 -type f -name '*.up.sql' | sort)
-          test "${#migrations[@]}" -gt 0
-          for file in "${migrations[@]}"; do
-            psql -h 127.0.0.1 -U almeaa -d almeaa -v ON_ERROR_STOP=1 -f "$file" > /dev/null
-          done
+        run: go run ./cmd/migrate up
       - name: Student review saved/unsaved HTTP -> Go -> PostgreSQL
         run: go test ./internal/learning/repository/postgres -run '^TestReviewSaved.*Postgres' -count=1 -v

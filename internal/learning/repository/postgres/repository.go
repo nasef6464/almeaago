@@ -331,23 +331,40 @@ func enqueueSkillMasteryChangedTx(ctx context.Context, tx pgx.Tx, event learning
 }
 
 func (r *Repository) ListSkillProgress(ctx context.Context, student, pathID, subjectID string, page, limit int) (learning.SkillProgressPage, error) {
+	return listSkillProgress(ctx, r.db, student, pathID, subjectID, page, limit)
+}
+
+func listSkillProgress(ctx context.Context, q coverageQueryer, student, pathID, subjectID string, page, limit int) (learning.SkillProgressPage, error) {
 	args := []any{student, pathID, limit + 1, (page - 1) * limit}
 	subjectFilter := ""
 	if strings.TrimSpace(subjectID) != "" {
 		args = append(args, subjectID)
 		subjectFilter = fmt.Sprintf(" AND subject_id=$%d::uuid", len(args))
 	}
-	rows, err := r.db.Query(ctx, `
+	rows, err := q.Query(ctx, `
 		SELECT sp.path_id::text,sp.subject_id::text,sp.skill_id::text,sp.mastery::float8,sp.status,
 		       sp.attempts,sp.evidence_count,COALESCE(sp.last_evidence_at,sp.created_at),sp.recommended_action,
 		       COALESCE(s.name,''),COALESCE(t.id::text,''),COALESCE(t.title,'')
 		FROM skill_progress sp
-		LEFT JOIN skills s ON s.id=sp.skill_id
+		LEFT JOIN skills s ON s.id=sp.skill_id AND s.subject_id=sp.subject_id
 		LEFT JOIN LATERAL (
 			SELECT ft.id,ft.title FROM foundation_topics ft
-			WHERE ft.subject_id=sp.subject_id
-			  AND ft.code='top_'||regexp_replace(s.code,'^(sub|main)_([a-z]+)_','\2_\1_')
-			ORDER BY ft.sort_order,ft.id LIMIT 1
+			JOIN subjects subj ON subj.id=ft.subject_id AND subj.path_id=ft.path_id AND subj.status='active'
+			JOIN paths pp ON pp.id=ft.path_id AND pp.status='active'
+			LEFT JOIN topic_skill_links link ON link.topic_id=ft.id AND link.skill_id=s.id
+			WHERE ft.path_id=sp.path_id AND ft.subject_id=sp.subject_id
+			  AND ft.status='active' AND ft.is_visible=true
+			  AND COALESCE(pp.presentation->>'isVisible','true') <> 'false'
+			  AND COALESCE(subj.presentation->>'isVisible','true') <> 'false'
+			  AND (ft.parent_topic_id IS NULL OR EXISTS (
+			    SELECT 1 FROM foundation_topics parent WHERE parent.id=ft.parent_topic_id
+			      AND parent.parent_topic_id IS NULL AND parent.path_id=ft.path_id AND parent.subject_id=ft.subject_id
+			      AND parent.status='active' AND parent.is_visible=true))
+			  AND (link.skill_id IS NOT NULL OR (
+			    ft.code='top_'||regexp_replace(s.code,'^(sub|main)_([a-z]+)_','\2_\1_')
+			    AND NOT EXISTS (SELECT 1 FROM topic_skill_links other WHERE other.skill_id=s.id OR other.topic_id=ft.id)))
+			ORDER BY CASE link.relation_type WHEN 'primary' THEN 0 WHEN 'secondary' THEN 1 ELSE 2 END,
+			         ft.sort_order,ft.id LIMIT 1
 		) t ON true
 		WHERE sp.student_id=$1::uuid AND sp.path_id=$2::uuid`+strings.ReplaceAll(subjectFilter, "subject_id=", "sp.subject_id=")+`
 		ORDER BY sp.mastery ASC,sp.last_evidence_at DESC NULLS LAST,sp.skill_id

@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
+import { GoalCoverageCard } from '../../learning/components/GoalCoverageCard';
 import { StepSolutionModal } from '../../classroom/components/whiteboard/StepSolutionPlayer';
 import { AssessmentPreviousAttempts } from '../components/AssessmentPreviousAttempts';
 import { AssessmentResultSummary } from '../components/AssessmentResultSummary';
@@ -69,6 +70,8 @@ export function AssessmentResultsPage({
   }
 
   const shouldShowReview = !vm.detail.showResultsReport || vm.reviewOpen;
+  const analysisPaths = new Set(vm.detail.skillAnalysis?.complete ? vm.detail.skillAnalysis.items.map(skill => skill.pathId) : []);
+  const coveragePath = analysisPaths.size === 1 ? analysisPaths.values().next().value : undefined;
   const retryURL =
     !vm.returnTo && vm.detail.assessmentId
       ? `/assessments/${encodeURIComponent(vm.detail.assessmentId)}/start`
@@ -142,6 +145,7 @@ export function AssessmentResultsPage({
             detail={vm.detail}
             dialogRef={vm.analysisDialog}
           />
+          {vm.user.roles.includes('student') && <GoalCoverageCard pathId={coveragePath} learnerId={vm.user.id} />}
         </>
       ) : null}
 

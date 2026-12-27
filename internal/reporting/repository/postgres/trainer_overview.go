@@ -110,13 +110,13 @@ func (r *ReportRepository) TrainerOverview(
 		JOIN mastery_evidence_skills mes ON mes.evidence_id = me.id
 		JOIN skills s ON s.id = mes.skill_id
 		JOIN subjects sub ON sub.id = s.subject_id
-		WHERE EXISTS (
+		WHERE me.answered AND (EXISTS (
 			SELECT 1 FROM content_trainer_path_scopes ps
 			WHERE ps.user_id = $1::uuid AND ps.path_id = sub.path_id
 		) OR EXISTS (
 			SELECT 1 FROM content_trainer_subject_scopes ss
 			WHERE ss.user_id = $1::uuid AND ss.subject_id = sub.id
-		)
+		))
 		GROUP BY s.id, s.name
 		ORDER BY count(me.id) DESC, mastery ASC, s.id
 		LIMIT 12

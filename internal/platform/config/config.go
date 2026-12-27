@@ -55,7 +55,8 @@ type Config struct {
 	WhatsAppWebhookURL            string
 	WhatsAppWebhookToken          string
 
-	ClassroomPINSecret string
+	ClassroomPINSecret        string
+	GoalCoverageShadowEnabled bool
 
 	AIRequestTimeoutMS                 int
 	AIProviderChainTimeoutMS           int
@@ -131,6 +132,12 @@ func Load() (Config, error) {
 		LMStudioBaseURL:    strings.TrimSpace(os.Getenv("LMSTUDIO_BASE_URL")),
 		LMStudioModel:      value("LMSTUDIO_MODEL", "local-model"),
 	}
+
+	shadowEnabled, err := strconv.ParseBool(value("GOAL_COVERAGE_SHADOW_ENABLED", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("GOAL_COVERAGE_SHADOW_ENABLED must be a boolean")
+	}
+	cfg.GoalCoverageShadowEnabled = shadowEnabled
 
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")

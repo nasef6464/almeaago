@@ -94,7 +94,11 @@ func (s *Service) TestProvider(
 	latency := int(time.Since(started).Milliseconds())
 	now := s.now().UTC()
 	if callErr != nil {
-		_ = s.recordProviderFailure(ctx, setting, callErr, now)
+		// Same rule as the provider chain: contention with another dispatcher
+		// is not a provider failure and must not open the breaker.
+		if !credentialAttemptsUnavailable(callErr) {
+			_ = s.recordProviderFailure(ctx, setting, callErr, now)
+		}
 		_ = s.repo.InsertInteraction(ctx, ai.Interaction{
 			UserID: actor.ID, Audience: "admin", Endpoint: "/ai/admin/providers/test",
 			Capability: "provider_health", Provider: provider, Model: setting.Model,

@@ -1447,6 +1447,56 @@ paths:
         "403": { description: Student role required }
 
 
+  /api/v1/mastery/goal-coverage:
+    get:
+      operationId: learningGoalCoverageShadow
+      description: >-
+        Experimental read available only when GOAL_COVERAGE_SHADOW_ENABLED is true.
+        Uses the authenticated student's own eligible evidence for the selected
+        published goal revision in a publicly visible learning path. The result describes
+        coverage for diagnosis and does not assert mastery, exam readiness or content access.
+        With pathId alone, exactly one published goal and a unique latest revision must exist.
+        Supply goalId and version together for an explicit revision. Query parameter names
+        must occur once. Other query parameters are rejected.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: goalId, required: false, schema: { type: string, format: uuid } }
+        - { in: query, name: version, required: false, schema: { type: string, minLength: 1, maxLength: 128 } }
+      responses:
+        "200":
+          description: Shadow coverage calculated against the entire frozen skill set
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: ["private, no-store"] }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [goalId, goalVersion, policyVersion, dataRevision, evaluatedAt, coverage, coveredSkills, totalSkills, missingSkills]
+                properties:
+                  goalId: { type: string, format: uuid }
+                  goalVersion: { type: string }
+                  policyVersion: { type: string }
+                  dataRevision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  evaluatedAt: { type: string, format: date-time }
+                  coverage: { type: number, minimum: 0, maximum: 1 }
+                  coveredSkills: { type: integer, minimum: 0 }
+                  totalSkills: { type: integer, minimum: 1 }
+                  missingSkills:
+                    type: array
+                    items:
+                      type: object
+                      required: [subjectId, skillId, reason]
+                      properties:
+                        subjectId: { type: string, format: uuid }
+                        skillId: { type: string, format: uuid }
+                        reason: { type: string, enum: [NOT_MEASURED, STALE_EVIDENCE, INSUFFICIENT_EVIDENCE] }
+        "400": { description: Invalid query parameter (missing or malformed or duplicated or unexpected) }
+        "401": { description: Authentication required }
+        "403": { description: Student role required }
+        "404": { description: Feature disabled or selected published revision unavailable or path selection ambiguous }
+        "500": { description: Coverage unavailable }
+
   /api/v1/mastery/goals:
     get:
       operationId: learningMasteryGoalList

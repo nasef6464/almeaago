@@ -207,7 +207,11 @@ func (s *Service) callProviderChain(
 		result, callErr := s.callProviderWithCredentials(ctx, setting, prompt, nil, false, false)
 		if callErr != nil {
 			errorsSeen = append(errorsSeen, string(setting.Provider)+":"+errorCategory(callErr))
-			_ = s.recordProviderFailure(ctx, setting, callErr, now)
+			// All claims busy means the provider was never called: ordinary
+			// overlap is retryable and must not count against the breaker.
+			if !credentialAttemptsUnavailable(callErr) {
+				_ = s.recordProviderFailure(ctx, setting, callErr, now)
+			}
 			if ctx.Err() != nil || !safeProviderRetry(callErr) {
 				break
 			}

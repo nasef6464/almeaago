@@ -96,6 +96,15 @@ jobs:
         run: go test ./internal/assessment/repository/postgres ./internal/content/repository/postgres -run '^(TestListSummaryCardFields|TestSubjectPlacementProgressPostgres|TestSchoolAssessmentRBACAndAssignmentPostgres|TestCourseReadyForApprovalAndOfferProjectionPostgres|TestCourseModuleLessonTitlesPostgres|TestCourseScopeIntegrityTransactionsPostgres|TestCoursePlacementPinnedPracticeAndExamPostgres|TestCoursePlacementAuthorityPostgres)$' -count=1 -v
 
 
+      - name: Verify recoverable single-shot assessment submission and learning handoff
+        env:
+          ASSESSMENT_ATTEMPT_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestSingleShotSubmitPostgres$' -count=1 -v | tee /tmp/single-shot-submit.log
+          grep -q '^--- PASS: TestSingleShotSubmitPostgres ' /tmp/single-shot-submit.log
+          grep -q -- '--- PASS: TestSingleShotSubmitPostgres/expired_direct_replay_recovers_failed_learning_handoff ' /tmp/single-shot-submit.log
+
       - name: Verify enrollment pricing authority and preserved grants against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -125,7 +134,7 @@ jobs:
       - name: Verify director overview audiences against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
-        run: go test ./internal/reporting/repository/postgres -run '^TestDirectorOverviewCountsRealSchoolAudiencePostgres$' -count=1 -v
+        run: go test ./internal/reporting/repository/postgres -run '^(TestDirectorOverviewCountsRealSchoolAudiencePostgres|TestReportingOverviewUUIDArrayPredicatesPostgres)$' -count=1 -v
 
       - name: Verify school director assessment publication and audiences against PostgreSQL
         env:
@@ -155,7 +164,7 @@ jobs:
       - name: Verify bounded readiness against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
-        run: go test ./internal/learning/repository/postgres -run '^Test(ReadinessSingleQuery|ScopedLearningEvidence)Postgres$' -count=1 -v
+        run: go test ./internal/learning/repository/postgres -run '^Test(ReadinessSingleQuery|ScopedLearningEvidence|GoalCoverageEvidence|PublishedCoverageGoal|StudentGoalCoverageHTTP)Postgres$' -count=1 -v
 
       - name: Verify student navigation preferences and stage constraints against PostgreSQL
         env:

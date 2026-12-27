@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Lock, Send } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Lock, Send } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { AttemptConfirmModals } from '../components/attempt/AttemptConfirmModals';
@@ -9,6 +9,7 @@ import { AttemptResultView } from '../components/attempt/AttemptResultView';
 import { QuestionImageZoomModal } from '../components/QuestionImageZoomModal';
 import { formatTimerCountdown } from '../questionPresentation';
 import { displayAttemptError } from './attemptHelpers';
+import { finishedReplayCopy } from './attemptCompletion';
 import { useAssessmentAttempt } from './useAssessmentAttempt';
 import { useAttemptNightMode } from './useAttemptNightMode';
 
@@ -21,6 +22,12 @@ export function AssessmentAttemptPage() {
     returnLabel,
     attempt,
     result,
+    finishedReplay,
+    startNewAttempt,
+    expiredReplay,
+    expiredBusy,
+    expiredError,
+    finalizeExpired,
     busy,
     error,
     index,
@@ -89,6 +96,59 @@ export function AssessmentAttemptPage() {
           >
             <span>تسجيل الدخول الآن</span>
           </Link>
+        </div>
+      </main>
+    );
+  }
+  if (finishedReplay) {
+    const replay = finishedReplayCopy(finishedReplay);
+    return (
+      <main dir="rtl" className="mx-auto max-w-xl p-8 text-center">
+        <div className="rounded-3xl border border-emerald-100 bg-white p-8 shadow-sm">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+            <CheckCircle2 size={26} />
+          </div>
+          <h2 className="text-xl font-black text-slate-900">تم إنهاء هذه المحاولة</h2>
+          <p className="mt-2 text-sm font-bold leading-6 text-slate-500">{replay.body}</p>
+          <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
+            {replay.reviewable ? (
+              <Link
+                to={`/assessment-results/${encodeURIComponent(finishedReplay.id)}${returnTo ? `?${new URLSearchParams({ returnTo })}` : ''}`}
+                className="rounded-xl bg-slate-950 px-4 py-2.5 font-black text-white"
+              >
+                عرض النتيجة والمراجعة
+              </Link>
+            ) : null}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={startNewAttempt}
+              className="rounded-xl border border-slate-200 px-4 py-2.5 font-black text-slate-700 disabled:opacity-50"
+            >
+              بدء محاولة جديدة
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+  if (expiredReplay) {
+    return (
+      <main dir="rtl" className="mx-auto max-w-xl p-8 text-center">
+        <div className="rounded-3xl border border-amber-100 bg-white p-8 shadow-sm">
+          <h2 className="text-xl font-black text-slate-900">{expiredReplay.status === 'submitted' ? 'تم تسليم المحاولة، جارٍ استكمال الحفظ' : 'انتهى وقت هذه المحاولة'}</h2>
+          <p className="mt-2 text-sm font-bold leading-6 text-slate-500">
+            {expiredReplay.status === 'submitted' ? 'نتيجتك محفوظة، لكن نحتاج استكمال حفظ بيانات التعلم.' : 'انتهى وقت المحاولة قبل تسليمها. سلّمها الآن لتُحفظ إجاباتك وتظهر نتيجتك.'}
+          </p>
+          {expiredError ? <p role="alert" className="mt-3 text-sm font-bold text-rose-700">{expiredError}</p> : null}
+          <button
+            type="button"
+            disabled={expiredBusy}
+            onClick={() => void finalizeExpired()}
+            className="mt-6 rounded-xl bg-slate-950 px-4 py-2.5 font-black text-white disabled:opacity-50"
+          >
+            تسليم المحاولة الآن
+          </button>
         </div>
       </main>
     );
