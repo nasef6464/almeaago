@@ -66,11 +66,15 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
     const place = () => {
       const available = grid.clientWidth;
       const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
-      const artworkWidth = artworkProbe.current?.getBoundingClientRect().width ?? 0;
-      // A readable figure frame costs space in addition to its own choice text.
-      const preferred = Math.max(108, chrome + widestText,
-        hasImages ? chrome + widestArtworkText + artworkWidth + 6 : 0);
       const hasTables = Boolean(grid.querySelector('.choice-fit-text table'));
+      // Readable width of the widest choice. A figure tile needs its frame
+      // (about 150px) plus any text beside it; a table needs its own width
+      // plus tile padding. Short text stays short so four can share a row.
+      const preferred = hasImages
+        ? Math.max(150 + widestArtworkText, Math.min(chrome + widestText, 150 + widestArtworkText + 40))
+        : hasTables
+          ? widestText + 36
+          : Math.max(72, chrome + widestText);
       grid.style.setProperty('--automatic-choice-columns', String(choiceGridColumns({
         count, hasImages, hasTables, available, preferred, gap, desktop: isWideChoiceContainer(available),
       })));

@@ -19,14 +19,17 @@ export function isWideChoiceContainer(available: number): boolean {
 }
 
 /**
- * Owner rule (2026-12-27): drawn choices and text-table choices are always
- * 2x2 for four options — phone, tablet and desktop alike — so each figure
- * or table stays readable instead of shrinking into one row or one column.
- * Plain text choices keep the automatic widest-choice fit.
+ * Owner display system (2026-12-27): the platform arranges choices
+ * automatically from the widest choice and the container width — short
+ * choices four in one row, medium choices 2x2, long choices one per row —
+ * adapting to phone, tablet and laptop with no per-question setting. This
+ * applies to text, equation, figure and table choices alike; each choice
+ * is its own field, never merged into one image. `preferred` is the
+ * readable width of the widest choice, so a figure or table that only
+ * fits twice across lands in 2x2 and one that fits four across uses a row.
  */
-export function choiceGridColumns({ count, hasImages, hasTables, available, preferred, gap, desktop }: ChoiceGridLayoutInput): number {
-  if ((hasImages || hasTables) && count >= 2) return 2;
-  const upper = Math.min(count, desktop ? 4 : 2);
+export function choiceGridColumns({ count, available, preferred, gap }: ChoiceGridLayoutInput): number {
+  const upper = Math.min(count, 4);
   const candidates = [4, 3, 2];
   // Four and six choices use complete rows when possible. Five choices can
   // use three or two; both leave only one unused grid slot.

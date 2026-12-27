@@ -28,18 +28,25 @@ async function open(page: Page, questions: unknown[]) {
 }
 
 for (const width of [390, 820, 1440]) {
-  test(`artwork choices are 2x2 with no duplicate label at ${width}px`, async ({ page }) => {
+  test(`artwork choices arrange automatically with no duplicate label at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await open(page, [artworkQuestion]);
     const grid = page.locator('.automatic-choice-grid');
     await expect(grid).toBeVisible();
-    await expect.poll(() => grid.evaluate(el => getComputedStyle(el).getPropertyValue('--automatic-choice-columns').trim())).toBe('2');
+    // Automatic arrangement: 2x2 on phone, four in one row when they fit.
+    const expectedColumns = width === 390 ? '2' : '4';
+    await expect.poll(() => grid.evaluate(el => getComputedStyle(el).getPropertyValue('--automatic-choice-columns').trim())).toBe(expectedColumns);
     const tiles = grid.locator(':scope > div');
     await expect(tiles).toHaveCount(4);
     const boxes = await tiles.evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y) }; }));
     expect(boxes[0].y).toBe(boxes[1].y);
-    expect(boxes[2].y).toBeGreaterThan(boxes[0].y);
-    expect(boxes[2].y).toBe(boxes[3].y);
+    if (expectedColumns === '2') {
+      expect(boxes[2].y).toBeGreaterThan(boxes[0].y);
+      expect(boxes[2].y).toBe(boxes[3].y);
+    } else {
+      expect(boxes[2].y).toBe(boxes[0].y);
+      expect(boxes[3].y).toBe(boxes[0].y);
+    }
     // Label chip only: the stored "A" option text must not render a second time.
     await expect(grid.getByText('A', { exact: true })).toHaveCount(1);
     // Stem figure beside text when wide, below it when narrow, never cropped.

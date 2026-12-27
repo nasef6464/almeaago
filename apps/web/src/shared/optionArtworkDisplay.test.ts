@@ -3,15 +3,22 @@ import test from 'node:test';
 import { choiceGridColumns, isWideChoiceContainer } from './choiceGridLayout.ts';
 import { stripDuplicateOptionLabel } from './questionPresentation.ts';
 
-test('artwork choices are always 2x2 for four options at every width', () => {
-  for (const available of [320, 390, 820, 1440]) {
-    assert.equal(choiceGridColumns({ count: 4, hasImages: true, available, preferred: 220, gap: 12, desktop: available >= 1024 }), 2, `width ${available}`);
-  }
+test('choices arrange automatically: short four in a row, medium 2x2, long one per row', () => {
+  // Short choices (numbers, small figures) share one row when they fit.
+  assert.equal(choiceGridColumns({ count: 4, available: 820, preferred: 150, gap: 12, desktop: true }), 4);
+  assert.equal(choiceGridColumns({ count: 4, available: 1440, preferred: 150, gap: 12, desktop: true }), 4);
+  // Medium choices land in 2x2 on phone and tablet alike.
+  assert.equal(choiceGridColumns({ count: 4, hasImages: true, available: 342, preferred: 150, gap: 8, desktop: false }), 2);
+  assert.equal(choiceGridColumns({ count: 4, available: 700, preferred: 220, gap: 12, desktop: false }), 2);
+  // Long choices stack one per row instead of shrinking.
+  assert.equal(choiceGridColumns({ count: 4, available: 342, preferred: 300, gap: 8, desktop: false }), 1);
+  assert.equal(choiceGridColumns({ count: 4, hasImages: true, available: 342, preferred: 320, gap: 8, desktop: false }), 1);
 });
 
-test('text-table choices are 2x2 so tables stay readable (P146-Q65 shape)', () => {
-  assert.equal(choiceGridColumns({ count: 4, hasTables: true, available: 1440, preferred: 300, gap: 12, desktop: true }), 2);
-  assert.equal(choiceGridColumns({ count: 4, hasTables: true, available: 360, preferred: 300, gap: 8, desktop: false }), 2);
+test('text-table choices follow the same automatic rule (P146-Q65 shape)', () => {
+  assert.equal(choiceGridColumns({ count: 4, hasTables: true, available: 342, preferred: 160, gap: 8, desktop: false }), 2);
+  assert.equal(choiceGridColumns({ count: 4, hasTables: true, available: 1440, preferred: 300, gap: 12, desktop: true }), 4);
+  assert.equal(choiceGridColumns({ count: 4, hasTables: true, available: 342, preferred: 300, gap: 8, desktop: false }), 1);
 });
 
 test('plain text choices keep the automatic fit behaviour', () => {
