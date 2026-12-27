@@ -1,12 +1,12 @@
 BEGIN;
 
-DO $
+DO $goal_rollback$
 BEGIN
   IF EXISTS (SELECT 1 FROM readiness_goal_versions) THEN
     RAISE EXCEPTION 'cannot discard stored goal revisions; preserve the schema and roll forward';
   END IF;
 END;
-$;
+$goal_rollback$;
 
 DROP TABLE readiness_goal_question_families;
 DROP TABLE readiness_goal_skills;
