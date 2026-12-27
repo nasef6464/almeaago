@@ -25,7 +25,8 @@
       "fix/tahsili-review-option-labels": false,
       "samar/written-option-figures-2026-12-26": false,
       "integration/factory-20261227": false,
-      "fix/question-review-hint-ai-context": false
+      "fix/question-review-hint-ai-context": false,
+      "dot/g1-shadow-coverage-recovery-20261227": false
     }
   },
   "headers": [
