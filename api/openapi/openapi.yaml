@@ -1491,10 +1491,10 @@ paths:
                         subjectId: { type: string, format: uuid }
                         skillId: { type: string, format: uuid }
                         reason: { type: string, enum: [NOT_MEASURED, STALE_EVIDENCE, INSUFFICIENT_EVIDENCE] }
-        "400": { description: Missing, malformed, duplicated or unexpected query parameter }
+        "400": { description: Invalid query parameter (missing or malformed or duplicated or unexpected) }
         "401": { description: Authentication required }
         "403": { description: Student role required }
-        "404": { description: Feature disabled, selected published revision unavailable, or path selection ambiguous }
+        "404": { description: Feature disabled or selected published revision unavailable or path selection ambiguous }
         "500": { description: Coverage unavailable }
 
   /api/v1/mastery/goals:
