@@ -1,6 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import './automaticChoiceGrid.css';
-import { choiceGridColumns } from '../choiceGridLayout';
+import { choiceGridColumns, isWideChoiceContainer } from '../choiceGridLayout';
 
 interface Props {
   children: ReactNode;
@@ -59,7 +59,6 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
     const grid = ref.current;
     if (!grid) return;
     const card = grid.closest<HTMLElement>('[data-learner-figure-fit]');
-    const desktop = window.matchMedia('(min-width: 1024px)');
     let chrome = 70;
     let widestArtworkText = 0;
     let widestText = 0;
@@ -73,7 +72,7 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
         hasImages ? chrome + widestArtworkText + artworkWidth + 6 : 0);
       const hasTables = Boolean(grid.querySelector('.choice-fit-text table'));
       grid.style.setProperty('--automatic-choice-columns', String(choiceGridColumns({
-        count, hasImages, hasTables, available, preferred, gap, desktop: desktop.matches,
+        count, hasImages, hasTables, available, preferred, gap, desktop: isWideChoiceContainer(available),
       })));
       if (card && artworkProbe.current) fitArtworkToViewport(grid, card, artworkProbe.current);
     };
@@ -100,13 +99,11 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
     if (card) observer.observe(card);
     window.addEventListener('resize', place);
     window.visualViewport?.addEventListener('resize', place);
-    desktop.addEventListener('change', place);
     void document.fonts.ready.then(measure);
     document.fonts.addEventListener('loadingdone', measure);
     return () => {
       alive = false;
       observer.disconnect();
-      desktop.removeEventListener('change', place);
       window.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('resize', place);
       card?.style.removeProperty('--learner-figure-fit-block');

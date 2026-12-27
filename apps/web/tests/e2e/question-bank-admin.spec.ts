@@ -111,6 +111,58 @@ test('editing presentation creates a version without discarding question content
   expect(payload.version.options).toEqual(detail().options.map(({text,assetId})=>({text,assetId})));
 });
 
+
+test('review phone preview simulates a phone on a wide screen', async ({page})=>{
+  await page.setViewportSize({width:1440,height:1000});
+  await auth(page,admin); await mockBase(page);
+  const stem = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#eef2ff"/><circle cx="150" cy="100" r="60" fill="none" stroke="#3730a3" stroke-width="4"/></svg>');
+  const question = {
+    ...detail('pending_review'),
+    version:{...detail().version, text:'ما ناتج ٢ + ٢؟', imageAssetId:'', imageUrl:stem, correctOptionIndex:1},
+    options:['٣','٤','٥','٦'].map((text,index)=>({index,text,assetId:''})),
+  };
+  await page.route('**/api/v1/questions/question-1/staff',r=>json(r,{question}));
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('button',{name:'فتح',exact:true}).first().click();
+  await expect(page.getByText('معاينة كما يراها الطالب')).toBeVisible();
+  const preview = page.locator('[data-preview-width]');
+  const stemLayout = preview.locator('.learner-stem-layout');
+  const grid = preview.locator('.automatic-choice-grid');
+  const columns = () => grid.evaluate(el=>getComputedStyle(el).getPropertyValue('--automatic-choice-columns').trim());
+  const stemBoxes = () => stemLayout.evaluate(el=>{
+    const text = el.querySelector('.learner-stem-text')!.getBoundingClientRect();
+    const figure = el.querySelector('.learner-stem-figure')!.getBoundingClientRect();
+    return {direction:getComputedStyle(el).flexDirection, textY:text.y, figureY:figure.y, figureWidth:figure.width};
+  });
+  // Wide preview on the desktop screen: figure beside the text, short text
+  // choices in one row of four.
+  await expect(preview).toHaveAttribute('data-preview-width','wide');
+  await expect.poll(columns).toBe('4');
+  const wide = await stemBoxes();
+  expect(wide.direction).toBe('row');
+  expect(Math.abs(wide.figureY - wide.textY)).toBeLessThan(40);
+  // Phone preview in the same wide viewport must stack like a real phone:
+  // figure below the text and text choices by container width (two columns),
+  // not by the 1440px viewport.
+  await page.getByRole('button',{name:'جوال',exact:true}).click();
+  await expect(preview).toHaveAttribute('data-preview-width','phone');
+  const frameWidth = await preview.evaluate(el=>el.getBoundingClientRect().width);
+  expect(frameWidth).toBeLessThanOrEqual(390);
+  await expect.poll(columns).toBe('2');
+  const phone = await stemBoxes();
+  expect(phone.direction).toBe('column');
+  expect(phone.figureY).toBeGreaterThan(phone.textY);
+  const tiles = await grid.locator(':scope > div').evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y)};}));
+  expect(tiles).toHaveLength(4);
+  expect(tiles[0].y).toBe(tiles[1].y);
+  expect(tiles[2].y).toBeGreaterThan(tiles[0].y);
+  expect(tiles[2].y).toBe(tiles[3].y);
+  // Back to wide restores the desktop layout.
+  await page.getByRole('button',{name:'كمبيوتر',exact:true}).click();
+  await expect.poll(columns).toBe('4');
+  expect((await stemBoxes()).direction).toBe('row');
+});
+
 for(const width of [390,820,1440]){
   test(`authoring answer parity remaps sparse choices at ${width}px`,async({page})=>{
     await page.setViewportSize({width,height:width===390?844:1180});

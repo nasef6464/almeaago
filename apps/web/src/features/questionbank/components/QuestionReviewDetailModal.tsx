@@ -116,7 +116,8 @@ export function QuestionReviewDetailModal({
               <span className="rounded-full bg-white px-2 py-0.5 text-xs font-black shadow-xs">{statusLabel[detail.workflowStatus]}</span>
             </div>
           </div>
-          <div className={`mx-auto mt-3 rounded-2xl border border-gray-100 bg-white p-3.5 sm:p-5 ${previewWidth === 'phone' ? 'max-w-[390px]' : 'max-w-none'}`}>
+          <div data-preview-width={previewWidth}
+            className={`learner-question-preview mx-auto mt-3 rounded-2xl border border-gray-100 bg-white ${previewWidth === 'phone' ? 'learner-preview-phone max-w-[390px] p-3.5' : 'max-w-none p-3.5 sm:p-5'}`}>
             <QuestionStemLayout
               text={!embedded ? (
                 <h3 className="text-base font-black leading-relaxed">

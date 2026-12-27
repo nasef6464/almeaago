@@ -41,8 +41,15 @@
   object-fit: contain;
 }
 
-/* Stem figure: beside the text when wide, below it when narrow, larger
-   than any choice figure, contained without cropping. */
+/* Stem figure: beside the text in a wide container, below it in a narrow
+   one, larger than any choice figure, contained without cropping. The
+   container query is the rule (a phone-width review frame on a desktop
+   screen stacks like a phone); the media query is only a fallback for
+   browsers without container queries and is overridden whenever a
+   container exists. 640px of container is the old 768px viewport rule
+   after card padding (an 820px tablet card is ~746px inside), so tablet
+   keeps the figure beside the text and only phone-width frames stack. */
+.learner-stem-container { container-type: inline-size; }
 .learner-stem-layout {
   display: flex;
   flex-direction: column;
@@ -63,6 +70,24 @@
   .learner-stem-layout { flex-direction: row; align-items: flex-start; }
   .learner-stem-figure { flex: 0 1 46%; }
   .learner-stem-figure img { inline-size: 100%; max-block-size: min(52dvh, 24rem); }
+}
+@container (max-width: 639.98px) {
+  .learner-stem-layout { flex-direction: column; align-items: stretch; }
+  .learner-stem-figure { flex: none; }
+  .learner-stem-figure img { inline-size: min(100%, 26rem); max-block-size: min(46dvh, 20rem); }
+}
+@container (min-width: 640px) {
+  .learner-stem-layout { flex-direction: row; align-items: flex-start; }
+  .learner-stem-figure { flex: 0 1 46%; }
+  .learner-stem-figure img { inline-size: 100%; max-block-size: min(52dvh, 24rem); }
+}
+
+/* Review preview frame: a query container so everything inside follows the
+   frame width, not the reviewer's screen. In phone mode the choice-figure
+   scale also follows the frame (cqw), not the desktop viewport (vw). */
+.learner-question-preview { container-type: inline-size; }
+.learner-preview-phone .learner-figure-scale {
+  --learner-figure-inline: clamp(7.5rem, 20cqw, 11rem);
 }
 
 /* Text-table choices (e.g. probability tables): a real table filling its

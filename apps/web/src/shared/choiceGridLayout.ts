@@ -9,6 +9,16 @@ export interface ChoiceGridLayoutInput {
 }
 
 /**
+ * A choice grid is "wide" by its own container width, never by the viewport:
+ * the review phone preview is a ~342px grid on a desktop screen and must lay
+ * text choices out like a phone, while a wide preview/desktop card may use
+ * one row.
+ */
+export function isWideChoiceContainer(available: number): boolean {
+  return available >= 768;
+}
+
+/**
  * Owner rule (2026-12-27): drawn choices and text-table choices are always
  * 2x2 for four options — phone, tablet and desktop alike — so each figure
  * or table stays readable instead of shrinking into one row or one column.
