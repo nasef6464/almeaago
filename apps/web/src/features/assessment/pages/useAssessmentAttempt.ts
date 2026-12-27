@@ -41,13 +41,6 @@ export function useAssessmentAttempt() {
   const actionRef = useRef('');
   const autoFinishedAttemptRef = useRef('');
   const scopeKey = `${user?.id || ''}:${assessmentId}:${attemptId}`;
-  const mountedRef = useRef(false);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;
   const getCsrfRef = useRef(getCsrfToken);
@@ -353,7 +346,7 @@ export function useAssessmentAttempt() {
   async function submit() {
     if (!attempt || busy || actionRef.current || draftChoice?.attemptId === attempt.id) return;
     const actionScope = scopeKey;
-    const inScope = () => mountedRef.current && scopeRef.current === actionScope;
+    const inScope = startKey.capture();
     actionRef.current = actionScope;
     setBusy(true);
     setError('');
@@ -394,8 +387,7 @@ export function useAssessmentAttempt() {
         setError(cause instanceof Error ? cause.message : 'تعذر تسليم الاختبار');
       }
     } finally {
-      if (actionRef.current === actionScope) actionRef.current = '';
-      if (inScope()) setBusy(false);
+      if (inScope()) { if (actionRef.current === actionScope) actionRef.current = ''; setBusy(false); }
     }
   }
 

@@ -256,3 +256,47 @@ test('reload after committed expiry with failed handoff retries the retained sub
   expect(keys[1]).toBe(keys[0]);
   await expect(page.getByRole('heading', { name: 'تم إنهاء هذه المحاولة' })).toBeVisible();
 });
+
+test('late normal submit cannot replace a restarted attempt after returning to the same SPA route', async ({ page }) => {
+  await mockShell(page);
+  let release!: () => void;
+  let started!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const submitting = new Promise<void>(resolve => { started = resolve; });
+  let originalStart = '';
+  let submits = 0;
+  await page.route('**/api/v1/assessments/assessment-1/attempts', route => {
+    const key = route.request().postDataJSON().startKey;
+    if (!originalStart) originalStart = key;
+    return json(route, { attempt: key !== originalStart ? secondAttempt : submits ? finishedFirstAttempt : firstAttempt });
+  });
+  await page.route('**/api/v1/assessments/assessment-2/attempts', route => json(route, { attempt: { ...secondAttempt, assessmentId: 'assessment-2' } }));
+  await page.route('**/api/v1/assessment-attempts/attempt-1/submit', async route => {
+    submits += 1;
+    if (submits === 1) { started(); await pending; }
+    await json(route, { result: { attemptId: 'attempt-1', score: 100, totalQuestions: 1, correctAnswers: 1, wrongAnswers: 0, unanswered: 0, passed: true, timeSpentSeconds: 30, finalizedAt: '2026-12-27T10:05:00Z' } });
+  });
+  await page.goto('/assessments/assessment-1/start', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('سؤال المحاولة الأولى')).toBeVisible();
+  await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
+  await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
+  await submitting;
+  for (const id of ['assessment-2', 'assessment-1']) {
+    await page.evaluate(id => {
+      history.pushState(null, '', '/assessments/' + id + '/start');
+      dispatchEvent(new PopStateEvent('popstate'));
+    }, id);
+    if (id === 'assessment-2') await expect(page.getByText('سؤال المحاولة الجديدة')).toBeVisible();
+  }
+  await expect(page.getByRole('heading', { name: 'تم إنهاء هذه المحاولة' })).toBeVisible();
+  await page.getByRole('button', { name: 'بدء محاولة جديدة' }).click();
+  await expect(page.getByText('سؤال المحاولة الجديدة')).toBeVisible();
+  const key = await page.evaluate(() => sessionStorage.getItem('assessment-start:student-1:assessment-1'));
+  expect(key).toBeTruthy();
+  expect(key).not.toBe(originalStart);
+  const response = page.waitForResponse(r => r.url().endsWith('/attempt-1/submit'));
+  release();
+  await response;
+  await expect(page.getByText('سؤال المحاولة الجديدة')).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('assessment-start:student-1:assessment-1'))).toBe(key);
+});

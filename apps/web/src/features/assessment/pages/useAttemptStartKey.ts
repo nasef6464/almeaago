@@ -59,13 +59,18 @@ export function useAttemptStartKey(
     if (finishedAssessmentId === assessmentId) clearOwned();
   }, [assessmentId, clearOwned]);
   const restart = useCallback(() => {
+    generation.current += 1;
     clearOwned();
     setRestartToken((value) => value + 1);
   }, [clearOwned]);
+  const capture = useCallback(() => {
+    const capturedGeneration = generation.current;
+    const capturedStartKey = ownedStartKey.current;
+    return () => routeRef.current === routeScope && generation.current === capturedGeneration && ownedStartKey.current === capturedStartKey;
+  }, [routeScope]);
   const recoverExpired = useCallback(async (attempt: Attempt, getCsrf: () => Promise<string>) => {
     if (routeRef.current !== routeScope || pending.current) return;
-    const capturedGeneration = generation.current;
-    const current = () => routeRef.current === routeScope && generation.current === capturedGeneration;
+    const current = capture();
     const retainedKey = sessionStorage.getItem(`assessment-submit:${userId}:${attempt.id}`);
     if (attempt.status === 'submitted' && !retainedKey) {
       clearOwned();
@@ -102,6 +107,6 @@ export function useAttemptStartKey(
     } finally {
       if (current()) { pending.current = false; setRecovering(false); }
     }
-  }, [clearOwned, onFinished, routeScope, userId]);
-  return { finishedReplay, expired, recovering, recoveryError, restartToken, key, reset, settle, clear, restart, recoverExpired };
+  }, [capture, clearOwned, onFinished, routeScope, userId]);
+  return { finishedReplay, expired, recovering, recoveryError, restartToken, key, reset, settle, clear, restart, capture, recoverExpired };
 }
