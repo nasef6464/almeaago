@@ -258,6 +258,17 @@ func (s *Service) providerReady(ctx context.Context, provider ai.Provider, now t
 	return s.providers != nil && s.providers.SecretConfigured(provider)
 }
 
+// errProviderCredentialAttemptsUnavailable marks ordinary overlap: another
+// dispatcher already holds every claim, so the provider itself was never
+// called. That is retryable contention, not a provider failure.
+var errProviderCredentialAttemptsUnavailable = errors.New("provider_credential_attempts_unavailable")
+
+// credentialAttemptsUnavailable reports that the provider was never called
+// because every managed credential claim was busy.
+func credentialAttemptsUnavailable(err error) bool {
+	return err != nil && err.Error() == errProviderCredentialAttemptsUnavailable.Error()
+}
+
 // Only explicit rejection before accepted generation permits rotation.
 func credentialErrorCode(err error) string {
 	if err == nil {
@@ -311,7 +322,7 @@ func (s *Service) callProviderWithCredentials(ctx context.Context, setting ai.Pr
 		}
 		return call(ctx, setting)
 	}
-	lastErr := errors.New("provider_credential_attempts_unavailable")
+	lastErr := errProviderCredentialAttemptsUnavailable
 	attempts := 0
 	for _, initial := range rows {
 		if ctx.Err() != nil {
