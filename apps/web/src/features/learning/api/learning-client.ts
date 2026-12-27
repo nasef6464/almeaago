@@ -12,6 +12,8 @@ export type {
   MasteryGoalPage,
   SkillProgress,
   MasteryReadiness,
+  GoalCoverage,
+  GoalCoverageGapReason,
   SkillProgressPage,
   ReviewCard,
   ReviewQuestion,
