@@ -97,3 +97,23 @@ export function assessmentOptionLabel(
     legacyLatin,
   );
 }
+
+const OPTION_LABEL_LETTERS = /^[A-Fa-fأبجدهو]$/;
+
+/**
+ * When a choice figure is the answer, a stored label letter in the option
+ * text ("A", "ب", "C)") duplicates the label chip the UI already renders,
+ * so it is hidden at display time. A leading "A)" prefix before real text
+ * is stripped; math or value text beside a figure is left untouched.
+ */
+export function stripDuplicateOptionLabel(text: string | null | undefined, label: string, hasArtwork: boolean): string {
+  const value = (text ?? '').trim();
+  if (!hasArtwork || !value) return value;
+  const bare = value.replace(/^[(\[]?\s*/, '').replace(/\s*[)\].:：-]\s*$/, '').trim();
+  if (OPTION_LABEL_LETTERS.test(bare) || bare === label.trim()) return '';
+  const prefix = value.match(/^[(\[]?\s*([A-Fa-fأبجدهو])\s*[)\].:：-]\s+(.+)$/s);
+  if (prefix && (prefix[1].toUpperCase() === label.trim().toUpperCase() || OPTION_LABEL_LETTERS.test(prefix[1]))) {
+    return prefix[2].trim();
+  }
+  return value;
+}

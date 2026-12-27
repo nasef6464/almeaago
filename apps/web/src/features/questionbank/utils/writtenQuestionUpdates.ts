@@ -57,6 +57,20 @@ export function figureStem(fileName: string): string {
   return base.replace(/\.[^.]+$/, '');
 }
 
+/**
+ * Owner rule: the drawn choice is the answer — no descriptive text beside
+ * an option figure. Empty text, a bare label letter, a value or a math
+ * expression are allowed; words (Arabic or Latin) are descriptive.
+ * Tables are text, not figures, so they never reach this check.
+ */
+export function isDescriptiveOptionTextWithFigure(text: string): boolean {
+  const withoutMath = text.replace(/\$[^$]*\$/g, ' ').replace(/<[^>]+>/g, ' ');
+  const letters = withoutMath.replace(/[^\p{L}]/gu, '');
+  if (!letters) return false;
+  if (/^[A-Fa-fأبجدهو]$/.test(letters)) return false;
+  return true;
+}
+
 export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string[]): WrittenQuestionParseResult {
   let parsed: unknown;
   try {
@@ -129,6 +143,9 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
     }) : [];
     if (options.length !== 4 || options.some((option) => !option.text && !option.figure)) {
       errors.push(`${label}: يلزم أربعة اختيارات، وكل اختيار له نص أو رسم على الأقل.`);
+    }
+    if (options.some((option) => option.figure && isDescriptiveOptionTextWithFigure(option.text))) {
+      errors.push(`${label}: نص وصفي بجانب رسم اختيار مرفوض؛ الرسمة هي الإجابة، فاترك نص الاختيار فارغًا أو حرفًا فقط.`);
     }
     const mathDirection = mathDirectionOf(row.mathDirection);
     // Presentation carries one math direction per question; an option

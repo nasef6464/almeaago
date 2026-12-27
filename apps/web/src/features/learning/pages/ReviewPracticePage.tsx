@@ -9,10 +9,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
+import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayout';
 import { ChoiceArtwork } from '../components/ChoiceArtwork';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionLabels, showOptionText } from '../../../shared/questionPresentation';
+import { optionLabel, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
 import { useAuth } from '../../auth/state/AuthProvider';
 import {
   learningClient,
@@ -177,22 +178,21 @@ export function ReviewPracticePage() {
           )}
         </div>
 
-        {!current.question.optionsEmbeddedInImage ? (
-          <h1 className="text-base font-black text-gray-900 sm:text-xl">
-            <QuestionRichContent value={current.question.text || current.question.imageAlt || 'سؤال مراجعة'} mathDirection={presentation?.mathDirection} />
-          </h1>
-        ) : null}
+        <QuestionStemLayout
+          text={!current.question.optionsEmbeddedInImage ? (
+            <h1 className="text-base font-black text-gray-900 sm:text-xl">
+              <QuestionRichContent value={current.question.text || current.question.imageAlt || 'سؤال مراجعة'} mathDirection={presentation?.mathDirection} />
+            </h1>
+          ) : null}
+          figure={current.question.imageAssetId ? (
+            <QuestionAssetImage assetId={current.question.imageAssetId} alt={current.question.imageAlt || 'صورة السؤال'} onZoom={hasImages ? setZoomImage : undefined} />
+          ) : null}
+        />
         {!current.question.optionsEmbeddedInImage && current.question.passage ? (
           <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm font-medium leading-7 text-amber-950">
             <QuestionRichContent as="div" className="whitespace-pre-line" value={current.question.passage} mathDirection={presentation?.mathDirection} />
           </div>
         ) : null}
-        {current.question.imageAssetId ? (
-          <div className={`mt-3 ${dualArtwork ? 'learner-dual-stem-figure learner-figure-scale' : ''}`}>
-            <QuestionAssetImage assetId={current.question.imageAssetId} alt={current.question.imageAlt || 'صورة السؤال'} onZoom={hasImages ? setZoomImage : undefined} />
-          </div>
-        ) : null}
-
         <AutomaticChoiceGrid className="mt-3 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
           changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
           {question.options.map((option) => {
@@ -212,7 +212,7 @@ export function ReviewPracticePage() {
                   onClick={() => setSelected(option.index)}
                   className={`min-w-0 flex-1 rounded-xl px-2 py-2 disabled:cursor-default ${hasImages ? 'choice-stretched-select' : ''} ${embedded ? 'text-center text-lg font-black' : 'text-right text-sm'}`}>
                   {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
-                  {showText ? <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={presentation?.mathDirection} /> : null}
+                  {showText ? <QuestionRichContent className="choice-fit-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.assetId))} mathDirection={presentation?.mathDirection} /> : null}
                   {result && isCorrect ? <span className="mr-2 text-xs font-black">الإجابة الصحيحة</span> : null}
                 </button>
                 {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage} /> : null}

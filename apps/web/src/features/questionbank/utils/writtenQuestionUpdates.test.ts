@@ -227,3 +227,21 @@ test('new written presentation uses taxonomy independently of explicit math dire
     assert.deepEqual(presentation.optionLabels, expected);
   }
 });
+
+test('entry gate rejects descriptive text beside option figures, allows label-only text', () => {
+  const fig = (n: number) => ({ file: `figures/q03-opt-${n}.svg`, alt: `رسم ${n}`, description: `وصف ${n}` });
+  const descriptive = {
+    ...item,
+    options: ['A مثلث قائم الزاوية', 'B', 'C', 'D'].map((text, i) => ({ text, figure: fig(i + 1) })),
+    aiContext: { ...item.aiContext, optionTexts: ['A مثلث قائم الزاوية', 'B', 'C', 'D'] },
+  };
+  const rejected = parseWrittenQuestionUpdates(JSON.stringify([descriptive]), ['q03.png', 'q03-opt-1.png', 'q03-opt-2.png', 'q03-opt-3.png', 'q03-opt-4.png']);
+  assert.match(rejected.errors.join(' '), /نص وصفي/);
+  assert.equal(rejected.items.length, 0);
+  const labelOnly = {
+    ...descriptive,
+    options: ['A', 'B', 'C', 'D'].map((text, i) => ({ text, figure: fig(i + 1) })),
+    aiContext: { ...item.aiContext, optionTexts: ['A', 'B', 'C', 'D'] },
+  };
+  assert.equal(parseWrittenQuestionUpdates(JSON.stringify([labelOnly]), ['q03.png', 'q03-opt-1.png', 'q03-opt-2.png', 'q03-opt-3.png', 'q03-opt-4.png']).errors.length, 0);
+});

@@ -2,6 +2,7 @@ import { BookOpen } from 'lucide-react';
 import { PracticeAnswerFeedback } from './PracticeAnswerFeedback';
 import './attemptChoice.css';
 import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
+import { QuestionStemLayout } from '../../../../shared/components/QuestionStemLayout';
 import { ChoiceArtwork } from '../../../learning/components/ChoiceArtwork';
 import { BankBadges } from '../../../questionbank/components/BankFilters';
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
@@ -13,6 +14,7 @@ import {
   showOptionLabels,
   showOptionText,
   pathPresentation,
+  stripDuplicateOptionLabel,
 } from '../../questionPresentation';
 
 interface AttemptQuestionCardProps {
@@ -99,26 +101,26 @@ export function AttemptQuestionCard({
         </div>
       ) : null}
 
-      {!imageEmbeddedOptions && question.text ? (
-        <h2 className="text-base sm:text-lg font-black leading-relaxed">
-          <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} />
-        </h2>
-      ) : !hasImage ? (
-        <h2 className="text-base font-black">
-          <QuestionRichContent
-            value={question.text || 'سؤال بصري'}
-            mathDirection={presentation?.mathDirection}
-          />
-        </h2>
-      ) : null}
-
-      {hasImage ? (
+      <QuestionStemLayout
+        text={!imageEmbeddedOptions && question.text ? (
+          <h2 className="text-base sm:text-lg font-black leading-relaxed">
+            <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} />
+          </h2>
+        ) : !hasImage ? (
+          <h2 className="text-base font-black">
+            <QuestionRichContent
+              value={question.text || 'سؤال بصري'}
+              mathDirection={presentation?.mathDirection}
+            />
+          </h2>
+        ) : null}
+        figure={hasImage ? (
         // Replacing src on the same img can leave the previous bitmap on screen until the new request finishes.
         <div
           key={JSON.stringify([question.id, question.version, resolvedImageUrl, question.imageAssetId])}
-          className={`my-2.5 overflow-hidden rounded-2xl border p-2 text-center ${
+          className={`overflow-hidden rounded-2xl border p-2 text-center ${
             isNightMode ? 'border-slate-800 bg-black' : 'border-slate-100 bg-slate-50'
-          } ${hasChoiceImages ? 'learner-dual-stem-figure learner-figure-scale' : ''}`}
+          }`}
         >
           {resolvedImageUrl ? (
             <button
@@ -146,7 +148,8 @@ export function AttemptQuestionCard({
             <span className="text-[11px] font-bold text-slate-400">اضغط على الصورة للتكبير الكامل 🔍</span>
           </div> : null}
         </div>
-      ) : null}
+        ) : null}
+      />
 
       <AutomaticChoiceGrid
         className={`attempt-choice-fit ${dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-6 gap-3'} ${hasChoiceImages ? 'attempt-choice-with-art' : ''}`}
@@ -211,7 +214,7 @@ export function AttemptQuestionCard({
                       </span>
                     ) : null}
                     {showsText ? (
-                      <QuestionRichContent className="choice-fit-text attempt-choice-text" value={option.text} mathDirection={presentation?.mathDirection} />
+                      <QuestionRichContent className="choice-fit-text attempt-choice-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.imageUrl || option.assetId))} mathDirection={presentation?.mathDirection} />
                     ) : null}
                   </span>
 

@@ -1,5 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import './automaticChoiceGrid.css';
+import { choiceGridColumns } from '../choiceGridLayout';
 
 interface Props {
   children: ReactNode;
@@ -70,14 +71,10 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
       // A readable figure frame costs space in addition to its own choice text.
       const preferred = Math.max(108, chrome + widestText,
         hasImages ? chrome + widestArtworkText + artworkWidth + 6 : 0);
-      const upper = Math.min(count, desktop.matches ? 4 : 2);
-      const candidates = [4, 3, 2];
-      // Four and six choices use complete rows when possible. Five choices can
-      // use three or two; both leave only one unused grid slot.
-      const fitting = candidates.find(n => n <= upper &&
-        (n === 2 || count <= 5 || count % n === 0) &&
-        !(count === 4 && n === 3) && n * preferred + (n - 1) * gap <= available);
-      grid.style.setProperty('--automatic-choice-columns', String(fitting ?? 1));
+      const hasTables = Boolean(grid.querySelector('.choice-fit-text table'));
+      grid.style.setProperty('--automatic-choice-columns', String(choiceGridColumns({
+        count, hasImages, hasTables, available, preferred, gap, desktop: desktop.matches,
+      })));
       if (card && artworkProbe.current) fitArtworkToViewport(grid, card, artworkProbe.current);
     };
     const measure = () => {
