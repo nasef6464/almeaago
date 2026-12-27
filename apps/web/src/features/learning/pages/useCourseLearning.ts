@@ -12,6 +12,7 @@ import type { SharedVideoPlayerHandle } from '../components/SharedVideoPlayer';
 import { useCourseCompletion } from '../useCourseCompletion';
 import { useServerCheckpointAnswers } from '../useServerCheckpointAnswers';
 import { flattenLessons } from './courseLearningPresentation';
+import { useCourseSidebar } from './useCourseSidebar';
 
 export { flattenLessons, progressLabel } from './courseLearningPresentation';
 
@@ -68,19 +69,8 @@ export function useCourseLearning() {
       return false;
     }
   });
-  const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
-    typeof window === 'undefined' ? true : window.innerWidth >= 1280,
-  );
+  const { isDesktopLayout, narrowSidebarClose, isSidebarOpen, setIsSidebarOpen } = useCourseSidebar();
   const [expandedModules, setExpandedModules] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (!isSidebarOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && window.innerWidth < 1280) setIsSidebarOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isSidebarOpen]);
 
   const videoRef = useRef<SharedVideoPlayerHandle | null>(null);
   const lastSaved = useRef(0);
@@ -423,7 +413,7 @@ export function useCourseLearning() {
     if (owningModule) {
       setExpandedModules((current) => current.includes(owningModule.id) ? current : [...current, owningModule.id]);
     }
-    if (window.innerWidth < 1280) setIsSidebarOpen(false);
+    if (!isDesktopLayout) narrowSidebarClose();
   }
 
   useEffect(

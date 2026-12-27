@@ -4,9 +4,11 @@ import {readFileSync,existsSync} from 'node:fs';
 import {createRequire} from 'node:module';
 const require=createRequire(new URL('../../apps/web/package.json',import.meta.url));
 const ts=require('typescript');
-function load(code){const mod={exports:{}};new Function('require','module','exports',ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(require,mod,mod.exports);return mod.exports;}
+function load(code,resolve=require){const mod={exports:{}};new Function('require','module','exports',ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(resolve,mod,mod.exports);return mod.exports;}
+const visibility=load(readFileSync(new URL('../../apps/web/src/shared/pathCardVisibility.ts',import.meta.url),'utf8'));
+const navigationRequire=specifier=>specifier==='../../../shared/pathCardVisibility'?visibility:require(specifier);
 const path=new URL('../../apps/web/src/features/public/header/navigation.ts',import.meta.url);
-const restored=existsSync(path)?load(readFileSync(path,'utf8')):{};
+const restored=existsSync(path)?load(readFileSync(path,'utf8'),navigationRequire):{};
 const raw=readFileSync(new URL('../../docs/migration/baselines/legacy-Header.tsx.txt',import.meta.url),'utf8');
 const begin=raw.indexOf('    const navSettings = homepageSettings?.navigation || {};');
 const end=raw.indexOf('\n  }, [homepageSettings?.navigation',begin);
@@ -71,4 +73,15 @@ test('public header does not advertise retired memberships, even when legacy set
   assert.equal(more.children.some(i=>i.id==='pricing'||i.link==='/pricing'||i.link==='/memberships'),false);
   assert.equal(more.link,more.children.length===1?'/blog':'#');
  }
+});
+
+test('header applies the shared card visibility with canonical top-level precedence',()=>{
+ const args=input();
+ args.paths=[{...paths[0],showSubjectCards:false,showMockExamCard:false,showPackageCard:false,settings:{showMockExamCard:true,showPackageCard:true}}];
+ const nav=restored.buildHeaderNavigation(args);
+ assert.equal(nav.find(i=>i.id==='p0').children,undefined);
+ assert.equal(nav.some(i=>i.id==='mock-exams'),false);
+ args.paths=[{...paths[0],settings:{showSubjectCards:false,showMockExamCard:false,showPackageCard:true}}];
+ const children=restored.buildHeaderNavigation(args).find(i=>i.id==='p0').children;
+ assert.deepEqual(children.map(i=>i.id),['p0_packages']);
 });

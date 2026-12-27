@@ -217,7 +217,7 @@ func (s *Service) validateProductTargets(ctx context.Context, w *commerce.Produc
 	return nil
 }
 
-func (s *Service) ListProducts(ctx context.Context, actor identity.User, page, limit int, kind commerce.ProductType, status commerce.ProductStatus, search string) (commerce.ProductPage, error) {
+func (s *Service) ListProducts(ctx context.Context, actor identity.User, page, limit int, kind commerce.ProductType, status commerce.ProductStatus, search string, pathIDs ...string) (commerce.ProductPage, error) {
 	if !actor.HasRole(identity.RoleAdmin) {
 		return commerce.ProductPage{}, ErrForbidden
 	}
@@ -235,6 +235,22 @@ func (s *Service) ListProducts(ctx context.Context, actor identity.User, page, l
 	}
 	if status != "" && !commerce.ValidProductStatus(status) {
 		return commerce.ProductPage{}, ErrInvalidInput
+	}
+	if len(pathIDs) > 1 {
+		return commerce.ProductPage{}, ErrInvalidInput
+	}
+	if len(pathIDs) == 1 && strings.TrimSpace(pathIDs[0]) != "" {
+		pathID := strings.TrimSpace(pathIDs[0])
+		if !courseIDPattern.MatchString(pathID) || kind != "package" {
+			return commerce.ProductPage{}, ErrInvalidInput
+		}
+		reader, ok := s.repo.(interface {
+			ListPathPackages(context.Context, int, int, commerce.ProductStatus, string, string) (commerce.ProductPage, error)
+		})
+		if !ok {
+			return commerce.ProductPage{}, commerce.ErrConflict
+		}
+		return reader.ListPathPackages(ctx, page, limit, status, search, pathID)
 	}
 	return s.repo.ListProducts(ctx, page, limit, kind, status, search)
 }

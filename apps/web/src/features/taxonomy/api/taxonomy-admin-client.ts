@@ -28,6 +28,9 @@ export interface SubjectDisplaySettings {
 }
 
 export interface PathDisplayInput {
+  showSubjectCards?: boolean;
+  showMockExamCard?: boolean;
+  showPackageCard?: boolean;
   showInHome?: boolean;
   showInNavbar?: boolean;
   settings?: PathDisplaySettings;

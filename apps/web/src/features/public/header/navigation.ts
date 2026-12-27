@@ -1,5 +1,6 @@
+import { pathCardVisible } from '../../../shared/pathCardVisibility';
 import type {HomepageSettings} from '../../presentation/homepage-types';
-export type HeaderPath={id:string;name:string;parentPathId?:string;isActive?:boolean;showInNavbar?:boolean;settings?:{showMockExamCard?:boolean;[key:string]:unknown}};
+export type HeaderPath=import('../../../shared/pathCardVisibility').PathCardVisibilitySource&{id:string;name:string;parentPathId?:string;isActive?:boolean;showInNavbar?:boolean;settings?:{showMockExamCard?:boolean;[key:string]:unknown}};
 export type HeaderLevel={id:string;pathId:string;name:string};
 export type HeaderSubject={id:string;pathId:string;levelId?:string|null;name:string;icon?:string;color?:string};
 export type HeaderNavigationInput={homepageSettings?:Partial<HomepageSettings>|null;paths:HeaderPath[];levels:HeaderLevel[];subjects:HeaderSubject[];user?:{role?:string}|null;scope:{navigationPathVisible:(path:{id:string})=>boolean}};
@@ -49,8 +50,11 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
           children: pathChildren,
         };
 
-        const pathLevels = levels.filter((level) => level.pathId === path.id);
-        const pathSubjects = subjects.filter((subject) => subject.pathId === path.id);
+        const showSubjects = pathCardVisible(path, 'showSubjectCards');
+        const hasUnderlyingChildren=levels.some(l=>l.pathId===path.id)||subjects.some(s=>s.pathId===path.id)||childPaths.some(child=>child.parentPathId===path.id);
+        const cardEnabled=(flag:'showMockExamCard'|'showPackageCard')=>pathCardVisible(path,flag)&&(hasUnderlyingChildren||path[flag]===true||path.settings?.[flag]===true);
+        const pathLevels = levels.filter((level) => showSubjects && level.pathId === path.id);
+        const pathSubjects = subjects.filter((subject) => showSubjects && subject.pathId === path.id);
 
         if (pathLevels.length > 0) {
           pathLevels.forEach((level) => {
@@ -112,12 +116,12 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
           });
         });
 
-        if (pathSubjects.length > 0 || subPaths.length > 0 || pathLevels.length > 0) {
+        if (cardEnabled('showMockExamCard') || cardEnabled('showPackageCard')) {
           if (pathChildren.length > 0) {
             pathChildren.push({ isDivider: true });
           }
 
-          pathChildren.push({
+          if (cardEnabled('showMockExamCard')) pathChildren.push({
             id: `${path.id}_mock_exams`,
             label: `اختبارات محاكية ${path.name}`,
             link: `/category/${path.id}?tab=mock-exams`,
@@ -125,22 +129,21 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
             isMockExam: true,
           });
 
-          pathChildren.push({
+          if (cardEnabled('showPackageCard')) pathChildren.push({
             id: `${path.id}_packages`,
             label: `${text.offersPrefix} ${path.name}`,
             link: `/category/${path.id}?tab=packages`,
             iconName: 'gift',
             isPackage: true,
           });
-        } else {
-          delete menuNode.children;
         }
+        if (!pathChildren.length) delete menuNode.children;
 
         menu.push(menuNode);
       });
     }
 
-    const mockExamPaths = topLevelPaths.filter((path) => path.settings?.showMockExamCard !== false);
+    const mockExamPaths = topLevelPaths.filter((path) => pathCardVisible(path, 'showMockExamCard'));
 
     if (isNavVisible('mock-exams') && mockExamPaths.length > 0) {
       menu.push({

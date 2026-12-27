@@ -23,6 +23,7 @@ export function PathDetailWorkspace() {
     levels,
     subjects,
     readinessSummary,
+    resourcesLoading, resourceError, resourceErrors, setReload,
     openEditPath,
     requestStatus,
     toggleVisibility,
@@ -131,13 +132,15 @@ export function PathDetailWorkspace() {
                   <strong className="block text-xl font-black text-emerald-700 mt-0.5">{readinessSummary.packages}</strong>
                 </div>
                 <div className="rounded-2xl bg-slate-50 p-3 text-center border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-500">إجمالي المحتوى</span>
+                  <span className="text-[11px] font-bold text-slate-500">الدورات والباقات والاختبارات والمكتبة</span>
                   <strong className="block text-xl font-black text-indigo-700 mt-0.5">{readinessSummary.total}</strong>
                 </div>
               </div>
             )}
           </article>
 
+          {resourcesLoading && <p role="status" className="rounded-xl border bg-white p-3 text-sm font-bold text-slate-500">جاري تحميل محتوى المسار...</p>}
+          {resourceError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700">{resourceError} <button type="button" className="underline" onClick={()=>setReload(v=>v+1)}>إعادة المحاولة</button></p>}
           {/* ── 5 Core Path Tabs ── */}
           <div className="flex border-b border-gray-200 gap-2 overflow-x-auto pb-px">
             {[
@@ -174,10 +177,10 @@ export function PathDetailWorkspace() {
           {pathTab === 'levels' && <PathLevelsTab />}
 
           {/* ── TAB 3: MOCK EXAMS (الاختبارات المحاكية) ── */}
-          {pathTab === 'mockExams' && <PathMockExamsTab />}
+          {pathTab === 'mockExams' && !resourcesLoading && !resourceErrors?.assessments && <PathMockExamsTab />}
 
           {/* ── TAB 4: PACKAGES (العروض والباقات) ── */}
-          {pathTab === 'packages' && <PathPackagesTab />}
+          {pathTab === 'packages' && !resourcesLoading && !resourceErrors?.packages && <PathPackagesTab />}
 
           {/* ── TAB 5: SETTINGS (إعدادات وتجربة المسار) ── */}
           {pathTab === 'settings' && <PathSettingsTab />}

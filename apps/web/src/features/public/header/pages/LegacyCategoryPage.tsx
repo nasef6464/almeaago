@@ -28,6 +28,7 @@ import {
   resolveCanonicalSubject,
   normalizeArabic,
 } from '../../../taxonomy/utils/canonicalPathResolver';
+import { pathCardVisible } from '../../../../shared/pathCardVisibility';
 import { CategoryPageSkeleton } from '../../../../components/ui/Skeleton';
 
 const pathAliases: Record<string, string[]> = {
@@ -135,21 +136,22 @@ export function LegacyCategoryPage() {
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
   const experience = useStudentExperience();
-  const [courses, setCourses] = useState<PublicCourse[]>([]);
+  const path = resolveCanonicalPath(raw, experience.paths);
+  const pathID = path && experience.scope.pathVisible(path) ? path.id : '';
+  const [courseState, setCourseState] = useState<{ pathId: string; items: PublicCourse[]; error: boolean } | null>(null);
+  const [courseRetry, setCourseRetry] = useState(0);
+  const courses = courseState?.pathId === pathID ? courseState.items : [];
+  const courseError = courseState?.pathId === pathID && courseState.error;
 
   useEffect(() => {
-    let active = true;
-    getPublicCourses()
-      .then((items) => {
-        if (active) setCourses(items);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const path = resolveCanonicalPath(raw, experience.paths);
+    if (!pathID) return;
+    const controller = new AbortController();
+    setCourseState(null);
+    getPublicCourses(controller.signal, pathID)
+      .then(items => { if (!controller.signal.aborted) setCourseState({ pathId: pathID, items, error: false }); })
+      .catch(() => { if (!controller.signal.aborted) setCourseState({ pathId: pathID, items: [], error: true }); });
+    return () => controller.abort();
+  }, [pathID, courseRetry]);
 
   if (experience.loading) {
     return <CategoryPageSkeleton />;
@@ -203,6 +205,10 @@ export function LegacyCategoryPage() {
   }
 
 
+  const showSubjects = pathCardVisible(path, 'showSubjectCards');
+  const showMocks = pathCardVisible(path, 'showMockExamCard');
+  const showPackages = pathCardVisible(path, 'showPackageCard');
+  const noCards = <div role="status" className="col-span-full rounded-3xl border border-dashed border-gray-200 bg-white p-12 text-center font-bold text-gray-500">لا توجد بطاقات معروضة لهذا المسار حاليًا.</div>;
   const pathColor = resolvePathThemeColor(path);
   const pathLevels = experience.levels.filter((l) => l.pathId === path.id);
   const selectedLevelId = params.get('level');
@@ -275,7 +281,7 @@ export function LegacyCategoryPage() {
 
         <div className="max-w-6xl mx-auto px-4 py-12">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {pathLevels.map((level) => (
+            {(showSubjects ? pathLevels : []).map((level) => (
               <div
                 key={level.id}
                 role="button"
@@ -301,8 +307,9 @@ export function LegacyCategoryPage() {
               </div>
             ))}
 
-            {renderMockExamCard()}
-            {renderPackageCard()}
+            {showMocks && renderMockExamCard()}
+            {showPackages && renderPackageCard()}
+            {!showSubjects && !showMocks && !showPackages && noCards}
           </div>
         </div>
       </main>
@@ -313,7 +320,7 @@ export function LegacyCategoryPage() {
   if (pathLevels.length > 0 && selectedLevelId) {
     const currentLevel = pathLevels.find((l) => l.id === selectedLevelId);
     const levelSubjects = experience.subjects.filter(
-      (s) => s.levelId === selectedLevelId && (s.pathId === path.id || !s.pathId),
+      (s) => showSubjects && s.levelId === selectedLevelId && s.pathId === path.id,
     );
 
     return (
@@ -345,7 +352,7 @@ export function LegacyCategoryPage() {
         </header>
 
         <div className="max-w-6xl mx-auto px-4 py-12">
-          {levelSubjects.length > 0 ? (
+          {levelSubjects.length > 0 || showMocks || showPackages ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {levelSubjects.map((s) => {
                 const sColor = getSubjectThemeColor(s, pathColor);
@@ -375,12 +382,12 @@ export function LegacyCategoryPage() {
                 );
               })}
 
-              {renderMockExamCard()}
-              {renderPackageCard()}
+              {showMocks && renderMockExamCard()}
+              {showPackages && renderPackageCard()}
             </div>
           ) : (
             <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-12 text-center text-gray-500 font-bold">
-              لا توجد مواد منشورة مرتبطة بهذه المرحلة حالياً.
+              {!showSubjects ? 'لا توجد بطاقات معروضة لهذا المسار حاليًا.' : 'لا توجد مواد منشورة مرتبطة بهذه المرحلة حالياً.'}
             </div>
           )}
         </div>
@@ -389,7 +396,7 @@ export function LegacyCategoryPage() {
   }
 
   // Scene 3: Path does NOT have levels (e.g. القدرات، التحصيلي) -> display all subjects directly
-  const pathSubjects = experience.subjects.filter((s) => s.pathId === path.id);
+  const pathSubjects = experience.subjects.filter((s) => showSubjects && s.pathId === path.id);
 
   return (
     <main dir="rtl" className="bg-gray-50 min-h-screen pb-20 font-sans">
@@ -436,10 +443,12 @@ export function LegacyCategoryPage() {
             );
           })}
 
-          {renderMockExamCard()}
-          {renderPackageCard()}
+          {showMocks && renderMockExamCard()}
+          {showPackages && renderPackageCard()}
+          {!pathSubjects.length && !showMocks && !showPackages && noCards}
         </div>
 
+        {courseError && <p role="alert" className="mt-8 text-sm font-bold text-rose-700">تعذر تحميل دورات المسار. <button type="button" className="underline" onClick={() => setCourseRetry(value => value+1)}>إعادة المحاولة</button></p>}
         {courses.length > 0 && (
           <section className="mt-16 border-t border-gray-200/80 pt-12">
             <div className="mb-6 flex items-center justify-between">

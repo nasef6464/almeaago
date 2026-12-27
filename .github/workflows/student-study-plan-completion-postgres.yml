@@ -39,8 +39,6 @@ jobs:
           set -euo pipefail
           bash "$GITHUB_WORKSPACE/.github/scripts/drop-broken-microsoft-apt.sh" && sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client
-          for file in $(find migrations -maxdepth 1 -type f -name '*.up.sql' | sort); do
-            psql -h 127.0.0.1 -U almeaa -d almeaa -v ON_ERROR_STOP=1 -f "$file" >/dev/null
-          done
+          go run ./cmd/migrate up
       - name: Assert completed lesson isolation and study-plan lookup
         run: go test ./internal/learning/repository/postgres -run '^(TestCompletedStudyPlanLessonsPostgres|TestStudyPlanCompletionReadAfterWritePostgres)$' -count=1 -v

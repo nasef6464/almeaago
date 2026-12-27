@@ -23,7 +23,7 @@ WITH RECURSIVE visible_paths AS (
  UNION ALL SELECT p.id FROM paths p JOIN visible_paths parent ON parent.id=p.parent_path_id
  WHERE p.status='active' AND COALESCE(p.presentation->>'isVisible','true') <> 'false'
 )
-SELECT a.id::text,v.assessment_kind,v.access_type,p.id::text,p.slot,p.access_type,
+SELECT a.id::text,v.assessment_kind,v.access_type,p.id::text,p.slot,`+learnerPlacementAccessType+`,
        p.path_id::text,COALESCE(p.subject_id::text,''),COALESCE(p.course_id::text,'')
 FROM assessment_learning_placements p
 JOIN assessments a ON a.id=p.assessment_id AND a.published_version=p.assessment_version

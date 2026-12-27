@@ -87,7 +87,7 @@ func (r *Repository) UpdatePath(ctx context.Context, actor, pathID string, patch
 	}
 	if hasPathPresPatch(patch) {
 		pb := buildPathPatchPresMap(patch)
-		add("presentation=COALESCE(presentation, '{}'::jsonb) || $%d::jsonb", pb)
+		add("presentation=COALESCE(presentation, '{}'::jsonb) || ($%[1]d::jsonb - 'settings') || CASE WHEN $%[1]d::jsonb ? 'settings' THEN jsonb_build_object('settings', (CASE WHEN jsonb_typeof(presentation->'settings')='object' THEN presentation->'settings' ELSE '{}'::jsonb END) || ($%[1]d::jsonb->'settings')) ELSE '{}'::jsonb END", pb)
 	}
 
 	var row taxonomy.Path
@@ -229,7 +229,7 @@ func (r *Repository) UpdateSubject(ctx context.Context, actor, subjectID string,
 	}
 	if patch.Color != nil || patch.Icon != nil || patch.IconURL != nil || patch.IconStyle != nil || patch.Settings != nil || patch.IsVisible != nil {
 		pb := buildSubjectPatchPresMap(patch)
-		add("presentation=COALESCE(presentation, '{}'::jsonb) || $%d::jsonb", pb)
+		add("presentation=COALESCE(presentation, '{}'::jsonb) || ($%[1]d::jsonb - 'settings') || CASE WHEN $%[1]d::jsonb ? 'settings' THEN jsonb_build_object('settings', (CASE WHEN jsonb_typeof(presentation->'settings')='object' THEN presentation->'settings' ELSE '{}'::jsonb END) || ($%[1]d::jsonb->'settings')) ELSE '{}'::jsonb END", pb)
 	}
 
 	var row taxonomy.Subject

@@ -4,6 +4,7 @@
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
   "git": {
     "deploymentEnabled": {
+      "fix/path-learning-management-20261228": false,
       "instinct/parent-skills-contrast": false,
       "codex/clean-main-imported": false,
       "codex/almeaa-queue-release": false,

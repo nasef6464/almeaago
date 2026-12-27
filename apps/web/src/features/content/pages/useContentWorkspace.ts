@@ -48,7 +48,7 @@ export function useContentWorkspace() {
   const [creatingCourse, setCreatingCourse] = useState(false);
   const [editingCourseId, setEditingCourseId] = useState(() => searchParams.get('editCourse') || '');
   const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
-  const [editingLibraryId, setEditingLibraryId] = useState<string | null>(null);
+  const [editingLibraryId, setEditingLibraryId] = useState<string | null>(()=>searchParams.get('editLibrary') || (searchParams.get('createLibrary')==='1'?'':null));
   const [editingTopicId, setEditingTopicId] = useState<string | null>(null);
   const [previewCourse, setPreviewCourse] = useState<CourseSummary | null>(null);
 

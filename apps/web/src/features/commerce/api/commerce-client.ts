@@ -40,8 +40,8 @@ async function paymentRequestByKey(key:string,signal?:AbortSignal):Promise<Comme
 }
 export const commerceClient={
  paymentRequestByKey,
- products:(page=1,limit=50,productType:CommerceProductType|''='',search='',signal?:AbortSignal)=>{
-   const p=new URLSearchParams({page:String(page),limit:String(limit)});if(productType)p.set('productType',productType);if(search)p.set('search',search);
+ products:(page=1,limit=50,productType:CommerceProductType|''='',search='',signal?:AbortSignal,pathId?:string)=>{
+   const p=new URLSearchParams({page:String(page),limit:String(limit)});if(productType)p.set('productType',productType);if(search)p.set('search',search);if(pathId)p.set('pathId',pathId);
    return req<CommercePage<CommerceProduct>>(`/api/v1/commerce/products?${p}`,{signal});
  },
  product:(id:string,signal?:AbortSignal)=>req<{product:CommerceProduct}>(`/api/v1/commerce/products/${encodeURIComponent(id)}`,{signal}),

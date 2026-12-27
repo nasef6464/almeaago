@@ -38,6 +38,7 @@ CREATE TEMP TABLE subjects(id uuid,path_id uuid,level_id uuid,status text,presen
 CREATE TEMP TABLE foundation_topics(id uuid,parent_topic_id uuid,path_id uuid,subject_id uuid,title text,description text,sort_order int,is_locked bool,status text,is_visible bool);
 CREATE TEMP TABLE assets(id uuid,status text);
 CREATE TEMP TABLE courses(id uuid,path_id uuid,subject_id uuid,title text,description text,instructor_name text,duration_minutes int,level text,thumbnail_asset_id uuid,drip_content_enabled bool,certificate_enabled bool,presentation jsonb,workflow_status text,is_published bool,is_visible bool,published_at timestamptz);
+CREATE TEMP TABLE library_item_assets(library_item_id uuid,asset_id uuid,purpose text);
 CREATE TEMP TABLE library_items(id uuid,path_id uuid,subject_id uuid,title text,description text,item_type text,is_locked bool,external_url text,workflow_status text,is_visible bool,updated_at timestamptz);
 INSERT INTO paths VALUES ('00000000-0000-0000-0000-000000000001',NULL,'active','{}');
 INSERT INTO subjects VALUES ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001',NULL,'active','{}');
@@ -69,6 +70,39 @@ INSERT INTO foundation_topics VALUES
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+path+"/subjects/"+subject+"/foundation?page=2&limit=50", nil))
 	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(w.Body.String(), `"title":"late child"`) || !strings.Contains(w.Body.String(), `"isFree":false`) {
 		t.Fatalf("HTTP page: %d %s", w.Code, w.Body.String())
+	}
+	// A subject-wide hard lock affects discovery and direct read models without rewriting content rows.
+	if _, err := db.Exec(ctx, `UPDATE subjects SET presentation='{"settings":{"lockSkillsForNonSubscribers":true,"lockLibraryForNonSubscribers":true}}' WHERE id=$1`, subject); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE library_items SET is_locked=false`); err != nil {
+		t.Fatal(err)
+	}
+	locked, err := repo.ListLearnerFoundationPage(ctx, path, subject, 1, 50)
+	if err != nil || len(locked.Items) != 50 || !locked.Items[0].IsLocked {
+		t.Fatalf("subject-wide foundation lock ignored: items=%d err=%v", len(locked.Items), err)
+	}
+	lockedSpace, err := repo.GetLearningSpace(ctx, path, subject, 50)
+	if err != nil || !lockedSpace.Foundation[0].IsLocked || !lockedSpace.LibraryItems[0].IsLocked {
+		t.Fatalf("subject lock ignored in learning space: %v", err)
+	}
+	lockedLibrary, err := repo.ListLearnerResourcePage(ctx, path, subject, "library", 1, 50)
+	if err != nil || !lockedLibrary.Library[0].IsLocked {
+		t.Fatalf("subject library lock ignored: %v", err)
+	}
+	counts, err := repo.CountSubjectAccessContent(ctx, path, subject)
+	if err != nil || counts.FoundationFree != 0 || counts.FoundationPaid != 51 || counts.LibraryFree != 0 || counts.LibraryPaid != 51 {
+		t.Fatalf("subject hard lock guide mismatch: %+v %v", counts, err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE subjects SET presentation='{"settings":{"lockSkillsForNonSubscribers":false,"lockLibraryForNonSubscribers":false}}' WHERE id=$1`, subject); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE library_items SET is_locked=true`); err != nil {
+		t.Fatal(err)
+	}
+	unlocked, err := repo.ListLearnerFoundationPage(ctx, path, subject, 1, 50)
+	if err != nil || unlocked.Items[0].IsLocked {
+		t.Fatalf("restoration failed: %v", err)
 	}
 	if _, err := db.Exec(ctx, `UPDATE foundation_topics SET is_visible=false WHERE id=md5('topic-1')::uuid`); err != nil {
 		t.Fatal(err)

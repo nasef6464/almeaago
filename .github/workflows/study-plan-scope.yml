@@ -38,8 +38,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in $(find migrations -maxdepth 1 -type f -name '*.up.sql' | sort); do
-            psql -h 127.0.0.1 -U almeaa -d almeaa -v ON_ERROR_STOP=1 -f "$file" >/dev/null
-          done
+          go run ./cmd/migrate up
       - name: Verify student, path and status isolation on PostgreSQL
         run: go test ./internal/learning/repository/postgres -run '^TestStudyPlanListScopePostgres$' -count=1 -v

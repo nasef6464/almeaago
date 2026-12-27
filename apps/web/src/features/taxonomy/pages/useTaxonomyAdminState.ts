@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import {
@@ -18,6 +18,7 @@ import {
   replacePathsManagerUrlState,
   resolvePathsManagerUrlState,
 } from '../components/pathsManagerUrlState';
+import { readScopedPages } from '../components/readScopedPages';
 import { buildPathReadinessSummary } from '../components/pathReadiness';
 import { useTaxonomyEntityModals } from './taxonomy-admin/useTaxonomyEntityModals';
 import { useTaxonomyFoundationWorkspace } from './taxonomy-admin/useTaxonomyFoundationWorkspace';
@@ -43,11 +44,8 @@ export function useTaxonomyAdminState() {
   const [pathTab, setPathTab] = useState<PathsManagerPathTab>(initialUrlState.pathTab);
   const [subjectTab, setSubjectTab] = useState<PathsManagerSubjectTab>(initialUrlState.subjectTab);
 
-  // Additional data for readiness & tabs
-  const [courses, setCourses] = useState<CourseSummary[]>([]);
-  const [packages, setPackages] = useState<CommerceProduct[]>([]);
-  const [assessments, setAssessments] = useState<AssessmentSummary[]>([]);
-  const [libraryItems, setLibraryItems] = useState<LibrarySummary[]>([]);
+  // The four inventories are committed together for the exact account/path/reload.
+  const [resourceState, setResourceState] = useState<{ key:string; courses:CourseSummary[]; packages:CommerceProduct[]; assessments:AssessmentSummary[]; libraryItems:LibrarySummary[]; errors:{courses:string;packages:string;assessments:string;library:string} } | null>(null);
 
   // Search & Filter State
   const [pathSearch, setPathSearch] = useState('');
@@ -69,19 +67,10 @@ export function useTaxonomyAdminState() {
     setBusy(true);
     setError('');
 
-    Promise.all([
-      taxonomyAdminClient.bootstrap(c.signal),
-      contentClient.courses({ limit: 100 }, c.signal).catch(() => ({ items: [] as CourseSummary[], page: 1, limit: 100, hasMore: false })),
-      commerceClient.products(1, 100, 'package', '', c.signal).catch(() => ({ items: [] as CommerceProduct[], page: 1, limit: 100, hasMore: false })),
-      assessmentClient.list({ limit: 100 }, c.signal).catch(() => ({ items: [] as AssessmentSummary[], page: 1, limit: 100, hasMore: false })),
-      contentClient.library({ limit: 100 }, c.signal).catch(() => ({ items: [] as LibrarySummary[], page: 1, limit: 100, hasMore: false })),
-    ])
-      .then(([nextTaxonomy, coursesRes, commerceRes, assessmentsRes, libraryRes]) => {
+    taxonomyAdminClient.bootstrap(c.signal)
+      .then((nextTaxonomy) => {
+        if (c.signal.aborted) return;
         setData(nextTaxonomy);
-        setCourses(coursesRes.items || []);
-        setPackages(commerceRes.items || []);
-        setAssessments(assessmentsRes.items || []);
-        setLibraryItems(libraryRes.items || []);
         setSelectedPathId((current) => {
           if (current && nextTaxonomy.paths.some((x: AdminTaxonomyPath) => x.id === current)) return current;
           return nextTaxonomy.paths[0]?.id || null;
@@ -96,6 +85,41 @@ export function useTaxonomyAdminState() {
 
     return () => c.abort();
   }, [authLoading, isAdmin, reload, user]);
+
+  const resourceScope=JSON.stringify([user?.id || '', selectedPathId, reload]);
+  const resourceGeneration=useRef({scope:resourceScope,n:0});
+  if(resourceGeneration.current.scope!==resourceScope)resourceGeneration.current={scope:resourceScope,n:resourceGeneration.current.n+1};
+  const resourceKey=JSON.stringify([resourceScope,resourceGeneration.current.n]);
+  const scopedResources = resourceState?.key === resourceKey ? resourceState : null;
+  const resourcesLoading = Boolean(selectedPathId && isAdmin && !scopedResources);
+  const resourceErrors=scopedResources?.errors;
+  const resourceError = resourceErrors ? Object.values(resourceErrors).filter(Boolean).join('، ') : '';
+  const courses = scopedResources?.courses || [];
+  const packages = scopedResources?.packages || [];
+  const assessments = scopedResources?.assessments || [];
+  const libraryItems = scopedResources?.libraryItems || [];
+  useEffect(() => {
+    if (authLoading || !user?.id || !isAdmin || !selectedPathId) return;
+    const c = new AbortController();
+    const pathId = selectedPathId;
+    setResourceState(null);
+    const exact = <T extends {pathId:string}>(rows:T[]) => {
+      if(rows.some(row=>row.pathId!==pathId))throw new Error('النتائج خارج المسار المحدد.');
+      return rows;
+    };
+    Promise.allSettled([
+      readScopedPages(page => contentClient.courses({pathId, page, limit:100},c.signal),c.signal).then(exact),
+      readScopedPages(page => commerceClient.products(page,100,'package','',c.signal,pathId),c.signal),
+      readScopedPages(page => assessmentClient.list({pathId,page,limit:100},c.signal),c.signal).then(exact),
+      readScopedPages(page => contentClient.library({pathId,page,limit:100},c.signal),c.signal).then(exact),
+    ]).then(([courses, packages, assessments, library]) => {
+      if (c.signal.aborted) return;
+      const items=<T,>(result:PromiseSettledResult<T[]>):T[]=>result.status==='fulfilled'?result.value:[];
+      const error=(result:PromiseSettledResult<unknown>,label:string)=>result.status==='rejected'?`تعذر تحميل ${label}`:'';
+      setResourceState({key:resourceKey,courses:items(courses),packages:items(packages),assessments:items(assessments),libraryItems:items(library),errors:{courses:error(courses,'الدورات'),packages:error(packages,'الباقات'),assessments:error(assessments,'الاختبارات'),library:error(library,'المكتبة')}});
+    });
+    return () => c.abort();
+  }, [authLoading,isAdmin,user?.id,selectedPathId,resourceKey]);
 
   const selectedPath = useMemo(() => data.paths.find((x) => x.id === selectedPathId) || null, [data.paths, selectedPathId]);
   const levels = useMemo(() => data.levels.filter((x) => x.pathId === selectedPathId), [data.levels, selectedPathId]);
@@ -128,8 +152,8 @@ export function useTaxonomyAdminState() {
   }, [subjectSkills, skillSearch, skillKindFilter]);
 
   const readinessSummary = useMemo(
-    () => (selectedPath ? buildPathReadinessSummary({ pathId: selectedPath.id, subjects, courses }) : null),
-    [courses, selectedPath, subjects]
+    () => (selectedPath && scopedResources && !resourceError ? buildPathReadinessSummary({ pathId: selectedPath.id, subjects, courses, packages, quizzes:assessments, libraryItems }) : null),
+    [courses, packages, assessments, libraryItems, selectedPath, subjects, scopedResources, resourceError]
   );
 
   const run = useCallback(async (key: string, action: (csrf: string) => Promise<void>, success: string) => {
@@ -170,6 +194,7 @@ export function useTaxonomyAdminState() {
   const linkedResources = useTaxonomyLinkedResources({
     selectedPath,
     selectedSubject,
+    subjects,
     userId: user?.id || '',
     getCsrfToken,
     run,
@@ -190,7 +215,7 @@ export function useTaxonomyAdminState() {
   return {
     data, setData, busy, setBusy, pending, setPending, error, setError, notice, setNotice, reload, setReload,
     selectedPathId, setSelectedPathId, selectedSubjectId, setSelectedSubjectId, pathTab, setPathTab, subjectTab, setSubjectTab,
-    courses, setCourses, packages, setPackages, assessments, setAssessments, libraryItems, setLibraryItems,
+    courses, packages, assessments, libraryItems, resourcesLoading, resourceError, resourceErrors,
     pathSearch, setPathSearch, pathStatusFilter, setPathStatusFilter,
     subjectSearch, setSubjectSearch, levelFilter, setLevelFilter,
     skillSearch, setSkillSearch, skillKindFilter, setSkillKindFilter,

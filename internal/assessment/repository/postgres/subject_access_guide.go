@@ -8,7 +8,7 @@ import (
 // Group policies instead of paginating or issuing one access lookup per card.
 func (r *Repository) ListSubjectGuidePlacementGroups(ctx context.Context, pathID, subjectID string) ([]assessment.GuidePlacementGroup, error) {
 	rows, err := r.db.Query(ctx, `
-	 SELECT DISTINCT p.slot,p.access_type,v.access_type,v.assessment_kind
+	 SELECT DISTINCT p.slot,`+learnerPlacementAccessType+`,v.access_type,v.assessment_kind
 	 FROM assessment_learning_placements p
 	 JOIN assessments a ON a.id=p.assessment_id
 	 JOIN assessment_versions v ON v.assessment_id=p.assessment_id AND v.version=p.assessment_version

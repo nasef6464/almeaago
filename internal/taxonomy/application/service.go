@@ -143,6 +143,7 @@ func (s *Service) CreatePath(ctx context.Context, actor identity.User, write tax
 	if write.Code == "" || write.Name == "" || write.SortOrder < 0 || utf8.RuneCountInString(write.Name) > 160 || utf8.RuneCountInString(write.Description) > 4000 {
 		return taxonomy.Path{}, ErrInvalidInput
 	}
+	write.ShowSubjectCards, write.ShowMockExamCard, write.ShowPackageCard, write.Settings = normalizePathCardSettings(write.ShowSubjectCards, write.ShowMockExamCard, write.ShowPackageCard, write.Settings)
 	return s.repo.CreatePath(ctx, actor.ID, write)
 }
 
@@ -159,6 +160,7 @@ func (s *Service) UpdatePath(ctx context.Context, actor identity.User, pathID st
 	if pathID == "" || !validCommonPatch(patch.Name, patch.Description, patch.SortOrder, patch.Status, patch.ParentPathID != nil || presentationChanged) {
 		return taxonomy.Path{}, ErrInvalidInput
 	}
+	patch.ShowSubjectCards, patch.ShowMockExamCard, patch.ShowPackageCard, patch.Settings = normalizePathCardSettings(patch.ShowSubjectCards, patch.ShowMockExamCard, patch.ShowPackageCard, patch.Settings)
 	return s.repo.UpdatePath(ctx, actor.ID, pathID, patch)
 }
 
@@ -204,7 +206,8 @@ func (s *Service) UpdateSubject(ctx context.Context, actor identity.User, subjec
 		v := strings.TrimSpace(*patch.LevelID)
 		patch.LevelID = &v
 	}
-	if subjectID == "" || !validCommonPatch(patch.Name, nil, patch.SortOrder, patch.Status, patch.LevelID != nil || patch.IsVisible != nil) {
+	presentationChanged := patch.IsVisible != nil || patch.Color != nil || patch.Icon != nil || patch.IconURL != nil || patch.IconStyle != nil || patch.Settings != nil
+	if subjectID == "" || !validCommonPatch(patch.Name, nil, patch.SortOrder, patch.Status, patch.LevelID != nil || presentationChanged) {
 		return taxonomy.Subject{}, ErrInvalidInput
 	}
 	return s.repo.UpdateSubject(ctx, actor.ID, subjectID, patch)

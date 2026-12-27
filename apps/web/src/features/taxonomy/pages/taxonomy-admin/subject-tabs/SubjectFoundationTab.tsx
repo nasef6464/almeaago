@@ -10,6 +10,7 @@ export function SubjectFoundationTab() {
     foundationTopics,
     setFoundationTopics,
     foundationLoading,
+    foundationError,
     foundationSearch,
     setFoundationSearch,
     editingFoundationTopicId,
@@ -79,7 +80,7 @@ export function SubjectFoundationTab() {
                 <span>إضافة موضوع رئيسي</span>
               </button>
               <Link
-                to="/admin-dashboard/content"
+                to={`/admin-dashboard/content?${new URLSearchParams({tab:"foundation",pathId:selectedPath.id,subjectId:selectedSubject.id})}`}
                 className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-black text-slate-700 hover:bg-slate-50 transition"
               >
                 <span>مركز المحتوى والدروس الكامل</span>
@@ -112,6 +113,8 @@ export function SubjectFoundationTab() {
                 <Loader2 size={28} className="mx-auto animate-spin text-indigo-600 mb-2" />
                 <span>جاري تحميل مواضيع التأسيس...</span>
               </div>
+            ) : foundationError ? (
+              <p role="alert" className="text-sm font-bold text-rose-700">{foundationError} <button type="button" className="underline" onClick={()=>loadSubjectFoundation(selectedSubject.id,selectedPath.id)}>إعادة المحاولة</button></p>
             ) : foundationTopics.length === 0 ? (
               <div className="text-center py-12 text-slate-400 font-bold">
                 لا توجد موضوعات تأسيسية مسجلة لهذه المادة بعد. اضغط «إضافة موضوع رئيسي» لإنشاء أول موضوع.

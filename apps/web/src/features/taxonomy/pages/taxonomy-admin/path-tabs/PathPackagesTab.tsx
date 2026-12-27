@@ -1,15 +1,11 @@
 import { PackagePlus } from 'lucide-react';
-import type { CommerceProduct } from '../../../../commerce/api/commerce-types';
-import { packageAppliesToPath } from '../../../components/packageScope';
 import { useTaxonomyAdmin } from '../TaxonomyAdminContext';
 
 export function PathPackagesTab() {
   const {
-    data,
     pending,
     setIsPackageModalOpen,
     setPkgForm,
-    courses,
     packages,
     selectedPath,
     togglePackageVisibility,
@@ -46,7 +42,7 @@ export function PathPackagesTab() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
         {packages
-          .filter((p: CommerceProduct) => packageAppliesToPath(p.package?.items || [], selectedPath.id, data.subjects, courses))
+          .filter(p => p.productType === 'package')
           .map((pkg) => (
             <div key={pkg.id} className="rounded-3xl border border-gray-100 bg-white p-5 shadow-xs flex flex-col justify-between">
               <div>
@@ -55,7 +51,7 @@ export function PathPackagesTab() {
                     {pkg.package?.packageKind === 'membership' ? 'عضوية' : 'باقة تدريبية'}
                   </span>
                   <strong className="text-base font-black text-slate-900">
-                    {(pkg.priceMinor / 100).toFixed(0)} {pkg.currency}
+                    {(pkg.priceMinor / 100).toFixed(2)} {pkg.currency}
                   </strong>
                 </div>
                 <h4 className="text-base font-black text-slate-900">{pkg.name}</h4>
@@ -63,7 +59,12 @@ export function PathPackagesTab() {
               </div>
               <div className="mt-4 pt-3 border-t border-gray-100 text-xs font-bold text-slate-500">
                 كود الباقة: <span className="font-mono text-slate-800">{pkg.code}</span>
-                <button type="button" disabled={!!pending} onClick={() => void togglePackageVisibility(pkg)}
+                <button type="button" disabled={!!pending} onClick={() => {
+                  const items=pkg.package?.items||[];
+                  const shared=items.length>1||items.some(item=>item.scopeType==='all'||item.scopeType==='content_type');
+                  if(shared&&!window.confirm('سيتم تغيير ظهور الباقة في جميع النطاقات المرتبطة بها، مع بقاء وصول المشتركين. هل تريد المتابعة؟'))return;
+                  void togglePackageVisibility(pkg);
+                }}
                   className="mt-3 block rounded-xl border px-3 py-2 text-xs font-black text-indigo-700 disabled:opacity-50">
                   {pkg.isVisible ? 'إخفاء الباقة' : 'إظهار الباقة'}
                 </button>

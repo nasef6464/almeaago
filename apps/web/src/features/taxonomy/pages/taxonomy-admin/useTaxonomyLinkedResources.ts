@@ -1,4 +1,4 @@
-import { useCallback, useReducer, type SetStateAction } from 'react';
+import { useCallback, useLayoutEffect, useReducer, useRef, type SetStateAction } from 'react';
 
 import { assessmentClient } from '../../../assessment/api/assessment-client';
 import { commerceClient } from '../../../commerce/api/commerce-client';
@@ -60,6 +60,7 @@ function reducer(state: LinkedResourcesState, patch: LinkedResourcesAction): Lin
 interface UseTaxonomyLinkedResourcesOptions {
   selectedPath: AdminTaxonomyPath | null;
   selectedSubject: AdminTaxonomySubject | null;
+  subjects: AdminTaxonomySubject[];
   userId: string;
   getCsrfToken: () => Promise<string>;
   run: TaxonomyRunFn;
@@ -75,6 +76,7 @@ interface UseTaxonomyLinkedResourcesOptions {
 export function useTaxonomyLinkedResources({
   selectedPath,
   selectedSubject,
+  subjects,
   userId,
   getCsrfToken,
   run,
@@ -87,6 +89,11 @@ export function useTaxonomyLinkedResources({
   content = contentClient,
 }: UseTaxonomyLinkedResourcesOptions) {
   const [state, dispatch] = useReducer(reducer, initialState);
+  const scopeKey = JSON.stringify([userId,selectedPath?.id,selectedSubject?.id]);
+  const scopeRef=useRef({key:scopeKey,generation:0});
+  if(scopeRef.current.key!==scopeKey) scopeRef.current={key:scopeKey,generation:scopeRef.current.generation+1};
+  useLayoutEffect(()=>{dispatch(()=>({isPackageModalOpen:false,isMockModalOpen:false,isLibraryModalOpen:false}));return ()=>{scopeRef.current.generation++;};},[scopeKey]);
+
 
   const setIsPackageModalOpen = useCallback((next: SetStateAction<boolean>) => dispatch((p) => ({ isPackageModalOpen: resolveSetStateAction(p.isPackageModalOpen, next) })), []);
   const setPkgForm = useCallback((next: SetStateAction<PackageFormState>) => dispatch((p) => ({ pkgForm: resolveSetStateAction(p.pkgForm, next) })), []);
@@ -101,10 +108,14 @@ export function useTaxonomyLinkedResources({
     const { pkgForm } = state;
     if (!selectedPath || !pkgForm.code.trim() || !pkgForm.name.trim()) return setError('أدخل كود واسم الباقة.');
     if (pkgForm.contentTypes.length === 0) return setError('اختر نوع محتوى واحدًا على الأقل.');
+    if (!Number.isSafeInteger(pkgForm.priceMinor) || pkgForm.priceMinor<=0) return setError('أدخل سعرًا صحيحًا موجبًا بالهللة.');
+    if(pkgForm.subjectId&&!subjects.some(subject=>subject.id===pkgForm.subjectId&&subject.pathId===selectedPath.id&&subject.status==='active'))return setError('اختر مادة نشطة داخل المسار الحالي.');
+    const generation=scopeRef.current.generation;
     const saved = await run(
       'create-package',
-      (csrf) =>
-        commerce
+      (csrf) => {
+        if(scopeRef.current.generation!==generation)throw new Error('تغير نطاق المسار؛ أعد فتح النموذج.');
+        return commerce
           .createProduct(
             {
               code: pkgForm.code.trim().toUpperCase(),
@@ -113,7 +124,7 @@ export function useTaxonomyLinkedResources({
               description: `باقة خاصة بمسار ${selectedPath.name}`,
               status: 'active',
               accessMode: 'paid',
-              priceMinor: Math.max(1, Math.trunc(pkgForm.priceMinor)),
+              priceMinor: pkgForm.priceMinor,
               currency: 'SAR',
               courseId: '',
               isVisible: true,
@@ -132,15 +143,21 @@ export function useTaxonomyLinkedResources({
             },
             csrf,
           )
-          .then(() => undefined),
+          .then(() => undefined);
+      },
       'تم إنشاء باقة المسار بنجاح.',
     );
-    if (saved) setIsPackageModalOpen(false);
+    if (saved && scopeRef.current.generation===generation) setIsPackageModalOpen(false);
   };
 
   const togglePackageVisibility = async (pkg: CommerceProduct) => {
+    const generation=scopeRef.current.generation;
+    const targetVisible=!pkg.isVisible;
     await run(`package-visibility-${pkg.id}`, async (csrf) => {
+      if(scopeRef.current.generation!==generation)throw new Error('تغير نطاق المسار.');
       const { product } = await commerce.product(pkg.id);
+      if(scopeRef.current.generation!==generation)throw new Error('تغير نطاق المسار.');
+      if(product.revision!==pkg.revision)throw new Error('تغيرت الباقة؛ حدّث القائمة قبل تغيير ظهورها.');
       if (!product.package?.items?.length) throw new Error('تعذر تحميل نطاق الباقة؛ لم يتم تغييرها.');
       await commerce.updateProduct(
         product,
@@ -154,7 +171,7 @@ export function useTaxonomyLinkedResources({
           priceMinor: product.priceMinor,
           currency: product.currency,
           courseId: product.courseId,
-          isVisible: !product.isVisible,
+          isVisible: targetVisible,
           package: {
             packageKind: product.package.packageKind,
             seatCapacity: product.package.seatCapacity,
@@ -170,14 +187,18 @@ export function useTaxonomyLinkedResources({
   const createMockExam = async () => {
     if (!selectedPath) return;
     const { mockForm } = state;
+    if(!mockForm.title.trim()||!Number.isSafeInteger(mockForm.durationMinutes)||mockForm.durationMinutes<=0||!Number.isFinite(mockForm.passingScore)||mockForm.passingScore<0||mockForm.passingScore>100)return setError('أدخل عنوانًا ومدة ودرجة صحيحة.');
+    const category=/قُ?درات|QUDRAT|QDR/i.test(selectedPath.name+' '+selectedPath.code)?'qudrat':/تحصيلي|TAHSILI|TAH/i.test(selectedPath.name+' '+selectedPath.code)?'tahsili':'specialized';
+    const generation=scopeRef.current.generation;
     try {
       setBusy(true);
       const csrf = await getCsrfToken();
-      await assessments.create(
+      if(scopeRef.current.generation!==generation)throw new Error('تغير نطاق المسار؛ أعد فتح النموذج.');
+      const created=await assessments.create(
         {
           code: mockForm.code || `${selectedPath.code}-MOCK-${Date.now().toString().slice(-4)}`,
           ownerType: 'platform',
-          ownerUserId: userId,
+          ownerUserId: '',
           ownerSchoolId: '',
           assignedTeacherId: '',
           isVisible: true,
@@ -185,11 +206,11 @@ export function useTaxonomyLinkedResources({
             version: 1,
             accessType: 'free',
             title: mockForm.title,
-            description: `اختبار محاكي معتمد لمسار ${selectedPath.name}`,
+            description: `اختبار محاكي لمسار ${selectedPath.name}`,
             pathId: selectedPath.id,
             subjectId: '',
             kind: 'mock',
-            normalMode: 'exam',
+            normalMode: '',
             showExplanations: true,
             showAnswers: true,
             showResultsReport: true,
@@ -202,11 +223,11 @@ export function useTaxonomyLinkedResources({
             showProgressBar: true,
             requireAnswerBeforeNext: false,
             allowQuestionReview: true,
-            optionLayout: 'vertical',
-            mockCategory: 'simulation',
-            mockTargetScore: null,
-            mockStrictSectionLock: null,
-            mockPresentationMode: 'standard',
+            optionLayout: 'auto',
+            mockCategory: category,
+            mockTargetScore: mockForm.passingScore,
+            mockStrictSectionLock: false,
+            mockPresentationMode: 'flexible',
             presentation: {},
             revisionNote: 'إنشاء أولي للاختبار المحاكي',
           },
@@ -215,11 +236,13 @@ export function useTaxonomyLinkedResources({
         },
         csrf,
       );
+      if(scopeRef.current.generation!==generation) return;
       setIsMockModalOpen(false);
-      setNotice('تم إنشاء الاختبار المحاكي بنجاح');
+      setNotice('تم إنشاء مسودة المحاكي. أكمل الأسئلة والإعدادات ثم المراجعة.');
       setReload((r) => r + 1);
+      if(created.assessment?.id && scopeRef.current.generation===generation) window.location.assign(`/admin-dashboard/assessments?${new URLSearchParams({pathId:selectedPath.id,kind:'mock',editAssessment:created.assessment.id})}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إنشاء الاختبار المحاكي');
+      if(scopeRef.current.generation===generation)setError(err instanceof Error ? err.message : 'تعذر إنشاء الاختبار المحاكي');
     } finally {
       setBusy(false);
     }

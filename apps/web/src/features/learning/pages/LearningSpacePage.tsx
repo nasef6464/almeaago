@@ -75,11 +75,11 @@ export function LearningSpacePage() {
           />
         )}
 
-        {vm.legacySubjectScreen && (
-          <SubjectAccessGuide pathId={vm.effectivePathId} subjectId={vm.effectiveSubjectId} />
+        {vm.legacySubjectScreen && vm.tabs.length > 0 && (
+          <SubjectAccessGuide pathId={vm.effectivePathId} subjectId={vm.effectiveSubjectId} visibleTypes={vm.tabs.map(([id])=>id==='questions'?'banks':id==='exams'?'tests':id)} />
         )}
 
-        <section
+        {vm.tabs.length > 0 && <section
           className={`mb-10 mt-7 flex max-w-full gap-2 overflow-x-auto rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-sm ${
             vm.legacySubjectScreen ? 'mx-auto w-fit' : ''
           }`}
@@ -104,7 +104,7 @@ export function LearningSpacePage() {
               {label}
             </button>
           ))}
-        </section>
+        </section>}
 
         {(vm.user?.roles?.includes('admin') || vm.user?.roles?.includes('teacher')) &&
         vm.pathId &&
@@ -227,6 +227,8 @@ export function LearningSpacePage() {
               إعادة المحاولة
             </button>
           </section>
+        ) : vm.currentSubject && vm.tabs.length === 0 ? (
+          <section role="status" className="rounded-2xl border bg-white p-10 text-center font-bold text-gray-500">لا توجد أقسام معروضة لهذه المادة حاليًا.</section>
         ) : vm.visibleSpace ? (
           <section className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {vm.tab === 'courses' ? (
@@ -331,7 +333,7 @@ export function LearningSpacePage() {
         ) : null}
       </div>
 
-      {vm.topicId && !vm.selectedTopic && vm.deepTopic?.key === vm.deepTopicKey && vm.deepTopic.error ? (
+      {vm.tabs.length > 0 && vm.topicId && !vm.selectedTopic && vm.deepTopic?.key === vm.deepTopicKey && vm.deepTopic.error ? (
         <div role="alert" className="mx-auto max-w-5xl rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-800">
           {vm.deepTopic.error}{' '}
           <button type="button" onClick={() => vm.setDeepTopicRetry((value) => value + 1)} className="underline">
@@ -339,7 +341,7 @@ export function LearningSpacePage() {
           </button>
         </div>
       ) : null}
-      {vm.selectedTopic && vm.visibleSpace ? (
+      {vm.tabs.length > 0 && vm.selectedTopic && vm.visibleSpace ? (
         <FoundationTopicDialog
           key={vm.selectedTopic.id}
           pathId={vm.effectivePathId}

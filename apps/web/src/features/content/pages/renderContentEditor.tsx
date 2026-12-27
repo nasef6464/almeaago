@@ -45,10 +45,10 @@ export function renderContentEditor(workspace: Workspace) {
         initialSubjectId={subjectId}
         lockScope={teacherRequiresExactScope}
         getCsrfToken={getCsrfToken}
-        onCancel={() => setEditingLibraryId(null)}
+        onCancel={() => { setEditingLibraryId(null); setSearchParams(prev=>{const q=new URLSearchParams(prev);q.delete('editLibrary');q.delete('createLibrary');return q;}); }}
         onSaved={() => {
           setEditingLibraryId(null);
-          setTab('library');
+          setSearchParams(prev=>{const q=new URLSearchParams(prev);q.delete('editLibrary');q.delete('createLibrary');q.set('tab','library');return q;});
           setPage(1);
           setReloadKey((value) => value + 1);
         }}

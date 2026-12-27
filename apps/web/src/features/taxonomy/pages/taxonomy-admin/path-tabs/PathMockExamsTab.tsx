@@ -1,3 +1,4 @@
+import { useLayoutEffect,useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Award, ExternalLink, Eye, Plus } from 'lucide-react';
 import { type TaxonomyStatus } from '../../../api/taxonomy-admin-client';
@@ -7,7 +8,7 @@ import { useTaxonomyAdmin } from '../TaxonomyAdminContext';
 
 export function PathMockExamsTab() {
   const {
-    setBusy,
+    busy,pending,setBusy,
     setError,
     setNotice,
     setReload,
@@ -19,6 +20,10 @@ export function PathMockExamsTab() {
     selectedPath,
     getCsrfToken,
   } = useTaxonomyAdmin();
+  const active=useRef(false);
+  const generation=useRef(0);
+  const inFlight=useRef(false);
+  useLayoutEffect(()=>{active.current=true;generation.current++;return()=>{active.current=false;generation.current++;}},[selectedPath?.id]);
   if (!selectedPath) return null;
 
   return (
@@ -73,7 +78,7 @@ export function PathMockExamsTab() {
       {(() => {
         const filteredMocks = assessments.filter((a) => {
           const matchesPath = a.pathId === selectedPath.id;
-          const isMock = a.kind === 'mock' || a.title.includes('محاك') || a.title.includes('تجريب') || a.code.includes('MOCK');
+          const isMock = a.kind === 'mock' && !a.subjectId && a.ownerType === 'platform';
           const matchesSearch = !mockExamSearch.trim() ||
             a.title.toLowerCase().includes(mockExamSearch.toLowerCase()) ||
             a.code.toLowerCase().includes(mockExamSearch.toLowerCase());
@@ -84,7 +89,7 @@ export function PathMockExamsTab() {
           return (
             <div className="rounded-3xl border border-dashed bg-white p-12 text-center text-slate-400 font-bold space-y-2">
               <Award size={36} className="mx-auto text-purple-300" />
-              <p className="text-sm">لا توجد اختبارات محاكية منشورة لهذا المسار بعد.</p>
+              <p className="text-sm">لا توجد اختبارات محاكية لهذا المسار بعد.</p>
               <p className="text-xs text-slate-400">اضغط «إنشاء اختبار محاكي» لإضافة نموذج اختبار جديد للطلاب.</p>
             </div>
           );
@@ -103,7 +108,7 @@ export function PathMockExamsTab() {
                     <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black ${
                       mock.isPublished ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                     }`}>
-                      {mock.isPublished ? 'منشور للطلاب' : 'مسودة مخفية'}
+                      {mock.isPublished ? (mock.isVisible!==false?'منشور ظاهر للطلاب':'منشور مخفي') : 'غير منشور'}
                     </span>
                     <span className="rounded-md bg-purple-50 px-2 py-0.5 text-[10px] font-mono font-bold text-purple-700">
                       {mock.code}
@@ -117,27 +122,37 @@ export function PathMockExamsTab() {
 
                 <div className="mt-5 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
                   <Link
-                    to={`/assessments/${mock.id}/start`}
-                    target="_blank"
+                    to={`/admin-dashboard/assessments?${new URLSearchParams({pathId:selectedPath.id,kind:"mock",editAssessment:mock.id})}`}
                     className="inline-flex items-center gap-1 rounded-xl bg-purple-50 px-3 py-1.5 text-xs font-black text-purple-700 hover:bg-purple-100 transition"
                   >
                     <Eye size={13} />
-                    <span>معاينة</span>
+                    <span>فتح / تعديل</span>
                   </Link>
                   <button
                     type="button"
+                    disabled={mock.workflowStatus!=='approved'||busy||Boolean(pending)}
                     onClick={async () => {
-                      if (mock.isPublished && !window.confirm('سيتم إلغاء نشر الاختبار المحاكي وإخفاؤه عن الطلاب. هل تريد المتابعة؟')) return;
+                      if (mock.workflowStatus!=='approved'||inFlight.current) return;
+                      inFlight.current=true;
+                      const started=generation.current;
+                      const current=()=>active.current&&generation.current===started;
                       try {
                         setBusy(true);
                         const csrf = await getCsrfToken();
-                        await assessmentClient.publication(mock.id, mock.revision, !mock.isPublished, csrf);
-                        setNotice(mock.isPublished ? 'تم إخفاء الاختبار المحاكي عن الطلاب' : 'تم نشر الاختبار المحاكي بنجاح');
-                        setReload((r) => r + 1);
+                        if(!current()) return;
+                        if(mock.isPublished) {
+                          const visible=mock.isVisible===false;
+                          await assessmentClient.visibility(mock.id,mock.revision,visible,csrf);
+                          if(current())setNotice(visible?'تم إظهار المحاكي للطلاب':'تم إخفاء المحاكي مع بقاء النشر والمحاولات');
+                        } else {
+                          await assessmentClient.publication(mock.id,mock.revision,true,csrf);
+                          if(current())setNotice('تم نشر الاختبار المحاكي بنجاح');
+                        }
+                        if(current())setReload((r) => r + 1);
                       } catch (err) {
-                        setError(err instanceof Error ? err.message : 'تعذر تغيير حالة النشر');
+                        if(current())setError(err instanceof Error ? err.message : 'تعذر تغيير حالة النشر');
                       } finally {
-                        setBusy(false);
+                        inFlight.current=false;setBusy(false);
                       }
                     }}
                     className={`rounded-xl border px-3 py-1.5 text-xs font-black transition cursor-pointer ${
@@ -146,7 +161,7 @@ export function PathMockExamsTab() {
                         : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                     }`}
                   >
-                    {mock.isPublished ? 'إخفاء' : 'نشر للطلاب'}
+                    {mock.isPublished ? (mock.isVisible===false?'إظهار':'إخفاء') : mock.workflowStatus==='approved'?'نشر للطلاب':'يلزم الاعتماد'}
                   </button>
                 </div>
               </div>
