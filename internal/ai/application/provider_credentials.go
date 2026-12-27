@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -258,6 +259,19 @@ func (s *Service) providerReady(ctx context.Context, provider ai.Provider, now t
 	return s.providers != nil && s.providers.SecretConfigured(provider)
 }
 
+// errProviderCredentialAttemptsUnavailable marks ordinary overlap: another
+// dispatcher already holds every claim, so the provider itself was never
+// called. That is retryable contention, not a provider failure. Classify it by
+// identity (errors.Is), never by message text, so a provider error that happens
+// to carry the same words is still treated as a real provider failure.
+var errProviderCredentialAttemptsUnavailable = errors.New("provider_credential_attempts_unavailable")
+
+// credentialAttemptsUnavailable reports that the provider was never called
+// because every managed credential claim was busy.
+func credentialAttemptsUnavailable(err error) bool {
+	return errors.Is(err, errProviderCredentialAttemptsUnavailable)
+}
+
 // Only explicit rejection before accepted generation permits rotation.
 func credentialErrorCode(err error) string {
 	if err == nil {
@@ -274,8 +288,11 @@ func safeProviderRetry(err error) bool {
 	if err == nil {
 		return false
 	}
+	if errors.Is(err, errProviderCredentialAttemptsUnavailable) {
+		return true
+	}
 	switch err.Error() {
-	case "provider_http_429", "provider_http_401", "provider_http_403", "provider_not_configured", "provider_credential_attempts_unavailable":
+	case "provider_http_429", "provider_http_401", "provider_http_403", "provider_not_configured":
 		return true
 	default:
 		return false
@@ -311,7 +328,7 @@ func (s *Service) callProviderWithCredentials(ctx context.Context, setting ai.Pr
 		}
 		return call(ctx, setting)
 	}
-	lastErr := errors.New("provider_credential_attempts_unavailable")
+	lastErr := errProviderCredentialAttemptsUnavailable
 	attempts := 0
 	for _, initial := range rows {
 		if ctx.Err() != nil {
@@ -379,6 +396,9 @@ func (s *Service) callProviderWithCredentials(ctx context.Context, setting ai.Pr
 		if !safeProviderRetry(callErr) || ctx.Err() != nil {
 			return ai.ProviderCallResult{}, callErr
 		}
+	}
+	if errors.Is(lastErr, errProviderCredentialAttemptsUnavailable) {
+		return ai.ProviderCallResult{}, fmt.Errorf("credential_claims_busy: %w", lastErr)
 	}
 	return ai.ProviderCallResult{}, lastErr
 }
