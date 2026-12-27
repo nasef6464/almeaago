@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { installBaselineMocks } from './fixtures/mockBaseline';
 
 // A learner's progress and lesson body must never belong to a different selected lesson.
 const student = {
@@ -551,3 +552,58 @@ for (const kind of ['question-image', 'option-image'] as const) {
     expect(mediaReads).toBe(0); expect(answerWrites).toBe(0);
   });
 }
+
+test('desktop syllabus never becomes an unintended tablet overlay over a required checkpoint on resize', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installBaselineMocks(page);
+  await setup(page);
+  await page.route('**/api/v1/learning-spaces/courses/course-1/lessons/lesson-a', route => json(route, { lesson: {
+    ...detail('lesson-a'), type: 'video', checkpointRevision: 3, durationSeconds: 120, videoUrl: '/media/test.mp4', videoSource: 'upload',
+    contentText: JSON.stringify({ interactiveQuestions: [{ id: 'resize-checkpoint', timestamp: 1, mustPass: true, actionOnFail: 'continue', rewatchTimestamp: 0, inlineQuestion: { text: 'سؤال تغيير الشاشة', options: ['إجابة أولى', 'إجابة ثانية'] } }] }),
+  } }));
+  await page.route('**/media/test.mp4', route => route.fulfill({ status: 200, contentType: 'video/mp4', body: '' }));
+  await page.route('**/interactive-answers', route => json(route, { accountId: 'student-1', answeredQuestionIds: [] }));
+  let submissions = 0;
+  await page.route('**/interactive-answers/submit', route => {
+    submissions++;
+    expect(route.request().postDataJSON()).toMatchObject({ accountId: 'student-1', questionId: 'resize-checkpoint', checkpointRevision: 3, selectedOptionIndex: 0 });
+    return json(route, { accountId: 'student-1', correct: true, completed: true });
+  });
+  await page.goto('/learning/courses/course-1');
+  await expect(page.getByRole('button', { name: 'إغلاق قائمة الدروس' })).toBeVisible();
+  const player = page.getByTestId('lesson-video');
+  await expect(player).toBeVisible();
+  await player.evaluate(node => {
+    Object.defineProperty(node, 'currentTime', { configurable: true, writable: true, value: 2 });
+    node.dispatchEvent(new Event('timeupdate'));
+  });
+  const checkpoint = page.getByRole('dialog', { name: 'سؤال تفاعلي أثناء الدرس' });
+  const answer = checkpoint.getByRole('button', { name: /إجابة أولى/ });
+  await expect(checkpoint).toBeVisible();
+  await answer.focus();
+  await expect(answer).toBeFocused();
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(page.getByRole('button', { name: 'فتح قائمة الدروس' })).toBeVisible();
+  await expect(answer).toBeFocused();
+  await answer.click({ trial: true });
+  await page.screenshot({ path: 'test-results/course-resize-checkpoint-tablet.png' });
+  await page.getByRole('button', { name: 'فتح قائمة الدروس' }).click();
+  await expect(page.getByRole('complementary', { name: 'فهرس محتوى الدورة' })).toBeVisible();
+  await page.getByRole('button', { name: 'طي فهرس الدروس' }).click();
+  await expect(page.getByRole('button', { name: 'فتح قائمة الدروس' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(checkpoint).toBeVisible();
+  await answer.click({ trial: true });
+  await page.screenshot({ path: 'test-results/course-resize-checkpoint-mobile.png' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole('button', { name: 'إغلاق قائمة الدروس' })).toBeVisible();
+  await answer.click({ trial: true });
+  await page.screenshot({ path: 'test-results/course-resize-checkpoint-desktop.png' });
+  await page.getByRole('button', { name: /الوحدة الأولى/ }).focus();
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(page.getByRole('button', { name: 'فتح قائمة الدروس' })).toBeFocused();
+  expect(submissions).toBe(0);
+  await answer.click();
+  await expect.poll(() => submissions).toBe(1);
+  await expect(page.getByText('تم إجابة 1 من 1')).toBeVisible();
+});

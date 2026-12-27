@@ -159,7 +159,7 @@ func (h *Handler) listProducts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"message": "Invalid pagination"})
 		return
 	}
-	out, e := h.service.ListProducts(r.Context(), a.User, page, limit, commerce.ProductType(r.URL.Query().Get("productType")), commerce.ProductStatus(r.URL.Query().Get("status")), r.URL.Query().Get("search"))
+	out, e := h.service.ListProducts(r.Context(), a.User, page, limit, commerce.ProductType(r.URL.Query().Get("productType")), commerce.ProductStatus(r.URL.Query().Get("status")), r.URL.Query().Get("search"), r.URL.Query().Get("pathId"))
 	if e != nil {
 		writeError(w, e)
 		return

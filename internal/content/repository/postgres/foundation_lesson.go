@@ -14,7 +14,7 @@ func (r *Repository) GetLearnerFoundationLesson(ctx context.Context, topicID, le
 	err := r.db.QueryRow(ctx, `
 		SELECT l.id::text,l.title,l.description,l.lesson_type,l.duration_seconds,l.is_locked,
 		       tl.sort_order,l.content_text,COALESCE(l.video_url,''),COALESCE(l.video_source,''),l.revision,
-		       t.id::text,t.path_id::text,t.subject_id::text,t.is_locked
+		       t.id::text,t.path_id::text,t.subject_id::text,(t.is_locked OR COALESCE(s.presentation#>'{settings,lockSkillsForNonSubscribers}' = 'true'::jsonb,false))
 		FROM topic_lessons tl
 		JOIN foundation_topics t ON t.id=tl.topic_id
 		JOIN lessons l ON l.id=tl.lesson_id

@@ -1,4 +1,5 @@
 import React from 'react';
+import { pathCardVisible, type PathCardVisibilitySource } from '../../../shared/pathCardVisibility';
 import { resolveIconComponent, LUCIDE_ICONS_MAP, EDUCATIONAL_ICONS, ICON_CATEGORIES } from '../../public/header/pages/educationalIcons';
 
 export { resolveIconComponent, LUCIDE_ICONS_MAP, EDUCATIONAL_ICONS, ICON_CATEGORIES };
@@ -36,15 +37,10 @@ export interface PathDisplaySettings {
   studentTemplate?: string;
 }
 
-const defaultPathDisplaySettings: Required<Pick<PathDisplaySettings, 'showSubjectCards' | 'showMockExamCard' | 'showPackageCard'>> = {
-  showSubjectCards: true,
-  showMockExamCard: true,
-  showPackageCard: true,
-};
-
-export const resolvePathDisplaySettings = (path?: { settings?: PathDisplaySettings | null }): Required<Pick<PathDisplaySettings, 'showSubjectCards' | 'showMockExamCard' | 'showPackageCard'>> => ({
-  ...defaultPathDisplaySettings,
-  ...(path?.settings || {}),
+export const resolvePathDisplaySettings = (path?: PathCardVisibilitySource) => ({
+  showSubjectCards: pathCardVisible(path, 'showSubjectCards'),
+  showMockExamCard: pathCardVisible(path, 'showMockExamCard'),
+  showPackageCard: pathCardVisible(path, 'showPackageCard'),
 });
 
 export const getPathIcon = (path: IconDisplaySource | null | undefined, className = 'w-8 h-8 object-contain') => {

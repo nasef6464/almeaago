@@ -169,6 +169,7 @@ type Write struct {
 }
 
 type ListQuery struct {
+	Kind               Kind
 	Page               int
 	Limit              int
 	PathID             string

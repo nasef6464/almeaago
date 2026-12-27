@@ -3,11 +3,14 @@ import { useCallback, useEffect, useReducer, useRef, type SetStateAction } from 
 import { contentClient } from '../../../content/api/content-client';
 import type { FoundationTopicSummary } from '../../../content/api/content-types';
 import type { PathsManagerSubjectTab } from '../../components/pathsManagerUrlState';
+import { readScopedPages } from '../../components/readScopedPages';
 import { resolveSetStateAction } from './taxonomyStateUtils';
 
 interface FoundationWorkspaceState {
   foundationTopics: FoundationTopicSummary[];
   foundationLoading: boolean;
+  foundationError: string;
+  loadedScope: string;
   foundationSearch: string;
   editingFoundationTopicId: string | null;
   isCreatingFoundationTopic: boolean;
@@ -22,6 +25,8 @@ type FoundationAction =
 const initialState: FoundationWorkspaceState = {
   foundationTopics: [],
   foundationLoading: false,
+  foundationError: '',
+  loadedScope: '',
   foundationSearch: '',
   editingFoundationTopicId: null,
   isCreatingFoundationTopic: false,
@@ -37,6 +42,8 @@ function reducer(state: FoundationWorkspaceState, action: FoundationAction): Fou
       editingFoundationTopicId: null,
       foundationParentTopicId: '',
       foundationTopics: [],
+      foundationError: '',
+      loadedScope: '',
       expandedFoundationTopics: new Set(),
     };
   }
@@ -44,9 +51,9 @@ function reducer(state: FoundationWorkspaceState, action: FoundationAction): Fou
 }
 
 export type FoundationTopicsLoader = (
-  params: { pathId: string; subjectId: string; limit: number },
+  params: { pathId: string; subjectId: string; page: number; limit: number },
   signal?: AbortSignal,
-) => Promise<{ items?: FoundationTopicSummary[] }>;
+) => Promise<{ items?: FoundationTopicSummary[]; hasMore?: boolean }>;
 
 interface UseTaxonomyFoundationWorkspaceOptions {
   selectedPathId: string | null;
@@ -96,17 +103,17 @@ export function useTaxonomyFoundationWorkspace({
     foundationRequest.current?.abort();
     const controller = new AbortController();
     foundationRequest.current = controller;
-    dispatch({ type: 'patch', patch: () => ({ foundationLoading: true, foundationTopics: [] }) });
-    const isCurrent = () => !controller.signal.aborted && foundationScope.current === scope;
-    loaderRef.current({ pathId, subjectId, limit: 100 }, controller.signal)
-      .then((res) => {
+    dispatch({ type: 'patch', patch: () => ({ foundationLoading: true, foundationTopics: [], foundationError:'', loadedScope:'' }) });
+    const isCurrent = () => !controller.signal.aborted && foundationRequest.current===controller && foundationScope.current === scope;
+    readScopedPages(page => loaderRef.current({ pathId, subjectId, page, limit: 100 }, controller.signal),controller.signal)
+      .then((items) => {
         if (!isCurrent()) return;
-        const items = res.items || [];
+        if(items.some(item=>item.pathId!==pathId||item.subjectId!==subjectId)) throw new Error('الموضوعات لا تطابق المادة المحددة.');
         const mainIds = items.filter((t) => !t.parentTopicId).map((t) => t.id);
-        dispatch({ type: 'patch', patch: () => ({ foundationTopics: items, expandedFoundationTopics: new Set(mainIds) }) });
+        dispatch({ type: 'patch', patch: () => ({ foundationTopics: items, loadedScope:scope, expandedFoundationTopics: new Set(mainIds) }) });
       })
-      .catch(() => {
-        if (isCurrent()) dispatch({ type: 'patch', patch: () => ({ foundationTopics: [] }) });
+      .catch((e) => {
+        if (isCurrent()) dispatch({ type: 'patch', patch: () => ({ foundationTopics: [], loadedScope:scope, foundationError:e instanceof Error?e.message:'تعذر تحميل التأسيس.' }) });
       })
       .finally(() => {
         if (isCurrent()) dispatch({ type: 'patch', patch: () => ({ foundationLoading: false }) });
@@ -126,6 +133,9 @@ export function useTaxonomyFoundationWorkspace({
 
   return {
     ...state,
+    foundationTopics: state.loadedScope===foundationScope.current?state.foundationTopics:[],
+    foundationError: state.loadedScope===foundationScope.current?state.foundationError:'',
+    foundationLoading: state.foundationLoading || Boolean(selectedPathId&&selectedSubjectId&&state.loadedScope!==foundationScope.current),
     setFoundationTopics,
     setFoundationLoading,
     setFoundationSearch,

@@ -181,6 +181,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	out, e := h.service.List(r.Context(), a.User, assessment.ListQuery{
 		Page: page, Limit: limit, PathID: query.Get("pathId"), SubjectID: query.Get("subjectId"),
 		NormalMode:     assessment.NormalMode(query.Get("normalMode")),
+		Kind:           assessment.Kind(query.Get("kind")),
 		WorkflowStatus: assessment.WorkflowStatus(query.Get("workflowStatus")), Search: query.Get("search"),
 		OwnerSchoolID: ownerSchoolID, OwnedByMe: ownedByMe,
 	})

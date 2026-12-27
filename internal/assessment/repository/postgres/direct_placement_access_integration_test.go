@@ -52,6 +52,20 @@ INSERT INTO assessment_learning_placements VALUES
 	if err != nil || !has || len(scopes) != 1 || scopes[0].PlacementID != "00000000-0000-0000-0000-000000000012" {
 		t.Fatalf("unexpected current visible scopes: has=%v scopes=%+v err=%v", has, scopes, err)
 	}
+	if _, err := db.Exec(ctx, `UPDATE assessment_learning_placements SET access_type='inherit' WHERE id='00000000-0000-0000-0000-000000000012'; UPDATE subjects SET presentation='{"settings":{"lockTestsForNonSubscribers":true}}'`); err != nil {
+		t.Fatal(err)
+	}
+	has, scopes, err = repo.DirectPlacementAccessContexts(ctx, id)
+	if err != nil || !has || len(scopes) != 1 || scopes[0].PlacementAccess != "package" {
+		t.Fatalf("direct inherited lock: %+v %v", scopes, err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE assessment_learning_placements SET access_type='free' WHERE id='00000000-0000-0000-0000-000000000012'`); err != nil {
+		t.Fatal(err)
+	}
+	has, scopes, err = repo.DirectPlacementAccessContexts(ctx, id)
+	if err != nil || !has || len(scopes) != 1 || scopes[0].PlacementAccess != "free" {
+		t.Fatalf("explicit free direct placement: %+v %v", scopes, err)
+	}
 	if _, err = db.Exec(ctx, `UPDATE paths SET presentation='{"isVisible":false}'`); err != nil {
 		t.Fatal(err)
 	}

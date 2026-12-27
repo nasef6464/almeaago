@@ -1,3 +1,4 @@
+import { pathCardVisible } from '../../../../shared/pathCardVisibility';
 import type {
   AdminTaxonomyLevel,
   AdminTaxonomyPath,
@@ -112,9 +113,9 @@ export function pathToFormState(path: AdminTaxonomyPath): PathFormState {
     iconStyle: path.iconStyle || 'default',
     showInHome: path.showInHome !== false,
     showInNavbar: path.showInNavbar !== false,
-    showSubjectCards: path.showSubjectCards !== false,
-    showMockExamCard: path.showMockExamCard !== false,
-    showPackageCard: path.showPackageCard !== false,
+    showSubjectCards: pathCardVisible(path, 'showSubjectCards'),
+    showMockExamCard: pathCardVisible(path, 'showMockExamCard'),
+    showPackageCard: pathCardVisible(path, 'showPackageCard'),
     stageLabel: String(path.settings?.stageLabel || 'اختر المرحلة الدراسية'),
     stageSelection: String(path.settings?.stageSelection || 'optional'),
   };

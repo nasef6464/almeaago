@@ -57,6 +57,8 @@ export function TaxonomyPackageModal({
             <input
               type="number"
               min={1}
+              step={1}
+              aria-label="السعر بالهللة"
               value={pkgForm.priceMinor}
               onChange={(e) => setPkgForm({ ...pkgForm, priceMinor: Number(e.target.value) || 0 })}
               className="w-full rounded-xl border p-2.5 text-xs font-bold"

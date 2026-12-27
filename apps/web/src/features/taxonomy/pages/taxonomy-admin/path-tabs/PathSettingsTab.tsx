@@ -1,3 +1,4 @@
+import { pathCardVisible } from '../../../../../shared/pathCardVisibility';
 import { useTaxonomyAdmin } from '../TaxonomyAdminContext';
 
 export function PathSettingsTab() {
@@ -47,14 +48,14 @@ export function PathSettingsTab() {
             </div>
             <button
               type="button"
-              onClick={() => void togglePathSetting('showSubjectCards', selectedPath.showSubjectCards)}
+              onClick={() => void togglePathSetting('showSubjectCards', pathCardVisible(selectedPath, 'showSubjectCards'))}
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                selectedPath.showSubjectCards !== false ? 'bg-indigo-600' : 'bg-gray-200'
+                pathCardVisible(selectedPath, 'showSubjectCards') ? 'bg-indigo-600' : 'bg-gray-200'
               }`}
             >
               <span
                 className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out ${
-                  selectedPath.showSubjectCards !== false ? '-translate-x-5' : 'translate-x-0'
+                  pathCardVisible(selectedPath, 'showSubjectCards') ? '-translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>
@@ -68,14 +69,14 @@ export function PathSettingsTab() {
             </div>
             <button
               type="button"
-              onClick={() => void togglePathSetting('showMockExamCard', selectedPath.showMockExamCard)}
+              onClick={() => void togglePathSetting('showMockExamCard', pathCardVisible(selectedPath, 'showMockExamCard'))}
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                selectedPath.showMockExamCard !== false ? 'bg-indigo-600' : 'bg-gray-200'
+                pathCardVisible(selectedPath, 'showMockExamCard') ? 'bg-indigo-600' : 'bg-gray-200'
               }`}
             >
               <span
                 className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out ${
-                  selectedPath.showMockExamCard !== false ? '-translate-x-5' : 'translate-x-0'
+                  pathCardVisible(selectedPath, 'showMockExamCard') ? '-translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>
@@ -89,14 +90,14 @@ export function PathSettingsTab() {
             </div>
             <button
               type="button"
-              onClick={() => void togglePathSetting('showPackageCard', selectedPath.showPackageCard)}
+              onClick={() => void togglePathSetting('showPackageCard', pathCardVisible(selectedPath, 'showPackageCard'))}
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                selectedPath.showPackageCard !== false ? 'bg-indigo-600' : 'bg-gray-200'
+                pathCardVisible(selectedPath, 'showPackageCard') ? 'bg-indigo-600' : 'bg-gray-200'
               }`}
             >
               <span
                 className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out ${
-                  selectedPath.showPackageCard !== false ? '-translate-x-5' : 'translate-x-0'
+                  pathCardVisible(selectedPath, 'showPackageCard') ? '-translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>

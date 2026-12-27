@@ -28,6 +28,8 @@ func TestSubjectAccessGuidePostgresDoesNotTruncateOrMixScopes(t *testing.T) {
 	}
 	defer db.Close()
 	_, err = db.Exec(ctx, `
+CREATE TEMP TABLE subjects(id uuid,path_id uuid,presentation jsonb);
+INSERT INTO subjects VALUES ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','{}');
 CREATE TEMP TABLE foundation_topics(id uuid,parent_topic_id uuid,path_id uuid,subject_id uuid,status text,is_visible bool,is_locked bool);
 CREATE TEMP TABLE library_items(path_id uuid,subject_id uuid,workflow_status text,is_visible bool,is_locked bool);
 CREATE TEMP TABLE assessments(id uuid,workflow_status text,is_published bool,is_visible bool,published_version int DEFAULT 1);
@@ -61,5 +63,29 @@ INSERT INTO assessment_learning_placements VALUES ('00000000-0000-0000-0000-0000
 	groups, err := New(db, nil).ListSubjectGuidePlacementGroups(ctx, path, subject)
 	if err != nil || len(groups) != 2 {
 		t.Fatalf("groups=%+v err=%v", groups, err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE subjects SET presentation='{"settings":{"lockBanksForNonSubscribers":true,"lockTestsForNonSubscribers":true}}'; UPDATE assessment_learning_placements SET access_type='inherit' WHERE slot='training'`); err != nil {
+		t.Fatal(err)
+	}
+	groups, err = New(db, nil).ListSubjectGuidePlacementGroups(ctx, path, subject)
+	if err != nil || len(groups) != 2 {
+		t.Fatalf("locked groups: %+v %v", groups, err)
+	}
+	for _, g := range groups {
+		if g.PlacementAccess != "package" {
+			t.Fatalf("default inherited free should require package: %+v", g)
+		}
+	}
+	if _, err := db.Exec(ctx, `UPDATE assessment_learning_placements SET access_type='free' WHERE slot='training'`); err != nil {
+		t.Fatal(err)
+	}
+	groups, err = New(db, nil).ListSubjectGuidePlacementGroups(ctx, path, subject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range groups {
+		if g.Slot == "training" && g.PlacementAccess != "free" {
+			t.Fatalf("explicit free override changed: %+v", g)
+		}
 	}
 }

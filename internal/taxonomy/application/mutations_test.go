@@ -102,3 +102,17 @@ func TestTaxonomyCodesNormalizeButRemainStableAfterCreate(t *testing.T) {
 		t.Fatalf("expected normalized code, got %q", repo.lastSkill.Code)
 	}
 }
+
+func TestSubjectPresentationOnlyPatch(t *testing.T) {
+	s := NewService(&mutationRepoStub{})
+	color := "indigo"
+	settings := map[string]any{"showSkills": false}
+	for _, patch := range []taxonomy.SubjectPatch{{Color: &color}, {Settings: settings}} {
+		if _, err := s.UpdateSubject(context.Background(), taxonomyActor(identity.RoleAdmin), "subject-1", patch); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.UpdateSubject(context.Background(), taxonomyActor(identity.RoleStudent), "subject-1", patch); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("student: %v", err)
+		}
+	}
+}

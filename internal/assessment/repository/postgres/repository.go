@@ -457,6 +457,9 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	if q.SubjectID != "" {
 		add("v.subject_id=$%d::uuid", q.SubjectID)
 	}
+	if q.Kind != "" {
+		add("v.assessment_kind=$%d", string(q.Kind))
+	}
 	if q.NormalMode != "" {
 		parts = append(parts, "v.assessment_kind='normal'")
 		add("v.normal_mode=$%d", string(q.NormalMode))

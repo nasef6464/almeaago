@@ -51,4 +51,18 @@ func TestPublicCoursesPublicationIsolationPostgres(t *testing.T) {
 	if len(rows) != 1 || rows[0].Title != "course-1" || rows[0].ThumbnailURL != "https://cdn.example.test/real.webp" {
 		t.Fatalf("published leak or missing card: %+v", rows)
 	}
+	if _, err := db.Exec(ctx, `
+INSERT INTO paths(id,status) VALUES('00000000-0000-4000-8000-000000000003','active');
+INSERT INTO subjects(id,path_id,status) VALUES('00000000-0000-4000-8000-000000000014','00000000-0000-4000-8000-000000000003','active');
+INSERT INTO courses VALUES ('00000000-0000-4000-8000-000000000008','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000014','another-path','Teacher',NULL,'approved',true,true,'platform',now()+interval '1 minute',now())`); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = New(db, nil).ListPublicCoursesForPath(ctx, 1, "00000000-0000-4000-8000-000000000001")
+	if err != nil || len(rows) != 1 || rows[0].Title != "course-1" {
+		t.Fatalf("scope before limit: %+v %v", rows, err)
+	}
+	rows, err = New(db, nil).ListPublicCoursesForPath(ctx, 1, "00000000-0000-4000-8000-000000000002")
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("hidden path surfaced: %+v %v", rows, err)
+	}
 }

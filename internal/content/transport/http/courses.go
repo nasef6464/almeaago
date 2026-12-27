@@ -46,7 +46,7 @@ func (h *Handler) publicCourses(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid pagination"})
 		return
 	}
-	items, err := h.service.PublicCourses(r.Context(), limit)
+	items, err := h.service.PublicCourses(r.Context(), limit, r.URL.Query().Get("pathId"))
 	if err != nil {
 		writeError(w, err)
 		return

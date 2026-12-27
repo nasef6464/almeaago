@@ -2630,3 +2630,78 @@ test('Continuous trainer review and admin partial workflow retain exact failed s
   } finally {await admin.close();}
   console.log('ACTUAL_CONTINUOUS_REVIEW: scoped trainer 50/2, full exact choices three widths, self-approval disabled, no delete grant, assigned approval persisted and learner-safe, unassigned denied, assigned no-grant options omitted, author exact options, delete permission denied, admin partial approval retains archived failed selection, mixed bulk delete removes only independent two-version question and retains assessment-linked selection, trainer list refresh');
 });
+
+test('subject path visibility and learner access policies are persisted and reversible', async ({page,browser,baseURL})=>{
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_SKILL_FOLLOWUP !== '1' || !baseURL?.startsWith('http://127.0.0.1:'), 'isolated loopback-only audit');
+  test.setTimeout(120000);
+  const path='00000000-0000-4000-8000-000000000003', subject='00000000-0000-4000-8000-000000000004';
+  const topic='00000000-0000-0000-0000-000000000022', lesson='00000000-0000-0000-0000-000000000024';
+  const login=async(p:Page,email:string)=>{
+    await p.goto('/login');
+    await p.locator('#smart-login-input').fill(email);
+    await p.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+    const response=p.waitForResponse(r=>r.url().endsWith('/auth/login')&&r.request().method()==='POST');
+    await p.locator('#smart-login-submit').click();expect((await response).status()).toBe(200);
+    await expect(p).not.toHaveURL(/\/login(?:\?|$)/);
+  };
+  await login(page,process.env.PREPARED_ADMIN_EMAIL!);
+  const patch=async(kind:string,id:string,data:unknown)=>{
+    const csrf=await page.request.get('/api/v1/auth/csrf');
+    const res=await page.request.patch('/api/v1/taxonomy/admin/'+kind+'/'+id,{headers:{'X-CSRF-Token':(await csrf.json()).csrfToken},data});
+    expect(res.status(),await res.text()).toBe(200);
+  };
+  await patch('paths',path,{showSubjectCards:false,showMockExamCard:false,showPackageCard:false});
+  const settings={showCourses:false,showSkills:false,showBanks:false,showTests:false,showLibrary:false,lockSkillsForNonSubscribers:true,lockBanksForNonSubscribers:true,lockTestsForNonSubscribers:true,lockLibraryForNonSubscribers:true};
+  await patch('subjects',subject,{name:'مادة تجريبية',settings});
+  const publicData=await page.request.get('/api/v1/taxonomy/bootstrap?phase=core');expect(publicData.status()).toBe(200);
+  const taxonomy=await publicData.json();
+  expect(taxonomy.paths.find((x:{id:string})=>x.id===path)).toMatchObject({showSubjectCards:false,showMockExamCard:false,showPackageCard:false});
+  expect(taxonomy.subjects.find((x:{id:string})=>x.id===subject)).toMatchObject({settings});
+  const student=await browser.newContext({baseURL});const p=await student.newPage();
+  try{
+    await login(p,process.env.PREPARED_OWNER_EMAIL!);
+    for(const width of [390,820,1440]){
+      await p.setViewportSize({width,height:900});
+      await p.goto('/category/'+path);
+      await expect(p.getByText('لا توجد بطاقات معروضة لهذا المسار حاليًا.',{exact:true})).toBeVisible();
+      await expect(p.getByRole('heading',{name:'مادة تجريبية',exact:true})).toHaveCount(0);
+      await expect(p.getByRole('heading',{name:'اختبارات محاكية',exact:true})).toHaveCount(0);
+      await expect(p.getByRole('heading',{name:'عروض وباقات',exact:true})).toHaveCount(0);
+      await expect.poll(()=>p.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+    }
+    await p.goto('/category/'+path+'?subject='+subject+'&tab=skills');
+    await expect(p.getByText('موضوع رئيسي تجريبي',{exact:true})).toHaveCount(0);
+    await expect(p.getByText('لا توجد أقسام معروضة لهذه المادة حاليًا.',{exact:true})).toBeVisible();
+    const space=p.getByTestId('legacy-learning-space');
+    for(const name of ['الدورات','التأسيس','التدريب','الاختبارات','المكتبة'])await expect(space.getByRole('button',{name,exact:true})).toHaveCount(0);
+
+    const topicResponse=await p.request.get('/api/v1/learning-spaces/foundation/'+topic);
+    expect(topicResponse.status()).toBe(200);
+    const detail=(await topicResponse.json()).topic;
+    expect(detail.isLocked).toBe(true);
+    expect(detail.isFree).toBe(false);
+    const mediaResponse=await p.request.get('/api/v1/learning-spaces/foundation/'+topic+'/lessons/'+lesson);
+    expect(mediaResponse.status()).toBe(403);
+    await patch('subjects',subject,{settings:{...settings,showSkills:true,lockSkillsForNonSubscribers:false}});
+    await p.reload();
+    await expect(p.getByText('موضوع رئيسي تجريبي',{exact:true})).toBeVisible();
+    expect((await p.request.get('/api/v1/learning-spaces/foundation/'+topic+'/lessons/'+lesson)).status()).toBe(200);
+    await patch('paths',path,{showSubjectCards:true,showMockExamCard:true,showPackageCard:true});
+    await p.goto('/category/'+path);
+    await expect(p.getByRole('heading',{name:'مادة تجريبية',exact:true})).toBeVisible();
+    await expect(p.getByRole('heading',{name:'اختبارات محاكية',exact:true})).toBeVisible();
+    await expect(p.getByRole('heading',{name:'عروض وباقات',exact:true})).toBeVisible();
+    const csrf=await p.request.get('/api/v1/auth/csrf');
+    const deny=await p.request.patch('/api/v1/taxonomy/admin/subjects/'+subject,{headers:{'X-CSRF-Token':(await csrf.json()).csrfToken},data:{isVisible:false}});
+    expect(deny.status()).toBe(403);
+    await patch('paths',path,{isVisible:false});
+    const after=await p.request.get('/api/v1/taxonomy/bootstrap?phase=core');
+    expect((await after.json()).paths.some((x:{id:string})=>x.id===path)).toBe(false);
+    const blocked=await p.request.get('/api/v1/learning-spaces/'+path+'/subjects/'+subject+'?limit=50');
+    expect([403,404]).toContain(blocked.status());
+    await patch('paths',path,{isVisible:true});
+    const restored=await p.request.get('/api/v1/learning-spaces/'+path+'/subjects/'+subject+'?limit=50');
+    expect(restored.status()).toBe(200);
+    console.log('ACTUAL_PATH_VISIBILITY_AND_ACCESS_RESTORED');
+  }finally{await student.close();}
+});

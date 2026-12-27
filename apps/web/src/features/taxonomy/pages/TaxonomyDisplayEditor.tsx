@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { pathCardVisible } from '../../../shared/pathCardVisibility';
 
 import type {
   AdminTaxonomyPath,
@@ -19,9 +20,9 @@ type Props = {
 export function TaxonomyDisplayEditor({ path, levelCount, subject, pending, savePath, saveSubject }: Props) {
   const [showInNavbar, setShowInNavbar] = useState(path.showInNavbar !== false);
   const [showInHome, setShowInHome] = useState(path.showInHome !== false);
-  const [showSubjectCards, setShowSubjectCards] = useState(path.settings?.showSubjectCards !== false);
-  const [showMockExamCard, setShowMockExamCard] = useState(path.settings?.showMockExamCard !== false);
-  const [showPackageCard, setShowPackageCard] = useState(path.settings?.showPackageCard !== false);
+  const [showSubjectCards, setShowSubjectCards] = useState(pathCardVisible(path, 'showSubjectCards'));
+  const [showMockExamCard, setShowMockExamCard] = useState(pathCardVisible(path, 'showMockExamCard'));
+  const [showPackageCard, setShowPackageCard] = useState(pathCardVisible(path, 'showPackageCard'));
   const [studentTemplate, setStudentTemplate] = useState(path.settings?.studentTemplate ?? 'standard');
   const [stageSelection, setStageSelection] = useState(path.settings?.stageSelection ?? 'auto');
   const [stageLabel, setStageLabel] = useState(path.settings?.stageLabel ?? 'اختر مرحلتك');
@@ -31,13 +32,13 @@ export function TaxonomyDisplayEditor({ path, levelCount, subject, pending, save
   useEffect(() => {
     setShowInNavbar(path.showInNavbar !== false);
     setShowInHome(path.showInHome !== false);
-    setShowSubjectCards(path.settings?.showSubjectCards !== false);
-    setShowMockExamCard(path.settings?.showMockExamCard !== false);
-    setShowPackageCard(path.settings?.showPackageCard !== false);
+    setShowSubjectCards(pathCardVisible(path, 'showSubjectCards'));
+    setShowMockExamCard(pathCardVisible(path, 'showMockExamCard'));
+    setShowPackageCard(pathCardVisible(path, 'showPackageCard'));
     setStudentTemplate(path.settings?.studentTemplate ?? 'standard');
     setStageSelection(path.settings?.stageSelection ?? 'auto');
     setStageLabel(path.settings?.stageLabel ?? 'اختر مرحلتك');
-  }, [path.id, path.showInNavbar, path.showInHome, path.settings?.showSubjectCards, path.settings?.showMockExamCard, path.settings?.showPackageCard, path.settings?.studentTemplate, path.settings?.stageSelection, path.settings?.stageLabel]);
+  }, [path.id, path.showInNavbar, path.showInHome, path.showSubjectCards, path.settings?.showSubjectCards, path.showMockExamCard, path.settings?.showMockExamCard, path.showPackageCard, path.settings?.showPackageCard, path.settings?.studentTemplate, path.settings?.stageSelection, path.settings?.stageLabel]);
 
   useEffect(() => {
     setIcon(subject?.icon ?? '');
@@ -105,6 +106,7 @@ export function TaxonomyDisplayEditor({ path, levelCount, subject, pending, save
       <button type="button" disabled={pending === 'display-path'} onClick={() => void savePath({
         showInNavbar,
         showInHome,
+        showSubjectCards, showMockExamCard, showPackageCard,
         settings: { showSubjectCards, showMockExamCard, showPackageCard, studentTemplate, stageSelection, stageLabel: stageLabel.trim() || 'اختر مرحلتك' },
       })} className="rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-black text-white disabled:opacity-50">
         {pending === 'display-path' ? 'جارٍ الحفظ...' : 'حفظ عرض المسار'}

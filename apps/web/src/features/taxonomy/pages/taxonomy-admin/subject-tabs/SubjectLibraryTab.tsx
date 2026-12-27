@@ -1,18 +1,16 @@
 import { ExternalLink, Library, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useTaxonomyAdmin } from '../TaxonomyAdminContext';
-import type { LibrarySummary } from '../../../../content/api/content-types';
-
-type LibraryFileLink = LibrarySummary & { externalUrl?: string; url?: string };
 
 export function SubjectLibraryTab() {
   const {
     libraryItems,
-    setIsLibraryModalOpen,
-    setLibraryForm,
+    resourcesLoading, resourceErrors, setReload,
     selectedPath,
     selectedSubject,
   } = useTaxonomyAdmin();
   if (!selectedSubject || !selectedPath) return null;
+  const managementParams={tab:'library',pathId:selectedPath.id,subjectId:selectedSubject.id};
 
   return (
     <div className="space-y-4">
@@ -23,21 +21,16 @@ export function SubjectLibraryTab() {
             الملفات المساعدة، المذكرات، والملخصات بصيغة PDF الداعمة لتعلم الطالب.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setLibraryForm({ title: '', url: '', description: '' });
-            setIsLibraryModalOpen(true);
-          }}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-800 transition"
-        >
-          <Plus size={15} />
-          <span>إضافة ملف للمكتبة</span>
-        </button>
+        <Link to={`/admin-dashboard/content?${new URLSearchParams({...managementParams,createLibrary:'1'})}`}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-800 transition">
+          <Plus size={15} /><span>إضافة ملف للمكتبة</span>
+        </Link>
       </div>
 
       {(() => {
-        const subjectFiles: LibraryFileLink[] = libraryItems.filter((item) => item.subjectId === selectedSubject.id || item.pathId === selectedPath.id);
+        const subjectFiles = libraryItems.filter(item => item.subjectId===selectedSubject.id && item.pathId===selectedPath.id);
+        if(resourcesLoading)return <p role="status">جاري تحميل مكتبة المادة...</p>;
+        if(resourceErrors?.library)return <p role="alert">{resourceErrors.library} <button type="button" onClick={()=>setReload(r=>r+1)}>إعادة المحاولة</button></p>;
         if (subjectFiles.length === 0) {
           return (
             <div className="rounded-3xl border border-dashed bg-white p-12 text-center text-slate-400 font-bold space-y-2">
@@ -60,15 +53,13 @@ export function SubjectLibraryTab() {
                   <h4 className="font-black text-sm text-slate-900">{file.title}</h4>
                 </div>
                 <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
-                  <a
-                    href={file.externalUrl || file.url || '#'}
-                    target="_blank"
-                    rel="noreferrer"
+                  <Link
+                    to={`/admin-dashboard/content?${new URLSearchParams({...managementParams,editLibrary:file.id})}`}
                     className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200"
                   >
                     <ExternalLink size={13} />
-                    <span>فتح الملف</span>
-                  </a>
+                    <span>فتح / تعديل الملف</span>
+                  </Link>
                 </div>
               </div>
             ))}

@@ -369,6 +369,23 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 	commService := communicationapp.NewService(commRepo, identityRepo)
 	orgService := orgapp.NewService(orgRepo)
 
+	var trainerEmail, teacherEmail string
+	if os.Getenv("COMMERCE_ADMIN_PATH_DATA") == "1" {
+		seedAdminPathBrowserFixture(t, ctx, db, p.ID, subj.ID, adminUser.ID, freeLessonID)
+		trainer, e := identityRepo.CreateUser(ctx, "مدرب المسار التجريبي", "trainer-"+schema+"@example.invalid", hash, identity.RoleTeacher)
+		if e != nil {
+			t.Fatal(e)
+		}
+		teacher, e := identityRepo.CreateUser(ctx, "معلم غير معين", "teacher-"+schema+"@example.invalid", hash, identity.RoleTeacher)
+		if e != nil {
+			t.Fatal(e)
+		}
+		trainerEmail, teacherEmail = trainer.Email, teacher.Email
+		if _, e = db.Exec(ctx, `INSERT INTO content_trainer_subject_scopes(user_id,subject_id,created_by) VALUES($1::uuid,$2::uuid,$3::uuid)`, trainer.ID, subj.ID, adminUser.ID); e != nil {
+			t.Fatal(e)
+		}
+
+	}
 	assessmentRepo := assessmentpg.New(db, audit)
 	placements := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepo, assessmentapp.NewService(assessmentRepo), contentRepo, commerceService).WithCoursePlacementAuthority(contentService)
 
@@ -385,6 +402,7 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		LearningSpaces:        contenthttp.NewLearningSpaces(contentService, auth),
 		LearningProgress:      learninghttp.NewLessonProgress(lessonProgressService, auth),
 		AssessmentPlacements:  assessmenthttp.NewPlacements(placements, auth),
+		Assessments:           assessmenthttp.NewWithDistribution(assessmentapp.NewService(assessmentRepo), auth, nil, placements),
 		NavigationPreferences: navigation.NewHandler(navigation.NewService(navigation.NewPostgres(db)), auth),
 		ContentManagement:     contenthttp.NewManagementWithPresentation(contentService, auth, contentapp.NewFontService(contentRepo), contentapp.NewHomepageService(contentRepo), contentapp.NewContactWidgetService(contentRepo)),
 		Notifications:         communicationhttp.New(commService, auth),
@@ -398,7 +416,9 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{"node_modules/@playwright/test/cli.js", "test", "tests/e2e/commerce-live.spec.ts", "--project=chromium", "--workers=1"}
-	if os.Getenv("COMMERCE_PUBLIC_COURSE_ONLY") == "1" {
+	if os.Getenv("COMMERCE_ADMIN_PATH_DATA") == "1" {
+		args = append(args, "--grep", "admin path inventory exact scope")
+	} else if os.Getenv("COMMERCE_PUBLIC_COURSE_ONLY") == "1" {
 		args = append(args, "--grep", "public course access")
 	}
 	cmd := exec.CommandContext(ctx, "node", args...)
@@ -410,6 +430,8 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		"COMMERCE_LIVE=1",
 		"E2E_API_TARGET="+server.URL,
 		"COMMERCE_ADMIN_EMAIL="+adminUser.Email,
+		"COMMERCE_TRAINER_EMAIL="+trainerEmail,
+		"COMMERCE_TEACHER_EMAIL="+teacherEmail,
 		"COMMERCE_STUDENT1_EMAIL="+student1.Email,
 		"COMMERCE_STUDENT2_EMAIL="+student2.Email,
 		"COMMERCE_PASSWORD="+password,
@@ -430,7 +452,7 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("live commerce browser E2E failed: %v", err)
 	}
-	if videoMedia != nil && videoReads.Load() == 0 {
+	if videoMedia != nil && os.Getenv("COMMERCE_ADMIN_PATH_DATA") != "1" && videoReads.Load() == 0 {
 		t.Fatal("browser never retrieved signed private video bytes")
 	}
 }

@@ -79,7 +79,7 @@ func (r *Repository) GetLearningSpace(ctx context.Context, pathID, subjectID str
 	}
 
 	topicRows, err := r.db.Query(ctx, `
-		SELECT id::text,COALESCE(parent_topic_id::text,''),title,description,sort_order,is_locked
+		SELECT id::text,COALESCE(parent_topic_id::text,''),title,description,sort_order,(t.is_locked OR COALESCE((SELECT ss.presentation#>'{settings,lockSkillsForNonSubscribers}' = 'true'::jsonb FROM subjects ss WHERE ss.path_id=$1::uuid AND ss.id=$2::uuid),false))
 		FROM foundation_topics t
 		WHERE t.path_id=$1::uuid AND t.subject_id=$2::uuid
 		  AND t.status='active' AND t.is_visible=true
@@ -116,7 +116,7 @@ func (r *Repository) GetLearningSpace(ctx context.Context, pathID, subjectID str
 	}
 
 	libraryRows, err := r.db.Query(ctx, `
-		SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(NULLIF(li.external_url, ''), CASE WHEN a.id IS NOT NULL THEN '/api/v1/learning-spaces/library/' || li.id::text || '/download' ELSE '' END, '')
+		SELECT li.id::text,li.title,li.description,li.item_type,(li.is_locked OR COALESCE((SELECT ss.presentation#>'{settings,lockLibraryForNonSubscribers}' = 'true'::jsonb FROM subjects ss WHERE ss.path_id=$1::uuid AND ss.id=$2::uuid),false)),COALESCE(NULLIF(li.external_url, ''), CASE WHEN a.id IS NOT NULL THEN '/api/v1/learning-spaces/library/' || li.id::text || '/download' ELSE '' END, '')
 		FROM library_items li
 		LEFT JOIN library_item_assets lia ON lia.library_item_id=li.id AND lia.purpose='primary'
 		LEFT JOIN assets a ON a.id=lia.asset_id AND a.status='active'
@@ -280,7 +280,7 @@ func (r *Repository) GetLearnerCourse(ctx context.Context, courseID string) (con
 func (r *Repository) GetLearnerTopic(ctx context.Context, topicID string) (content.LearnerTopic, error) {
 	var result content.LearnerTopic
 	err := r.db.QueryRow(ctx, `
-		SELECT id::text,COALESCE(parent_topic_id::text,''),title,description,sort_order,is_locked,path_id::text,subject_id::text
+		SELECT id::text,COALESCE(parent_topic_id::text,''),title,description,sort_order,(t.is_locked OR COALESCE((SELECT ss.presentation#>'{settings,lockSkillsForNonSubscribers}' = 'true'::jsonb FROM subjects ss WHERE ss.path_id=t.path_id AND ss.id=t.subject_id),false)),path_id::text,subject_id::text
 		FROM foundation_topics t
 		WHERE t.id=$1::uuid AND t.status='active' AND t.is_visible=true
 		  AND (t.parent_topic_id IS NULL OR EXISTS (SELECT 1 FROM foundation_topics parent WHERE parent.id=t.parent_topic_id AND parent.parent_topic_id IS NULL AND parent.path_id=t.path_id AND parent.subject_id=t.subject_id AND parent.status='active' AND parent.is_visible=true))
@@ -346,7 +346,7 @@ func (r *Repository) GetLearnerTopic(ctx context.Context, topicID string) (conte
 
 	result.LibraryItems = []content.LearnerLibrarySummary{}
 	libraryRows, err := r.db.Query(ctx, `
-		SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(li.external_url, '')
+		SELECT li.id::text,li.title,li.description,li.item_type,(li.is_locked OR COALESCE((SELECT ss.presentation#>'{settings,lockLibraryForNonSubscribers}' = 'true'::jsonb FROM subjects ss WHERE ss.path_id=li.path_id AND ss.id=li.subject_id),false)),COALESCE(li.external_url, '')
 		FROM topic_library_items tli
 		JOIN library_items li ON li.id=tli.library_item_id
 		JOIN foundation_topics t ON t.id=tli.topic_id
@@ -477,6 +477,7 @@ func (r *Repository) ResolveLessonProgressTarget(ctx context.Context, contextTyp
 			JOIN lessons l ON l.id=tl.lesson_id
 			WHERE t.id=$1::uuid AND l.id=$2::uuid
 			  AND t.status='active' AND t.is_visible=true AND t.is_locked=false
+			  AND NOT COALESCE((SELECT ss.presentation#>'{settings,lockSkillsForNonSubscribers}' = 'true'::jsonb FROM subjects ss WHERE ss.path_id=t.path_id AND ss.id=t.subject_id),false)
 			  AND (t.parent_topic_id IS NULL OR EXISTS (SELECT 1 FROM foundation_topics parent WHERE parent.id=t.parent_topic_id AND parent.parent_topic_id IS NULL AND parent.path_id=t.path_id AND parent.subject_id=t.subject_id AND parent.status='active' AND parent.is_visible=true))
 			  AND l.path_id=t.path_id AND l.subject_id=t.subject_id
 			  AND l.workflow_status='approved' AND l.is_visible=true AND l.is_locked=false
@@ -545,7 +546,7 @@ func (r *Repository) ListStudyPlanResources(
 			UNION ALL SELECT p.id FROM paths p JOIN visible_paths parent ON p.parent_path_id=parent.id
 			WHERE p.status='active' AND COALESCE(p.presentation->>'isVisible','true') <> 'false'
 		), visible_subjects AS (
-			SELECT s.id,s.path_id FROM subjects s JOIN visible_paths p ON p.id=s.path_id
+			SELECT s.id,s.path_id,COALESCE(s.presentation#>'{settings,lockLibraryForNonSubscribers}' = 'true'::jsonb,false) AS library_locked FROM subjects s JOIN visible_paths p ON p.id=s.path_id
 			LEFT JOIN levels l ON l.id=s.level_id AND l.path_id=p.id
 			WHERE s.status='active' AND COALESCE(s.presentation->>'isVisible','true') <> 'false'
 			AND (s.level_id IS NULL OR (l.status='active' AND COALESCE(l.presentation->>'isVisible','true') <> 'false'))
@@ -593,7 +594,7 @@ func (r *Repository) ListStudyPlanResources(
 			WHERE li.path_id=$1::uuid
 			  AND li.workflow_status='approved'
 			  AND li.is_visible=true
-			  AND li.is_locked=false
+			  AND li.is_locked=false AND NOT vs.library_locked
 			  AND (COALESCE(cardinality($2::text[]),0)=0 OR li.subject_id::text=ANY($2::text[]))
 		)
 		SELECT kind,id,course_id,subject_id,title,external_url,duration_minutes,sort_order
@@ -632,7 +633,7 @@ func (r *Repository) ListStudyPlanResources(
 func (r *Repository) GetLearnerLibraryDownload(ctx context.Context, itemID string) (content.LearnerLibraryDownload, error) {
 	var out content.LearnerLibraryDownload
 	err := r.db.QueryRow(ctx, `
-		SELECT li.id::text, li.path_id::text, li.subject_id::text, li.is_locked,
+		SELECT li.id::text, li.path_id::text, li.subject_id::text, (li.is_locked OR COALESCE((SELECT ss.presentation#>'{settings,lockLibraryForNonSubscribers}' = 'true'::jsonb FROM subjects ss WHERE ss.path_id=li.path_id AND ss.id=li.subject_id),false)),
 		       COALESCE(NULLIF(li.external_url, ''), ''),
 		       COALESCE(a.id::text, '')
 		FROM library_items li
@@ -642,6 +643,11 @@ func (r *Repository) GetLearnerLibraryDownload(ctx context.Context, itemID strin
 	`, itemID).Scan(&out.ID, &out.PathID, &out.SubjectID, &out.IsLocked, &out.ExternalURL, &out.PrimaryAssetID)
 	if err != nil {
 		return content.LearnerLibraryDownload{}, mapError(err)
+	}
+	if ok, err := r.learningTaxonomyExists(ctx, out.PathID, out.SubjectID); err != nil {
+		return content.LearnerLibraryDownload{}, err
+	} else if !ok {
+		return content.LearnerLibraryDownload{}, content.ErrNotFound
 	}
 	return out, nil
 }

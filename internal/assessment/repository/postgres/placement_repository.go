@@ -272,7 +272,7 @@ func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, 
 			COALESCE(p.subject_id::text,''),COALESCE(p.course_id::text,''),COALESCE(p.lesson_id::text,''),
 			COALESCE(p.topic_id::text,''),p.sort_order,
 			(SELECT count(*)::int FROM assessment_attempts x WHERE x.placement_id=p.id AND x.student_id=NULLIF($1,'')::uuid),
-			v.max_attempts,p.access_type,v.access_type,bank_labels.items
+			v.max_attempts,`+learnerPlacementAccessType+`,v.access_type,bank_labels.items
 		FROM assessment_learning_placements p
 		JOIN assessments d ON d.id=p.assessment_id
 		JOIN assessment_versions v ON v.assessment_id=p.assessment_id AND v.version=p.assessment_version
@@ -346,7 +346,7 @@ func (r *Repository) CountLearnerPlacementProgress(ctx context.Context, student 
 func (r *Repository) GetPlacementAccessContext(ctx context.Context, placementID string) (assessment.AccessContext, error) {
 	var out assessment.AccessContext
 	err := r.db.QueryRow(ctx, `
-SELECT p.assessment_id::text,v.assessment_kind,v.access_type,p.id::text,p.slot,p.access_type,
+SELECT p.assessment_id::text,v.assessment_kind,v.access_type,p.id::text,p.slot,`+learnerPlacementAccessType+`,
        p.path_id::text,COALESCE(p.subject_id::text,''),COALESCE(p.course_id::text,'')
 FROM assessment_learning_placements p
 JOIN assessments a ON a.id=p.assessment_id
@@ -536,7 +536,7 @@ func (r *Repository) ListStudyPlanResources(
 			p.assessment_version,
 			v.assessment_kind,
 			v.access_type,
-			p.access_type,
+			`+learnerPlacementAccessType+`,
 			p.subject_id::text,
 			v.title,
 			p.slot,

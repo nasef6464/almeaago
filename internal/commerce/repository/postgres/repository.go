@@ -70,13 +70,33 @@ LEFT JOIN commerce_packages pk ON pk.product_id=p.id
 `
 
 func (r *Repository) ListProducts(ctx context.Context, page, limit int, kind commerce.ProductType, status commerce.ProductStatus, search string) (commerce.ProductPage, error) {
+	return r.listProducts(ctx, page, limit, kind, status, search, "")
+}
+
+func (r *Repository) ListPathPackages(ctx context.Context, page, limit int, status commerce.ProductStatus, search, pathID string) (commerce.ProductPage, error) {
+	return r.listProducts(ctx, page, limit, commerce.ProductType("package"), status, search, pathID)
+}
+func (r *Repository) listProducts(ctx context.Context, page, limit int, kind commerce.ProductType, status commerce.ProductStatus, search, pathID string) (commerce.ProductPage, error) {
+	args := []any{string(kind), string(status), search, limit + 1, (page - 1) * limit}
+	pathFilter := ""
+	if pathID != "" {
+		args = append(args, pathID)
+		pathFilter = ` AND EXISTS(SELECT 1 FROM commerce_package_items pi
+		 LEFT JOIN subjects su ON su.id=pi.subject_id
+		 LEFT JOIN courses co ON co.id=pi.course_id
+		 WHERE pi.package_id=pk.id AND (pi.scope_type IN ('all','content_type')
+		 OR (pi.scope_type='path' AND pi.path_id=$6::uuid)
+		 OR (pi.scope_type='subject' AND su.path_id=$6::uuid)
+		 OR (pi.scope_type='course' AND co.path_id=$6::uuid))) `
+	}
 	rows, err := r.db.Query(ctx, productSelect+`
 WHERE ($1='' OR p.product_type=$1)
   AND ($2='' OR p.status=$2)
   AND ($3='' OR p.code ILIKE '%'||$3||'%' OR p.name ILIKE '%'||$3||'%')
+`+pathFilter+`
 ORDER BY p.updated_at DESC,p.id DESC
 LIMIT $4 OFFSET $5
-`, string(kind), string(status), search, limit+1, (page-1)*limit)
+`, args...)
 	if err != nil {
 		return commerce.ProductPage{}, err
 	}

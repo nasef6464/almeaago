@@ -489,6 +489,36 @@ jobs:
           grep -q '2 passed' /tmp/question-continuous-review-browser.log
           grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/question-continuous-review-browser.log
 
+      - name: Verify path visibility, subject package access and administration on isolated stack
+        env:
+          ALMEAA_ISOLATED_POSTGRES: '1'
+          DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          ASSESSMENT_ATTEMPT_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          COMMERCE_JOURNEY_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: '1'
+          PREPARED_SKILL_FOLLOWUP: '1'
+          PREPARED_QUIZ_TEST_FILTER: 'subject path visibility and learner access policies'
+          COMMERCE_BROWSER_E2E: '1'
+          COMMERCE_ADMIN_PATH_DATA: '1'
+        run: |
+          set -euo pipefail
+          go test ./internal/assessment/repository/postgres -run '^Test(DirectPlacementAccessContextsPostgres|SubjectAccessGuidePostgresDoesNotTruncateOrMixScopes)$' -count=1 -v | tee /tmp/path-policy-db.log
+          grep -q '^--- PASS: TestDirectPlacementAccessContextsPostgres ' /tmp/path-policy-db.log
+          grep -q '^--- PASS: TestSubjectAccessGuidePostgresDoesNotTruncateOrMixScopes ' /tmp/path-policy-db.log
+          go test ./internal/content/repository/postgres -run '^Test(LearnerFoundationPaginationPostgres|PublicCoursesPublicationIsolationPostgres)$' -count=1 -v | tee /tmp/path-foundation-db.log
+          grep -q '^--- PASS: TestLearnerFoundationPaginationPostgres ' /tmp/path-foundation-db.log
+          grep -q '^--- PASS: TestPublicCoursesPublicationIsolationPostgres ' /tmp/path-foundation-db.log
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/path-visibility-browser.log
+          grep -q 'ACTUAL_PATH_VISIBILITY_AND_ACCESS_RESTORED' /tmp/path-visibility-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/path-visibility-browser.log
+          go test ./internal/commerce/repository/postgres -run '^TestCommerceLiveBrowserJourneyPostgres$' -count=1 -v | tee /tmp/path-admin-browser.log
+          grep -q 'ACTUAL_ADMIN_PATH_PAGINATION_PRICE_SCOPE_LIBRARY_MOCK_DRAFT' /tmp/path-admin-browser.log
+          grep -q 'ACTUAL_ADMIN_PATH_LEVEL_SUBJECT_CREATE_EDIT_ARCHIVE_RESTORE' /tmp/path-admin-browser.log
+          grep -q 'ACTUAL_SUBJECT_PACKAGE_ENTITLEMENT_FOUNDATION_LIBRARY' /tmp/path-admin-browser.log
+          grep -q 'ACTUAL_TRAINER_SCOPE_AND_UNASSIGNED_TEACHER_DENIAL' /tmp/path-admin-browser.log
+          grep -q '^--- PASS: TestCommerceLiveBrowserJourneyPostgres ' /tmp/path-admin-browser.log
+
       - name: Verify student report scope and truthful remedial controls with real browser
         env:
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable

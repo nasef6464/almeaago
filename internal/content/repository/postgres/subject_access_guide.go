@@ -11,7 +11,7 @@ func (r *Repository) CountSubjectAccessContent(ctx context.Context, pathID, subj
 	var out content.SubjectAccessGuideCounts
 	err := r.db.QueryRow(ctx, `
 	WITH discoverable_topics AS (
-	 SELECT t.is_locked FROM foundation_topics t
+	 SELECT (t.is_locked OR COALESCE((SELECT ss.presentation#>'{settings,lockSkillsForNonSubscribers}' = 'true'::jsonb FROM subjects ss WHERE ss.path_id=$1::uuid AND ss.id=$2::uuid),false)) AS is_locked FROM foundation_topics t
 	 WHERE t.path_id=$1::uuid AND t.subject_id=$2::uuid AND t.status='active' AND t.is_visible=true
 	 AND (t.parent_topic_id IS NULL OR EXISTS (
 	   SELECT 1 FROM foundation_topics parent WHERE parent.id=t.parent_topic_id
@@ -22,8 +22,8 @@ func (r *Repository) CountSubjectAccessContent(ctx context.Context, pathID, subj
 	SELECT
 	 (SELECT count(*)::int FROM discoverable_topics WHERE NOT is_locked),
 	 (SELECT count(*)::int FROM discoverable_topics WHERE is_locked),
-	 (SELECT count(*)::int FROM library_items WHERE path_id=$1::uuid AND subject_id=$2::uuid AND workflow_status='approved' AND is_visible=true AND NOT is_locked),
-	 (SELECT count(*)::int FROM library_items WHERE path_id=$1::uuid AND subject_id=$2::uuid AND workflow_status='approved' AND is_visible=true AND is_locked)
+	 (SELECT count(*)::int FROM library_items WHERE path_id=$1::uuid AND subject_id=$2::uuid AND workflow_status='approved' AND is_visible=true AND NOT (is_locked OR COALESCE((SELECT ss.presentation#>'{settings,lockLibraryForNonSubscribers}' = 'true'::jsonb FROM subjects ss WHERE ss.path_id=$1::uuid AND ss.id=$2::uuid),false))),
+	 (SELECT count(*)::int FROM library_items WHERE path_id=$1::uuid AND subject_id=$2::uuid AND workflow_status='approved' AND is_visible=true AND (is_locked OR COALESCE((SELECT ss.presentation#>'{settings,lockLibraryForNonSubscribers}' = 'true'::jsonb FROM subjects ss WHERE ss.path_id=$1::uuid AND ss.id=$2::uuid),false)))
 	`, pathID, subjectID).Scan(&out.FoundationFree, &out.FoundationPaid, &out.LibraryFree, &out.LibraryPaid)
 	return out, mapError(err)
 }

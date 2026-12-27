@@ -8,8 +8,10 @@ export interface PublicCourse {
  instructorName:string;
  thumbnailUrl:string;
 }
-export async function getPublicCourses(signal?:AbortSignal):Promise<PublicCourse[]>{
- const response=await apiFetch(`/api/v1/courses/public?limit=${publicCourseListLimit}`,{signal},{credentials:'omit'});
+export async function getPublicCourses(signal?:AbortSignal,pathId?:string):Promise<PublicCourse[]>{
+ const params = new URLSearchParams({ limit: String(pathId ? 3 : publicCourseListLimit) });
+ if(pathId) params.set("pathId",pathId);
+ const response=await apiFetch(`/api/v1/courses/public?${params}`,{signal},{credentials:'omit'});
  if(!response.ok)throw new Error('Public course catalog unavailable');
  const payload:unknown=await response.json();
  if(!payload || typeof payload!=='object' || !('items' in payload) || !Array.isArray(payload.items))throw new Error('Invalid public course catalog');

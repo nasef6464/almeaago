@@ -13,17 +13,17 @@ import {AssessmentPlacementPanel} from '../components/AssessmentPlacementPanel';
 import {AssessmentSessionPanel} from '../components/AssessmentSessionPanel';
 const labels:Record<AssessmentWorkflowStatus,string>={draft:'مسودة',pending_review:'بانتظار المراجعة',approved:'معتمد',rejected:'مرفوض',archived:'مؤرشف'};
 export function AssessmentAdminPage(){
-  const [searchParams] = useSearchParams();
+  const [searchParams,setSearchParams] = useSearchParams();
   const location=useLocation();
   const isBarcodeTab = searchParams.get('tab') === 'barcode';
   const {user,loading:authLoading,getCsrfToken}=useAuth();
   const admin = Boolean(user?.role === 'admin' || user?.roles?.includes('admin'));
   const teacher = Boolean(user?.role === 'teacher' || user?.roles?.includes('teacher'));
   const [taxonomy,setTaxonomy]=useState<TaxonomyCore>({paths:[],subjects:[]});
-  const[pathId,setPathId]=useState('');
-  const[subjectId,setSubjectId]=useState('');
+  const[pathId,setPathId]=useState(()=>searchParams.get('pathId')||'');
+  const[subjectId,setSubjectId]=useState(()=>searchParams.get('subjectId')||'');
   const[status,setStatus]=useState<AssessmentWorkflowStatus|''>('');
-  const[kind,setKind]=useState<'normal'|'mock'|''>('');
+  const[kind,setKind]=useState<'normal'|'mock'|''>(()=>searchParams.get('kind')==='mock'?'mock':searchParams.get('kind')==='normal'?'normal':'');
   const[search,setSearch]=useState('');
   const[debounced,setDebounced]=useState('');
   const[page,setPage]=useState(1);
@@ -31,7 +31,8 @@ export function AssessmentAdminPage(){
   const[hasMore,setHasMore]=useState(false);
   const[busy,setBusy]=useState(false);
   const[error,setError]=useState('');
-  const[editing,setEditing]=useState<string|null>(null);
+  const[editing,setEditing]=useState<string|null>(()=>searchParams.get('editAssessment'));
+  const clearEdit=()=>setSearchParams(prev=>{const q=new URLSearchParams(prev);q.delete('editAssessment');return q;});
   const[draftRequest,setDraftRequest]=useState<BankDraftCommand>();
   const[placing,setPlacing]=useState<AssessmentSummary|null>(null);
   const[sessioning,setSessioning]=useState<AssessmentSummary|null>(null);
@@ -78,13 +79,13 @@ useEffect(()=>{
 },[location.key,location.state,admin]);
 useEffect(()=>{const c=new AbortController();contentClient.taxonomyCore(c.signal).then(setTaxonomy).catch(()=>{});return()=>c.abort()},[]);
 useEffect(()=>{const t=window.setTimeout(()=>{setDebounced(search.trim());setPage(1)},280);return()=>window.clearTimeout(t)},[search]);
-const subjects=useMemo(()=>taxonomy.subjects.filter(s=>!pathId||s.pathId===pathId),[taxonomy,pathId]);useEffect(()=>{if(subjectId&&!subjects.some(s=>s.id===subjectId))setSubjectId('')},[subjects,subjectId]);
+const subjects=useMemo(()=>taxonomy.subjects.filter(s=>!pathId||s.pathId===pathId),[taxonomy,pathId]);useEffect(()=>{if(taxonomy.paths.length>0&&subjectId&&!subjects.some(s=>s.id===subjectId))setSubjectId('')},[subjects,subjectId]);
 const waiting=teacher&&!admin&&(!pathId||!subjectId);
 useEffect(()=>{if(authLoading||!user||(!admin&&!teacher)||waiting){setRows([]);return}const c=new AbortController();setBusy(true);setError('');assessmentClient.list({page,limit:50,pathId,subjectId,workflowStatus:status,kind,search:debounced},c.signal).then(r=>{setRows(r?.items||[]);setHasMore(Boolean(r?.hasMore))}).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل الاختبارات')}).finally(()=>{if(!c.signal.aborted)setBusy(false)});return()=>c.abort()},[admin,authLoading,debounced,kind,page,pathId,reload,status,subjectId,teacher,user,waiting]);
 if(authLoading)return <main className="p-10 text-center font-black">جاري التحقق من الجلسة...</main>;if(!user||(!admin&&!teacher))return <main className="p-10 text-center font-black text-rose-700">هذه الشاشة متاحة للإدارة والمعلمين المخولين فقط.</main>;
 if(sessioning)return <AssessmentSessionPanel assessment={sessioning} getCsrfToken={getCsrfToken} onBack={()=>setSessioning(null)}/>;
 if(placing)return <AssessmentPlacementPanel assessment={placing} getCsrfToken={getCsrfToken} onBack={()=>{setPlacing(null);setReload(x=>x+1)}}/>;
-if(editing!==null)return <AssessmentEditorPanel key={draftRequest?location.key:editing} bankDraftCommand={admin&&!editing?draftRequest:undefined} assessmentId={editing||undefined} taxonomy={taxonomy} initialPathId={pathId} initialSubjectId={subjectId} isAdmin={admin} lockScope={teacher&&!admin} getCsrfToken={getCsrfToken} onCancel={()=>{setDraftRequest(undefined);setEditing(null)}} onSaved={()=>{setDraftRequest(undefined);setEditing(null);setReload(x=>x+1)}} onManagePlacements={(assessment)=>{setDraftRequest(undefined);setEditing(null);setPlacing(assessment)}}/>;
+if(editing!==null)return <AssessmentEditorPanel key={draftRequest?location.key:editing} bankDraftCommand={admin&&!editing?draftRequest:undefined} assessmentId={editing||undefined} taxonomy={taxonomy} initialPathId={pathId} initialSubjectId={subjectId} isAdmin={admin} lockScope={teacher&&!admin} getCsrfToken={getCsrfToken} onCancel={()=>{setDraftRequest(undefined);setEditing(null);clearEdit()}} onSaved={()=>{setDraftRequest(undefined);setEditing(null);clearEdit();setReload(x=>x+1)}} onManagePlacements={(assessment)=>{setDraftRequest(undefined);setEditing(null);clearEdit();setPlacing(assessment)}}/>;
 const safeRows = rows || [];
 return <main dir="rtl" className="mx-auto max-w-7xl space-y-4">
   <section className="rounded-3xl bg-slate-950 p-5 text-white shadow-sm">
