@@ -73,7 +73,7 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
       const preferred = hasImages
         ? Math.max(150 + widestArtworkText, Math.min(chrome + widestText, 150 + widestArtworkText + 40))
         : hasTables
-          ? widestText + 36
+          ? 150
           : Math.max(72, chrome + widestText);
       grid.style.setProperty('--automatic-choice-columns', String(choiceGridColumns({
         count, hasImages, hasTables, available, preferred, gap, desktop: isWideChoiceContainer(available),
