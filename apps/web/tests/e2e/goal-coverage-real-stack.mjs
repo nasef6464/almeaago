@@ -33,19 +33,49 @@ await mkdir(output, { recursive: true });
   await Promise.all([page.waitForURL(u=>!u.pathname.includes('/login'),{timeout:20000}),page.locator('button[type=submit]').first().click()]);
   let me=await page.request.get('/api/v1/auth/me');assert.equal(me.status(),200);assert.ok((await me.json()).user.roles.includes('student'));
   await page.goto('/dashboard?tab=smart-path');await expect(card()).toBeVisible({timeout:15000});await check(0);await page.screenshot({path:path.join(output,'before.png')});
-  for(let i=0;i<3;i++){
-   const id='00000000-0000-4000-8700-'+String(20+i).padStart(12,'0');
-   await page.goto('/assessments/'+id+'/start');
-   const option=page.getByRole('button',{name:i===0?/اختيار خاطئ$/:/اختيار صحيح$/});
-   await expect(option).toBeVisible({timeout:20000});await option.click();
+  const submit = async (correct, count) => {
+   for(let i=0;i<count;i++){
+    const option=page.getByRole('button',{name:correct?/اختيار صحيح$/:/اختيار خاطئ$/});
+    await expect(option).toBeVisible({timeout:20000});await option.click();
+    if(i+1<count) await page.getByRole('button',{name:'التالي',exact:true}).click();
+   }
    await page.getByRole('button',{name:'إنهاء الاختبار',exact:true}).click();
    const submitted=page.waitForResponse(r=>r.url().includes('/submit')&&r.request().method()==='POST');
    await page.getByRole('button',{name:'نعم، قم بالتسليم'}).click();
-   let res=await submitted;assert.equal(res.status(),200,await res.text());let body=await res.json();console.log('assessment',i,'score',body.result.score);assert.equal(Number(body.result.score),i===0?0:100);
-   const coverage=await check(i===2?1:0);
-   if(i===0)assert.equal(coverage.missingSkills[0].reason,'INSUFFICIENT_EVIDENCE');
-   if(i===1)assert.equal(coverage.missingSkills[0].reason,'INSUFFICIENT_EVIDENCE');
-  }
+   const res=await submitted;assert.equal(res.status(),200,await res.text());const body=await res.json();
+   console.log('assessment score',body.result.score,'answers',count);assert.equal(Number(body.result.score),correct?100:0);
+   return body.result.attemptId || res.url().split('/').at(-2);
+  };
+  await page.goto('/assessments/00000000-0000-4000-8700-000000000020/start');
+  const diagnostic=await submit(false,3);
+  assert.equal((await check(0)).missingSkills[0].reason,'INSUFFICIENT_EVIDENCE');
+  await page.goto('/assessment-results/'+diagnostic);
+  const result=await page.request.get('/api/v1/assessment-attempts/'+diagnostic+'/review');
+  assert.equal(result.status(),200);
+  const skill=(await result.json()).detail.skillAnalysis.items.find(item=>item.skillId==='018f0000-0000-7000-c000-000000000002');
+  assert.equal(skill.answeredCount,3);assert.equal(skill.answeredAccuracy,0);assert.equal(skill.status,'weak');
+  assert.ok(skill.foundationTopics.some(topic=>topic.id==='00000000-0000-4000-8700-000000000030'&&topic.hasLesson&&topic.hasPractice));
+  await page.getByRole('button',{name:'عرض التقرير الكامل'}).click();
+  const followUp=page.getByRole('region',{name:'مهارات تحتاج متابعة'});
+  await expect(followUp.getByText('شرح مرتبط',{exact:true})).toBeVisible();
+  await expect(followUp.getByText('تدريب قصير',{exact:true})).toBeVisible();
+  await followUp.screenshot({path:path.join(output,'diagnostic-next-action.png')});
+  await followUp.getByRole('link',{name:'راجع الشرح'}).click();
+  const dialog=page.getByTestId('foundation-topic-dialog');
+  await dialog.getByRole('button',{name:'فتح الدرس: شرح مساحة المثلث التجريبي'}).click();
+  await expect(dialog.getByRole('dialog',{name:'الدرس المحدد'}).getByText('مساحة المثلث تساوي نصف حاصل ضرب طول القاعدة في الارتفاع.')).toBeVisible();
+  assert.equal((await check(0)).missingSkills[0].reason,'INSUFFICIENT_EVIDENCE');
+  await page.screenshot({path:path.join(output,'linked-lesson.png')});
+  await dialog.getByRole('button',{name:'إغلاق مشغل الفيديو'}).click();
+  await page.goto('/assessment-results/'+diagnostic);
+  await page.getByRole('button',{name:'عرض التقرير الكامل'}).click();
+  await followUp.getByRole('link',{name:'تدريب مناسب'}).click();
+  await dialog.getByRole('button',{name:'بدء التدريب: تدريب تجريبي'}).click();
+  await submit(true,1);
+  assert.equal((await check(0)).missingSkills[0].reason,'INSUFFICIENT_EVIDENCE');
+  await page.goto('/assessments/00000000-0000-4000-8700-000000000022/start');
+  await submit(true,1);
+  await check(1);
   await page.goto('/dashboard?tab=smart-path');await expect(card()).toContainText('اكتملت تغطية مهارات الهدف',{timeout:15000});
   for(const [w,h] of [[390,844],[820,1180],[1440,900]]){await page.setViewportSize({width:w,height:h});await expect(card()).toBeVisible();await page.screenshot({path:path.join(output,'coverage-'+w+'.png')});}
   console.log('actual student diagnostic-practice-recheck passed');

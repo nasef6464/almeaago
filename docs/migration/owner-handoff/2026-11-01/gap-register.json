@@ -909,5 +909,29 @@
       ],
       "visualParity": "AUTHENTIC: restores legacy PathsManager Subject Workspace 6-tab contract with zero redesign"
     }
-  ]
+  ],
+  "current20261227G1G2": {
+    "dateRiyadh": "2026-12-27",
+    "targetBaselineSha": "e7799fd2c88142e80a793d616e5cedc87c73a5e9",
+    "programStatus": "PARTIAL",
+    "items": [
+      {
+        "id": "G1-G2-SHADOW-RECOVERY-20261227",
+        "owner": "Dot",
+        "priority": "P1",
+        "status": "LOCAL_VERIFIED",
+        "pr": 672,
+        "branch": "dot/g1-shadow-coverage-recovery-20261227",
+        "scope": "Recover deferred #346/#458 coverage engine and gated learner views. Diagnostic, linked lesson, practice and independent recheck proven against isolated PG/Go/Redis/Chromium.",
+        "ownedFiles": [
+          "internal/learning/domain/goal_readiness.go",
+          "internal/learning/repository/postgres/student_goal_coverage.go",
+          "apps/web/src/features/learning/components/GoalCoverageCard.tsx",
+          "apps/web/tests/e2e/goal-coverage-real-stack.mjs",
+          "migrations/000105_published_coverage_goals.up.sql"
+        ],
+        "next": "Independent review and exact-head CI; no production goal publication or activation before educational policy acceptance."
+      }
+    ]
+  }
 }

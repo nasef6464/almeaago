@@ -972,5 +972,28 @@
       "Creation branches share guarded close but new9browser scenarios cover edit only",
       "Remaining fullE2E failures include other domains; do not merge on local20cases alone"
     ]
+  },
+  "current20261227G1G2": {
+    "dateRiyadh": "2026-12-27",
+    "targetBaselineSha": "e7799fd2c88142e80a793d616e5cedc87c73a5e9",
+    "pr": 672,
+    "programStatus": "PARTIAL",
+    "checks": [
+      {
+        "command": "GitHub CI at 38bc657b1ba81f473dfe00628d0e95cf343fce29",
+        "result": "PASS",
+        "evidence": "7 workflows"
+      },
+      {
+        "command": "Isolated Go/PostgreSQL/Redis/Chromium expanded G2 student journey",
+        "result": "PASS",
+        "evidence": "docs/migration/evidence/g1-g2-shadow-20261227/README_AR.md; actual login, 3 wrong, linked text lesson, correct practice, distinct independent recheck; coverage 0/1→0/1→0/1→1/1; 390/820/1440"
+      },
+      {
+        "command": "Production goal calibration and activation",
+        "result": "UNVERIFIED",
+        "evidence": "Flag remains off; no production writes, no authorized calibration or new official score."
+      }
+    ]
   }
 }
