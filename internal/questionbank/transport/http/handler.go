@@ -296,7 +296,9 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "A successful matching dry run is required before import write"})
 	case errors.Is(err, questionapp.ErrHasDependencies):
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "لا يمكن حذف هذا السؤال لارتباطه باختبارات أو محاولات نشطة"})
-	case errors.Is(err, questionapp.ErrVersionConflict), errors.Is(err, questionapp.ErrWorkflow), errors.Is(err, question.ErrConflict), errors.Is(err, question.ErrInvalidTaxonomy):
+	case errors.Is(err, question.ErrInvalidTaxonomy):
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "تصنيف السؤال غير صالح أو غير مكتمل. راجع المهارة الرئيسية والفرعية والمسار والمادة قبل إعادة المحاولة."})
+	case errors.Is(err, questionapp.ErrVersionConflict), errors.Is(err, questionapp.ErrWorkflow), errors.Is(err, question.ErrConflict):
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "Question state conflicts with the requested operation"})
 	case errors.Is(err, question.ErrCollectionPreviewChanged):
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "تغيّرت نتيجة الفلتر أو إعدادات البنك. أعد المعاينة قبل التنفيذ."})

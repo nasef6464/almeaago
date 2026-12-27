@@ -129,19 +129,21 @@ export function useQuestionBankMutations({
     tag: string,
     action: (csrf: string) => Promise<T>,
     success?: string,
+    isCurrent?:()=>boolean,
   ): Promise<T | null> {
     setPending(tag);
     setError('');
     try {
       const csrf = await getCsrfToken();
+      if (isCurrent && !isCurrent()) return null;
       const result = await action(csrf);
-      if (success) setNotice(success);
+      if ((!isCurrent || isCurrent()) && success) setNotice(success);
       return result;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'حدث خطأ غير متوقع');
+      if (!isCurrent || isCurrent()) setError(e instanceof Error ? e.message : 'حدث خطأ غير متوقع');
       return null;
     } finally {
-      setPending('');
+      setPending(value=>value===tag?'':value);
     }
   }
 
@@ -152,6 +154,7 @@ export function useQuestionBankMutations({
     hasCurrentResults,
     bulkBankId,
     setNotice,
+    setPending,
     setReload,
     run,
     workflow: workflowActions.workflow,

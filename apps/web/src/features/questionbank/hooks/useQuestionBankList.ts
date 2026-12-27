@@ -18,6 +18,7 @@ interface UseQuestionBankListOptions {
   isAdmin: boolean;
   isTeacher: boolean;
   reviewOnly: boolean;
+  continuousReview: boolean;
   onRequestFailed: () => void;
 }
 
@@ -27,6 +28,7 @@ export function useQuestionBankList({
   isAdmin,
   isTeacher,
   reviewOnly,
+  continuousReview,
   onRequestFailed,
 }: UseQuestionBankListOptions) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -71,7 +73,10 @@ export function useQuestionBankList({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [reload, setReload] = useState(0);
-  const requestKey = JSON.stringify([effectiveFilters, reload, userId, isAdmin]);
+  // Retain the legacy bounded teacher table's authorized detail fallback only
+  // before the exact scope is chosen. Scoped/continuous rows use one page projection.
+  const legacyTeacherTable = !isAdmin && isTeacher && !continuousReview && (!effectiveFilters.pathId || !effectiveFilters.subjectId);
+  const requestKey = JSON.stringify([effectiveFilters, reload, userId, isAdmin, legacyTeacherTable]);
   const [confirmedRequest, setConfirmedRequest] = useState('');
   const [failedRequest, setFailedRequest] = useState('');
   const hasCurrentResults = !busy && confirmedRequest === requestKey;
@@ -125,7 +130,7 @@ export function useQuestionBankList({
     setFailedRequest('');
     setError('');
     Promise.all([
-      questionBankClient.list(effectiveFilters, c.signal),
+      questionBankClient.list(effectiveFilters, c.signal, isAdmin || Boolean(effectiveFilters.pathId && effectiveFilters.subjectId)),
       questionBankClient.coverage(effectiveFilters, c.signal),
     ])
       .then(async ([page, cov]) => {
@@ -141,43 +146,35 @@ export function useQuestionBankList({
           subSkillCoverage: cov.subSkillCoverage,
         });
 
-        const needsHydration =
-          page.items.length > 0 &&
-          page.items.some((r) => ((!r.text || !r.text.trim()) && !r.imageUrl) || !r.options);
-        setRows(page.items);
-
-        if (needsHydration && !c.signal.aborted) {
-          const hydratedItems = [...page.items];
-          const batchSize = 10;
-          for (let i = 0; i < hydratedItems.length; i += batchSize) {
+        const items = [...page.items];
+        if (legacyTeacherTable) {
+          // Only the already bounded unscoped legacy table asks staffGet for
+          // missing options. Keep its exact version; never blend newer details
+          // or reuse a forbidden row's data. No fallback in the new review mode.
+          for (let i=0; i<items.length; i+=10) {
             if (c.signal.aborted) return;
-            const chunk = hydratedItems.slice(i, i + batchSize);
-            await Promise.all(
-              chunk.map(async (item, idx) => {
-                try {
-                  const detail = await questionBankClient.get(item.id, c.signal);
-                  if (detail.question?.version) {
-                    hydratedItems[i + idx] = {
-                      ...item,
-                      text: detail.question.version.text || item.text,
-                      imageAssetId: detail.question.version.imageAssetId || item.imageAssetId,
-                      imageUrl: detail.question.version.imageUrl || item.imageUrl,
-                      optionsEmbeddedInImage: detail.question.version.optionsEmbeddedInImage,
-                      learnerPresentation: detail.question.learnerPresentation || item.learnerPresentation,
-                      options: detail.question.options || item.options,
-                    };
-                  }
-                } catch {
-                  // ignore detail fetch errors
+            await Promise.all(items.slice(i,i+10).map(async (item,index)=>{
+              if (item.options !== undefined) return;
+              try {
+                const {question} = await questionBankClient.get(item.id,c.signal);
+                if (!c.signal.aborted && question.id===item.id && question.currentVersion===item.currentVersion && question.version?.version===item.currentVersion) {
+                  items[i+index] = {...item,
+                    text:question.version.text || item.text,
+                    imageAssetId:question.version.imageAssetId || item.imageAssetId,
+                    imageUrl:question.version.imageUrl || item.imageUrl,
+                    optionsEmbeddedInImage:question.version.optionsEmbeddedInImage,
+                    learnerPresentation:question.learnerPresentation || item.learnerPresentation,
+                    options:question.options || item.options,
+                  };
                 }
-              }),
-            );
-            if (!c.signal.aborted) {
-              setRows([...hydratedItems]);
-            }
+              } catch { /* StaffGet enforces assignment/review authority. */ }
+            }));
           }
         }
-        if (!c.signal.aborted) setConfirmedRequest(requestKey);
+        if (!c.signal.aborted) {
+          setRows(items);
+          setConfirmedRequest(requestKey);
+        }
       })
       .catch((e) => {
         if (c.signal.aborted) return;
@@ -190,7 +187,7 @@ export function useQuestionBankList({
         if (!c.signal.aborted) setBusy(false);
       });
     return () => c.abort();
-  }, [authLoading, effectiveFilters, isAdmin, isTeacher, requestKey]);
+  }, [authLoading, effectiveFilters, isAdmin, isTeacher, legacyTeacherTable, requestKey]);
 
   return {
     selectedSkillId,

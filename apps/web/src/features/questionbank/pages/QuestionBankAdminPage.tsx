@@ -10,7 +10,7 @@ import {
   QuestionBankHeader,
   QuestionBankMetricsGrid,
 } from '../components/QuestionBankChrome';
-import { QuestionBankTable } from '../components/QuestionBankTable';
+import { QuestionBankReviewView } from '../components/QuestionBankReviewView';
 import { QuestionBulkActions } from '../components/QuestionBulkActions';
 import { CollectionsManager } from '../components/QuestionCollections';
 import { QuestionFiltersPanel } from '../components/QuestionFiltersPanel';
@@ -60,6 +60,7 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
   getCsrfToken: () => Promise<string>;
 }) {
   const [workspaceTab, setWorkspaceTab] = useState<QuestionFactoryWorkspaceTab>('bank');
+  const [continuousReview,setContinuousReview] = useState(false);
   const clearSelectionRef = useRef<() => void>(() => {});
   const list = useQuestionBankList({
     authLoading: false,
@@ -67,6 +68,7 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
     isAdmin,
     isTeacher,
     reviewOnly: workspaceTab === 'review',
+    continuousReview,
     onRequestFailed: () => clearSelectionRef.current(),
   });
 
@@ -76,7 +78,7 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
     taxonomy: list.taxonomy,
     rows: list.rows,
     setRows: list.setRows,
-    filterScopeKey: list.filterScopeKey,
+    filterScopeKey: JSON.stringify([list.filterScopeKey,list.effectiveFilters.page]),
     hasCurrentResults: list.hasCurrentResults,
     collectionsVersion: list.collectionsVersion,
     bulkBankId: list.bulkBankId,
@@ -384,7 +386,7 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
         banks={list.filterCollections.items}
         bulkBankId={list.bulkBankId}
         setBulkBankId={list.setBulkBankId}
-        pending={list.pending}
+        pending={mutations.bulkPending ? "bulk-workflow" : list.pending}
         onApproveSelected={mutations.bulkApproveSelected}
         onRejectSelected={mutations.bulkRejectSelected}
         onDeleteSelected={mutations.bulkDeleteSelected}
@@ -393,21 +395,19 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
         onClearSelection={() => mutations.setSelectedQuestionIds(new Set())}
       />
 
-      <QuestionBankTable
-        rows={list.rows}
-        taxonomy={list.taxonomy}
+      <QuestionBankReviewView
+        continuous={continuousReview} setContinuous={setContinuousReview}
+        rows={list.rows} taxonomy={list.taxonomy}
         hasCurrentResults={list.hasCurrentResults}
         currentRequestFailed={list.currentRequestFailed}
         allVisibleSelected={mutations.allVisibleSelected}
         selectedQuestionIds={mutations.selectedQuestionIds}
-        filters={list.filters}
-        setFilters={list.setFilters}
+        filters={list.filters} setFilters={list.setFilters}
         hasMore={list.hasMore}
-        isAdmin={isAdmin}
+        isAdmin={isAdmin} getCsrf={getCsrfToken} pending={mutations.bulkPending ? "bulk-workflow" : list.pending}
         setZoomImageUrl={mutations.setZoomImageUrl}
         setReload={list.setReload}
-        toggleSelectAll={mutations.toggleSelectAll}
-        toggleSelectQuestion={mutations.toggleSelectQuestion}
+        toggleSelectAll={mutations.toggleSelectAll} toggleSelectQuestion={mutations.toggleSelectQuestion}
         openQuestion={mutations.openQuestion}
         openRejectionDialog={mutations.openRejectionDialog}
         workflow={mutations.workflow}

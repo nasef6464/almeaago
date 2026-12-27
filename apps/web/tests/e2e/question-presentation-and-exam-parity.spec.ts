@@ -27,7 +27,7 @@ function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 }
 
-// 1x1 transparent PNG data URI as fallback image fixture
+// Legacy SVG image URI used by existing artwork previews.
 const SAMPLE_QUESTION_IMAGE =
   'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300" viewBox="0 0 600 300"><rect width="600" height="300" fill="%23f8fafc" stroke="%23cbd5e1" stroke-width="3"/><circle cx="150" cy="150" r="80" fill="%236366f1" opacity="0.2"/><text x="300" y="100" font-family="sans-serif" font-size="22" font-weight="bold" fill="%231e1b4b" text-anchor="middle">مسألة تحصيلي فيزياء: احسب التسارع</text><text x="300" y="160" font-family="sans-serif" font-size="18" fill="%234338ca" text-anchor="middle">v = v0 + a t</text><text x="300" y="240" font-family="sans-serif" font-size="16" fill="%2364748b" text-anchor="middle">A: 5 m/s²  |  B: 10 m/s²  |  C: 15 m/s²  |  D: 20 m/s²</text></svg>';
 
@@ -133,19 +133,24 @@ test.describe('Question Presentation & Image Display Parity', () => {
 
     // Verify row displays question code and image preview
     await expect(page.getByText('TAH-PHYS-01')).toBeVisible({ timeout: 15_000 });
-    const rowImage = page.locator('article img[alt="TAH-PHYS-01"]');
+    const row = page.getByRole('row').filter({hasText:'TAH-PHYS-01'});
+    const rowImage = row.getByRole('img',{name:'TAH-PHYS-01',exact:true});
     await expect(rowImage).toBeVisible();
+    await expect(rowImage).toHaveAttribute('src',SAMPLE_QUESTION_IMAGE);
+    await expect.poll(()=>rowImage.evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(600);
 
     // Click "فتح وتفاصيل"
     await page.getByRole('button', { name: 'فتح وتفاصيل' }).click();
 
     // Verify detail panel displays question image prominently
     await expect(page.getByText('صورة السؤال المعتمدة:')).toBeVisible();
-    const detailImage = page.locator('article img[alt="TAH-PHYS-01"]').nth(1);
+    const dialog = page.getByRole('dialog',{name:'مراجعة وتعديل عرض السؤال'});
+    const learnerPreview = dialog.locator('.learner-question-preview');
+    const detailImage = learnerPreview.getByRole('img',{name:'مخطط مسألة التسارع',exact:true});
     await expect(detailImage).toBeVisible();
-    const learnerPreview = page.locator('.learner-question-preview');
+    await expect(detailImage).toHaveAttribute('src',SAMPLE_QUESTION_IMAGE);
     await expect(learnerPreview.getByText('صورة السؤال المعتمدة:')).toHaveCount(0);
-    await expect(learnerPreview.locator('img[alt="TAH-PHYS-01"]')).toHaveCount(1);
+    await expect(learnerPreview.getByRole('img',{name:'مخطط مسألة التسارع',exact:true})).toHaveCount(1);
     await expect.poll(()=>detailImage.evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(600);
     await detailImage.click();
     await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toBeVisible();

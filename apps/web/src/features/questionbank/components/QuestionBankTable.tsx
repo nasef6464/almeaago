@@ -1,3 +1,6 @@
+import {useState} from 'react';
+import {QuestionQuickClassificationDialog} from './QuestionQuickClassificationDialog';
+import {isClassificationTarget,validClassificationSelection} from '../utils/questionClassificationRevision';
 import { AlertCircle, ChevronLeft, ChevronRight, Copy, Edit2, Eye, FilePlus2, Loader2, Trash2, Video } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { TaxonomyFull } from '../../content/api/content-types';
@@ -19,6 +22,8 @@ type QuestionBankTableProps = {
   setFilters: Dispatch<SetStateAction<QuestionFilters>>;
   hasMore: boolean;
   isAdmin: boolean;
+  getCsrf: () => Promise<string>;
+  pending: string;
   setZoomImageUrl: Dispatch<SetStateAction<string | null>>;
   setReload: Dispatch<SetStateAction<number>>;
   toggleSelectAll: () => void;
@@ -47,6 +52,7 @@ export function QuestionBankTable({
   setFilters,
   hasMore,
   isAdmin,
+  getCsrf,pending,
   setZoomImageUrl,
   setReload,
   toggleSelectAll,
@@ -58,8 +64,13 @@ export function QuestionBankTable({
   cloneToBuilder,
   deleteQuestion,
 }: QuestionBankTableProps) {
+  const [classificationTargets,setClassificationTargets]=useState<QuestionSummary[]|null>(null);
+  const selectedRows=rows.filter(row=>selectedQuestionIds.has(row.id));
+  const bulkClassifiable=hasCurrentResults&&selectedRows.length===selectedQuestionIds.size&&validClassificationSelection(selectedRows);
   return (
     <article className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+      {isAdmin&&selectedQuestionIds.size>0?<div className="p-2 border-b"><button type="button" disabled={Boolean(pending)||!bulkClassifiable} onClick={()=>setClassificationTargets(selectedRows)} className="rounded-lg border px-3 py-2 text-xs font-bold text-indigo-700 disabled:opacity-50">تغيير تصنيف المحدد ({selectedQuestionIds.size})</button>{!bulkClassifiable?<span className="text-xs text-slate-600 ms-2">حدد أسئلة منصة معروضة في نفس المسار والمادة.</span>:null}</div>:null}
+      {classificationTargets?<QuestionQuickClassificationDialog targets={classificationTargets} skills={taxonomy.skills} getCsrf={getCsrf} onClose={()=>setClassificationTargets(null)} onUpdated={()=>setReload(value=>value+1)}/>:null}
       <div className="overflow-x-auto" role="region" aria-label="جدول بنك الأسئلة" tabIndex={0}>
         <table className="w-full text-right border-collapse">
           <thead className="bg-slate-50 border-b border-gray-200">
@@ -68,7 +79,7 @@ export function QuestionBankTable({
                 <input
                   type="checkbox"
                   checked={allVisibleSelected}
-                  disabled={!hasCurrentResults || rows.length === 0}
+                  disabled={pending === "bulk-workflow" || !hasCurrentResults || rows.length === 0}
                   onChange={toggleSelectAll}
                   aria-label="تحديد جميع الأسئلة المعروضة"
                   className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
@@ -121,6 +132,7 @@ export function QuestionBankTable({
                       <input
                         type="checkbox"
                         checked={isSelected}
+                        disabled={pending === "bulk-workflow"}
                         onChange={() => toggleSelectQuestion(row.id)}
                         aria-label={`تحديد السؤال ${row.questionCode}`}
                         className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
@@ -232,9 +244,7 @@ export function QuestionBankTable({
                     {/* 2. المهارات الفرعية */}
                     <td className="px-6 py-4 align-top">
                       <div className="flex flex-col gap-1.5 max-w-[200px]">
-                        {mainSkill ? (
-                          <div className="text-xs font-black text-gray-800">{mainSkill.name}</div>
-                        ) : null}
+                        {isAdmin&&isClassificationTarget(row)?<button type="button" aria-label={`تغيير تصنيف ${row.questionCode}`} disabled={Boolean(pending)||!hasCurrentResults} onClick={()=>setClassificationTargets([row])} className="text-right text-xs font-black text-indigo-700 underline disabled:opacity-50">{mainSkill?.name||'غير مرتبط'} ▾</button>:mainSkill?<div className="text-xs font-black text-gray-800">{mainSkill.name}</div>:null}
                         <div className="flex flex-col gap-1">
                           {subSkills.length > 0 ? (
                             subSkills.map((sk) => (
@@ -244,9 +254,7 @@ export function QuestionBankTable({
                                     {sk.code}
                                   </span>
                                 ) : null}
-                                <span className="text-xs font-semibold text-gray-700">
-                                  {sk.name}
-                                </span>
+                                {isAdmin&&isClassificationTarget(row)?<button type="button" aria-label={`تغيير تصنيف ${row.questionCode} من ${sk.name}`} disabled={Boolean(pending)||!hasCurrentResults} onClick={()=>setClassificationTargets([row])} className="text-right text-xs font-semibold text-indigo-700 underline disabled:opacity-50">{sk.name}</button>:<span className="text-xs font-semibold text-gray-700">{sk.name}</span>}
                               </div>
                             ))
                           ) : (
@@ -310,10 +318,11 @@ export function QuestionBankTable({
                       <div className="flex flex-col items-center justify-center gap-1.5 w-full">
                         {/* الصف العلوي: اعتماد/رفض (زر واحد فقط حسب الحالة) + معاينة + نسخ */}
                         <div className="flex items-center gap-1">
-                          {isAdmin && (
+                          {isAdmin && row.workflowStatus !== 'archived' && (
                             row.workflowStatus === 'approved' ? (
                               <button
                                 type="button"
+                                disabled={pending === "bulk-workflow"}
                                 onClick={() => openRejectionDialog([row.id], row.questionCode)}
                                 aria-label={`رفض ${row.questionCode}`}
                                 className="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer border border-rose-200/60"
@@ -324,6 +333,7 @@ export function QuestionBankTable({
                             ) : (
                               <button
                                 type="button"
+                                disabled={pending === "bulk-workflow"}
                                 onClick={() => void workflow('approved', row.id)}
                                 aria-label={`اعتماد ${row.questionCode}`}
                                 className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors cursor-pointer border border-emerald-200/60"
@@ -335,6 +345,7 @@ export function QuestionBankTable({
                           )}
                           <button
                             type="button"
+                            disabled={pending === "bulk-workflow"}
                             onClick={() => void openQuestion(row.id, true)}
                             className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                             title="معاينة السؤال"
@@ -344,6 +355,7 @@ export function QuestionBankTable({
                           </button>
                           <button
                             type="button"
+                            disabled={pending === "bulk-workflow"}
                             onClick={() => void duplicateQuestion(row)}
                             className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
                             title="نسخ السؤال"
@@ -353,6 +365,7 @@ export function QuestionBankTable({
                           {cloneToBuilder ? (
                             <button
                               type="button"
+                              disabled={pending === "bulk-workflow"}
                               onClick={() => void cloneToBuilder(row)}
                               className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
                               title="فتح نسخة في المنشئ الموحد (لنقلها لمادة أخرى)"
@@ -367,6 +380,7 @@ export function QuestionBankTable({
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
+                            disabled={pending === "bulk-workflow"}
                             onClick={() => void openQuestion(row.id)}
                             aria-label="فتح"
                             className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
@@ -376,6 +390,7 @@ export function QuestionBankTable({
                           </button>
                           <button
                             type="button"
+                            disabled={pending === "bulk-workflow"}
                             onClick={() => void openQuestion(row.id)}
                             aria-label="فتح وتفاصيل"
                             className="px-2 py-1 text-xs font-bold text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
@@ -385,6 +400,7 @@ export function QuestionBankTable({
                           </button>
                           <button
                             type="button"
+                            disabled={pending === "bulk-workflow"}
                             onClick={() => void deleteQuestion(row.id)}
                             aria-label="أرشفة"
                             className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
@@ -407,7 +423,7 @@ export function QuestionBankTable({
       <div className="flex items-center justify-between p-4 border-t border-gray-100 bg-slate-50/50">
         <button
           type="button"
-          disabled={!hasCurrentResults || (filters.page || 1) <= 1}
+          disabled={pending === "bulk-workflow" || !hasCurrentResults || (filters.page || 1) <= 1}
           onClick={() => setFilters((x) => ({ ...x, page: (x.page || 1) - 1 }))}
           className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-black text-gray-700 disabled:opacity-40 hover:bg-gray-50 shadow-xs cursor-pointer"
         >
@@ -416,7 +432,7 @@ export function QuestionBankTable({
         <span className="text-xs font-bold text-gray-500">صفحة {filters.page || 1}</span>
         <button
           type="button"
-          disabled={!hasCurrentResults || !hasMore}
+          disabled={pending === "bulk-workflow" || !hasCurrentResults || !hasMore}
           onClick={() => setFilters((x) => ({ ...x, page: (x.page || 1) + 1 }))}
           className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-black text-gray-700 disabled:opacity-40 hover:bg-gray-50 shadow-xs cursor-pointer"
         >

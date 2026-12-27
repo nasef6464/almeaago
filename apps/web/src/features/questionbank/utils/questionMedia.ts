@@ -33,6 +33,8 @@ function safePreviewImageURL(value?: string): string {
   if (/^\/api\/v1\/media\/question-figures\/[a-zA-Z0-9_-]+$/.test(url)) return url;
   // Inline image assets are rendered only as images, never HTML or iframes.
   if (/^data:image\/(?:png|jpeg|gif|webp|svg\+xml)(?:;base64)?,/i.test(url)) return url;
+  // Historical SVG-only utf8 spelling is already rendered in image elements.
+  if (/^data:image\/svg\+xml;utf8,/i.test(url)) return url;
   try {
     const parsed = new URL(url);
     return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password ? url : '';

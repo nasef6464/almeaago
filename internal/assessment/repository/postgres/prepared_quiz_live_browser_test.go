@@ -194,6 +194,54 @@ SELECT id,1,n,'خيار تجريبي '||n FROM questions CROSS JOIN generate_ser
 			t.Fatal(err)
 		}
 	}
+	if os.Getenv("PREPARED_STAFF_CONTINUOUS") == "1" {
+		reviewer, createErr := identityRepo.CreateUser(ctx, "مراجع تجريبي", "prepared-reviewer@example.invalid", hash, identity.RoleTeacher)
+		if createErr != nil {
+			t.Fatal(createErr)
+		}
+		_, err = db.Exec(ctx, `INSERT INTO content_trainer_path_scopes(user_id,path_id) VALUES($1::uuid,'00000000-0000-4000-8000-000000000003')`, reviewer.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.Exec(ctx, `INSERT INTO content_trainer_permissions(user_id,permissions) VALUES($1::uuid,'{"manageQuestions":true,"canPublish":true,"canDelete":false}'::jsonb)`, reviewer.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.Exec(ctx, `WITH new_questions AS (
+ INSERT INTO questions(question_code,path_id,subject_id,workflow_status,assigned_reviewer_id,assigned_teacher_id,updated_at)
+ SELECT 'LIVE-TRAINER-REVIEW-'||n,'00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','pending_review',$1::uuid, CASE WHEN n=1 THEN $1::uuid ELSE NULL END, now()-n*interval '1 second' FROM generate_series(1,52) n RETURNING id,question_code
+), new_versions AS (
+ INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index)
+ SELECT id,1,'mcq','نص المراجعة الكامل '||question_code,0 FROM new_questions RETURNING question_id
+)
+INSERT INTO question_options(question_id,version,option_index,option_text)
+SELECT question_id,1,n,'اختيار المراجعة '||n FROM new_versions CROSS JOIN generate_series(0,3) n`, reviewer.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.Exec(ctx, `INSERT INTO questions(question_code,path_id,subject_id,workflow_status) VALUES
+('LIVE-STAFF-BULK-PENDING','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','pending_review'),
+('LIVE-STAFF-BULK-ARCHIVED','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','archived');
+INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index)
+SELECT id,1,'mcq','نص المراجعة الكامل '||question_code,0 FROM questions WHERE question_code LIKE 'LIVE-STAFF-BULK-%';
+INSERT INTO question_options(question_id,version,option_index,option_text)
+SELECT id,1,n,'اختيار المراجعة '||n FROM questions CROSS JOIN generate_series(0,3) n WHERE question_code LIKE 'LIVE-STAFF-BULK-%';`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.Exec(ctx, `INSERT INTO questions(question_code,path_id,subject_id,workflow_status,assigned_reviewer_id)
+SELECT 'LIVE-NO-REVIEW-GRANT','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','pending_review',id FROM users WHERE email='prepared-trainer@example.invalid';
+INSERT INTO questions(question_code,path_id,subject_id,workflow_status,owner_type,owner_id,assigned_teacher_id)
+SELECT 'LIVE-OWN-TRAINER-REVIEW','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','pending_review','teacher',id,id FROM users WHERE email='prepared-trainer@example.invalid';
+INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index)
+SELECT id,1,'mcq','نص المراجعة الكامل '||question_code,0 FROM questions WHERE question_code IN ('LIVE-NO-REVIEW-GRANT','LIVE-OWN-TRAINER-REVIEW');
+INSERT INTO question_options(question_id,version,option_index,option_text)
+SELECT id,1,n,'اختيار المراجعة '||n FROM questions CROSS JOIN generate_series(0,3) n WHERE question_code IN ('LIVE-NO-REVIEW-GRANT','LIVE-OWN-TRAINER-REVIEW');`)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+	}
 	if os.Getenv("PREPARED_TRAINER_SCOPE_CHOICES") == "1" {
 		scoped, createErr := identityRepo.CreateUser(ctx, "مدرب مادة تجريبي", "prepared-subject-trainer@example.invalid", hash, identity.RoleTeacher)
 		if createErr != nil {
@@ -254,6 +302,23 @@ INSERT INTO topic_library_items(topic_id,library_item_id,sort_order) VALUES ('00
 INSERT INTO topic_lessons(topic_id,lesson_id,sort_order) VALUES ('00000000-0000-0000-0000-000000000022','00000000-0000-0000-0000-000000000024',1),('00000000-0000-0000-0000-000000000022','00000000-0000-0000-0000-000000000025',2);`)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if os.Getenv("PREPARED_STAFF_CONTINUOUS") == "1" {
+		_, err = db.Exec(ctx, `INSERT INTO questions(id,question_code,path_id,subject_id,current_version,published_version,workflow_status)
+VALUES ('00000000-0000-4000-8000-000000005001','LIVE-Q-DISPOSABLE','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004',2,2,'approved');
+INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES
+('00000000-0000-4000-8000-000000005001',1,'mcq','نص قديم تجريبي',0),('00000000-0000-4000-8000-000000005001',2,'mcq','سؤال مستقل قابل للحذف',0);
+INSERT INTO question_options(question_id,version,option_index,option_text)
+SELECT '00000000-0000-4000-8000-000000005001',v,n,'اختيار '||n FROM generate_series(1,2) v CROSS JOIN generate_series(0,3) n;
+INSERT INTO question_skill_links(question_id,skill_id,relation_type) VALUES
+('00000000-0000-4000-8000-000000005001','00000000-0000-0000-0000-000000000020','main');
+INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id) VALUES
+('00000000-0000-4000-8000-000000005001',1,'00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004');
+INSERT INTO question_version_taxonomy_skills(question_id,question_version,skill_id,relation_type) VALUES
+('00000000-0000-4000-8000-000000005001',1,'00000000-0000-0000-0000-000000000020','main');`)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	if os.Getenv("PREPARED_EMPTY_MAPPED_TOPIC") == "1" {
 		// A mapped topic with no approved learning resource must never become a result CTA.
@@ -713,6 +778,23 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 		t.Fatalf("prepared live browser: %v\n%s", err, output)
 	}
 	t.Logf("prepared live browser: %s", output)
+	if os.Getenv("PREPARED_STAFF_CONTINUOUS") == "1" {
+		var remaining, revisions, options, currentSkills, history, historySkills, linked, pinned int
+		err = db.QueryRow(ctx, `SELECT
+(SELECT COUNT(*) FROM questions WHERE id='00000000-0000-4000-8000-000000005001'),
+(SELECT COUNT(*) FROM question_versions WHERE question_id='00000000-0000-4000-8000-000000005001'),
+(SELECT COUNT(*) FROM question_options WHERE question_id='00000000-0000-4000-8000-000000005001'),
+(SELECT COUNT(*) FROM question_skill_links WHERE question_id='00000000-0000-4000-8000-000000005001'),
+(SELECT COUNT(*) FROM question_version_taxonomy WHERE question_id='00000000-0000-4000-8000-000000005001'),
+(SELECT COUNT(*) FROM question_version_taxonomy_skills WHERE question_id='00000000-0000-4000-8000-000000005001'),
+(SELECT COUNT(*) FROM questions WHERE id='00000000-0000-0000-0000-000000000005'),
+(SELECT COUNT(*) FROM assessment_version_questions WHERE question_id='00000000-0000-0000-0000-000000000005')`).Scan(&remaining, &revisions, &options, &currentSkills, &history, &historySkills, &linked, &pinned)
+		if err != nil || remaining != 0 || revisions != 0 || options != 0 || currentSkills != 0 || history != 0 || historySkills != 0 || linked != 1 || pinned < 1 {
+			t.Fatalf("bulk deletion persistence: %d/%d/%d/%d/%d/%d/%d/%d %v", remaining, revisions, options, currentSkills, history, historySkills, linked, pinned, err)
+		}
+		t.Log("ACTUAL_BULK_DELETE_POSTGRES: disposable question/version/options/current and historical taxonomy removed; assessment-pinned question and references preserved")
+	}
+
 	if os.Getenv("PREPARED_RESULT_ACTION_AUDIT") == "1" {
 		var selfCount, selected, requested, unrelated, direct, assigned, placed, stale, other int
 		err = db.QueryRow(ctx, `

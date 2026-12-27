@@ -1,3 +1,6 @@
+import { QuestionSkillClassificationFields } from './QuestionSkillClassificationFields';
+import { validQuestionSkillLinks } from '../utils/questionSkillClassification';
+import type { TaxonomySkill } from '../../content/api/content-types';
 import { QuestionFormulaButton, QuestionFormulaComposer } from './QuestionFormulaComposer';
 import { useEffect, useRef, useState } from 'react';
 import { QuestionBankRequestError, questionBankClient, type QuestionDetail } from '../api/questionbank-client';
@@ -14,15 +17,17 @@ import { checkQuestionAuthoringSave } from '../utils/questionAuthoringSaveCheck'
 interface QuestionContentEditorProps {
   question: QuestionDetail;
   isAdmin: boolean;
+  skills: TaxonomySkill[];
   getCsrf: () => Promise<string>;
   onUpdated: (question: QuestionDetail, warning?: string) => void;
 }
 
 type EditField = 'text' | 'explanation' | 'hint' | 'solvingStrategy' | `option-${number}`;
 
-export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }: QuestionContentEditorProps) {
+export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUpdated }: QuestionContentEditorProps) {
   const v = question.version;
   const [open, setOpen] = useState(false);
+  const [skillLinks,setSkillLinks]=useState(question.skillLinks);
   const originalText = editableQuestionSource(v.text);
   const [text, setText] = useState(originalText);
   const originalOptions = question.options || [];
@@ -51,14 +56,14 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
   const [previewConfirmed, setPreviewConfirmed] = useState(false);
   const saving = useRef(false);
   const active = useRef(true);
-  const draftSignature = JSON.stringify([text, options, optionAssetIds, correctIndex, explanation, hint, solvingStrategy, aiEdits, acceptedLegacyText, removeStem]);
+  const draftSignature = JSON.stringify([text, options, optionAssetIds, correctIndex, explanation, hint, solvingStrategy, aiEdits, acceptedLegacyText, removeStem,skillLinks]);
   const latestDraft = useRef({ draftSignature, candidate, open });
   latestDraft.current = { draftSignature, candidate, open };
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const canReplaceStem = isAdmin && question.ownerType === 'platform' &&
     ['approved', 'pending_review', 'rejected', 'draft'].includes(question.workflowStatus);
   const saveBlocked = !initialAIContext || busy || preparing || optionUploading || failedOption !== null || versionConflict || Boolean(fileError) ||
-    Boolean(candidate && (!previewConfirmed || !previewUrl || previewUrl !== loadedPreviewUrl));
+    Boolean(candidate && (!previewConfirmed || !previewUrl || previewUrl !== loadedPreviewUrl)) || (isAdmin&&question.ownerType==='platform'&&!validQuestionSkillLinks(question.subjectId,skillLinks,skills));
 
   useEffect(() => {
     if (!candidate) return;
@@ -201,7 +206,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
           year: v.year,
           revisionNote: candidate ? 'استبدال صورة السؤال من محرر المحتوى' : 'تعديل محتوى السؤال أو التلميح أو سياق الذكاء الاصطناعي',
           options: nextOptions,
-          skillLinks: question.skillLinks,
+          skillLinks,
         },
         csrf,
       );
@@ -320,6 +325,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
           />
 
           <fieldset disabled={busy || preparing || optionUploading} className="min-w-0 space-y-3" onChangeCapture={() => setPreviewConfirmed(false)}>
+            {isAdmin&&question.ownerType==='platform'?<QuestionSkillClassificationFields subjectId={question.subjectId} skills={skills} value={skillLinks} original={question.skillLinks} onChange={setSkillLinks}/>:null}
             <QuestionFormulaButton field="text" formula={formula}/>
             <textarea ref={formula.registerField('text')}
               aria-label="تعديل نص السؤال"

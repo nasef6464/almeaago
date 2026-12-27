@@ -54,7 +54,7 @@ export function QuestionReviewDetailModal({
   const detailPath = taxonomy.paths.find((path) => path.id === detail.pathId);
   const presentation = pathPresentation(detail.learnerPresentation, `${detailPath?.code ?? ''} ${detailPath?.name ?? ''}`);
   const mathDirection = presentation?.mathDirection;
-  const [previewWidth, setPreviewWidth] = useState<'phone' | 'wide'>('wide');
+  const [previewWidth, setPreviewWidth] = useState<'phone' | 'tablet' | 'wide'>('wide');
   const embedded = detail.version.optionsEmbeddedInImage;
   const media = resolveQuestionPreviewMedia(detail.version.text, detail.version.imageUrl, detail.version.imageAssetId);
   const hasStemFigure = Boolean(media.resolvedImage || detail.version.imageAssetId);
@@ -62,7 +62,7 @@ export function QuestionReviewDetailModal({
   const showsOptionText = !embedded && showOptionText(presentation, false);
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <article role="dialog" aria-modal="true" aria-label={previewOnly ? 'معاينة السؤال كما يراه الطالب' : 'مراجعة وتعديل عرض السؤال'} className="w-full max-w-4xl rounded-3xl bg-white shadow-2xl p-6 max-h-[92vh] overflow-y-auto space-y-4">
+      <article role="dialog" aria-modal="true" aria-label={previewOnly ? 'معاينة السؤال كما يراه الطالب' : 'مراجعة وتعديل عرض السؤال'} className="w-full max-w-6xl rounded-3xl bg-white shadow-2xl p-6 max-h-[92vh] overflow-y-auto space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-gray-100">
           <div>
             <div className="flex items-center gap-2 text-xs font-bold text-violet-700">
@@ -99,6 +99,7 @@ export function QuestionReviewDetailModal({
         <QuestionContentEditor
           key={`content:${detail.id}:${detail.currentVersion}`}
           question={detail}
+          skills={taxonomy.skills}
           isAdmin={isAdmin}
           getCsrf={getCsrfToken}
           onUpdated={(updated, notice) => {
@@ -119,6 +120,8 @@ export function QuestionReviewDetailModal({
               <div role="group" aria-label="عرض المعاينة" className="flex overflow-hidden rounded-lg border border-gray-200 bg-white text-[11px] font-black">
                 <button type="button" aria-pressed={previewWidth === 'phone'} onClick={() => setPreviewWidth('phone')}
                   className={`px-2.5 py-1 cursor-pointer ${previewWidth === 'phone' ? 'bg-violet-700 text-white' : 'text-gray-600'}`}>جوال</button>
+                <button type="button" aria-pressed={previewWidth === 'tablet'} onClick={() => setPreviewWidth('tablet')}
+                  className={`px-2.5 py-1 cursor-pointer ${previewWidth === 'tablet' ? 'bg-violet-700 text-white' : 'text-gray-600'}`}>تابلت</button>
                 <button type="button" aria-pressed={previewWidth === 'wide'} onClick={() => setPreviewWidth('wide')}
                   className={`px-2.5 py-1 cursor-pointer ${previewWidth === 'wide' ? 'bg-violet-700 text-white' : 'text-gray-600'}`}>كمبيوتر</button>
               </div>
@@ -135,7 +138,7 @@ export function QuestionReviewDetailModal({
             </p>
           ) : null}
           <div data-preview-width={previewWidth}
-            className={`learner-question-preview mx-auto mt-3 rounded-2xl border border-gray-100 bg-white ${previewWidth === 'phone' ? 'learner-preview-phone max-w-[390px] p-3.5' : 'max-w-none p-3.5 sm:p-5'}`}>
+            className={`learner-question-preview mx-auto mt-3 rounded-2xl border border-gray-100 bg-white ${previewWidth === 'phone' ? 'learner-preview-phone max-w-[390px] p-3.5' : previewWidth === 'tablet' ? 'max-w-[820px] p-3.5 sm:p-5' : 'max-w-none p-3.5 sm:p-5'}`}>
             <QuestionStemLayout
               text={!embedded && (media.displayText || !hasStemFigure) ? (
                 <h3 className="text-base font-black leading-relaxed">
@@ -145,11 +148,11 @@ export function QuestionReviewDetailModal({
               figure={hasStemFigure ? (
                 <div className="overflow-hidden rounded-2xl border border-gray-100 bg-slate-50 p-2 text-center">
                   {media.resolvedImage ? (
-                    <img loading="lazy" decoding="async" src={media.resolvedImage} alt={detail.questionCode}
+                    <img loading="lazy" decoding="async" src={media.resolvedImage} alt={detail.version.imageAlt?.trim() || detail.questionCode}
                       className="mx-auto w-full rounded-xl object-contain cursor-zoom-in"
                       onClick={() => setZoomImageUrl(media.resolvedImage || null)} />
                   ) : (
-                    <QuestionAssetImage assetId={detail.version.imageAssetId} alt={detail.questionCode}
+                    <QuestionAssetImage assetId={detail.version.imageAssetId} alt={detail.version.imageAlt?.trim() || detail.questionCode}
                       onZoom={(url) => setZoomImageUrl(url)} />
                   )}
                 </div>

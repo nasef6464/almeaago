@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
@@ -56,10 +57,10 @@ func (r *Repository) DeleteQuestion(ctx context.Context, actorUserID, id string)
 		JOIN pg_attribute a ON a.attrelid = f.conrelid AND a.attnum = cols.child_col
 		JOIN pg_attribute parent ON parent.attrelid = f.confrelid AND parent.attnum = cols.parent_col
 		WHERE f.contype = 'f'
-		  AND NOT (c.oid=to_regclass('questions') AND f.conname='questions_published_version_fk')
+		  AND NOT (c.oid=to_regclass('questions') AND f.conname IN ('questions_current_version_fk','questions_published_version_fk'))
 		  AND f.confrelid = ANY(ARRAY[to_regclass('questions'), to_regclass('question_versions')])
 		  AND parent.attname IN ('id', 'question_id')
-		  AND NOT (n.nspname = 'public' AND c.relname IN ('question_versions', 'question_options', 'question_skill_links'))
+		  AND NOT COALESCE(c.oid = ANY(ARRAY[to_regclass('question_versions'),to_regclass('question_options'),to_regclass('question_skill_links'),to_regclass('question_version_taxonomy')]), FALSE)
 	`)
 	if err != nil {
 		return err
@@ -95,12 +96,15 @@ func (r *Repository) DeleteQuestion(ctx context.Context, actorUserID, id string)
 		}
 	}
 
+	// Removing the owned versions cascades their options and historical taxonomy.
+	// The question's own version pins are deferred FKs, satisfied by deleting the
+	// question in this same transaction. Other references remain protected.
 	if _, err = tx.Exec(ctx, `DELETE FROM question_versions WHERE question_id=$1::uuid`, id); err != nil {
-		return err
+		return mapDeleteDependency(err)
 	}
 	tag, err := tx.Exec(ctx, `DELETE FROM questions WHERE id=$1::uuid`, id)
 	if err != nil {
-		return err
+		return mapDeleteDependency(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return question.ErrNotFound
@@ -117,5 +121,15 @@ func (r *Repository) DeleteQuestion(ctx context.Context, actorUserID, id string)
 		}
 	}
 
-	return tx.Commit(ctx)
+	return mapDeleteDependency(tx.Commit(ctx))
+}
+
+// Catch an external FK added concurrently or through an indirect owned child.
+// PostgreSQL rolls back the transaction; never report a deletion that did not commit.
+func mapDeleteDependency(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		return question.ErrHasDependencies
+	}
+	return err
 }

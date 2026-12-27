@@ -64,6 +64,7 @@ export function QuestionBulkActions({
               <>
                 <button
                   type="button"
+                  disabled={Boolean(pending)}
                   onClick={()=>void onApproveSelected()}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-xs cursor-pointer"
                 >
@@ -71,6 +72,7 @@ export function QuestionBulkActions({
                 </button>
                 <button
                   type="button"
+                  disabled={Boolean(pending)}
                   onClick={onRejectSelected}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition-colors shadow-xs cursor-pointer"
                 >
@@ -78,6 +80,7 @@ export function QuestionBulkActions({
                 </button>
                 <button
                   type="button"
+                  disabled={Boolean(pending)}
                   onClick={()=>void onDeleteSelected()}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition-colors shadow-xs cursor-pointer"
                   title="حذف نهائي للأسئلة غير المرتبطة"
@@ -86,6 +89,7 @@ export function QuestionBulkActions({
                 </button>
                 <button
                   type="button"
+                  disabled={Boolean(pending)}
                   onClick={()=>void onArchiveSelected()}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-700 text-white text-xs font-bold hover:bg-slate-800 transition-colors shadow-xs cursor-pointer"
                   title="أرشفة جميع الأسئلة المحددة"
@@ -96,6 +100,7 @@ export function QuestionBulkActions({
             )}
             <button
               type="button"
+              disabled={Boolean(pending)}
               onClick={onClearSelection}
               className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs font-bold text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
             >

@@ -264,6 +264,9 @@ jobs:
           npx playwright test tests/e2e/question-comparison-roundtrip-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-comparison-browser.log
           grep -q 'ACTUAL_COMPARISON_ROUNDTRIP' /tmp/factory-comparison-browser.log
           grep -q '1 passed' /tmp/factory-comparison-browser.log
+          npx playwright test tests/e2e/question-classification-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-classification-browser.log
+          grep -q 'ACTUAL_WRITTEN_CLASSIFICATION' /tmp/factory-classification-browser.log
+          grep -q '1 passed' /tmp/factory-classification-browser.log
           # Restart disposable object boundary; the manual private-media test verifies held PUTs and needs an empty store.
           kill "$media_pid" 2>/dev/null || true
           wait "$media_pid" || true
@@ -469,6 +472,22 @@ jobs:
           go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/question-review-preview-browser.log
           grep -q 'genuine exact staff learner preview for image, no key or editing, separate detail and zoom retained' /tmp/question-review-preview-browser.log
           grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/question-review-preview-browser.log
+
+      - name: Verify continuous staff question review, permissions and partial actions
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: '1'
+          PREPARED_STAFF_AUTHORING: '1'
+          PREPARED_FULL_MOCK_PROFILE: '1'
+          PREPARED_STAFF_CONTINUOUS: '1'
+          PREPARED_QUIZ_TEST_FILTER: 'Continuous staff question review|Continuous trainer review'
+        run: |
+          set -euo pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/question-continuous-review-browser.log
+          grep -q 'ACTUAL_CONTINUOUS_REVIEW:' /tmp/question-continuous-review-browser.log
+          grep -q 'ACTUAL_BULK_DELETE_POSTGRES:' /tmp/question-continuous-review-browser.log
+          grep -q '2 passed' /tmp/question-continuous-review-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/question-continuous-review-browser.log
 
       - name: Verify student report scope and truthful remedial controls with real browser
         env:
@@ -810,12 +829,13 @@ jobs:
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
         run: |
           set -o pipefail
-          go test ./internal/questionbank/repository/postgres -run '^Test(ImportServiceWebPBatchPostgresRoundTrip|PublishedQuestionScopeWorkflowAndRollbackPostgres|DraftFigure.*Postgres|PrivateInitialQuestionReservationPostgres|PrivateInitialQuestionHTTPPostgres|CreationReservationContentionPostgres|LegacyTextAIContextRepairHTTPPostgres|DuplicateStemQueryPlanPostgres)$' -count=1 -v | tee /tmp/questionbank-repo-postgres.log
+          go test ./internal/questionbank/repository/postgres -run '^Test(ImportServiceWebPBatchPostgresRoundTrip|PublishedQuestionScopeWorkflowAndRollbackPostgres|DraftFigure.*Postgres|PrivateInitialQuestionReservationPostgres|PrivateInitialQuestionHTTPPostgres|CreationReservationContentionPostgres|LegacyTextAIContextRepairHTTPPostgres|DuplicateStemQueryPlanPostgres|WrittenFigureRemovalConflictProbe)$' -count=1 -v | tee /tmp/questionbank-repo-postgres.log
           grep -q '^--- PASS: TestPrivateInitialQuestionReservationPostgres ' /tmp/questionbank-repo-postgres.log
           grep -q '^--- PASS: TestPrivateInitialQuestionHTTPPostgres ' /tmp/questionbank-repo-postgres.log
           grep -q '^--- PASS: TestCreationReservationContentionPostgres ' /tmp/questionbank-repo-postgres.log
           grep -q '^--- PASS: TestLegacyTextAIContextRepairHTTPPostgres ' /tmp/questionbank-repo-postgres.log
           grep -q '^--- PASS: TestDuplicateStemQueryPlanPostgres ' /tmp/questionbank-repo-postgres.log
+          grep -q '^--- PASS: TestWrittenFigureRemovalConflictProbe ' /tmp/questionbank-repo-postgres.log
           go test ./internal/questionbank/transport/http -run '^TestImportHTTPMediaEndToEndPostgres$' -count=1 -v
           go test ./internal/questionbank/transport/http -run '^TestPublishedLearnerPresentationHTTPPostgres$' -count=1 -v | tee /tmp/published-presentation-http.log
           grep -q '^--- PASS: TestPublishedLearnerPresentationHTTPPostgres ' /tmp/published-presentation-http.log

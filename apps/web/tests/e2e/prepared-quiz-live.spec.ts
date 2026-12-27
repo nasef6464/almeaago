@@ -2422,16 +2422,17 @@ test('Admin question review queue scoped filtering and exact learner preview act
   await expect(preview).toBeVisible();
   await expect(preview.getByText('معاينة كما يراها الطالب',{exact:true})).toBeVisible();
   await expect(preview.getByText('النسخة 1')).toBeVisible();
-  await expect(preview.getByRole('img',{name:'LIVE-Q'})).toBeVisible();
+  await expect(preview.getByRole('img',{name:'صورة السؤال الكاملة',exact:true})).toBeVisible();
   await expect(preview.getByText('الإجابة الصحيحة ✓')).toHaveCount(0);
   await expect(preview.getByRole('button',{name:'تعديل نص السؤال والمعادلات والخيارات'})).toHaveCount(0);
   for(const width of [390,820,1440]){
     await page.setViewportSize({width,height:915});
-    await preview.getByRole('button',{name:width===390?'جوال':'كمبيوتر'}).click();
+    await preview.getByRole('button',{name:width===390?'جوال':width===820?'تابلت':'كمبيوتر'}).click();
+    await expect(preview.locator('[data-preview-width]')).toHaveAttribute('data-preview-width',width===390?'phone':width===820?'tablet':'wide');
     await expect(preview).toBeVisible();
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
-  await preview.getByRole('img',{name:'LIVE-Q'}).click();
+  await preview.getByRole('img',{name:'صورة السؤال الكاملة',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toBeVisible();
   await page.keyboard.press('Escape');
   await preview.getByRole('button',{name:'إغلاق تفاصيل السؤال'}).click();
@@ -2454,4 +2455,178 @@ test('Admin question review queue scoped filtering and exact learner preview act
     expect(question).not.toHaveProperty('sourceMeta');
     console.log('genuine learner retains published v1 while staff pending v2 remains private');
   }finally{await other.close();}
+});
+
+test('Continuous staff question review uses paged exact options without per-row detail requests', async ({page,browser,baseURL})=>{
+  test.skip(process.env.PREPARED_QUIZ_LIVE!=='1'||process.env.PREPARED_STAFF_AUTHORING!=='1'||process.env.PREPARED_FULL_MOCK_PROFILE!=='1','isolated large review fixture');
+  test.setTimeout(120000);
+  const path='00000000-0000-4000-8000-000000000003', subject='00000000-0000-4000-8000-000000000004';
+  const login=async(p:Page,email:string)=>{
+    await p.goto('/login');await p.locator('#smart-login-input').fill(email);await p.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+    const res=p.waitForResponse(r=>r.url().endsWith('/auth/login')&&r.request().method()==='POST');
+    await p.locator('#smart-login-submit').click();expect((await res).status()).toBe(200);await expect(p).not.toHaveURL(/\/login(?:\?|$)/);
+  };
+  await login(page,process.env.PREPARED_ADMIN_EMAIL!);
+  const list='/api/v1/questions?pathId='+path+'&subjectId='+subject+'&search=LIVE-PROFILE-&limit=50';
+  const first=await page.request.get(list+'&includeOptions=true');
+  expect(first.status()).toBe(200);
+  expect(first.headers()['cache-control']).toBe('private, no-store');
+  const data=await first.json();
+  expect(data.items).toHaveLength(50);expect(data.hasMore).toBe(true);
+  expect(data.items[0].options).toEqual([{index:0,text:'خيار تجريبي 0',assetId:''},{index:1,text:'خيار تجريبي 1',assetId:''},{index:2,text:'خيار تجريبي 2',assetId:''},{index:3,text:'خيار تجريبي 3',assetId:''}]);
+  expect(data.items[0]).not.toHaveProperty('correctOptionIndex');
+  const ordinary=await page.request.get(list);expect((await ordinary.json()).items[0]).not.toHaveProperty('options');
+  const second=await page.request.get(list+'&page=2&includeOptions=true');const next=await second.json();expect(next.items).toHaveLength(50);
+  const third=await page.request.get(list+'&page=3&includeOptions=true');const final=await third.json();expect(final.items).toHaveLength(19);expect(final.hasMore).toBe(false);
+  expect(new Set([...data.items,...next.items,...final.items].map((q:{id:string})=>q.id)).size).toBe(119);
+  const detailRequests:string[]=[];page.on('request',r=>{if(/\/api\/v1\/questions\/[^/]+\/staff(?:\?|$)/.test(r.url())&&r.method()==='GET')detailRequests.push(r.url());});
+  await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption(path);
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption(subject);
+  await page.getByLabel('بحث بنك الأسئلة').fill('LIVE-PROFILE-');
+  await page.getByRole('button',{name:'عرض المراجعة المتتابعة'}).click();
+  const region=page.getByRole('region',{name:'المراجعة المتتابعة للأسئلة'});
+  await expect(region.locator('article').first()).toBeVisible();
+  const card=region.locator('article').filter({hasText:data.items[0].questionCode});
+  await expect(card.getByText('خيار تجريبي 3',{exact:true})).toBeVisible();
+  for(const width of [390,820,1440]){
+    await page.setViewportSize({width,height:900});
+    await expect(card).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  }
+  await card.getByRole('checkbox').check();
+  await expect(page.getByRole('button',{name:'اعتماد جماعي (1)'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'حذف نهائي (1)'})).toBeVisible();
+  expect(detailRequests).toEqual([]);
+  const student=await browser.newContext({baseURL});const learner=await student.newPage();
+  try{await login(learner,process.env.PREPARED_OWNER_EMAIL!);expect((await learner.request.get(list+'&includeOptions=true')).status()).toBe(403);}finally{await student.close();}
+  const trainer=await browser.newContext({baseURL});const teacher=await trainer.newPage();
+  try{await login(teacher,'prepared-trainer@example.invalid');const permitted=await teacher.request.get(list+'&includeOptions=true');expect(permitted.status()).toBe(200);expect((await permitted.json()).items).toHaveLength(0);}finally{await trainer.close();}
+});
+
+test('Continuous trainer review and admin partial workflow retain exact failed selections', async ({page,browser,baseURL})=>{
+  test.skip(process.env.PREPARED_QUIZ_LIVE!=='1'||process.env.PREPARED_STAFF_CONTINUOUS!=='1'||process.env.PREPARED_STAFF_AUTHORING!=='1','isolated reviewer fixture');
+  test.setTimeout(120000);
+  const path='00000000-0000-4000-8000-000000000003', subject='00000000-0000-4000-8000-000000000004';
+  const login=async(p:Page,email:string)=>{
+    await p.goto('/login');
+    await p.locator('#smart-login-input').fill(email);
+    await p.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+    const res=p.waitForResponse(r=>r.url().endsWith('/auth/login')&&r.request().method()==='POST');
+    await p.locator('#smart-login-submit').click();
+    expect((await res).status()).toBe(200);
+    await expect(p).not.toHaveURL(/\/login(?:\?|$)/);
+  };
+  const noDetails:string[]=[];
+  page.on('request',r=>{if(/\/api\/v1\/questions\/[^/]+\/staff(?:\?|$)/.test(r.url())&&r.method()==='GET')noDetails.push(r.url());});
+  await login(page,'prepared-reviewer@example.invalid');
+  await page.goto('/trainer-dashboard');
+  await page.getByRole('button',{name:'بنك الأسئلة والتمارين',exact:true}).click();
+  await page.getByRole('button',{name:'عرض المراجعة المتتابعة'}).click();
+  const review=page.getByRole('region',{name:'المراجعة المتتابعة للأسئلة'});
+  await expect(review.getByLabel('مسار مراجعة المدرب')).toHaveValue(path);
+  await review.getByLabel('مادة مراجعة المدرب').selectOption(subject);
+  await expect(review.getByLabel('مادة مراجعة المدرب')).toHaveValue(subject);
+  await expect(review.locator('article')).toHaveCount(50);
+  const card=(code:string)=>review.locator('article').filter({has:page.getByLabel(`تحديد السؤال ${code}`,{exact:true})});
+  await expect(card('LIVE-TRAINER-REVIEW-2').getByText('اختيار المراجعة 3',{exact:true})).toBeVisible();
+  for(const [width,height] of [[390,844],[820,1180],[1440,900]]){
+    await page.setViewportSize({width,height});
+    await expect(card('LIVE-TRAINER-REVIEW-2')).toBeVisible();
+    await card('LIVE-TRAINER-REVIEW-2').scrollIntoViewIfNeeded();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await page.screenshot({path:`test-results/trainer-continuous-review-${width}.png`});
+  }
+  await review.getByRole('button',{name:'الصفحة التالية'}).click();
+  await expect(review.locator('article')).toHaveCount(2);
+  await expect(review.getByRole('button',{name:'الصفحة التالية'})).toBeDisabled();
+  await review.getByRole('button',{name:'الصفحة السابقة'}).click();
+  await expect(review.locator('article')).toHaveCount(50);
+  await card('LIVE-TRAINER-REVIEW-1').getByRole('checkbox').check();
+  await card('LIVE-TRAINER-REVIEW-2').getByRole('checkbox').check();
+  await expect(review.getByRole('button',{name:'اعتماد جماعي (2)'})).toBeDisabled();
+  await expect(review.getByRole('button',{name:/حذف نهائي/})).toHaveCount(0);
+  await card('LIVE-TRAINER-REVIEW-1').getByRole('checkbox').uncheck();
+  const read=await page.request.get(`/api/v1/questions?pathId=${path}&subjectId=${subject}&search=LIVE-TRAINER-REVIEW-2&includeOptions=true`);
+  expect(read.status()).toBe(200);
+  const data=await read.json();
+  const target=data.items.find((q:{questionCode:string})=>q.questionCode==='LIVE-TRAINER-REVIEW-2');
+  expect(target.options).toHaveLength(4);
+  expect(target).not.toHaveProperty('correctOptionIndex');
+  expect((await page.request.get('/api/v1/questions?includeOptions=true')).status()).toBe(403);
+  const workflow=page.waitForResponse(r=>r.url().endsWith(`/questions/${target.id}/workflow`)&&r.request().method()==='PATCH');
+  await review.getByRole('button',{name:'اعتماد جماعي (1)'}).click();
+  expect((await workflow).status()).toBe(200);
+  await expect(page.getByText('تم اعتماد 1 سؤال، وتعذر تنفيذ الإجراء على 0.',{exact:true})).toBeVisible();
+  await expect(card('LIVE-TRAINER-REVIEW-2').getByText('معتمد · النسخة 1',{exact:true})).toBeVisible();
+  expect(noDetails).toEqual([]);
+  await page.getByRole('button',{name:'عرض القائمة'}).click();
+  const normalCard=page.locator('div.rounded-3xl').filter({has:page.getByText('LIVE-TRAINER-REVIEW-2',{exact:true})});
+  await expect(normalCard.getByText('معتمد',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'عرض المراجعة المتتابعة'}).click();
+  await expect(card('LIVE-TRAINER-REVIEW-2').getByText('معتمد · النسخة 1',{exact:true})).toBeVisible();
+  const learner=await browser.newContext({baseURL});
+  try {
+    const p=await learner.newPage();
+    await login(p,process.env.PREPARED_OWNER_EMAIL!);
+    const published=await p.request.get(`/api/v1/questions/${target.id}`);
+    expect(published.status()).toBe(200);
+    expect((await published.json()).question).not.toHaveProperty('correctOptionIndex');
+  } finally {await learner.close();}
+  const ungranted=await browser.newContext({baseURL});
+  try {
+    const p=await ungranted.newPage();
+    await login(p,'prepared-trainer@example.invalid');
+    const denied=await p.request.get(`/api/v1/questions?pathId=${path}&subjectId=${subject}&search=LIVE-TRAINER-REVIEW-&includeOptions=true`);
+    expect(denied.status()).toBe(200);expect((await denied.json()).items).toHaveLength(0);
+    expect((await p.request.get(`/api/v1/questions/${target.id}/staff`)).status()).toBe(403);
+    const assignedNoGrant=await p.request.get(`/api/v1/questions?pathId=${path}&subjectId=${subject}&search=LIVE-NO-REVIEW-GRANT&includeOptions=true`);
+    expect(assignedNoGrant.status()).toBe(200);
+    const noGrant=(await assignedNoGrant.json()).items[0];
+    expect(noGrant.questionCode).toBe('LIVE-NO-REVIEW-GRANT');
+    expect(noGrant).not.toHaveProperty('options');
+    expect((await p.request.get(`/api/v1/questions/${noGrant.id}/staff`)).status()).toBe(403);
+    const own=await p.request.get(`/api/v1/questions?pathId=${path}&subjectId=${subject}&search=LIVE-OWN-TRAINER-REVIEW&includeOptions=true`);
+    expect(own.status()).toBe(200);
+    const authored=(await own.json()).items[0];
+    expect(authored.options).toHaveLength(4);
+    const deniedCsrf=(await(await p.request.get('/api/v1/auth/csrf')).json()).csrfToken;
+    const deleted=await p.request.post('/api/v1/questions/bulk-delete',{headers:{'X-CSRF-Token':deniedCsrf},data:{ids:[authored.id]}});
+    expect(deleted.status()).toBe(200);expect((await deleted.json()).blocked[0].reason).toBe('غير مصرح بحذف هذا السؤال');
+  } finally {await ungranted.close();}
+  const admin=await browser.newContext({baseURL});
+  try {
+    const p=await admin.newPage();await login(p,process.env.PREPARED_ADMIN_EMAIL!);
+    await p.goto('/admin-dashboard/questions');
+    await p.getByLabel('مسار فلتر الأسئلة').selectOption(path);
+    await p.getByLabel('مادة فلتر الأسئلة').selectOption(subject);
+    await p.getByLabel('بحث بنك الأسئلة').fill('LIVE-STAFF-BULK-');
+    await p.getByRole('button',{name:'عرض المراجعة المتتابعة'}).click();
+    const region=p.getByRole('region',{name:'المراجعة المتتابعة للأسئلة'});
+    await expect(region.locator('article')).toHaveCount(2);
+    await region.getByText('تحديد جميع الأسئلة المعروضة').click();
+    await p.getByRole('button',{name:'اعتماد جماعي (2)'}).click();
+    await expect(p.getByText('تم اعتماد 1 سؤال، وتعذر تنفيذ الإجراء على 1.',{exact:true})).toBeVisible();
+    await expect(region.getByLabel('تحديد السؤال LIVE-STAFF-BULK-PENDING',{exact:true})).not.toBeChecked();
+    await expect(region.getByLabel('تحديد السؤال LIVE-STAFF-BULK-ARCHIVED',{exact:true})).toBeChecked();
+    const persisted=await p.request.get(`/api/v1/questions?pathId=${path}&subjectId=${subject}&search=LIVE-STAFF-BULK-`);
+    expect(persisted.status()).toBe(200);
+    expect((await persisted.json()).items.map((q:{questionCode:string;workflowStatus:string})=>[q.questionCode,q.workflowStatus])).toEqual(expect.arrayContaining([['LIVE-STAFF-BULK-PENDING','approved'],['LIVE-STAFF-BULK-ARCHIVED','archived']]));
+    await p.getByLabel('بحث بنك الأسئلة').fill('LIVE-Q');
+    const independent=region.getByLabel('تحديد السؤال LIVE-Q-DISPOSABLE',{exact:true});
+    const linked=region.getByLabel('تحديد السؤال LIVE-Q',{exact:true});
+    await independent.check(); await linked.check();
+    p.once('dialog',dialog=>dialog.accept());
+    const deletion=p.waitForResponse(r=>r.url().endsWith('/api/v1/questions/bulk-delete')&&r.request().method()==='POST');
+    await p.getByRole('button',{name:'حذف نهائي (2)'}).click();
+    const removed=await deletion;expect(removed.status()).toBe(200);
+    const outcome=await removed.json();
+    expect(outcome.deletedIds).toEqual(['00000000-0000-4000-8000-000000005001']);
+    expect(outcome.blocked).toEqual([{id:'00000000-0000-0000-0000-000000000005',reason:'السؤال مرتبط باختبارات أو محاولات نشطة'}]);
+    await expect(independent).toHaveCount(0);
+    await expect(linked).toBeChecked();
+    expect((await p.request.get('/api/v1/questions/00000000-0000-4000-8000-000000005001/staff')).status()).toBe(404);
+    expect((await p.request.get('/api/v1/questions/00000000-0000-0000-0000-000000000005/staff')).status()).toBe(200);
+  } finally {await admin.close();}
+  console.log('ACTUAL_CONTINUOUS_REVIEW: scoped trainer 50/2, full exact choices three widths, self-approval disabled, no delete grant, assigned approval persisted and learner-safe, unassigned denied, assigned no-grant options omitted, author exact options, delete permission denied, admin partial approval retains archived failed selection, mixed bulk delete removes only independent two-version question and retains assessment-linked selection, trainer list refresh');
 });

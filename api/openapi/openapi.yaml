@@ -191,6 +191,7 @@ paths:
         - { in: query, name: year, schema: { type: integer } }
         - { in: query, name: workflowStatus, schema: { type: string, enum: [draft, pending_review, approved, rejected, archived] } }
         - { in: query, name: picker, schema: { type: boolean }, description: "Assessment picker. For a teacher, exact pathId+subjectId author scope is required, approval is forced, limit is capped at 50, schoolId switching is rejected, and results are approved platform, own, and own-school questions only; summaries carry no answer or explanation and search does not probe explanations." }
+        - { in: query, name: includeOptions, schema: { type: boolean }, description: "Opt-in staff review projection of option index, text and asset ID from current version; no answer key. Admin or exact authorized teacher subject scope only, never picker. Unauthorized reviewer rows omit options." }
         - { in: query, name: withImage, schema: { type: boolean }, description: "Filter by question image before pagination (asset or supported legacy image reference)." }
         - { in: query, name: withVideo, schema: { type: boolean } }
         - { in: query, name: withExplanation, schema: { type: boolean } }

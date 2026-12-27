@@ -9,6 +9,7 @@ import (
 )
 
 func (h *Handler) staffList(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	auth, ok := h.authenticate(w, r, false)
 	if !ok {
 		return
@@ -18,6 +19,12 @@ func (h *Handler) staffList(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid question filters"})
 		return
 	}
+	options, valid := parseOptionalBool(r.URL.Query().Get("includeOptions"))
+	if !valid {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid question filters"})
+		return
+	}
+	query.IncludeOptions = options != nil && *options
 	page, err := h.service.StaffList(r.Context(), auth.User, query)
 	if err != nil {
 		writeError(w, err)
@@ -179,7 +186,7 @@ func parseOptionalBool(raw string) (*bool, bool) {
 func presentSummaries(rows []question.QuestionSummary) []map[string]any {
 	result := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, map[string]any{
+		item := map[string]any{
 			"id":                     row.ID,
 			"questionCode":           row.QuestionCode,
 			"currentVersion":         row.CurrentVersion,
@@ -206,7 +213,11 @@ func presentSummaries(rows []question.QuestionSummary) []map[string]any {
 			"mainSkillId":            row.MainSkillID,
 			"skillIds":               row.SkillIDs,
 			"updatedAt":              row.UpdatedAt,
-		})
+		}
+		if row.Options != nil {
+			item["options"] = presentOptions(row.Options)
+		}
+		result = append(result, item)
 	}
 	return result
 }

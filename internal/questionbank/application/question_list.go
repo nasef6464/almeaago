@@ -34,6 +34,9 @@ func (s *Service) StaffList(ctx context.Context, actor identity.User, query ques
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) && !isSchoolStaff {
 		return question.QuestionPage{}, ErrForbidden
 	}
+	if query.IncludeOptions && (query.TeacherPicker || (!actor.HasRole(identity.RoleAdmin) && (!actor.HasRole(identity.RoleTeacher) || query.PathID == "" || query.SubjectID == "" || query.OwnerSchoolID != ""))) {
+		return question.QuestionPage{}, ErrForbidden
+	}
 	if query.TeacherPicker && actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) && query.Limit > 50 {
 		query.Limit = 50
 	}
@@ -71,6 +74,16 @@ func (s *Service) StaffList(ctx context.Context, actor identity.User, query ques
 		}
 	default:
 		return question.QuestionPage{}, ErrForbidden
+	}
+	if query.IncludeOptions && !actor.HasRole(identity.RoleAdmin) {
+		if !query.TeacherScopePrevalidated {
+			return question.QuestionPage{}, ErrForbidden
+		}
+		mayReview, err := s.canReview(ctx, actor.ID, query.PathID, query.SubjectID)
+		if err != nil {
+			return question.QuestionPage{}, err
+		}
+		query.OptionViewerTeacherID, query.OptionViewerMayReview = actor.ID, mayReview
 	}
 	return s.repo.List(ctx, query)
 }

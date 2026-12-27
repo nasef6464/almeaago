@@ -265,3 +265,19 @@ test('entry gate accepts a figure batch whose option texts are values and expres
   assert.deepEqual(parsed.errors, []);
   assert.equal(parsed.items.length, 1);
 });
+
+test('existing written update accepts explicit classification, preserves secondaries and cannot falsely skip unchanged text',()=>{
+  const main='11111111-1111-4111-8111-111111111111', sub='22222222-2222-4222-8222-222222222222';
+  const requested=[{skillId:main,relationType:'main' as const},{skillId:sub,relationType:'sub' as const}];
+  const parsed=parseWrittenQuestionUpdates(JSON.stringify([{...item,skillLinks:requested}]),['q03.png']);
+  assert.deepEqual(parsed.items[0]?.skillLinks,requested);
+  assert.ok(parseWrittenQuestionUpdates(JSON.stringify([{...item,skillLinks:[{skillId:main,relationType:'sub'}]}]),['q03.png']).errors.length);
+  const previous=[{skillId:'old-main',relationType:'main' as const},{skillId:'old-sub',relationType:'sub' as const},{skillId:'secondary',relationType:'secondary' as const}];
+  const current={pathId:'path-1',subjectId:'subject-1',skillLinks:previous,version:{source:'كتاب',examType:'',videoUrl:'',voiceExplanation:{},sourceMeta:{},year:2024}};
+  const legacy=buildWrittenQuestionVersion(item,current,'asset-new','abc123','asset-sha');
+  const written=buildWrittenQuestionVersion(parsed.items[0],current,'asset-new','abc123','asset-sha');
+  assert.deepEqual(written.skillLinks,[...requested,previous[2]]);
+  const observed={workflowStatus:'approved',skillLinks:previous,version:legacy,options:legacy.options.map((option,index)=>({...option,index}))};
+  assert.equal(isWrittenQuestionAlreadyUpdated(parsed.items[0],observed,'abc123','asset-sha'),false);
+  assert.equal(isWrittenQuestionAlreadyUpdated(parsed.items[0],{...observed,skillLinks:written.skillLinks,version:written},'abc123','asset-sha'),true);
+});
