@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import type { ClassroomQuestionSummary } from '../../classroom/api/classroom-types';
 import { optionLabel } from '../../../shared/questionPresentation';
+import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 
 const questionTypeLabels: Record<ClassroomQuestionSummary['questionType'], string> = {
   mcq: 'اختيار من متعدد',
@@ -354,7 +355,7 @@ export const TeacherPreparedQuestionsManager: React.FC<TeacherPreparedQuestionsM
                 <img loading="lazy" decoding="async"
                   src={previewQuestion.version?.imageUrl || previewQuestion.imageUrl}
                   alt={previewQuestion.version?.imageAlt || 'صورة السؤال'}
-                  className="max-h-48 max-w-full rounded-xl object-contain"
+                  className="mx-auto max-h-[240px] max-w-full rounded-xl object-contain"
                 />
               ) : null}
             </div>
@@ -369,13 +370,14 @@ export const TeacherPreparedQuestionsManager: React.FC<TeacherPreparedQuestionsM
                     return (
                       <div
                         key={opt.index}
-                        className={`rounded-xl border p-2.5 flex items-center justify-between ${
+                        className={`rounded-xl border p-2.5 flex flex-col items-start gap-1.5 ${
                           isCorrect
                             ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800'
                             : 'border-slate-200 bg-white text-slate-700'
                         }`}
                       >
-                        <span>{label}) {opt.text || 'خيار مصور'}</span>
+                        <span>{label}) {opt.text}</span>
+                        {opt.assetId ? <QuestionAssetImage assetId={opt.assetId} alt={`صورة الخيار ${label}`} className="mx-auto max-h-[120px] max-w-full object-contain sm:max-h-[144px]" /> : null}
                         {isCorrect ? <Check size={14} className="text-emerald-600" /> : null}
                       </div>
                     );

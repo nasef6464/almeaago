@@ -116,18 +116,25 @@ type SkillLink struct {
 	RelationType RelationType
 }
 
+type CreationReservation struct {
+	ID           string    `json:"id"`
+	QuestionCode string    `json:"questionCode"`
+	ExpiresAt    time.Time `json:"expiresAt"`
+}
+
 type CreateCommand struct {
-	QuestionCode       string
-	PathID             string
-	SubjectID          string
-	SectionID          string
-	CollectionIDs      []string
-	OwnerType          OwnerType
-	OwnerID            string
-	AssignedTeacherID  string
-	AssignedReviewerID string
-	Version            VersionCommand
-	SkillLinks         []SkillLink
+	CreationReservationID string
+	QuestionCode          string
+	PathID                string
+	SubjectID             string
+	SectionID             string
+	CollectionIDs         []string
+	OwnerType             OwnerType
+	OwnerID               string
+	AssignedTeacherID     string
+	AssignedReviewerID    string
+	Version               VersionCommand
+	SkillLinks            []SkillLink
 }
 
 type VersionCommand struct {

@@ -42,14 +42,15 @@ type VersionInput struct {
 }
 
 type CreateInput struct {
-	QuestionCode       string             `json:"questionCode"`
-	SectionID          string             `json:"sectionId,omitempty"`
-	CollectionIDs      []string           `json:"collectionIds,omitempty"`
-	OwnerType          question.OwnerType `json:"ownerType"`
-	OwnerID            string             `json:"ownerId"`
-	AssignedTeacherID  string             `json:"assignedTeacherId"`
-	AssignedReviewerID string             `json:"assignedReviewerId"`
-	Version            VersionInput       `json:"version"`
+	CreationReservationID string             `json:"creationReservationId,omitempty"`
+	QuestionCode          string             `json:"questionCode"`
+	SectionID             string             `json:"sectionId,omitempty"`
+	CollectionIDs         []string           `json:"collectionIds,omitempty"`
+	OwnerType             question.OwnerType `json:"ownerType"`
+	OwnerID               string             `json:"ownerId"`
+	AssignedTeacherID     string             `json:"assignedTeacherId"`
+	AssignedReviewerID    string             `json:"assignedReviewerId"`
+	Version               VersionInput       `json:"version"`
 }
 
 type AssignmentInput struct {

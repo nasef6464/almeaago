@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"strings"
 
 	"golang.org/x/image/webp"
 
@@ -61,7 +62,7 @@ func (s *Service) UploadDraftFigure(ctx context.Context, actor identity.User, qi
 	if actor.ID == "" || !actor.HasRole(identity.RoleAdmin) {
 		return media.Asset{}, ErrForbidden
 	}
-	if !draftFigureUUID.MatchString(qid) || revision < 2 || revision > 2_147_483_647 || !validSHA256(claimedSHA) || s.maxUpload < 1 {
+	if !draftFigureUUID.MatchString(qid) || revision < 1 || revision > 2_147_483_647 || !validSHA256(claimedSHA) || s.maxUpload < 1 {
 		return media.Asset{}, ErrInvalidInput
 	}
 	store, hasStore := s.provider.(draftFigureStorage)
@@ -69,7 +70,17 @@ func (s *Service) UploadDraftFigure(ctx context.Context, actor identity.User, qi
 	if !hasStore || !hasRepo || !s.provider.Available() {
 		return media.Asset{}, media.ErrUnavailable
 	}
-	if err := repo.CheckDraftFigureTarget(ctx, qid, revision); err != nil {
+	if revision == 1 {
+		initial, ok := s.repo.(interface {
+			CheckCreationFigureTarget(context.Context, string, string) error
+		})
+		if !ok {
+			return media.Asset{}, media.ErrUnavailable
+		}
+		if err := initial.CheckCreationFigureTarget(ctx, actor.ID, qid); err != nil {
+			return media.Asset{}, err
+		}
+	} else if err := repo.CheckDraftFigureTarget(ctx, qid, revision); err != nil {
 		return media.Asset{}, err
 	}
 	uploadLimit := min(s.maxUpload, maxDraftFigureBytes)
@@ -111,6 +122,9 @@ func (s *Service) DraftFigure(ctx context.Context, actor identity.User, id strin
 		!(media.IsReleasedDraftFigure(asset) || (actor.ID != "" && actor.HasRole(identity.RoleAdmin))) {
 		return nil, media.ErrNotFound
 	}
+	if err := s.authorizeInitialFigure(ctx, actor, asset); err != nil {
+		return nil, err
+	}
 	provider, ok := s.provider.(draftFigureStorage)
 	if !ok || asset.SizeBytes < 1 || asset.SizeBytes > maxDraftFigureBytes {
 		return nil, media.ErrUnavailable
@@ -128,4 +142,27 @@ func (s *Service) DraftFigure(ctx context.Context, actor identity.User, id strin
 		return nil, media.ErrUnavailable
 	}
 	return data, nil
+}
+
+// Reserve-scoped version-one bytes are visible only to their actor until the
+// actual question is created and references them. Afterwards ordinary admin
+// review applies, and eventual official approval releases the bytes.
+func (s *Service) authorizeInitialFigure(ctx context.Context, actor identity.User, asset media.Asset) error {
+	if !media.IsDraftFigureKey(asset.ObjectKey) || media.IsReleasedDraftFigure(asset) {
+		return nil
+	}
+	parts := strings.Split(strings.TrimPrefix(asset.ObjectKey, media.DraftFigurePrefix), "/")
+	if len(parts) != 3 || parts[1] != "1" {
+		return nil
+	}
+	if !actor.HasRole(identity.RoleAdmin) {
+		return media.ErrNotFound
+	}
+	repo, ok := s.repo.(interface {
+		CheckInitialFigureRead(context.Context, string, string, string) error
+	})
+	if !ok {
+		return media.ErrNotFound
+	}
+	return repo.CheckInitialFigureRead(ctx, actor.ID, parts[0], asset.ID)
 }

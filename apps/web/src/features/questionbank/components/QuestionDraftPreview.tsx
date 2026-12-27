@@ -89,14 +89,8 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
           </div>
         ) : null}
 
-        {imagePreviewUrl ? (
-          <img
-            src={imagePreviewUrl}
-            alt={create.imageAlt.trim() || 'معاينة صورة السؤال'}
-            className="max-h-64 w-full rounded-2xl border border-sky-100 bg-white object-contain"
-          />
-        ) : null}
-
+        <div className={imagePreviewUrl ? 'flex flex-col gap-3' : undefined}>
+          <div className="min-w-0 flex-1">
         {create.text.trim() ? (
           <QuestionRichContent
             value={create.text}
@@ -109,6 +103,16 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
             اكتب نص السؤال أو أضف صورة لعرض المعاينة.
           </p>
         ) : null}
+
+          </div>
+        {imagePreviewUrl ? (
+          <img
+            src={imagePreviewUrl}
+            alt={create.imageAlt.trim() || 'معاينة صورة السؤال'}
+            className="mx-auto max-h-[240px] w-full max-w-[420px] rounded-2xl border border-sky-100 bg-white object-contain"
+          />
+        ) : null}
+        </div>
 
         {hasOptions ? (
           <ul aria-label="خيارات السؤال" className="space-y-2">

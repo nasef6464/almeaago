@@ -140,14 +140,14 @@ export function QuestionBankTable({
                         {/* بطاقة صورة السؤال المباشرة الكبيرة */}
                         {resolvedImage ? (
                           <div
-                            className="w-full max-w-[480px] sm:max-w-[560px] overflow-hidden rounded-xl border border-indigo-100/90 bg-slate-50 p-2 shadow-xs group cursor-pointer hover:border-indigo-300 transition-all"
+                            className="w-full max-w-[420px] overflow-hidden rounded-xl border border-indigo-100/90 bg-slate-50 p-2 shadow-xs group cursor-pointer hover:border-indigo-300 transition-all"
                             onClick={() => setZoomImageUrl(resolvedImage || null)}
                             title="اضغط لتكبير صورة السؤال"
                           >
                             <img
                               src={resolvedImage}
                               alt={row.questionCode}
-                              className="h-48 sm:h-56 w-full object-contain cursor-pointer hover:scale-[1.02] transition-transform duration-200"
+                              className="mx-auto max-h-40 sm:max-h-48 w-auto max-w-full object-contain cursor-pointer hover:scale-[1.02] transition-transform duration-200"
                               loading="lazy"
                             />
                             <div className="line-clamp-1 text-[11px] font-bold text-gray-600 mt-1 flex items-center justify-between">
@@ -157,13 +157,13 @@ export function QuestionBankTable({
                           </div>
                         ) : row.imageAssetId ? (
                           <div
-                            className="w-full max-w-[480px] sm:max-w-[560px] overflow-hidden rounded-xl border border-indigo-100/90 bg-slate-50 p-2 shadow-xs cursor-pointer hover:border-indigo-300 transition-all"
+                            className="w-full max-w-[420px] overflow-hidden rounded-xl border border-indigo-100/90 bg-slate-50 p-2 shadow-xs cursor-pointer hover:border-indigo-300 transition-all"
                             onClick={() => void openQuestion(row.id)}
                           >
                             <QuestionAssetImage
                               assetId={row.imageAssetId}
                               alt={row.questionCode}
-                              className="h-48 sm:h-56 w-full object-contain cursor-pointer hover:scale-[1.02] transition-transform duration-200"
+                              className="mx-auto max-h-40 sm:max-h-48 w-auto max-w-full object-contain cursor-pointer hover:scale-[1.02] transition-transform duration-200"
                             />
                             <div className="line-clamp-1 text-[11px] font-bold text-gray-600 mt-1">
                               اضغط معاينة لرؤية السؤال كاملاً.
@@ -182,12 +182,13 @@ export function QuestionBankTable({
                               return (
                                 <div
                                   key={opt.index}
-                                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 text-xs font-semibold text-gray-700"
+                                  className="flex flex-col items-start gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 text-xs font-semibold text-gray-700"
                                 >
                                   {showLabels ? <span className="w-5 h-5 flex items-center justify-center rounded-md bg-indigo-100 text-indigo-700 font-bold text-[11px] shrink-0">
                                     {letter}
                                   </span> : null}
-                                  {showOptionText(row.learnerPresentation, false) ? <QuestionRichContent className="truncate font-medium" value={opt.text || `خيار ${letter}`} mathDirection={row.learnerPresentation?.mathDirection} /> : null}
+                                  {showOptionText(row.learnerPresentation, false) && opt.text.trim() ? <QuestionRichContent className="truncate font-medium" value={opt.text} mathDirection={row.learnerPresentation?.mathDirection} /> : null}
+                                  {opt.assetId ? <QuestionAssetImage assetId={opt.assetId} alt={`صورة الخيار ${letter}`} onZoom={setZoomImageUrl} className="mx-auto max-h-20 max-w-full object-contain" /> : null}
                                 </div>
                               );
                             })}

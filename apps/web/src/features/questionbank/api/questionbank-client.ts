@@ -136,6 +136,7 @@ export interface QuestionCollection {
   showLibrary?: boolean;
 }
 export interface QuestionCreateWrite{
+  creationReservationId?: string;
   collectionIds?: string[];
   questionCode:string;
   sectionId?:string;
@@ -364,11 +365,18 @@ export const questionBankClient={
   create(input:QuestionCreateWrite,csrf:string){
     return request<{question:QuestionDetail}>('/api/v1/questions',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify(input)});
   },
-  async uploadDraftStemFigure(id: string, expectedCurrentVersion: number, figure: Blob, csrf: string) {
+  async reserveQuestionCreation(questionCode: string, csrf: string) {
+    const { reservation } = await request<{ reservation: { id: string; questionCode: string; expiresAt: string } }>('/api/v1/questions/create-reservations', { method: 'POST', headers: csrfHeaders(csrf), body: JSON.stringify({questionCode}) });
+    if (!reservation?.id || reservation.questionCode !== questionCode || !Number.isFinite(Date.parse(reservation.expiresAt)) || Date.parse(reservation.expiresAt) <= Date.now()) {
+      throw new Error('تعذر تأكيد حجز السؤال الجديد. أعد الفحص قبل المحاولة.');
+    }
+    return reservation;
+  },
+  async uploadPrivateDraftFigure(id: string, revision: number, figure: Blob, csrf: string) {
     const digest = await crypto.subtle.digest('SHA-256', await figure.arrayBuffer());
     const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
     const { asset } = await request<{ asset: MediaAsset }>(
-      `/api/v1/media/question-figures/${encodeURIComponent(id)}/${expectedCurrentVersion + 1}`,
+      `/api/v1/media/question-figures/${encodeURIComponent(id)}/${revision}`,
       {
         method: 'PUT', body: figure,
         headers: { ...csrfHeaders(csrf), 'Content-Type': 'image/webp', 'X-Content-SHA256': sha256 },
@@ -377,10 +385,14 @@ export const questionBankClient={
       '', // Private figures use the application's authenticated same-origin path.
     );
     if (!asset?.id || asset.status !== 'active' || !asset.verifiedAt || asset.sha256 !== sha256 ||
-        asset.mimeType !== 'image/webp' || asset.sizeBytes !== figure.size) {
+        asset.mimeType !== 'image/webp' || asset.sizeBytes !== figure.size ||
+        asset.publicUrl !== `/api/v1/media/question-figures/${asset.id}`) {
       throw new Error('تعذر التحقق من ملف الصورة المرفوع. لم يُحفظ إصدار جديد.');
     }
-    return asset.id;
+    return asset;
+  },
+  async uploadDraftStemFigure(id: string, expectedCurrentVersion: number, figure: Blob, csrf: string) {
+    return (await questionBankClient.uploadPrivateDraftFigure(id, expectedCurrentVersion + 1, figure, csrf)).id;
   },
   appendVersion(id:string,expectedCurrentVersion:number,version:QuestionVersionWrite<unknown>,csrf:string){
     return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/versions`,{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,version})});

@@ -22,7 +22,10 @@
       "feat/qf11-ai-multi-keys-backend": false,
       "feat/qf11-ai-multi-keys-ui": false,
       "integration/stability-20261226": false,
-      "fix/tahsili-review-option-labels": false
+      "fix/tahsili-review-option-labels": false,
+      "samar/written-option-figures-2026-12-26": false,
+      "integration/factory-20261227": false,
+      "fix/question-review-hint-ai-context": false
     }
   },
   "headers": [

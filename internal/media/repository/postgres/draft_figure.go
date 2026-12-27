@@ -14,7 +14,7 @@ import (
 
 const draftFigureTargetQuery = `
     SELECT current_version FROM questions
-    WHERE id=$1::uuid AND owner_type='platform' AND workflow_status IN ('approved','pending_review','rejected')
+    WHERE id=$1::uuid AND owner_type='platform' AND workflow_status IN ('approved','pending_review','rejected','draft')
 `
 
 func (r *Repository) CheckDraftFigureTarget(ctx context.Context, questionID string, version int) error {
@@ -43,7 +43,11 @@ func (r *Repository) RegisterDraftFigure(ctx context.Context, actorID, questionI
 		return media.Asset{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := checkDraftFigureTarget(tx.QueryRow(ctx, draftFigureTargetQuery+" FOR UPDATE", questionID), version); err != nil {
+	if version == 1 {
+		if err := checkCreationTarget(tx.QueryRow(ctx, creationTargetQuery+" FOR UPDATE", questionID, actorID)); err != nil {
+			return media.Asset{}, err
+		}
+	} else if err := checkDraftFigureTarget(tx.QueryRow(ctx, draftFigureTargetQuery+" FOR UPDATE", questionID), version); err != nil {
 		return media.Asset{}, err
 	}
 	const columns = `id::text, object_key, COALESCE(public_url,''), mime_type, size_bytes,
@@ -99,4 +103,33 @@ func (r *Repository) ResolveDraftFigureStorageKey(ctx context.Context, asset med
 		return "", media.ErrConflict
 	}
 	return key, nil
+}
+
+const creationTargetQuery = `SELECT id::text FROM question_creation_reservations WHERE id=$1::uuid AND actor_id=$2::uuid AND expires_at>now() AND NOT EXISTS (SELECT 1 FROM questions WHERE id=$1::uuid)`
+
+func checkCreationTarget(row pgx.Row) error {
+	var id string
+	if err := row.Scan(&id); errors.Is(err, pgx.ErrNoRows) {
+		return media.ErrNotFound
+	} else if err != nil {
+		return mapError(err)
+	}
+	return nil
+}
+func (r *Repository) CheckCreationFigureTarget(ctx context.Context, actorID, questionID string) error {
+	return checkCreationTarget(r.db.QueryRow(ctx, creationTargetQuery, questionID, actorID))
+}
+
+func (r *Repository) CheckInitialFigureRead(ctx context.Context, actorID, questionID, assetID string) error {
+	var allowed bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM question_creation_reservations WHERE id=$2::uuid AND actor_id=$1::uuid AND expires_at>now())
+ OR EXISTS(SELECT 1 FROM question_versions WHERE question_id=$2::uuid AND version=1 AND image_asset_id=$3::uuid)
+ OR EXISTS(SELECT 1 FROM question_options WHERE question_id=$2::uuid AND version=1 AND asset_id=$3::uuid)`, actorID, questionID, assetID).Scan(&allowed)
+	if err != nil {
+		return mapError(err)
+	}
+	if !allowed {
+		return media.ErrNotFound
+	}
+	return nil
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { QuestionBankRequestError, questionBankClient, type QuestionDetail } from '../api/questionbank-client';
+import { QuestionAIContextFields, readQuestionAIContext } from './QuestionAIContextFields';
 import { useRichQuestionFields } from '../hooks/useRichQuestionFields';
 import { MathPhysicsToolbar } from './MathPhysicsToolbar';
 import { optionLabel } from '../../../shared/questionPresentation';
@@ -14,7 +15,7 @@ interface QuestionContentEditorProps {
   onUpdated: (question: QuestionDetail) => void;
 }
 
-type EditField = 'text' | 'explanation' | 'solvingStrategy' | `option-${number}`;
+type EditField = 'text' | 'explanation' | 'hint' | 'solvingStrategy' | `option-${number}`;
 
 export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }: QuestionContentEditorProps) {
   const v = question.version;
@@ -24,11 +25,14 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
   const [options, setOptions] = useState<string[]>(() => originalOptions.length ? originalOptions.map((option) => option.text) : ['', '', '', '']);
   const [correctIndex, setCorrectIndex] = useState<number | null>(v.correctOptionIndex ?? null);
   const [explanation, setExplanation] = useState(v.explanation || '');
+  const [hint, setHint] = useState(v.hint || '');
   const [solvingStrategy, setSolvingStrategy] = useState(v.solvingStrategy || '');
+  const initialAIContext = readQuestionAIContext(v.aiContext);
+  const [aiEdits, setAIEdits] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
+  const [versionConflict, setVersionConflict] = useState(false);
   const [message, setMessage] = useState('');
   const [preparing, setPreparing] = useState(false);
-  const [versionConflict, setVersionConflict] = useState(false);
   const [fileError, setFileError] = useState('');
   const [candidate, setCandidate] = useState<{ name: string; bytes: Blob } | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
@@ -37,7 +41,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
   const saving = useRef(false);
   const canReplaceStem = isAdmin && question.ownerType === 'platform' &&
     ['approved', 'pending_review', 'rejected'].includes(question.workflowStatus);
-  const saveBlocked = busy || preparing || versionConflict || Boolean(fileError) ||
+  const saveBlocked = !initialAIContext || busy || preparing || versionConflict || Boolean(fileError) ||
     Boolean(candidate && (!previewConfirmed || !previewUrl || previewUrl !== loadedPreviewUrl));
 
   useEffect(() => {
@@ -73,6 +77,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
     getValue: (field) => {
       if (field === 'text') return text;
       if (field === 'explanation') return explanation;
+      if (field === 'hint') return hint;
       if (field === 'solvingStrategy') return solvingStrategy;
       if (field.startsWith('option-')) return options[Number(field.slice(7))] ?? '';
       return text;
@@ -81,6 +86,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
       setPreviewConfirmed(false);
       if (field === 'text') setText(nextValue);
       else if (field === 'explanation') setExplanation(nextValue);
+      else if (field === 'hint') setHint(nextValue);
       else if (field === 'solvingStrategy') setSolvingStrategy(nextValue);
       else if (field.startsWith('option-')) {
         const idx = Number(field.slice(7));
@@ -106,6 +112,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
       return;
     }
     if (candidate && !canReplaceStem) return;
+    const aiContext = { ...initialAIContext, ...aiEdits };
 
     saving.current = true;
     setBusy(true);
@@ -126,19 +133,19 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
           imageAssetId,
           imageAlt: v.imageAlt,
           optionsEmbeddedInImage: v.optionsEmbeddedInImage,
-          correctOptionIndex: correctIndex,
+          correctOptionIndex: isEssay ? null : correctIndex,
           explanation,
-          hint: v.hint,
+          hint,
           solvingStrategy,
           videoUrl: v.videoUrl,
           sourceMeta: v.sourceMeta,
-          aiContext: v.aiContext,
+          aiContext,
           voiceExplanation: v.voiceExplanation,
           difficulty: v.difficulty,
           examType: v.examType,
           source: v.source,
           year: v.year,
-          revisionNote: candidate ? 'استبدال صورة السؤال من محرر المحتوى' : 'تعديل نص السؤال أو المعادلات والخيارات',
+          revisionNote: candidate ? 'استبدال صورة السؤال من محرر المحتوى' : 'تعديل محتوى السؤال أو التلميح أو سياق الذكاء الاصطناعي',
           options: nextOptions,
           skillLinks: question.skillLinks,
         },
@@ -296,17 +303,38 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
               placeholder="الشرح وتوضيح الإجابة..."
             />
 
+          <label className="block space-y-1 text-sm font-semibold">
+            <span>التلميح</span>
             <textarea
-              aria-label="تعديل استراتيجية الحل"
+              aria-label="تعديل تلميح السؤال"
               dir="auto"
-              value={solvingStrategy}
-              onFocus={registerFocus('solvingStrategy')}
-              onPaste={handleRichPaste('solvingStrategy')}
-              onChange={(e) => setSolvingStrategy(e.target.value)}
+              value={hint}
+              onFocus={registerFocus('hint')}
+              onPaste={handleRichPaste('hint')}
+              onChange={(e) => setHint(e.target.value)}
               rows={2}
               className="w-full rounded-xl border bg-white p-2.5 text-xs leading-relaxed"
-              placeholder="استراتيجية الحل السريع..."
             />
+          </label>
+
+          <textarea
+            aria-label="تعديل استراتيجية الحل"
+            dir="auto"
+            value={solvingStrategy}
+            onFocus={registerFocus('solvingStrategy')}
+            onPaste={handleRichPaste('solvingStrategy')}
+            onChange={(e) => setSolvingStrategy(e.target.value)}
+            rows={2}
+            className="w-full rounded-xl border bg-white p-2.5 text-xs leading-relaxed"
+            placeholder="استراتيجية الحل السريع..."
+          />
+
+          {initialAIContext ? (
+            <QuestionAIContextFields initial={{ ...initialAIContext, ...aiEdits }}
+              onChange={(key, value) => setAIEdits((previous) => ({ ...previous, [key]: value }))} />
+          ) : (
+            <p role="alert" className="text-xs text-rose-700">تعذر قراءة سياق الذكاء الاصطناعي الحالي دون فقدان بياناته. لم يُسمح بالحفظ.</p>
+          )}
           </fieldset>
 
           {message ? (
