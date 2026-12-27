@@ -300,7 +300,7 @@ func TestProviderCredentialActiveCallExcludesSecondAndAmbiguousReleases(t *testi
 			t.Fatal("second dispatcher entered active provider")
 		}
 		_, nestedErr := service.callProviderWithCredentials(context.Background(), setting, "nested", nil, false, false)
-		if nestedErr == nil || nestedErr.Error() != "provider_credential_attempts_unavailable" {
+		if !errors.Is(nestedErr, errProviderCredentialAttemptsUnavailable) {
 			t.Fatalf("expected unavailable active claim: %v", nestedErr)
 		}
 	}
@@ -420,5 +420,64 @@ func TestAdminProviderProbeContentionDoesNotTripProviderBreaker(t *testing.T) {
 	}
 	if len(repo.failures) != 0 {
 		t.Fatalf("a busy probe must not increment the provider breaker: %#v", repo.failures)
+	}
+}
+
+// Classification is by identity, not by message text: a provider error that
+// merely repeats the contention wording must still count as a real provider
+// failure, otherwise a provider could hide an outage behind a lookalike string.
+func TestProviderCredentialLookalikeErrorIsNotContention(t *testing.T) {
+	now := time.Date(2026, 12, 27, 8, 0, 0, 0, time.UTC)
+	box, err := credential.NewBox("ZWNkY2I2N2U5ODM2ODc1NWJiNGQwNzllYTQxN2RjMDY=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lookalike := errors.New("provider_credential_attempts_unavailable")
+	if credentialAttemptsUnavailable(lookalike) {
+		t.Fatal("a lookalike error must not be classified as claim contention")
+	}
+	if !credentialAttemptsUnavailable(fmt.Errorf("credential_claims_busy: %w", errProviderCredentialAttemptsUnavailable)) {
+		t.Fatal("the wrapped contention error must still classify as contention")
+	}
+	if safeProviderRetry(lookalike) {
+		t.Fatal("a lookalike error must not be treated as retryable contention")
+	}
+
+	store := &credStoreStub{}
+	prov := &rotatingProviderStub{errorsByKey: map[string]error{"synthetic-key-9999": lookalike}}
+	repo := &repoStub{settings: []ai.ProviderSetting{{
+		Provider: ai.ProviderGemini,
+		Enabled:  true,
+		Model:    "test-model",
+		Health:   ai.ProviderHealth{ConsecutiveFailures: 2},
+	}}}
+	service := &Service{
+		repo:      repo,
+		providers: prov,
+		cfg:       Config{ProviderChainTimeout: 5 * time.Second, CircuitOpenFor: time.Minute},
+		now:       func() time.Time { return now },
+	}
+	service.WithProviderCredentials(store, box)
+	admin := identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}
+	if _, err := service.CreateProviderCredential(context.Background(), admin, ai.ProviderGemini, ProviderCredentialInput{
+		RequestID: "00000000-0000-4000-8000-000000000003", Label: "lookalike", APIKey: "synthetic-key-9999",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := service.callProviderChain(context.Background(), "lookalike"); err == nil {
+		t.Fatal("expected the lookalike provider error to surface")
+	}
+	if len(prov.seenSecrets) != 1 {
+		t.Fatalf("a lookalike error must not be retried as contention: %v", prov.seenSecrets)
+	}
+	if len(repo.failures) != 1 {
+		t.Fatalf("a lookalike error must still count as a provider failure: %#v", repo.failures)
+	}
+	if !strings.Contains(repo.failures[0].category, "provider_credential_attempts_unavailable") {
+		t.Fatalf("the real provider error must keep its own category: %#v", repo.failures[0])
+	}
+	if repo.failures[0].openUntil == nil {
+		t.Fatal("a third consecutive real provider failure must still open the circuit")
 	}
 }
