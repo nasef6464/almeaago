@@ -22,10 +22,25 @@ func (r *Repository) Create(ctx context.Context, actorUserID string, command que
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := lockCreationCodes(ctx, tx, []string{command.QuestionCode}); err != nil {
+		return question.Question{}, err
+	}
+	if command.CreationReservationID == "" {
+		if err := requireUnreservedCreationCodes(ctx, tx, []string{command.QuestionCode}); err != nil {
+			return question.Question{}, err
+		}
+	}
 	if err := r.validateTaxonomyTx(ctx, tx, command.PathID, command.SubjectID, command.SkillLinks); err != nil {
 		return question.Question{}, err
 	}
-	if err := r.validateAssetsTx(ctx, tx, command.Version); err != nil {
+	scope := ""
+	if command.CreationReservationID != "" {
+		if err := lockCreationReservation(ctx, tx, actorUserID, command); err != nil {
+			return question.Question{}, err
+		}
+		scope = media.DraftFigureScope(command.CreationReservationID, 1)
+	}
+	if err := r.validateScopedAssetsTx(ctx, tx, command.Version, scope); err != nil {
 		return question.Question{}, err
 	}
 	if command.OwnerType == question.OwnerTeacher {
@@ -52,12 +67,12 @@ func (r *Repository) Create(ctx context.Context, actorUserID string, command que
 	var questionID string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO questions (
-			question_code, current_version, workflow_status, owner_type, owner_id,
+			id, question_code, current_version, workflow_status, owner_type, owner_id,
 			created_by, path_id, subject_id, assigned_teacher_id, assigned_reviewer_id
 		)
-		VALUES ($1, 1, 'draft', $2, NULLIF($3, '')::uuid, $4::uuid, $5::uuid, $6::uuid, NULLIF($7, '')::uuid, NULLIF($8, '')::uuid)
+		VALUES (COALESCE(NULLIF($9,'')::uuid,uuidv7()), $1, 1, 'draft', $2, NULLIF($3, '')::uuid, $4::uuid, $5::uuid, $6::uuid, NULLIF($7, '')::uuid, NULLIF($8, '')::uuid)
 		RETURNING id::text
-	`, command.QuestionCode, string(command.OwnerType), command.OwnerID, actorUserID, command.PathID, command.SubjectID, command.AssignedTeacherID, command.AssignedReviewerID).Scan(&questionID)
+	`, command.QuestionCode, string(command.OwnerType), command.OwnerID, actorUserID, command.PathID, command.SubjectID, command.AssignedTeacherID, command.AssignedReviewerID, command.CreationReservationID).Scan(&questionID)
 	if err != nil {
 		return question.Question{}, mapError(err)
 	}
@@ -92,6 +107,11 @@ func (r *Repository) Create(ctx context.Context, actorUserID string, command que
 	}); err != nil {
 		return question.Question{}, err
 	}
+	if command.CreationReservationID != "" {
+		if _, err := tx.Exec(ctx, `DELETE FROM question_creation_reservations WHERE id=$1::uuid`, command.CreationReservationID); err != nil {
+			return question.Question{}, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return question.Question{}, err
 	}
@@ -125,7 +145,7 @@ func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID 
 	// This flag is set only for platform admins by the application. The private
 	// lane never attaches to a new question, a different owner, or an old head.
 	if allowApprovedRevision && ownerType == question.OwnerPlatform &&
-		(previousStatus == question.WorkflowApproved || previousStatus == question.WorkflowPendingReview || previousStatus == question.WorkflowRejected) {
+		(previousStatus == question.WorkflowApproved || previousStatus == question.WorkflowPendingReview || previousStatus == question.WorkflowRejected || previousStatus == question.WorkflowDraft) {
 		if err := rebindDraftFiguresTx(ctx, tx, actorUserID, questionID, current, &command); err != nil {
 			return question.Question{}, err
 		}

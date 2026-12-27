@@ -111,6 +111,7 @@ test('written update parser rejects empty aiContext, unknown ai fields and bad d
 test('create version builder uses chosen taxonomy and written presentation for a missing code', () => {
   const version = buildWrittenQuestionCreateVersion(item, {
     pathId: 'path-tahsili', subjectId: 'subject-math',
+    presentationDefault: { optionLabelStyle: 'latin', mathDirection: 'ltr' },
     skillLinks: [{ skillId: 'main-19', relationType: 'main' }, { skillId: 'sub-19', relationType: 'sub' }],
   }, 'asset-new', 'abc123', 'asset-sha');
   assert.equal(version.pathId, 'path-tahsili');
@@ -172,4 +173,57 @@ test('create version builder keeps an explicit year and maps missing or null yea
   assert.equal(buildWrittenQuestionCreateVersion(item, classification, 'asset-new').year, 2024);
   assert.equal(buildWrittenQuestionCreateVersion(withoutYear, classification, 'asset-new').year, null);
   assert.equal(buildWrittenQuestionCreateVersion({ ...withoutYear, year: null }, classification, 'asset-new').year, null);
+});
+
+test('written update accepts figure-only options with math direction and builds option assets', () => {
+  const figureItem = {
+    ...item, figure: null, mathDirection: 'ltr',
+    options: ['A', 'B', 'C', 'D'].map((label) => ({
+      text: '', mathDirection: 'ltr',
+      figure: { file: `figures/q03-${label.toLowerCase()}.svg`, alt: `الشكل ${label}`, description: `رسم الاختيار ${label}` },
+    })),
+    aiContext: { ...item.aiContext, optionTexts: ['', '', '', ''] },
+  };
+  const parsed = parseWrittenQuestionUpdates(JSON.stringify([figureItem]),
+    ['q03-a.png', 'q03-b.png', 'q03-c.png', 'q03-d.png']);
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.items[0].options[1].text, '');
+  assert.equal(parsed.items[0].options[1].figure?.file, 'figures/q03-b.svg');
+  const version = buildWrittenQuestionVersion(parsed.items[0], {
+    pathId: 'p', subjectId: 's', skillLinks: [],
+    version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: null },
+  }, '', '', '', ['asset-a', 'asset-b', 'asset-c', 'asset-d'],
+  ['sha-a', 'sha-b', 'sha-c', 'sha-d'], ['asha-a', 'asha-b', 'asha-c', 'asha-d']);
+  assert.deepEqual(version.options.map((o) => o.assetId), ['asset-a', 'asset-b', 'asset-c', 'asset-d']);
+  assert.deepEqual(version.options.map((o) => o.text), ['', '', '', '']);
+});
+
+test('written update rejects an option with neither text nor figure', () => {
+  const bad = { ...item, options: ['', 'ب', 'ج', 'د'],
+    aiContext: { ...item.aiContext, optionTexts: ['', 'ب', 'ج', 'د'] } };
+  assert.match(parseWrittenQuestionUpdates(JSON.stringify([bad]), ['q03.png']).errors.join(' '), /اختيار/);
+});
+
+test('written update rejects an option math direction that differs from the question', () => {
+  const bad = { ...item, mathDirection: 'ltr',
+    options: [{ text: 'أ', mathDirection: 'rtl' }, 'ب', 'ج', 'د'],
+    aiContext: { ...item.aiContext, optionTexts: ['أ', 'ب', 'ج', 'د'] } };
+  assert.match(parseWrittenQuestionUpdates(JSON.stringify([bad]), ['q03.png']).errors.join(' '), /اتجاه/);
+});
+
+
+test('new written presentation uses taxonomy independently of explicit math direction', () => {
+  const base = { pathId: 'path', subjectId: 'subject', skillLinks: [] };
+  for (const [style, mathDirection, expected] of [
+    ['arabic', 'ltr', ['أ', 'ب', 'ج', 'د']],
+    ['latin', 'rtl', ['A', 'B', 'C', 'D']],
+  ] as const) {
+    const version = buildWrittenQuestionCreateVersion({ ...item, mathDirection }, {
+      ...base, presentationDefault: { optionLabelStyle: style, mathDirection: 'ltr' },
+    }, 'asset-new');
+    const presentation = version.sourceMeta.learnerPresentation as Record<string, unknown>;
+    assert.equal(presentation.optionLabelStyle, style);
+    assert.equal(presentation.mathDirection, mathDirection);
+    assert.deepEqual(presentation.optionLabels, expected);
+  }
 });

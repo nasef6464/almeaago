@@ -137,6 +137,12 @@ func (r *Repository) WriteImportBatch(
 	}
 
 	codes, sourceIDs, hashes := importIdentityLists(commands)
+	if err := lockCreationCodes(ctx, tx, codes); err != nil {
+		return question.ImportBatch{}, err
+	}
+	if err := requireUnreservedCreationCodes(ctx, tx, codes); err != nil {
+		return question.ImportBatch{}, err
+	}
 	conflicts, err := importConflicts(ctx, tx, codes, sourceIDs, hashes)
 	if err != nil {
 		return question.ImportBatch{}, err

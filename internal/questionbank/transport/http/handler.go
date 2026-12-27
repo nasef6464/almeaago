@@ -38,6 +38,7 @@ func New(service *questionapp.Service, auth Authenticator, options ...Options) h
 	r := chi.NewRouter()
 	r.Get("/", h.staffList)
 	r.Post("/", h.create)
+	r.Post("/create-reservations", h.reserveCreation)
 	r.Get("/coverage", h.coverage)
 	r.Get("/collections", h.listCollections)
 	r.Get("/collection-catalog", h.collectionCatalog)
@@ -335,4 +336,23 @@ func (h *Handler) bulkDeleteQuestions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) reserveCreation(w http.ResponseWriter, r *http.Request) {
+	auth, ok := h.authenticate(w, r, true)
+	if !ok {
+		return
+	}
+	var input struct {
+		QuestionCode string `json:"questionCode"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	reservation, err := h.service.ReserveCreation(r.Context(), auth.User, input.QuestionCode)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"reservation": reservation})
 }

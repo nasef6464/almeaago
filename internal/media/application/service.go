@@ -214,6 +214,9 @@ func (s *Service) Get(ctx context.Context, actor identity.User, assetID string) 
 		return media.Asset{}, media.ErrNotFound
 	}
 
+	if err := s.authorizeInitialFigure(ctx, actor, asset); err != nil {
+		return media.Asset{}, err
+	}
 	if asset.Status == media.StatusActive {
 		return asset, nil
 	}

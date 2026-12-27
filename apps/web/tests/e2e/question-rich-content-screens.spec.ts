@@ -346,6 +346,92 @@ test('question bank table and review modal honor mathDirection, labels, viewport
   }
 });
 
+test('existing staff review edits hint and AI context in one guarded revision without altering the question', async ({ page }, testInfo) => {
+  test.setTimeout(35_000);
+  await authAdmin(page);
+  let current = bankDetail('rtl');
+  current = {
+    ...current,
+    options: Array.from({ length: 6 }, (_, index) => ({ index, text: `خيار ${index + 1}`, assetId: index === 5 ? 'retained-choice-art' : '' })),
+    version: {
+      ...current.version,
+      imageAssetId: 'retained-stem-art',
+      aiContext: { visualDescription: 'وصف قديم', concepts: ['مفهوم قديم'], mathExpressions: [{ latex: 'x^2', spokenArabic: 'س تربيع', provenance: 'retained' }], optionTexts: ['أ', 'ب'], extra: { preserve: true } },
+      voiceExplanation: { notes: 'لا يغير محرر السياق هذه الملاحظة' },
+    },
+  };
+  const before = structuredClone(current);
+  const posts: unknown[] = [];
+  let workflowCalls = 0;
+  await page.route('**/api/v1/taxonomy/bootstrap?**', (route) => json(route, taxonomyFull));
+  await page.route('**/api/v1/questions/coverage?**', (route) => json(route, { questionsTotal: 1, approved: 1, pendingReview: 0, unlinked: 0, mainSkillCoverage: 1, subSkillCoverage: 0, skills: [], skillPage: 1, skillLimit: 50, skillsHasMore: false }));
+  await page.route('**/api/v1/questions?**', (route) => json(route, { items: [{ ...bankSummary('rtl'), currentVersion: current.currentVersion, workflowStatus: current.workflowStatus }], page: 1, limit: 50, hasMore: false }));
+  await page.route('**/api/v1/questions/question-1/staff', (route) => json(route, { question: current }));
+  await page.route('**/api/v1/questions/question-1/workflow', (route) => { workflowCalls += 1; return json(route, {}, 500); });
+  await page.route('**/api/v1/questions/question-1/versions', (route) => {
+    const body = route.request().postDataJSON();
+    posts.push(body);
+    if (body.expectedCurrentVersion !== current.currentVersion) return json(route, { message: 'Conflict' }, 409);
+    current = { ...current, currentVersion: 2, workflowStatus: 'pending_review', version: { ...body.version, version: 2 }, options: before.options };
+    return json(route, { question: current });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/admin-dashboard/questions', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'فتح', exact: true }).first().click();
+  await page.getByRole('button', { name: 'تعديل نص السؤال والمعادلات والخيارات', exact: true }).click();
+  const hint = page.getByLabel('تعديل تلميح السؤال', { exact: true });
+  await expect(hint).toHaveValue(before.version.hint);
+  await hint.fill('تلميح مراجع من كتاب التأسيس');
+  await page.getByText('سياق الذكاء الاصطناعي', { exact: true }).click();
+  const focus = page.getByRole('textbox', { name: 'وصف الرسم أو الشكل', exact: true });
+  await focus.fill('اطّلع على القيم في الصف العلوي من الجدول');
+  await page.getByRole('textbox', { name: 'المفاهيم المرتبطة (عنصر في كل سطر)', exact: true }).fill('الكثافة\nالكتلة');
+  await page.getByRole('textbox', { name: 'قراءة المعادلة بالعربية 1', exact: true }).fill('مربع العدد س');
+  await page.getByRole('textbox', { name: 'البيانات اللازمة للحل (عنصر في كل سطر)', exact: true }).fill('الحجم بالمليلتر');
+  await focus.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('hint-ai-editor-1440.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await focus.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('hint-ai-editor-390.png') });
+  await page.getByRole('button', { name: 'حفظ التعديل كإصدار جديد' }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  const { version: _version, ...beforeVersion } = before.version;
+  expect(posts[0]).toEqual({ expectedCurrentVersion: 1, version: {
+    ...beforeVersion,
+    pathId: current.pathId, subjectId: current.subjectId, skillLinks: current.skillLinks,
+    hint: 'تلميح مراجع من كتاب التأسيس',
+    aiContext: { ...before.version.aiContext, visualDescription: 'اطّلع على القيم في الصف العلوي من الجدول',
+      concepts: ['الكثافة', 'الكتلة'], requiredData: ['الحجم بالمليلتر'],
+      mathExpressions: [{ latex: 'x^2', spokenArabic: 'مربع العدد س', provenance: 'retained' }] },
+    options: before.options.map(({ text, assetId }) => ({ text, assetId })),
+    revisionNote: 'تعديل محتوى السؤال أو التلميح أو سياق الذكاء الاصطناعي',
+  } });
+  expect(workflowCalls).toBe(0);
+  await page.getByRole('button', { name: 'تعديل نص السؤال والمعادلات والخيارات', exact: true }).click();
+  await expect(hint).toHaveValue('تلميح مراجع من كتاب التأسيس');
+});
+
+test('existing staff review stops on a stale hint and AI-context append', async ({ page }) => {
+  test.setTimeout(35_000);
+  await authAdmin(page);
+  const detail = bankDetail('rtl');
+  let posts = 0;
+  await page.route('**/api/v1/taxonomy/bootstrap?**', (route) => json(route, taxonomyFull));
+  await page.route('**/api/v1/questions/coverage?**', (route) => json(route, { questionsTotal: 1, approved: 1, pendingReview: 0, unlinked: 0, mainSkillCoverage: 1, subSkillCoverage: 0, skills: [], skillPage: 1, skillLimit: 50, skillsHasMore: false }));
+  await page.route('**/api/v1/questions?**', (route) => json(route, { items: [bankSummary('rtl')], page: 1, limit: 50, hasMore: false }));
+  await page.route('**/api/v1/questions/question-1/staff', (route) => json(route, { question: detail }));
+  await page.route('**/api/v1/questions/question-1/versions', (route) => { posts += 1; return json(route, { message: 'Conflict' }, 409); });
+  await page.goto('/admin-dashboard/questions', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'فتح', exact: true }).first().click();
+  await page.getByRole('button', { name: 'تعديل نص السؤال والمعادلات والخيارات', exact: true }).click();
+  await page.getByLabel('تعديل تلميح السؤال', { exact: true }).fill('محاولة على نسخة قديمة');
+  const save = page.getByRole('button', { name: 'حفظ التعديل كإصدار جديد' });
+  await save.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'تغيّر إصدار السؤال أو حالته.' })).toHaveText('تغيّر إصدار السؤال أو حالته. أغلق المعاينة وافتح السؤال من جديد قبل الحفظ.');
+  await expect(save).toBeDisabled();
+  expect(posts).toBe(1);
+});
+
 test('saved library and practice keep dual artwork labeled and make zoom independent of selection', async ({ page }) => {
   test.setTimeout(60_000);
   await mockStudentBase(page);

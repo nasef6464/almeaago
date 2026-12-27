@@ -101,7 +101,7 @@ for (const [width, height] of [[390, 844], [1280, 900]]) {
     await page.getByLabel('نص الخيار 1').fill(option);
     await page.getByLabel('اتجاه الرياضيات الافتراضي').selectOption('rtl');
     const preview = page.getByTestId('question-draft-preview');
-    const authorStem = preview.locator('article > .question-rich-content');
+    const authorStem = preview.locator('article .question-rich-content').first();
     const authorOption = preview.locator('li .question-rich-content').first();
     await expect(authorStem.locator('.almeaa-rtl-frac-num')).toHaveText('٥');
     await expect(authorStem.locator('.almeaa-rtl-sqrt-body')).toHaveText('س');

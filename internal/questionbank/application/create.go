@@ -101,17 +101,46 @@ func (s *Service) Create(ctx context.Context, actor identity.User, input CreateI
 		return question.Question{}, ErrForbidden
 	}
 
+	reservationID := strings.TrimSpace(input.CreationReservationID)
+	if reservationID != "" {
+		if !actor.HasRole(identity.RoleAdmin) || ownerType != question.OwnerPlatform {
+			return question.Question{}, ErrForbidden
+		}
+		if !validUUID(reservationID) {
+			return question.Question{}, ErrInvalidInput
+		}
+	}
 	return s.repo.Create(ctx, actor.ID, question.CreateCommand{
-		QuestionCode:       code,
-		PathID:             version.PathID,
-		SubjectID:          version.SubjectID,
-		SectionID:          sectionID,
-		CollectionIDs:      collectionIDs,
-		OwnerType:          ownerType,
-		OwnerID:            ownerID,
-		AssignedTeacherID:  assignedTeacherID,
-		AssignedReviewerID: assignedReviewerID,
-		Version:            version,
-		SkillLinks:         append([]question.SkillLink(nil), version.SkillLinks...),
+		CreationReservationID: reservationID,
+		QuestionCode:          code,
+		PathID:                version.PathID,
+		SubjectID:             version.SubjectID,
+		SectionID:             sectionID,
+		CollectionIDs:         collectionIDs,
+		OwnerType:             ownerType,
+		OwnerID:               ownerID,
+		AssignedTeacherID:     assignedTeacherID,
+		AssignedReviewerID:    assignedReviewerID,
+		Version:               version,
+		SkillLinks:            append([]question.SkillLink(nil), version.SkillLinks...),
 	})
+}
+
+type creationReservationRepository interface {
+	ReserveCreation(context.Context, string, string) (question.CreationReservation, error)
+}
+
+func (s *Service) ReserveCreation(ctx context.Context, actor identity.User, code string) (question.CreationReservation, error) {
+	if actor.ID == "" || !actor.HasRole(identity.RoleAdmin) {
+		return question.CreationReservation{}, ErrForbidden
+	}
+	code = strings.TrimSpace(code)
+	if code == "" || len(code) > 120 {
+		return question.CreationReservation{}, ErrInvalidInput
+	}
+	repo, ok := s.repo.(creationReservationRepository)
+	if !ok {
+		return question.CreationReservation{}, question.ErrConflict
+	}
+	return repo.ReserveCreation(ctx, actor.ID, code)
 }

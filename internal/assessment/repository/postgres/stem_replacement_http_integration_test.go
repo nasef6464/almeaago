@@ -187,7 +187,10 @@ func TestStemReplacementKeepsAttemptPinnedThroughHTTPPostgres(t *testing.T) {
 	}
 	updated := baseline
 	updated.ImageAssetID, updated.TextContent = uploaded.Asset.ID, "revised stem"
+	updated.Hint = "Reviewed hint fixture"
+	updated.AIContext = json.RawMessage(`{"context":"keep this","visualDescription":"PRIVATE-CONTEXT-FIXTURE","mathExpressions":[{"latex":"x^2","spokenArabic":"مربع س","provenance":"retained"}]}`)
 	appendBody := encode(map[string]any{"version": updated, "expectedCurrentVersion": 1})
+	call(learner, "POST", questionURL+"/versions", appendBody, "application/json", "", 403, nil)
 	call(admin, "POST", questionURL+"/versions", appendBody, "application/json", "", 200, nil)
 	call(admin, "POST", questionURL+"/versions", appendBody, "application/json", "", 409, nil)
 	call(admin, "PUT", uploadURL, figure, "image/webp", digest, 409, nil)
@@ -220,13 +223,17 @@ func TestStemReplacementKeepsAttemptPinnedThroughHTTPPostgres(t *testing.T) {
 			Text, ImageURL string
 		}
 	}
-	call(learner, "GET", questionURL, nil, "", "", 200, &published)
+	if body := call(learner, "GET", questionURL, nil, "", "", 200, &published); bytes.Contains(body, []byte("PRIVATE-CONTEXT-FIXTURE")) || bytes.Contains(body, []byte("Reviewed hint fixture")) {
+		t.Fatal("private editorial context or pending hint leaked to learner")
+	}
 	if published.Question.Version != 1 || published.Question.Text != baseline.TextContent || published.Question.ImageURL != oldURL {
 		t.Fatalf("published head changed before review: %+v", published.Question)
 	}
 	call(learner, "GET", uploaded.Asset.PublicURL, nil, "", "", 404, nil)
 	workflow(2, question.WorkflowApproved) // Test fixture only, not part of the editor flow.
-	call(learner, "GET", questionURL, nil, "", "", 200, &published)
+	if body := call(learner, "GET", questionURL, nil, "", "", 200, &published); bytes.Contains(body, []byte("PRIVATE-CONTEXT-FIXTURE")) {
+		t.Fatal("private tutor context leaked even after approval")
+	}
 	if published.Question.Version != 2 || published.Question.ImageURL != uploaded.Asset.PublicURL {
 		t.Fatalf("approval did not release the new version: %+v", published.Question)
 	}

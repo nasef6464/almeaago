@@ -455,15 +455,18 @@ async function mockWrittenQuestions(page:Page,items:WrittenQuestionUpdate[],alre
   }
 }
 
-test('admin written update dry-run writes nothing then executes figure, skips updated and approves',async({page})=>{
+test('admin written update dry-run writes nothing then uploads privately, skips approved match and never approves',async({page})=>{
   await auth(page,admin);await mockBase(page);
   const items=[writtenUpdate(1,'Q-OLD-1',true),writtenUpdate(2,'Q-OLD-2',false),{...writtenUpdate(3,'Q-OLD-3',false),year:null}];
   await mockWrittenQuestions(page,items,new Set([2]));
   const appends:WrittenVersionCall[]=[];const workflows:WrittenWorkflowCall[]=[];let uploads=0;
-  const asset={id:'asset-written-1',publicUrl:'https://cdn.example.test/q01.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:'active',verifiedAt:'2026-12-17T00:00:00Z'};
-  await page.route('**/api/v1/media/uploads/presign',r=>{uploads++;return json(r,{asset:{...asset,status:'pending_upload'},uploadRequired:true,upload:{url:'https://upload.example.test/q01',headers:{'Content-Type':'image/webp'}}});});
-  await page.route('https://upload.example.test/q01',r=>r.fulfill({status:200,body:''}));
-  await page.route(`**/api/v1/media/uploads/${asset.id}/complete`,r=>json(r,{asset}));
+  const asset={id:'asset-written-1',publicUrl:'/api/v1/media/question-figures/asset-written-1',mimeType:'image/webp',version:1,status:'active',verifiedAt:'2026-12-17T00:00:00Z'};
+  await page.route('**/api/v1/media/uploads/presign',r=>{throw new Error('public figure upload forbidden');});
+  await page.route('**/api/v1/media/question-figures/id-1/4',r=>{
+    uploads++;expect(r.request().method()).toBe('PUT');
+    expect(r.request().headers()['x-csrf-token']).toBe('csrf-question-bank');
+    return json(r,{asset:{...asset,sha256:r.request().headers()['x-content-sha256'],sizeBytes:r.request().postDataBuffer()?.length}});
+  });
   await page.route('**/api/v1/questions/id-*/versions',r=>{
     const body=r.request().postDataJSON();appends.push({url:r.request().url(),csrf:r.request().headers()['x-csrf-token'],body});
     const number=Number(r.request().url().match(/id-(\d+)\/versions/)?.[1]);
@@ -486,7 +489,7 @@ test('admin written update dry-run writes nothing then executes figure, skips up
   expect(appends).toHaveLength(0);expect(workflows).toHaveLength(0);expect(uploads).toBe(0);
   await panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'}).click();
   await expect(panel.getByText(/اكتمل تحديث الأسئلة: 3 من 3/)).toBeVisible();
-  expect(uploads).toBe(1);expect(appends).toHaveLength(2);expect(workflows).toHaveLength(2);
+  expect(uploads).toBe(1);expect(appends).toHaveLength(2);expect(workflows).toHaveLength(0);
   expect(appends[0].body.version.imageAssetId).toBe(asset.id);
   expect(appends[0].body.version.optionsEmbeddedInImage).toBe(false);
   expect(appends[0].body.version.sourceMeta.learnerPresentation).toBeUndefined();
@@ -494,12 +497,12 @@ test('admin written update dry-run writes nothing then executes figure, skips up
   expect(appends[1].body.version.imageAssetId).toBe('');
   expect(appends[1].body.version.year).toBeNull();
   expect(appends.every(call=>call.csrf==='csrf-question-bank')).toBe(true);
-  expect(workflows.every(call=>call.body.status==='approved'&&call.body.expectedCurrentVersion===4)).toBe(true);
+  expect(workflows.every(call=>call.body.status==='pending_review')).toBe(true);
 });
 
 
 
-test('admin written file creates missing code approved and rerun does not duplicate',async({page})=>{
+test('admin written file creates missing code for review only and rerun does not duplicate',async({page})=>{
   await auth(page,admin);await mockBase(page);
   const items=[writtenUpdate(1,'Q-OLD-1',false),writtenUpdate(2,'Q-NEW-2',false)];
   let created=false;const creates:Array<{csrf?: string; body:QuestionWritePayload}>=[];const workflows:WrittenWorkflowCall[]=[];const appends:QuestionVersionWritePayload[]=[];
@@ -510,7 +513,7 @@ test('admin written file creates missing code approved and rerun does not duplic
     return json(r,{items:matched.map(item=>({...summary(),id:`id-${item.number}`,questionCode:item.existingQuestionCode,currentVersion:item.number===1?3:1})),page:1,limit:100,hasMore:false});
   });
   await page.route('**/api/v1/questions/id-1/staff',r=>json(r,{question:writtenCurrent(items[0],'approved',false)}));
-  await page.route('**/api/v1/questions/id-2/staff',r=>json(r,{question:{...writtenCurrent(items[1],'approved',true),currentVersion:1}}));
+  await page.route('**/api/v1/questions/id-2/staff',r=>json(r,{question:{...writtenCurrent(items[1],'pending_review',true),currentVersion:1}}));
   await page.route('**/api/v1/questions/id-1/versions',r=>{appends.push(r.request().postDataJSON());return json(r,{question:{...writtenCurrent(items[0],'pending_review',true),currentVersion:4}},201);});
   await page.route(url=>url.pathname==='/api/v1/questions',r=>{
     if(r.request().method()!=='POST'){
@@ -552,13 +555,13 @@ test('admin written file creates missing code approved and rerun does not duplic
   expect(creates[0].body.version.pathId).toBe('path-1');
   expect(creates[0].body.version.subjectId).toBe('subject-1');
   expect(creates[0].body.version.skillLinks).toEqual([{skillId:'skill-main',relationType:'main'},{skillId:'skill-sub',relationType:'sub'}]);
-  expect(workflows.filter(w=>w.url.includes('id-2')).map(w=>w.body.status)).toEqual(['pending_review','approved']);
+  expect(workflows.filter(w=>w.url.includes('id-2')).map(w=>w.body.status)).toEqual(['pending_review']);
   await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
-  await expect(panel.getByText('محدث أصلًا')).toBeVisible();
+  await expect(panel.getByText('محفوظ للمراجعة')).toBeVisible();
   expect(creates).toHaveLength(1);
 });
 
-test('admin written update sends draft through pending review before approval',async({page})=>{
+test('admin written update sends draft only to pending review',async({page})=>{
   await auth(page,admin);await mockBase(page);
   const items=[writtenUpdate(1,'Q-DRAFT-1',false)];
   await mockWrittenQuestions(page,items,new Set(),new Map([[1,'draft']]));
@@ -577,7 +580,7 @@ test('admin written update sends draft through pending review before approval',a
   await expect(panel.getByText(/اكتمل الفحص: 1/)).toBeVisible();
   await panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'}).click();
   await expect(panel.getByText(/اكتمل تحديث الأسئلة: 1 من 1/)).toBeVisible();
-  expect(workflows).toEqual(['pending_review','approved']);
+  expect(workflows).toEqual(['pending_review']);
 });
 
 test('admin written update stops at first failure and marks the rest not started',async({page})=>{
@@ -1412,7 +1415,7 @@ for (const {name, stale, labelOnly} of [
       expect(uploaded.subarray(8, 12).toString()).toBe('WEBP');
       const sha256 = createHash('sha256').update(uploaded).digest('hex');
       expect(req.headers()['x-content-sha256']).toBe(sha256);
-      return json(r, {asset: {id: 'new-scoped-figure', mimeType: 'image/webp', sha256, sizeBytes: uploaded.length, status: 'active', verifiedAt: '2026-12-26T00:00:00Z'}});
+      return json(r, {asset: {id: 'new-scoped-figure', publicUrl: '/api/v1/media/question-figures/new-scoped-figure', mimeType: 'image/webp', sha256, sizeBytes: uploaded.length, status: 'active', verifiedAt: '2026-12-26T00:00:00Z'}});
     });
     await page.route('**/api/v1/media/question-figures/new-scoped-figure', r => r.fulfill({contentType: 'image/webp', body: uploaded!}));
     await page.route('**/api/v1/questions/question-1/workflow', r => { workflowWrites++; return json(r, {}, 500); });
@@ -1493,4 +1496,83 @@ for (const {name, stale, labelOnly} of [
       await expect(modal.getByText('بانتظار المراجعة', {exact: true})).toBeVisible();
     }
   });
+}
+
+test('written create reserves private images, attaches initial options, and saves only for review', async ({page}) => {
+  await auth(page,admin);await mockBase(page);
+  const row=writtenUpdate(1,'Q-PRIVATE-NEW',true);
+  const item={...row,figure:{file:'stem.png',alt:'الرسم',description:'رسم السؤال'},
+    options:[{text:'',figure:{file:'opt.png',alt:'خيار مرسوم',description:'شكل الخيار'}},'ثانٍ','ثالث','رابع'],
+    aiContext:{...row.aiContext,optionTexts:['','ثانٍ','ثالث','رابع']}};
+  const reserved='11111111-2222-4333-8444-555555555555';
+  let reservations=0, publicUploads=0, creates=0;
+  const images:string[]=[];const writes:string[]=[];
+  await page.route('**/api/v1/questions?**',r=>{
+    const search=new URL(r.request().url()).searchParams.get('search')||'';
+    return json(r,{items:search?[]:[summary()],page:1,limit:100,hasMore:false});
+  });
+  await page.route('**/api/v1/questions/create-reservations',r=>{
+    reservations++;expect(r.request().postDataJSON()).toEqual({questionCode:item.existingQuestionCode});
+    return json(r,{reservation:{id:reserved,questionCode:item.existingQuestionCode,expiresAt:'2099-01-01T00:00:00Z'}},201);
+  });
+  await page.route('**/api/v1/media/uploads/presign',r=>{publicUploads++;return json(r,{message:'public forbidden'},403)});
+  await page.route(`**/api/v1/media/question-figures/${reserved}/1`,r=>{
+    const id='private-'+(images.length+1);images.push(id);
+    expect(r.request().method()).toBe('PUT');
+    expect(r.request().headers()['content-type']).toBe('image/webp');
+    expect(r.request().headers()['x-csrf-token']).toBe('csrf-question-bank');
+    return json(r,{asset:{id,status:'active',publicUrl:`/api/v1/media/question-figures/${id}`,mimeType:'image/webp',sha256:r.request().headers()['x-content-sha256'],sizeBytes:r.request().postDataBuffer()?.length,verifiedAt:'2026-12-27T00:00:00Z',version:1}});
+  });
+  await page.route(url=>url.pathname==='/api/v1/questions' && !url.search,r=>{
+    if(r.request().method()!=='POST')return json(r,{items:[],page:1,limit:100,hasMore:false});
+    creates++;const body=r.request().postDataJSON();
+    expect(body.creationReservationId).toBe(reserved);
+    expect(body.version.imageAssetId).toBe('private-1');
+    expect(body.version.options[0]).toEqual({text:'',assetId:'private-2'});
+    expect(body.version.correctOptionIndex).toBe(2);
+    return json(r,{question:{...writtenCurrent(row,'draft',false),id:reserved,currentVersion:1}},201);
+  });
+  await page.route(`**/api/v1/questions/${reserved}/workflow`,r=>{
+    const body=r.request().postDataJSON();writes.push(body.status);
+    expect(body.expectedCurrentVersion).toBe(1);
+    return json(r,{question:{...writtenCurrent(row,body.status,false),id:reserved,currentVersion:1}});
+  });
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
+  await page.getByRole('button',{name:'تحديث الأسئلة'}).click();
+  const panel=page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'});
+  await panel.getByLabel('مسار الأسئلة الجديدة').selectOption('path-1');
+  await panel.getByLabel('مادة الأسئلة الجديدة').selectOption('subject-1');
+  await panel.getByLabel('المهارة الرئيسية للأسئلة الجديدة').selectOption('skill-main');
+  await panel.getByLabel('المهارة الفرعية للأسئلة الجديدة').selectOption('skill-sub');
+  await panel.getByLabel('ملف تحديثات الأسئلة JSON').setInputFiles({name:'updates.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([item]))});
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGP4z8DAAMIM/4EAAB/uBfsL2WiLAAAAAElFTkSuQmCC','base64');
+  await panel.getByLabel('ملفات رسوم الأسئلة').setInputFiles([{name:'stem.png',mimeType:'image/png',buffer:png},{name:'opt.png',mimeType:'image/png',buffer:png}]);
+  await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
+  await expect(panel.getByText('سيُنشأ',{exact:true})).toBeVisible();
+  expect(reservations+publicUploads+creates+images.length+writes.length).toBe(0);
+  await panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'}).click();
+  await expect(panel.getByText(/اكتمل تحديث الأسئلة: 1 من 1/)).toBeVisible();
+  expect(reservations).toBe(1);expect(publicUploads).toBe(0);expect(creates).toBe(1);expect(images).toEqual(['private-1','private-2']);expect(writes).toEqual(['pending_review']);
+});
+
+for (const [status, payload] of [[503,{message:'temporary unavailable'}],[404,{message:'not found'}],[200,{asset:{id:'wrong',status:'active',sha256:'invalid'}}]] as const) {
+test(`written check blocks uncertain media metadata ${status} instead of creating a duplicate revision`,async({page})=>{
+  await auth(page,admin);await mockBase(page);
+  const items=[writtenUpdate(1,'Q-UNCERTAIN-1',true)];
+  await mockWrittenQuestions(page,items,new Set([1]),new Map([[1,'pending_review']]));
+  await page.route('**/api/v1/media/assets/asset-old',r=>json(r,payload,status));
+  let writes=0;
+  await page.route('**/api/v1/questions/id-1/versions',r=>{writes++;return json(r,{message:'unexpected'},500);});
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
+  await page.getByRole('button',{name:'تحديث الأسئلة'}).click();
+  const panel=page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'});
+  await panel.getByLabel('ملف تحديثات الأسئلة JSON').setInputFiles({name:'updates.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(items))});
+  await panel.getByLabel('ملفات رسوم الأسئلة').setInputFiles({name:'q01.webp',mimeType:'image/webp',buffer:Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')});
+  await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
+  await expect(panel.getByText(/تعذر التحقق من الرسم الحالي/)).toBeVisible();
+  await expect(panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'})).toBeDisabled();
+  expect(writes).toBe(0);
+});
 }

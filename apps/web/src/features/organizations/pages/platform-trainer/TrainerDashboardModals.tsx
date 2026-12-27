@@ -3,6 +3,8 @@ import { TrainerScheduleModal } from './TrainerScheduleModal';
 import { Check, Eye, FilePlus2, Loader2, X } from 'lucide-react';
 import { useTrainerDashboard } from './TrainerDashboardContext';
 import { statusLabel } from './trainerDashboardUtils';
+import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
+import { optionLabel } from '../../../../shared/questionPresentation';
 
 export function TrainerDashboardModals() {
   const { previewLoading, submitting, taxonomy, scopedPaths, selectedPathId, setSelectedPathId, selectedSubjectId, setSelectedSubjectId, scopedSubjects, subjectSkills, showCreateCourseModal, setShowCreateCourseModal, courseSkillId, setCourseSkillId, courseFormError, setCourseFormError, newCourseTitle, setNewCourseTitle, newCourseDescription, setNewCourseDescription, newCourseLevel, setNewCourseLevel, newCourseDuration, setNewCourseDuration, handleCreateCourse, previewQuiz, setPreviewQuiz, previewQuestion, setPreviewQuestion, showCreateQuestionModal, setShowCreateQuestionModal, newQuestionText, setNewQuestionText, newQuestionDifficulty, setNewQuestionDifficulty, newQuestionSkillId, setNewQuestionSkillId, newQuestionOptions, setNewQuestionOptions, newQuestionCorrectIdx, setNewQuestionCorrectIdx, newQuestionExplanation, setNewQuestionExplanation, handleCreateQuestion } = useTrainerDashboard();
@@ -278,6 +280,11 @@ export function TrainerDashboardModals() {
                       <p className="text-sm font-black text-slate-900 leading-relaxed">
                         {previewQuestion.version?.text || previewQuestion.text || previewQuestion.questionCode}
                       </p>
+                      {previewQuestion.version?.imageUrl || previewQuestion.imageUrl ? (
+                        <img loading="lazy" decoding="async" src={previewQuestion.version?.imageUrl || previewQuestion.imageUrl} alt={previewQuestion.version?.imageAlt || 'صورة السؤال'} className="mx-auto mt-2 max-h-[240px] max-w-full rounded-xl object-contain" />
+                      ) : previewQuestion.version?.imageAssetId ? (
+                        <QuestionAssetImage assetId={previewQuestion.version.imageAssetId} alt={previewQuestion.version?.imageAlt || 'صورة السؤال'} className="mx-auto mt-2 max-h-[240px] max-w-full rounded-xl object-contain" />
+                      ) : null}
                     </div>
 
                     <div className="space-y-2">
@@ -292,13 +299,14 @@ export function TrainerDashboardModals() {
                             return (
                               <div
                                 key={opt.index}
-                                className={`rounded-xl border p-2.5 flex items-center justify-between ${
+                                className={`rounded-xl border p-2.5 flex flex-col items-start gap-1.5 ${
                                   isCorrect
                                     ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800'
                                     : 'border-slate-200 bg-white text-slate-700'
                                 }`}
                               >
-                                <span>{opt.text}</span>
+                                <span>{optionLabel(opt.index, previewQuestion.learnerPresentation)}) {opt.text}</span>
+                                {opt.assetId ? <QuestionAssetImage assetId={opt.assetId} alt={`صورة الخيار ${optionLabel(opt.index, previewQuestion.learnerPresentation)}`} className="mx-auto max-h-[120px] max-w-full object-contain sm:max-h-[144px]" /> : null}
                                 {isCorrect && <Check size={14} className="text-emerald-600 shrink-0" />}
                               </div>
                             );

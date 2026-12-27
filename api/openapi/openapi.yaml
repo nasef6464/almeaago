@@ -208,12 +208,46 @@ paths:
         the target teacher's combined authoring scope.
         A question may be text-only, image-only, or text+image. Image bytes are never sent
         through this endpoint; media is referenced by asset ID. AI-readable metadata stays
-        server-side in the staff version payload. Administrators may supply collectionIds; membership and draft creation commit together.
+        server-side in the staff version payload. Administrators may supply collectionIds; membership and draft creation commit together. An administrator may provide creationReservationId for a platform question to consume a matching private initial revision reservation atomically.
       responses:
         "201": { description: Draft question created }
         "400": { description: Invalid question/version payload }
         "403": { description: Staff role or CSRF denied }
         "409": { description: Question code, taxonomy, asset, or hierarchy conflict }
+
+  /api/v1/questions/create-reservations:
+    post:
+      operationId: questionBankReserveCreation
+      description: Reserve a private initial platform question UUID for 30 minutes. Administrator and CSRF required. An active reservation is reusable only by the same actor and exact code; no question is created.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [questionCode]
+              properties:
+                questionCode: { type: string, maxLength: 120 }
+      responses:
+        "201":
+          description: Private question creation reservation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reservation]
+                properties:
+                  reservation:
+                    type: object
+                    required: [id, questionCode, expiresAt]
+                    properties:
+                      id: { type: string, format: uuid }
+                      questionCode: { type: string }
+                      expiresAt: { type: string, format: date-time }
+        "400": { description: Invalid question code }
+        "401": { description: Authentication required }
+        "403": { description: Administrator or CSRF check failed }
+        "409": { description: Existing question or conflicting reservation }
 
   /api/v1/questions/collection-catalog:
     get:
@@ -2100,13 +2134,13 @@ paths:
   /api/v1/media/question-figures/{questionID}/{revision}:
     parameters:
       - { name: questionID, in: path, required: true, schema: { type: string, format: uuid } }
-      - { name: revision, in: path, required: true, schema: { type: integer, minimum: 2 } }
+      - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1 } }
       - { name: X-Content-SHA256, in: header, required: true, schema: { type: string, pattern: '^[a-f0-9]{64}$' } }
     put:
       operationId: mediaUploadDraftFigure
       description: >
         Admin-only, CSRF-protected WebP upload for the next written revision of a
-        platform question with an approved, pending-review, or rejected head. Both the request and stored object bytes must
+        platform question with an approved, pending-review, rejected, or draft head. Revision 1 requires an unexpired creation reservation owned by the actor. Both the request and stored object bytes must
         match the exact digest. Successful uploads do not publish or attach a figure.
         Duplicate bytes within the same revision reuse the same verified asset;
         identical bytes in another revision use an independent release identity.
