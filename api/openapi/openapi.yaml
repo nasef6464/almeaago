@@ -844,7 +844,7 @@ paths:
         An explicitly mapped foundation topic may include hasSupport when it has an approved, visible library placement in the same scope. Entitlement for the file is checked by the topic destination.
         It may include hasLesson for an approved, visible lesson and hasPractice for an approved, published training assessment with a visible foundation placement in the same topic scope.
         The lesson and placement endpoints still apply the learner's entitlement.
-        It may also include videoLessonId for the first approved, visible video placement in the same scope.
+        It may also include videoLessonId for the first approved, visible, unlocked video placement in an unlocked topic in the same scope.
         The result does not contain the lesson video URL. The lesson endpoint applies entitlement on request.
         A visible mock assessment report may include sectionResults in the order of
         the submitted version. Each entry contains sectionId, sectionName, total,
@@ -9219,15 +9219,26 @@ paths:
               additionalProperties: false
       responses:
         "201":
-          description: "Created"
+          description: "Created or idempotent replay of the same attempt (which may already be terminal)"
           content:
             application/json:
-              schema: {"type": "object", "properties": {"attempt": {"type": "object"}}, "required": ["attempt"]}
+              schema: {"type": "object", "properties": {"attempt": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "status": {"type": "string", "enum": ["in_progress", "submitted", "expired", "abandoned"]}}, "required": ["id", "status"]}}, "required": ["attempt"]}
         "400": { description: "Invalid request" }
         "401": { description: "Authentication required or credentials rejected" }
         "403": { description: "Insufficient scope or invalid CSRF token" }
         "404": { description: "Resource not found" }
-        "409": { description: "Revision or state conflict" }
+        "409":
+          description: "Attempt budget exhausted, or another state conflict. Missing code is a generic conflict, not evidence of exhausted budget."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: {type: string}
+                  code:
+                    type: string
+                    enum: [assessment_attempt_budget_exhausted, assessment_attempt_expired, assessment_attempt_submitted, assessment_attempt_result_unavailable, assessment_attempt_selection_required]
         "500": { description: "Internal server error" }
         "503": { description: "Service unavailable" }
 
@@ -9508,7 +9519,26 @@ paths:
           description: "Success"
           content:
             application/json:
-              schema: {"type": "object", "properties": {"quizzes": {"type": "array", "items": {"type": "object"}}}, "required": ["quizzes"]}
+              schema:
+                type: object
+                required: [quizzes]
+                properties:
+                  quizzes:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, subjectName, mode, questionCount, attemptCount, maxAttempts, canStart]
+                      properties:
+                        id: {type: string, format: uuid}
+                        title: {type: string}
+                        subjectName: {type: string}
+                        mode: {type: string, enum: [saher, central]}
+                        questionCount: {type: integer, minimum: 0}
+                        dueExclusive: {type: string, format: date-time}
+                        attemptCount: {type: integer, minimum: 0, description: "Direct attempts on the currently published revision, including terminal attempts."}
+                        maxAttempts: {type: integer, minimum: 1}
+                        canStart: {type: boolean, description: "Whether the current published revision has an unused direct attempt slot."}
+                        inProgressAttemptId: {type: string, format: uuid, description: "Most recent unexpired direct attempt owned by the learner; it may pin an older published revision. Omitted when none."}
         "400": { description: "Invalid request" }
         "401": { description: "Authentication required or credentials rejected" }
         "403": { description: "Insufficient scope or invalid CSRF token" }

@@ -322,6 +322,7 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 			return assessmenthttp.NewSessions(sessions, selfQuizTestAuth{user: u})
 		}, "/" + liveID + "/start"},
 	}
+	var directAttemptID string
 	for _, tc := range startRoutes {
 		key := "prepared-" + tc.name + "-owner"
 		body := fmt.Sprintf(`{"startKey":%q}`, key)
@@ -338,7 +339,37 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 		if json.Unmarshal(first.Body.Bytes(), &a) != nil || json.Unmarshal(retry.Body.Bytes(), &b) != nil || a.Attempt.ID == "" || a.Attempt.ID != b.Attempt.ID {
 			t.Fatalf("%s retry returned different attempt", tc.name)
 		}
+		if tc.name == "direct" {
+			directAttemptID = a.Attempt.ID
+		}
 		assert(tc.name+" other", call(tc.makeHandler(other), tc.path, fmt.Sprintf(`{"startKey":%q}`, "prepared-"+tc.name+"-other"), "test-csrf"), 403)
+	}
+	// The learner card carries the same budget the direct start enforces: a
+	// spent budget is a card state plus a distinct 409 code, not the generic
+	// conflict an older API answered with.
+	var directUsed int
+	if err = db.QueryRow(ctx, `SELECT count(*)::int FROM assessment_attempts WHERE assessment_id=$1::uuid AND student_id=$2::uuid AND assignment_id IS NULL AND session_id IS NULL AND placement_id IS NULL`, assessmentID, owner.ID).Scan(&directUsed); err != nil || directUsed != 1 {
+		t.Fatalf("direct attempts before the budget check: %d %v", directUsed, err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE assessment_versions SET max_attempts=$2 WHERE assessment_id=$1::uuid AND version=1`, assessmentID, directUsed); err != nil {
+		t.Fatal(err)
+	}
+	budgetHandler := assessmenthttp.New(defs, selfQuizTestAuth{user: owner}, attempts)
+	listed := httptest.NewRecorder()
+	budgetHandler.ServeHTTP(listed, httptest.NewRequest(http.MethodGet, "/prepared-available", nil))
+	assert("prepared budget list", listed, 200)
+	for _, want := range []string{`"attemptCount":1`, `"maxAttempts":1`, `"canStart":false`, `"inProgressAttemptId":"` + directAttemptID + `"`} {
+		if !strings.Contains(listed.Body.String(), want) {
+			t.Fatalf("prepared budget list %s missing %s", listed.Body.String(), want)
+		}
+	}
+	spent := call(budgetHandler, "/"+assessmentID+"/attempts", `{"startKey":"prepared-direct-budget-spent"}`, "test-csrf")
+	assert("spent budget start", spent, 409)
+	if !strings.Contains(spent.Body.String(), `"code":"assessment_attempt_budget_exhausted"`) {
+		t.Fatalf("spent budget answer: %s", spent.Body.String())
+	}
+	if _, err = db.Exec(ctx, `UPDATE assessment_versions SET max_attempts=20 WHERE assessment_id=$1::uuid AND version=1`, assessmentID); err != nil {
+		t.Fatal(err)
 	}
 	otherHandler := assessmenthttp.New(defs, selfQuizTestAuth{user: other}, attempts)
 	assert("single shot other", call(otherHandler, "/"+assessmentID+"/submit", `{"answers":{},"submissionKey":"prepared-single-other"}`, "test-csrf"), 403)
@@ -353,6 +384,18 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 	}
 	if json.Unmarshal(singleFirst.Body.Bytes(), &firstResult) != nil || json.Unmarshal(singleRetry.Body.Bytes(), &retryResult) != nil || firstResult.AttemptID == "" || firstResult.AttemptID != retryResult.AttemptID {
 		t.Fatal("single-shot retry returned different attempt")
+	}
+	// Keep a second direct attempt live so a later published revision can
+	// exercise the canonical attempt read with the original immutable pin.
+	oldLive := call(ownerHandler, "/"+assessmentID+"/attempts", `{"startKey":"prepared-old-live"}`, "test-csrf")
+	assert("second live direct attempt", oldLive, 201)
+	var oldLiveID struct {
+		Attempt struct {
+			ID string `json:"id"`
+		} `json:"attempt"`
+	}
+	if err = json.Unmarshal(oldLive.Body.Bytes(), &oldLiveID); err != nil || oldLiveID.Attempt.ID == "" {
+		t.Fatalf("old live attempt: %s %v", oldLive.Body.String(), err)
 	}
 	public := assessmenthttp.NewPublicSessions(sessions)
 	assert("prepared public", call(public, "/prep-public/start", `{"participantKey":"participant-123","startKey":"public-prepared-key"}`, ""), 403)
@@ -442,4 +485,38 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 		t.Fatal("rollback did not restore disabled constraint")
 	}
 	assert("guard retained after rollback", call(ownerHandler, "/"+assessmentID+"/attempts", `{"startKey":"after-activation-rollback"}`, "test-csrf"), 403)
+	// A replay returns HTTP 201 even after the original attempt was submitted.
+	// The client must inspect its status rather than blindly navigating.
+	replayed := call(ownerHandler, "/"+assessmentID+"/attempts", `{"startKey":"prepared-direct-owner"}`, "test-csrf")
+	assert("terminal idempotent replay", replayed, 201)
+	var terminal struct {
+		Attempt struct {
+			ID     string `json:"id"`
+			Status string `json:"status"`
+		} `json:"attempt"`
+	}
+	if err = json.Unmarshal(replayed.Body.Bytes(), &terminal); err != nil || terminal.Attempt.ID != directAttemptID || terminal.Attempt.Status != "submitted" {
+		t.Fatalf("terminal replay: %s %v", replayed.Body.String(), err)
+	}
+	var replayCount int
+	if err = db.QueryRow(ctx, `SELECT count(*) FROM assessment_attempts WHERE assessment_id=$1::uuid AND student_id=$2::uuid AND start_key='prepared-direct-owner'`, assessmentID, owner.ID).Scan(&replayCount); err != nil || replayCount != 1 {
+		t.Fatalf("terminal replay unexpectedly duplicated the attempt: %d %v", replayCount, err)
+	}
+
+	// New publication leaves the old attempt's originally pinned content
+	// available to its owner through the canonical read, not to another student.
+	if _, err = db.Exec(ctx, `INSERT INTO assessment_versions(assessment_id,version,title,path_id,subject_id,assessment_kind,normal_mode,version_status,published_at,max_attempts) SELECT assessment_id,2,title,path_id,subject_id,assessment_kind,normal_mode,version_status,now(),max_attempts FROM assessment_versions WHERE assessment_id=$1::uuid AND version=1`, assessmentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE assessments SET current_version=2,published_version=2 WHERE id=$1::uuid`, assessmentID); err != nil {
+		t.Fatal(err)
+	}
+	oldAttempt, err := attempts.Get(ctx, owner, oldLiveID.Attempt.ID)
+	if err != nil || oldAttempt.AssessmentVersion != 1 || oldAttempt.Status != assessment.AttemptInProgress || len(oldAttempt.Questions) != 1 {
+		t.Fatalf("canonical old live attempt unavailable: %+v %v", oldAttempt, err)
+	}
+	if _, err = attempts.Get(ctx, other, oldLiveID.Attempt.ID); !errors.Is(err, assessmentapp.ErrForbidden) {
+		t.Fatalf("canonical old attempt crossed owner: %v", err)
+	}
+
 }

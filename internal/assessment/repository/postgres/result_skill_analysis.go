@@ -111,6 +111,7 @@ func (r *Repository) attachResultFoundationTopics(ctx context.Context, items []a
 		         JOIN lessons lesson ON lesson.id=placement.lesson_id
 		         WHERE placement.topic_id=t.id AND lesson.path_id=t.path_id AND lesson.subject_id=t.subject_id
 		           AND lesson.workflow_status='approved' AND lesson.is_visible=true
+		           AND NOT t.is_locked AND NOT lesson.is_locked
 		           AND lesson.lesson_type='video' AND (
 		              (lesson.video_source IS DISTINCT FROM 'upload' AND NULLIF(btrim(lesson.video_url),'') IS NOT NULL)
 		              OR (lesson.video_source='upload' AND NULLIF(btrim(lesson.video_url),'') IS NULL

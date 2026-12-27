@@ -42,9 +42,9 @@ export interface PathsTabProps {
 
 export const PathsTab: React.FC<PathsTabProps> = ({
   paths: propPaths,
-  courses = [],
-  completedLessons = [],
-  examResults = [],
+  courses,
+  completedLessons,
+  examResults,
   className = '',
 }) => {
   const { paths: experiencePaths, enrolledPaths, unenrollPath, user } = useStudentExperience();
@@ -120,12 +120,12 @@ export const PathsTab: React.FC<PathsTabProps> = ({
         {activePaths.length > 0 ? (
           <div className="grid gap-6">
             {activePaths.map((path) => {
-              const pathStats = resolvePathProgress(
+              const pathStats = courses && completedLessons && examResults ? resolvePathProgress(
                 path as DashboardPath,
                 courses.filter((course) => !course.isPackage),
                 completedLessons,
                 examResults
-              );
+              ) : null;
 
               return (
                 <Card
@@ -146,14 +146,14 @@ export const PathsTab: React.FC<PathsTabProps> = ({
                       </div>
                     </div>
                     <div className="flex-1 max-w-md w-full">
-                      <div className="flex justify-between text-sm mb-2">
+                      {pathStats ? <> <div className="flex justify-between text-sm mb-2">
                         <span className="font-bold text-gray-700">نسبة الإنجاز</span>
                         <span className="font-bold text-amber-500">{pathStats.progress}%</span>
                       </div>
                       <ProgressBar percentage={pathStats.progress} color="secondary" />
                       <p className="text-xs text-gray-400 mt-2 text-left">
                         {pathStats.coursesCount} دورات · {pathStats.examsCount} اختبارات محسوبة
-                      </p>
+                      </p></> : <p className="text-xs font-bold text-gray-500">نسبة الإنجاز غير متاحة؛ راجع تقدم الدورات ونتائج الاختبارات في صفحاتها.</p>}
                     </div>
                     <div className="shrink-0 flex flex-col gap-2">
                       <Link

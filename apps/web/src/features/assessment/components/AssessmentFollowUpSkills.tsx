@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import type { ResultDetail } from '../api/attempt-client';
 import { skillDiagnosticAccuracy, skillDiagnosticStatus, skillEvidenceText, skillNeedsFollowUp } from '../resultSkillEvidence';
 import { resultFoundationPath } from '../navigation/resultFoundationPath';
+import { resultFoundationResources } from '../navigation/resultFoundationResources';
 import { AssessmentFoundationVideoAction } from './AssessmentFoundationVideoAction';
 
 const actionClass = 'inline-flex rounded-xl border px-3 py-1.5 text-xs font-black sm:text-sm';
@@ -25,18 +26,16 @@ export function AssessmentFollowUpSkills({ detail, openAnalysis }: { detail: Res
 
       <div className="mt-4 grid gap-3">
         {focus.length > 0 ? focus.slice(0, 3).map(skill => {
-          const topic = skill.pathId && skill.subjectId ? skill.foundationTopics?.[0] : undefined;
-          const actionText = topic && skill.level === 'sub'
-            ? topic.hasLesson && topic.hasPractice
-              ? 'ابدأ بالشرح أولًا ثم نفّذ اختبارًا قصيرًا لقياس التحسن.'
-              : topic.hasLesson
-                ? 'هذه المهارة تحتاج مراجعة شرحها قبل أي تدريب إضافي.'
-                : 'افتح موضوع التأسيس المرتبط بالمهارة ثم انتقل إلى تدريب المهارة الفرعية الجاهز.'
-            : topic?.hasPractice
-              ? 'ابدأ بالتدريب الجاهز المرتبط بهذه المهارة ثم أعد القياس.'
-              : topic?.hasSupport
-                ? 'راجع الملف الداعم ثم ارجع للتدريب المرتبط بنفس المهارة.'
-                : 'أعد المحاولة عبر اختبار ساهر مخصص لهذه المهارة.';
+          const { lesson, practice, support, video } = resultFoundationResources(skill);
+          const actionText = lesson && practice
+            ? 'ابدأ بالشرح أولًا ثم نفّذ اختبارًا قصيرًا لقياس التحسن.'
+            : lesson
+              ? 'راجع الشرح المرتبط قبل أي تدريب إضافي.'
+              : practice
+                ? 'ابدأ بالتدريب الجاهز المرتبط بهذه المهارة ثم أعد القياس.'
+                : support
+                  ? 'راجع الملف الداعم ثم ارجع لتقرير المهارة.'
+                  : 'لا يوجد مورد تأسيس مرتبط حاليًا؛ راجع تقرير المهارة وحدد الخطوة التالية.';
           const accuracy = skillDiagnosticAccuracy(skill) ?? 0;
           const priority = skillDiagnosticStatus(skill) === 'average'
             ? { label: 'راجعها اليوم', level: 'يحتاج بعض المراجعة', badge: 'bg-amber-50 text-amber-700', bar: 'bg-amber-500' }
@@ -57,26 +56,22 @@ export function AssessmentFollowUpSkills({ detail, openAnalysis }: { detail: Res
                 <div className="text-[11px] font-black text-slate-500">الخطوة التالية</div>
                 <p className="mt-1 text-xs font-bold leading-6 text-gray-600">{actionText}</p>
               </div>
-              {(topic?.hasLesson || topic?.videoLessonId || topic?.hasPractice || topic?.hasSupport) && (
+              {(lesson || video || practice || support) && (
                 <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-bold">
-                  {topic.hasLesson && <span className="rounded-full bg-indigo-50 px-3 py-1 text-indigo-700">شرح مرتبط</span>}
-                  {topic.videoLessonId && <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">فيديو شرح</span>}
-                  {topic.hasPractice && <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-700">تدريب قصير</span>}
-                  {topic.hasSupport && <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">ملف داعم</span>}
+                  {lesson && <span className="rounded-full bg-indigo-50 px-3 py-1 text-indigo-700">شرح مرتبط</span>}
+                  {video?.videoLessonId && <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">فيديو شرح</span>}
+                  {practice && <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-700">تدريب قصير</span>}
+                  {support && <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">ملف داعم</span>}
                 </div>
               )}
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
                 <div className={`h-full rounded-full ${priority.bar}`} style={{ width: `${accuracy}%` }} />
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
-                {topic && (
-                  <>
-                    <Link to={resultFoundationPath(skill, topic.id, 'lessons')} className={`${actionClass} border-indigo-100 bg-indigo-50 text-indigo-700 hover:bg-indigo-100`}>راجع الشرح</Link>
-                    {topic.videoLessonId && <AssessmentFoundationVideoAction key={`${topic.id}:${topic.videoLessonId}`} topicId={topic.id} lessonId={topic.videoLessonId} skillName={skill.skillName} />}
-                    <Link to={resultFoundationPath(skill, topic.id, 'quizzes')} className={`${actionClass} border-amber-100 bg-amber-50 text-amber-700 hover:bg-amber-100`}>تدريب مناسب</Link>
-                    {topic.hasSupport && <Link to={resultFoundationPath(skill, topic.id, 'support')} className={`${actionClass} border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100`}>ملف داعم</Link>}
-                  </>
-                )}
+                {lesson && <Link to={resultFoundationPath(skill, lesson.id, 'lessons')} className={`${actionClass} border-indigo-100 bg-indigo-50 text-indigo-700 hover:bg-indigo-100`}>راجع الشرح{lesson.isLocked ? ' 🔒' : ''}</Link>}
+                {video?.videoLessonId && <AssessmentFoundationVideoAction key={`${video.id}:${video.videoLessonId}`} topicId={video.id} lessonId={video.videoLessonId} skillName={skill.skillName} />}
+                {practice && <Link to={resultFoundationPath(skill, practice.id, 'quizzes')} className={`${actionClass} border-amber-100 bg-amber-50 text-amber-700 hover:bg-amber-100`}>تدريب مناسب{practice.isLocked ? ' 🔒' : ''}</Link>}
+                {support && <Link to={resultFoundationPath(skill, support.id, 'support')} className={`${actionClass} border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100`}>ملف داعم{support.isLocked ? ' 🔒' : ''}</Link>}
                 <Link
                   to={`/reports?${new URLSearchParams({
                     ...(skill.pathId ? { pathId: skill.pathId } : {}),

@@ -502,6 +502,12 @@ test('المهارة الضعيفة ترتبط بموضوع تأسيسها وت�
   await expect(page.getByText('يحتاج مراجعة', { exact: true })).toBeVisible();
   const journey = page.getByRole('heading', { name: 'مسار ما بعد الاختبار' }).locator('..');
   await expect(journey.getByText('راجع موضع الخطأ', { exact: true })).toBeVisible();
+  await expect(page.locator('a[href*="topic=00000000-0000-0000-0000-000000000019"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'تفاصيل أكثر' }).click();
+  const skillDialog = page.getByRole('dialog', { name: 'تحليل المهارات' });
+  await expect(skillDialog.getByRole('link', { name: 'فيديو' })).toHaveAttribute('href', /topic=00000000-0000-0000-0000-000000000022&content=lessons$/);
+  await expect(skillDialog.getByRole('link', { name: 'تدريب' })).toHaveAttribute('href', /topic=00000000-0000-0000-0000-000000000022&content=quizzes$/);
+  await page.keyboard.press('Escape');
   await expect(journey.getByRole('link', { name: /بدء التدريب/ })).toHaveAttribute('href', /topic=00000000-0000-0000-0000-000000000022&content=quizzes$/);
   await expect(page.getByRole('link', { name: /فتح الدرس.*ابدأ بالشرح المرتبط/ })).toHaveAttribute('href', /topic=00000000-0000-0000-0000-000000000022&content=lessons$/);
   await expect(page.getByRole('link', { name: /فتح الملف.*راجع الملف الداعم/ })).toHaveAttribute('href', /topic=00000000-0000-0000-0000-000000000022&content=support$/);
@@ -565,6 +571,12 @@ test('المهارة الضعيفة ترتبط بموضوع تأسيسها وت�
   const reviewResponse = await review;
   expect(reviewResponse.status()).toBe(200);
   const { detail } = await reviewResponse.json();
+  if (process.env.PREPARED_EMPTY_MAPPED_TOPIC === '1') {
+    const scopedSkill = detail.skillAnalysis.items.find((item: { skillId: string }) => item.skillId === '00000000-0000-0000-0000-000000000021');
+    expect(scopedSkill.foundationTopics[0]).toEqual(expect.objectContaining({ id: '00000000-0000-0000-0000-000000000019' }));
+    expect(scopedSkill.foundationTopics[0].hasLesson).not.toBe(true);
+    expect(scopedSkill.foundationTopics[0].hasPractice).not.toBe(true);
+  }
   expect(detail.skillAnalysis.items).toEqual(expect.arrayContaining([
     expect.objectContaining({ answeredCount: 3, answeredAccuracy: 0, status: 'weak', foundationTopics: expect.arrayContaining([
       expect.objectContaining({ id: '00000000-0000-0000-0000-000000000022', hasLesson: true, hasPractice: true }),
@@ -1913,4 +1925,172 @@ test('course bank actual canonical Blue assessment reuse', async ({page,browser}
     await expect(card).toBeVisible();
     console.log('genuine course bank browser: existing Blue canonical question v1 in published course placement, submitted and returned to original lesson');
   } finally { await adminContext.close(); }
+});
+
+
+test('Student report scope, evidence copy and remedial controls on real Go and PostgreSQL', async ({ page }, testInfo) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_SKILL_FOLLOWUP !== '1', 'requires isolated three-answer learner evidence fixture');
+  test.setTimeout(120_000);
+  const path='00000000-0000-4000-8000-000000000003', sub='00000000-0000-4000-8000-000000000004', other='00000000-0000-0000-0000-000000000007';
+  const topic='00000000-0000-0000-0000-000000000022';
+  const errors: string[]=[];
+  page.on('pageerror', error=>errors.push(error.message));
+  await page.goto('/login');
+  await page.locator('#smart-login-input').fill(process.env.PREPARED_OWNER_EMAIL!);
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const auth=page.waitForResponse(r=>r.url().endsWith('/auth/login')&&r.request().method()==='POST');
+  await page.locator('#smart-login-submit').click();
+  expect((await auth).status()).toBe(200);
+  await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+  await page.goto('/assessments/'+process.env.PREPARED_ASSESSMENT_ID+'/start');
+  await expect(page.getByText('سؤال تجريبي',{exact:true})).toBeVisible();
+  for(let i=0;i<3;i++){
+    const saved=page.waitForResponse(r=>r.url().includes('/answers/')&&r.request().method()==='PUT');
+    await page.getByRole('button',{name:/لا$/}).click();expect((await saved).status()).toBe(200);
+    if(i<2)await page.getByRole('button',{name:'التالي',exact:true}).click();
+  }
+  await page.getByRole('button',{name:'إنهاء الاختبار'}).click();
+  await page.getByRole('button',{name:'نعم، قم بالتسليم'}).click();
+  await expect(page.getByText('درجتك',{exact:true}).locator('..').getByText('0%',{exact:true})).toBeVisible();
+  await page.goto('/dashboard');
+  const overviewCard=page.getByTestId('overview-active-path-card-'+path);
+  await expect(overviewCard).toContainText('الإنجاز غير متاح');
+  await expect(overviewCard.getByRole('progressbar')).toHaveCount(0);
+  await page.getByRole('link',{name:'تقاريري',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'تقارير الأداء'})).toBeVisible();
+  await expect(page.getByText('حدد مسارًا لعرض تفاصيل الإتقان والجاهزية الحالية.')).toBeVisible();
+  await page.getByLabel('مسار التقرير').selectOption(path);
+  await page.getByLabel('مادة التقرير').selectOption(sub);
+  await expect(page.getByRole('button',{name:'تفاصيل وحجز'})).toBeVisible();
+  const readiness=await page.request.get('/api/v1/mastery/readiness?pathId='+path+'&subjectId='+sub);
+  expect(readiness.status()).toBe(200);
+  expect((await readiness.json()).readiness).toMatchObject({mastery:0,reliableSkills:1,totalEvidence:3});
+  await expect(page.getByText('مهارات بأدلة كافية للقياس: 1 من 1 مهارة',{exact:true})).toBeVisible();
+  await expect(page.getByText(/الجاهزية الحالية:.*متقنة/)).toHaveCount(0);
+  await page.getByRole('button',{name:'هذا الشهر'}).click();
+  const custom=page.getByRole('button',{name:'فترة مخصصة'});
+  await custom.click();
+  await expect(custom).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByLabel('بداية فترة التقرير')).toBeFocused();
+  await page.getByRole('button',{name:'كل الفترات'}).click();
+  await expect(custom).toHaveAttribute('aria-pressed','false');
+  await expect(page.getByRole('button',{name:'تفاصيل وحجز'})).toBeVisible();
+  await page.getByRole('button',{name:'معاينة الطباعة / PDF'}).click();
+  await expect(page.getByRole('dialog',{name:'تقرير الأداء التوثيقي للطالب'})).toBeVisible();
+  await page.getByRole('button',{name:'إغلاق معاينة الطباعة'}).click();
+  await expect(page.getByRole('dialog',{name:'تقرير الأداء التوثيقي للطالب'})).toHaveCount(0);
+  await page.getByRole('button',{name:'تفاصيل وحجز'}).click();
+  const panel=page.getByTestId('student-selected-skill-panel');
+  await expect(panel).toBeVisible();
+  const category='/category/'+path+'?subject='+sub;
+  await expect(panel.getByRole('link',{name:'فتح موضوع التأسيس'})).toHaveAttribute('href',category+'&tab=skills&topic='+topic);
+  await expect(panel.getByRole('link',{name:'تدريبات المادة'})).toHaveAttribute('href',category+'&tab=questions');
+  await expect(panel.getByRole('link',{name:'اختبارات المادة لإعادة القياس'})).toHaveAttribute('href',category+'&tab=tests');
+  for(const width of [390,820,1440]){
+    await page.setViewportSize({width,height:1000});
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({path:testInfo.outputPath('report-skill-'+width+'.png'),fullPage:true});
+  }
+  const changedOverview=page.waitForResponse(r=>r.url().includes('/api/v1/reports/overview?')&&r.url().includes('subjectId='+other));
+  const changedProgress=page.waitForResponse(r=>r.url().includes('/api/v1/mastery/progress?')&&r.url().includes('subjectId='+other));
+  await page.getByLabel('مادة التقرير').selectOption(other);
+  const scoped=await changedOverview;
+  expect(scoped.status()).toBe(200);
+  expect(new URL(scoped.url()).searchParams.has('skillId')).toBe(false);
+  const empty=await changedProgress;expect(empty.status()).toBe(200);
+  expect((await empty.json()).items??[]).toEqual([]);
+  await expect(page.getByText('لا توجد نتائج في النطاق الحالي.')).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has('skillId')).toBe(false);
+  await page.reload();
+  await expect(page.getByLabel('مادة التقرير')).toHaveValue(other);
+  const invalidPath='00000000-0000-4000-8000-000000009999';
+  const invalidRequests:string[]=[];
+  page.on('request',request=>{
+    const url=new URL(request.url());
+    if((url.pathname.startsWith('/api/v1/reports/')||url.pathname.startsWith('/api/v1/mastery/'))&&url.searchParams.get('pathId')===invalidPath)invalidRequests.push(url.pathname);
+  });
+  await page.goto('/dashboard?tab=reports&pathId='+invalidPath+'&subjectId='+sub+'&skillId=00000000-0000-0000-0000-000000000021');
+  await expect(page.getByText(/المسار أو المادة المطلوبة غير متاحة/)).toBeVisible();
+  await expect(page.getByLabel('مسار التقرير')).toHaveValue('');
+  expect(invalidRequests).toEqual([]);
+  await page.getByLabel('مسار التقرير').selectOption(path);
+  await page.getByLabel('مادة التقرير').selectOption(sub);
+  await page.getByRole('button',{name:'تفاصيل وحجز'}).click();
+  await expect(panel).toBeVisible();
+  await panel.getByRole('link',{name:'فتح موضوع التأسيس'}).click();
+  await expect(page).toHaveURL(category+'&tab=skills&topic='+topic);
+  const dialog=page.getByTestId('foundation-topic-dialog');
+  await dialog.getByRole('button',{name:'التدريبات القصيرة'}).click();
+  await expect(dialog.getByRole('button',{name:'بدء التدريب: تدريب الموضوع التجريبي'})).toBeVisible();
+  expect(errors).toEqual([]);
+  console.log('genuine student reports: three wrong answers correctly measured, custom dates, empty foreign subject, scope persistence and exact foundation practice');
+});
+
+test('prepared quiz resume actual budget and live attempt', async ({ page }) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1', 'requires isolated Go and PostgreSQL');
+  test.setTimeout(600_000);
+  page.setDefaultTimeout(60_000);
+  page.setDefaultNavigationTimeout(120_000);
+  const password = process.env.PREPARED_PASSWORD!;
+  const login = async (email: string) => {
+    await page.context().clearCookies();
+    await page.goto('/login', { waitUntil: 'domcontentloaded' });
+    await page.locator('#smart-login-input').fill(email);
+    await page.locator('#smart-login-password').fill(password);
+    const response = page.waitForResponse(r => r.url().endsWith('/auth/login') && r.request().method() === 'POST');
+    await page.locator('#smart-login-submit').click();
+    expect((await response).status()).toBe(200);
+    await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+  };
+  await login(process.env.PREPARED_ADMIN_EMAIL!);
+  await page.goto('/tests/e2e/fixtures/assessment-save-workflow.html?live=1', { waitUntil: 'domcontentloaded' });
+  await page.getByPlaceholder('مثال: EXAM-TAH-PHYS-01 أو MOCK-QUD-01').fill('LIVE-RESUME');
+  await page.getByPlaceholder('مثال: الاختبار المحاكي الشامل للقدرات العامة — النموذج التجريبي 1').fill('اختبار الاستكمال الجاهز');
+  await page.getByRole('navigation', { name: 'أقسام منشئ الاختبارات' }).getByRole('button', { name: 'الأسئلة', exact: true }).click();
+  await page.getByRole('button', { name: 'إضافة السؤال LIVE-Q' }).click();
+  await page.getByRole('navigation', { name: 'أقسام منشئ الاختبارات' }).getByRole('button', { name: 'الإعدادات', exact: true }).click();
+  await page.locator('label').filter({ hasText: 'الحد الأقصى للمحاولات' }).locator('..').locator('input').fill('2');
+  const published = page.waitForResponse(response => response.url().includes('/publication') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'حفظ ونشر الاختبار الآن' }).click();
+  const publication = await published;
+  expect(publication.status()).toBe(200);
+  const id = (await publication.json()).assessment.id;
+  await page.goto(`/tests/e2e/fixtures/prepared-admin-live.html?assessmentId=${id}`, { waitUntil: 'domcontentloaded' });
+  await page.getByLabel('الجمهور').selectOption('targeted');
+  await page.getByPlaceholder('ابحث باسم الطالب أو بريده').fill('prepared-owner');
+  await page.getByRole('button', { name: 'بحث', exact: true }).click();
+  await page.getByLabel(/prepared-owner@example.invalid/).check();
+  await page.getByRole('button', { name: 'حفظ الإعدادات' }).click();
+  await expect(page.getByText('حُفظت إعدادات الاختبار الجاهز.')).toBeVisible();
+  await page.getByRole('button', { name: 'إتاحة الاختبار' }).click();
+  await expect(page.getByText('الحالة: متاح')).toBeVisible();
+
+  await login(process.env.PREPARED_OWNER_EMAIL!);
+  const [firstList] = await Promise.all([
+    page.waitForResponse(response => response.url().includes('/api/v1/assessments/prepared-available') && response.status() === 200, { timeout: 120_000 }),
+    page.goto('/quiz?mode=prepared', { waitUntil: 'domcontentloaded' }),
+  ]);
+  const fresh = (await firstList.json()).quizzes.find((quiz: { id: string }) => quiz.id === id);
+  expect(fresh?.maxAttempts).toBe(2);
+  expect(fresh?.attemptCount).toBe(0);
+  expect(fresh?.canStart).toBe(true);
+  await expect(page.getByText('المحاولات 0 من 2', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'ابدأ الاختبار', exact: true }).click();
+  await expect(page.getByText('سؤال تجريبي', { exact: true })).toBeVisible();
+
+  const [liveList] = await Promise.all([
+    page.waitForResponse(response => response.url().includes('/api/v1/assessments/prepared-available') && response.status() === 200, { timeout: 120_000 }),
+    page.goto('/quiz?mode=prepared', { waitUntil: 'domcontentloaded' }),
+  ]);
+  const live = (await liveList.json()).quizzes.find((quiz: { id: string }) => quiz.id === id);
+  expect(live?.attemptCount).toBe(1);
+  expect(typeof live?.inProgressAttemptId).toBe('string');
+  expect(live.inProgressAttemptId.length).toBeGreaterThan(0);
+  await expect(page.getByText('المحاولات 1 من 2', { exact: true })).toBeVisible();
+  await expect(page.getByText('لديك محاولة قيد الحل')).toBeVisible();
+  await page.getByRole('link', { name: 'استكمال المحاولة' }).click();
+  await expect(page).toHaveURL(new RegExp(`/assessment-attempts/${live.inProgressAttemptId}`));
+  await expect(page.getByText('سؤال تجريبي', { exact: true })).toBeVisible();
+  console.log('genuine prepared quiz budget: real admin and learner login, remaining budget, live attempt resume');
 });

@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -15,6 +16,7 @@ var (
 	ErrAttemptExpired           = errors.New("assessment attempt expired")
 	ErrAttemptSelectionRequired = errors.New("multiple in-progress attempts require explicit selection")
 	ErrAttemptSubmitted         = errors.New("assessment attempt submitted")
+	ErrAttemptBudgetExhausted   = fmt.Errorf("assessment attempt budget exhausted: %w", ErrConflict)
 	ErrResultUnavailable        = errors.New("assessment result unavailable")
 	ErrInvalidAnswer            = errors.New("invalid assessment answer")
 	ErrHasDependencies          = errors.New("assessment is referenced by active attempts, assignments, or placements")

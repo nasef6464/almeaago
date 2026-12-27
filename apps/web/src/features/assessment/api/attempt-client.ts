@@ -1,4 +1,4 @@
-import { apiErrorText, apiFetch } from '../../../shared/api/http';
+import { apiErrorCode, apiErrorText, apiFetch } from '../../../shared/api/http';
 import type { PracticeFeedbackMode } from './assessment-types';
 import type { CollectionLabel } from '../../questionbank/api/questionbank-client';
 
@@ -190,10 +190,14 @@ export interface ResultDetail {
 
 export class AttemptHttpError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  // Machine-readable server code when the route sends one, so callers can tell
+  // apart failures that share a status (e.g. the attempt budget vs a stale key).
+  readonly code: string;
+  constructor(status: number, message: string, code = '') {
     super(message);
     this.name = 'AttemptHttpError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -207,13 +211,13 @@ async function req<T>(path: string, init: RequestInit = {}) {
     const body = await response.json().catch(() => null);
     // Keep the server message verbatim: attempt expiry/submission flows compare
     // it before displayAttemptError translates it for the learner.
-    throw new AttemptHttpError(response.status, apiErrorText(body) || 'تعذر تنفيذ الطلب');
+    throw new AttemptHttpError(response.status, apiErrorText(body) || 'تعذر تنفيذ الطلب', apiErrorCode(body));
   }
   return response.json() as Promise<T>;
 }
 
 export const attemptClient = {
-  availablePrepared: (signal?: AbortSignal) => req<{ quizzes: Array<{ id: string; title: string; mode: 'saher' | 'central'; subjectName: string; questionCount: number; dueExclusive?: string }> }>('/api/v1/assessments/prepared-available', { signal }),
+  availablePrepared: (signal?: AbortSignal) => req<{ quizzes: Array<{ id: string; title: string; mode: 'saher' | 'central'; subjectName: string; questionCount: number; dueExclusive?: string; attemptCount: number; maxAttempts: number; canStart: boolean; inProgressAttemptId?: string }> }>('/api/v1/assessments/prepared-available', { signal }),
   currentSelf: () => req<{ attempt: Attempt }>('/api/v1/assessment-attempts/self/current'),
   startSelf: (input: { collectionId?:string;collectionSurface?:string;pathId: string; subjectId: string; sectionId: string; skillIds: string[]; difficulty: string; questionType: string; evidenceType: string; questionCount: number; timeLimitMinutes: number; startKey: string }, csrf: string) =>
     req<{ attempt: Attempt }>('/api/v1/assessment-attempts/self', {

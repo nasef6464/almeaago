@@ -17,15 +17,13 @@ export const StudentSelectedSkillPanel: React.FC<StudentSelectedSkillPanelProps>
 }) => {
   const isWeak = skill.mastery < 50;
 
-  const foundationLink = skill.pathId
-    ? `/category/${skill.pathId}?subject=${skill.subjectId || ''}`
-    : '/dashboard?tab=paths';
-
-  const practiceLink = skill.pathId
-    ? `/dashboard?tab=assessments&pathId=${skill.pathId}&subjectId=${skill.subjectId || ''}`
-    : '/dashboard?tab=assessments';
-
-  const recheckLink = `/dashboard?tab=assessments&slot=tests&pathId=${skill.pathId || ''}`;
+  const subjectLink = skill.pathId && skill.subjectId
+    ? `/category/${encodeURIComponent(skill.pathId)}?subject=${encodeURIComponent(skill.subjectId)}`
+    : '';
+  const topicLink = subjectLink && skill.topicId ? `${subjectLink}&tab=skills&topic=${encodeURIComponent(skill.topicId)}` : '';
+  const foundationLink = topicLink || (subjectLink ? `${subjectLink}&tab=skills` : '');
+  const practiceLink = subjectLink ? `${subjectLink}&tab=questions` : '';
+  const recheckLink = subjectLink ? `${subjectLink}&tab=tests` : '';
   const bookParams = new URLSearchParams({
     skillId: skill.skillId || skill.skill,
     skillName: skill.skill,
@@ -80,10 +78,10 @@ export const StudentSelectedSkillPanel: React.FC<StudentSelectedSkillPanelProps>
 
           <div className="mt-2.5 flex flex-wrap gap-2 text-xs font-bold text-gray-600 dark:text-slate-300">
             <span className="rounded-lg bg-white dark:bg-slate-800 px-2.5 py-1 border border-slate-100 dark:border-slate-700">
-              عدد الأدلة: {skill.totalEvidence || skill.attempts || 1} محاولة
+              عدد الأدلة: {skill.totalEvidence}
             </span>
             <span className="rounded-lg bg-white dark:bg-slate-800 px-2.5 py-1 border border-slate-100 dark:border-slate-700">
-              الحالة الإحصائية: {skill.isReliable ? 'مؤكدة' : 'قيد القياس الأولي'}
+              الأدلة: {skill.isReliable ? 'كافية للقياس' : 'قيد القياس الأولي'}
             </span>
             {skill.trend && (
               <span className="rounded-lg bg-white dark:bg-slate-800 px-2.5 py-1 border border-slate-100 dark:border-slate-700">
@@ -93,34 +91,34 @@ export const StudentSelectedSkillPanel: React.FC<StudentSelectedSkillPanelProps>
           </div>
 
           <p className="mt-3 text-xs sm:text-sm leading-7 text-gray-600 dark:text-slate-300">
-            اضغط على أي من الخيارات باليسار للانتقال فوراً إلى درس التأسيس المشروح بالفيديو، أو حل تمرين متخصص لسد هذه الفجوة.
+            {topicLink ? 'افتح موضوع التأسيس المرتبط بالمهارة لاستعراض موارده المتاحة، أو تدريبات واختبارات المادة.' : subjectLink ? 'لا يوجد موضوع تأسيس محدد لهذه المهارة؛ يمكنك استعراض تأسيس وتدريبات المادة واختباراتها.' : 'حدد المسار والمادة في التقرير لعرض مصادر تعلم محددة.'}
           </p>
         </div>
 
         <div className="grid w-full gap-2.5 sm:grid-cols-2 lg:w-auto lg:min-w-[520px]">
-          <Link
+          {foundationLink || recommendation?.lessonLink ? <Link
             to={recommendation?.lessonLink || foundationLink}
             className="flex items-center justify-center gap-2 rounded-2xl bg-white dark:bg-slate-800 p-3.5 text-xs sm:text-sm font-black text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-slate-700 transition shadow-2xs"
           >
             <Video size={17} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <span>شرح التأسيس</span>
-          </Link>
+            <span>{recommendation?.lessonLink ? 'شرح التأسيس' : topicLink ? 'فتح موضوع التأسيس' : 'تأسيس المادة'}</span>
+          </Link> : null}
 
-          <Link
+          {practiceLink || recommendation?.quizLink ? <Link
             to={recommendation?.quizLink || practiceLink}
             className="flex items-center justify-center gap-2 rounded-2xl bg-white dark:bg-slate-800 p-3.5 text-xs sm:text-sm font-black text-amber-700 dark:text-amber-300 border border-amber-100 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-slate-700 transition shadow-2xs"
           >
             <FileText size={17} className="text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>تدريب المهارة</span>
-          </Link>
+            <span>{recommendation?.quizLink ? 'تدريب المهارة' : 'تدريبات المادة'}</span>
+          </Link> : null}
 
-          <Link
+          {recheckLink ? <Link
             to={recheckLink}
             className="flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 p-3.5 text-xs sm:text-sm font-black text-white transition shadow-xs"
           >
             <CheckCircle size={17} className="shrink-0" />
-            <span>إعادة القياس</span>
-          </Link>
+            <span>اختبارات المادة لإعادة القياس</span>
+          </Link> : null}
 
           <Link
             to={bookSessionLink}

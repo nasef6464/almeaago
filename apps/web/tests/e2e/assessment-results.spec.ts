@@ -282,7 +282,7 @@ test('more details opens the skill analysis with subject filters and scoped acti
       allowQuestionReview: false, showAnswers: false, showExplanations: false, showResultsReport: true, analysisMode: 'bank',
       skillAnalysis: { complete: true, items: [
         { ...base, skillId: 'geometry', skillName: 'الهندسة', correctCount: 8, answeredAccuracy: 80, mastery: 80, status: 'strong' },
-        { ...base, skillId: 'fraction', skillName: 'الكسور', correctCount: 5, answeredAccuracy: 50, mastery: 50, status: 'average', sectionName: 'الأعداد', foundationTopics: [{ id: 'fractions', title: 'تأسيس الكسور', isLocked: false }] },
+        { ...base, skillId: 'fraction', skillName: 'الكسور', correctCount: 5, answeredAccuracy: 50, mastery: 50, status: 'average', sectionName: 'الأعداد', foundationTopics: [{ id: 'fractions', title: 'تأسيس الكسور', isLocked: false, hasLesson: true, hasPractice: true, videoLessonId: 'video-fractions' }] },
         { ...base, subjectId: 'science', subjectName: 'العلوم', skillId: 'motion', skillName: 'الحركة', correctCount: 4, answeredAccuracy: 40, mastery: 40 },
         { ...base, subjectId: 'science', subjectName: 'العلوم', skillId: 'energy', skillName: 'الطاقة', correctCount: 6, answeredAccuracy: 60, mastery: 60, status: 'average' },
         { ...base, subjectId: 'science', subjectName: 'العلوم', skillId: 'force', skillName: 'القوة', correctCount: 7, answeredAccuracy: 70, mastery: 70, status: 'average' },
@@ -354,7 +354,7 @@ test('full report links follow-up actions to the verified foundation topic', asy
   const unlinked = followUp.getByRole('article').filter({ has: page.getByRole('heading', { name: 'النسب', exact: true }) });
   await expect(unlinked.getByRole('link', { name: /راجع الشرح|تدريب مناسب|ملف داعم/ })).toHaveCount(0);
   const noResource = followUp.getByRole('article').filter({ has: page.getByRole('heading', { name: 'الجبر', exact: true }) });
-  await expect(noResource.getByRole('link', { name: 'ملف داعم' })).toHaveCount(0);
+  await expect(noResource.getByRole('link', { name: /راجع الشرح|تدريب مناسب|ملف داعم/ })).toHaveCount(0);
   await expect(noResource.getByRole('button', { name: 'شاهد الفيديو' })).toHaveCount(0);
   await expect(noResource.getByText('شرح مرتبط', { exact: true })).toHaveCount(0);
   await expect(noResource.getByText('تدريب قصير', { exact: true })).toHaveCount(0);
@@ -396,4 +396,44 @@ test('legacy or unanswered skill results never produce a weakness recommendation
   const dialog=page.getByRole('dialog',{name:'تحليل المهارات'});
   await expect(dialog.getByText('أدلة محدودة',{exact:true})).toHaveCount(2);
   await expect(dialog.getByText('تحتاج تدريبًا',{exact:true})).toHaveCount(0);
+});
+
+test('skill analysis never sends learners to an empty lesson or practice tab', async ({ page }) => {
+  await auth(page);
+  const skill = { pathId: 'path-1', subjectId: 'math', subjectName: 'الرياضيات', skillId: 'fractions', skillName: 'الكسور', questionCount: 3, answeredCount: 3, answeredAccuracy: 0, correctCount: 0, mastery: 0, status: 'weak' };
+  await page.route('**/api/v1/assessment-attempts/attempt-1/review', route => json(route, { detail: {
+    result: historyItem, assessmentId: 'assessment-1', assessmentVersion: 2, title: 'محاكي كمي', attemptNumber: 1,
+    allowQuestionReview: false, showAnswers: false, showExplanations: false, showResultsReport: true,
+    skillAnalysis: { complete: true, items: [
+      { ...skill, foundationTopics: [
+        { id: 'empty-topic', title: 'موضوع بدون محتوى', isLocked: false },
+        { id: 'locked-topic', title: 'موضوع مقفل', isLocked: true, hasLesson: true, hasPractice: true, videoLessonId: 'never-fetch-locked' },
+        { id: 'lesson-topic', title: 'موضوع شرح', isLocked: false, hasLesson: true, videoLessonId: 'video-fractions' },
+        { id: 'practice-topic', title: 'موضوع تدريب', isLocked: false, hasPractice: true },
+      ] },
+      { ...skill, skillId: 'locked-only', skillName: 'مهارة مقفلة', foundationTopics: [{ id: 'only-locked-topic', title: 'شرح مقفل', isLocked: true, hasLesson: true, hasPractice: true, videoLessonId: 'never-fetch-locked' }] },
+    ] },
+  } }));
+  let lockedRequests = 0;
+  await page.route('**/never-fetch-locked', route => { lockedRequests++; return json(route, {}, 403); });
+  await page.goto('/assessment-results/attempt-1', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'تفاصيل أكثر' }).click();
+  const dialog = page.getByRole('dialog', { name: 'تحليل المهارات' });
+  const unlockedSkill = dialog.getByRole('article').filter({ has: page.getByRole('heading', { name: 'الكسور', exact: true }) });
+  await expect(unlockedSkill.getByRole('link', { name: 'فيديو' })).toHaveAttribute('href', /topic=lesson-topic&content=lessons$/);
+  await expect(unlockedSkill.getByRole('link', { name: 'تدريب' })).toHaveAttribute('href', /topic=practice-topic&content=quizzes$/);
+  const lockedSkill = dialog.getByRole('article').filter({ has: page.getByRole('heading', { name: 'مهارة مقفلة', exact: true }) });
+  await expect(lockedSkill.getByRole('link', { name: /شرح.*🔒/ })).toHaveAttribute('href', /topic=only-locked-topic&content=lessons$/);
+  await page.keyboard.press('Escape');
+  const plan = page.getByRole('heading', { name: 'مسار ما بعد الاختبار' }).locator('..');
+  await expect(plan.getByRole('link', { name: /فتح الشرح/ })).toHaveAttribute('href', /topic=lesson-topic&content=lessons$/);
+  await expect(plan.getByRole('link', { name: /بدء التدريب/ })).toHaveAttribute('href', /topic=practice-topic&content=quizzes$/);
+  await expect(page.locator('a[href*="topic=empty-topic"]')).toHaveCount(0);
+  await expect(page.locator('a[href*="topic=lesson-topic&content=quizzes"]')).toHaveCount(0);
+  await expect(page.locator('a[href*="topic=practice-topic&content=lessons"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'عرض التقرير الكامل' }).click();
+  const lockedFollowUp = page.getByRole('region', { name: 'مهارات تحتاج متابعة' }).getByRole('article').filter({ has: page.getByRole('heading', { name: 'مهارة مقفلة', exact: true }) });
+  await expect(lockedFollowUp.getByRole('button', { name: 'شاهد الفيديو' })).toHaveCount(0);
+  await expect(lockedFollowUp.getByRole('link', { name: /راجع الشرح.*🔒/ })).toBeVisible();
+  expect(lockedRequests).toBe(0);
 });

@@ -255,6 +255,13 @@ INSERT INTO topic_lessons(topic_id,lesson_id,sort_order) VALUES ('00000000-0000-
 	if err != nil {
 		t.Fatal(err)
 	}
+	if os.Getenv("PREPARED_EMPTY_MAPPED_TOPIC") == "1" {
+		// A mapped topic with no approved learning resource must never become a result CTA.
+		if _, err = db.Exec(ctx, `INSERT INTO foundation_topics(id,subject_id,path_id,code,title,sort_order) VALUES ('00000000-0000-0000-0000-000000000019','00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000003','LIVE-EMPTY-TOPIC','موضوع بلا موارد',0);
+INSERT INTO topic_skill_links(topic_id,skill_id,relation_type) VALUES ('00000000-0000-0000-0000-000000000019','00000000-0000-0000-0000-000000000021','primary')`); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if os.Getenv("PREPARED_COURSE_PROGRESS") == "1" {
 		_, err = db.Exec(ctx, `
 INSERT INTO courses(id,path_id,subject_id,title,workflow_status,is_published,is_visible,owner_type) VALUES ('00000000-0000-0000-0000-000000000031','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','دورة تقدم تجريبية','approved',true,true,'platform');

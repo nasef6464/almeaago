@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import type { ResultDetail } from '../../api/attempt-client';
 import { skillDiagnosticAccuracy, skillDiagnosticStatus, skillEvidenceText } from '../../resultSkillEvidence';
 import { resultFoundationPath } from '../../navigation/resultFoundationPath';
+import { resultFoundationResources } from '../../navigation/resultFoundationResources';
 import { AssessmentFollowUpSkills } from '../AssessmentFollowUpSkills';
 import { AssessmentShareScorecard } from '../AssessmentShareScorecard';
 
@@ -32,6 +33,8 @@ export function AssessmentSkillPlanSection({
   onShareGuardianSummary,
   onOpenAnalysis,
 }: AssessmentSkillPlanSectionProps) {
+  const { lesson, practice, support } = resultFoundationResources(weakestSkill);
+  const skillReportURL = weakestSkill ? `/reports?${new URLSearchParams({ pathId: weakestSkill.pathId, subjectId: weakestSkill.subjectId, skillId: weakestSkill.skillId })}` : '/reports';
   return (
     <>
       {detail.showResultsReport && detail.skillAnalysis ? (
@@ -101,22 +104,23 @@ export function AssessmentSkillPlanSection({
                             </div>}
                             {(status === 'weak' || status === 'average') && skill.foundationTopics?.length ? (
                               <div className="mt-3 space-y-3">
-                                {skill.foundationTopics.map((topic) => (
+                                {skill.foundationTopics.filter(topic => skill.pathId && skill.subjectId && (topic.hasLesson || topic.hasPractice || topic.hasSupport)).map((topic) => (
                                   <div key={topic.id} className="rounded-lg border border-slate-100 p-2">
                                     <p className="text-xs font-bold text-gray-600">{topic.title}</p>
                                     <div className="mt-2 flex flex-wrap gap-2">
-                                      <Link
+                                      {topic.hasLesson && <Link
                                         to={resultFoundationPath(skill, topic.id, 'lessons')}
                                         className="rounded-lg border border-indigo-100 bg-indigo-50 px-2.5 py-1.5 text-xs font-black text-indigo-700"
                                       >
                                         شرح التأسيس{topic.isLocked ? ' 🔒' : ''}
-                                      </Link>
-                                      <Link
+                                      </Link>}
+                                      {topic.hasPractice && <Link
                                         to={resultFoundationPath(skill, topic.id, 'quizzes')}
                                         className="rounded-lg border border-amber-100 bg-amber-50 px-2.5 py-1.5 text-xs font-black text-amber-800"
                                       >
-                                        تدريبات الموضوع
-                                      </Link>
+                                        تدريبات الموضوع{topic.isLocked ? ' 🔒' : ''}
+                                      </Link>}
+                                      {topic.hasSupport && <Link to={resultFoundationPath(skill, topic.id, 'support')} className="rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1 text-xs font-black text-slate-700">ملف داعم{topic.isLocked ? ' 🔒' : ''}</Link>}
                                     </div>
                                   </div>
                                 ))}
@@ -141,9 +145,9 @@ export function AssessmentSkillPlanSection({
           </span>
           <h2 className="text-lg font-black text-gray-900">خطة تحسين لمهارة: {weakestSkill.skillName}</h2>
           <p className="mt-1 text-xs font-bold leading-relaxed text-gray-500">
-            {weakestSkill.foundationTopics?.[0]?.hasLesson
+            {lesson
               ? 'ابدأ بشرح قصير لهذه المهارة ثم انتقل للتدريب.'
-              : weakestSkill.foundationTopics?.[0]?.hasPractice
+              : practice
               ? 'ابدأ بتدريب قصير الآن ثم أعد القياس بعده.'
               : 'ابدأ بخطوة صغيرة على المهارة الأضعف ثم أعد الاختبار لاحقًا.'}
           </p>
@@ -166,38 +170,30 @@ export function AssessmentSkillPlanSection({
               </button>
               <Link
                 to={
-                  weakestSkill.foundationTopics?.[0]
-                    ? resultFoundationPath(weakestSkill, weakestSkill.foundationTopics[0].id, 'lessons')
-                    : '/reports'
+                  lesson ? resultFoundationPath(weakestSkill, lesson.id, 'lessons') : skillReportURL
                 }
                 className="min-h-[104px] rounded-2xl border border-indigo-100 bg-white p-3 text-indigo-800"
               >
                 <span className="text-xs font-black">
-                  {weakestSkill.foundationTopics?.[0] ? 'فتح الشرح' : 'فتح التقرير'}
+                  {lesson ? `فتح الشرح${lesson.isLocked ? ' 🔒' : ''}` : 'عرض توصيات المهارة'}
                 </span>
                 <span className="mt-3 block text-sm font-black text-gray-900">افهم المهارة</span>
                 <span className="mt-1 block text-xs font-bold">
-                  ابدأ بشرح {weakestSkill.foundationTopics?.[0]?.title || weakestSkill.skillName}.
+                  {lesson ? `ابدأ بشرح ${lesson.title}.` : 'لا يوجد شرح تأسيس مرتبط حاليًا؛ راجع تقرير المهارة.'}
                 </span>
               </Link>
               <Link
                 to={
-                  weakestSkill.foundationTopics?.[0]
-                    ? resultFoundationPath(weakestSkill, weakestSkill.foundationTopics[0].id, 'quizzes')
-                    : practiceURL
+                  practice ? resultFoundationPath(weakestSkill, practice.id, 'quizzes') : practiceURL || skillReportURL
                 }
                 className="min-h-[104px] rounded-2xl border border-amber-100 bg-white p-3 text-amber-800"
               >
-                <span className="text-xs font-black">بدء التدريب</span>
+                <span className="text-xs font-black">{practice ? `بدء التدريب${practice.isLocked ? ' 🔒' : ''}` : practiceURL ? 'تدريب ذاتي للمهارة' : 'عرض التقرير'}</span>
                 <span className="mt-3 block text-sm font-black text-gray-900">تدرب ثم قِس</span>
-                <span className="mt-1 block text-xs font-bold">تدريب قصير على نفس المهارة.</span>
+                <span className="mt-1 block text-xs font-bold">{practice || practiceURL ? 'تدريب قصير على نفس المهارة.' : 'لا يوجد تدريب مرتبط حاليًا.'}</span>
               </Link>
               <Link
-                to={`/reports?${new URLSearchParams({
-                  pathId: weakestSkill.pathId,
-                  subjectId: weakestSkill.subjectId,
-                  skillId: weakestSkill.skillId,
-                })}`}
+                to={skillReportURL}
                 className="min-h-[104px] rounded-2xl border border-slate-200 bg-white p-3 text-slate-800"
               >
                 <span className="text-xs font-black">فتح التقرير</span>
@@ -226,32 +222,32 @@ export function AssessmentSkillPlanSection({
               </Link>
             </div>
           </div>
-          {weakestSkill.foundationTopics?.[0] && (
+          {(lesson || practice || support) && (
             <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-              <Link
-                to={resultFoundationPath(weakestSkill, weakestSkill.foundationTopics[0].id, 'lessons')}
+              {lesson && <Link
+                to={resultFoundationPath(weakestSkill, lesson.id, 'lessons')}
                 className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 text-indigo-800 hover:bg-indigo-100"
               >
-                <span className="text-xs font-black">فتح الدرس</span>
+                <span className="text-xs font-black">فتح الدرس{lesson.isLocked ? ' 🔒' : ''}</span>
                 <span className="mt-4 block text-sm font-black">ابدأ بالشرح المرتبط</span>
                 <span className="mt-2 block text-xs font-bold leading-5">
-                  يفتح لك موضوع {weakestSkill.foundationTopics[0].title} مباشرة.
+                  يفتح لك موضوع {lesson.title} مباشرة.
                 </span>
-              </Link>
-              <Link
-                to={resultFoundationPath(weakestSkill, weakestSkill.foundationTopics[0].id, 'quizzes')}
+              </Link>}
+              {practice && <Link
+                to={resultFoundationPath(weakestSkill, practice.id, 'quizzes')}
                 className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-amber-800 hover:bg-amber-100"
               >
-                <span className="text-xs font-black">بدء التدريب</span>
+                <span className="text-xs font-black">بدء التدريب{practice.isLocked ? ' 🔒' : ''}</span>
                 <span className="mt-4 block text-sm font-black">حل تدريبًا قصيرًا</span>
                 <span className="mt-2 block text-xs font-bold leading-5">تدريب سريع على نفس المهارة.</span>
-              </Link>
-              {weakestSkill.foundationTopics[0].hasSupport && (
+              </Link>}
+              {support && (
                 <Link
-                  to={resultFoundationPath(weakestSkill, weakestSkill.foundationTopics[0].id, 'support')}
+                  to={resultFoundationPath(weakestSkill, support.id, 'support')}
                   className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-slate-800 hover:bg-slate-100"
                 >
-                  <span className="text-xs font-black">فتح الملف</span>
+                  <span className="text-xs font-black">فتح الملف{support.isLocked ? ' 🔒' : ''}</span>
                   <span className="mt-4 block text-sm font-black">راجع الملف الداعم</span>
                   <span className="mt-2 block text-xs font-bold leading-5">
                     ملف مختصر يساعدك قبل إعادة المحاولة.

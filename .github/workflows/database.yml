@@ -284,6 +284,29 @@ jobs:
           grep -q '^--- PASS: TestPracticeFeedbackHTTPPostgres ' /tmp/assessment-practice-postgres.log
           grep -q '^--- PASS: TestPreparedQuizFullHTTPStartGuards ' /tmp/assessment-practice-postgres.log
 
+      - name: Verify prepared quiz budget and concurrent attempt start contracts
+        env:
+          DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          ASSESSMENT_ATTEMPT_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^Test(PreparedQuizListReportsAttemptBudget|BatchStartConcurrencyPostgres|ResultSkillAnalysisSnapshotPostgres)$' -count=1 -v | tee /tmp/prepared-budget-db.log
+          grep -q '^--- PASS: TestPreparedQuizListReportsAttemptBudget ' /tmp/prepared-budget-db.log
+          grep -q '^--- PASS: TestBatchStartConcurrencyPostgres ' /tmp/prepared-budget-db.log
+          grep -q '^--- PASS: TestResultSkillAnalysisSnapshotPostgres ' /tmp/prepared-budget-db.log
+
+      - name: Verify prepared quiz budget and attempt resume through real browser
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_QUIZ_TEST_FILTER: "prepared quiz resume actual budget and live attempt"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/prepared-budget-browser.log
+          grep -q 'genuine prepared quiz budget: real admin and learner login, remaining budget, live attempt resume' /tmp/prepared-budget-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/prepared-budget-browser.log
+
       - name: Verify practice feedback through real browser and PostgreSQL
         env:
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -406,12 +429,25 @@ jobs:
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
           PREPARED_QUIZ_LIVE_BROWSER: "1"
           PREPARED_SKILL_FOLLOWUP: "1"
+          PREPARED_EMPTY_MAPPED_TOPIC: "1"
           PREPARED_QUIZ_TEST_FILTER: "المهارة الضعيفة ترتبط بموضوع تأسيسها"
         run: |
           set -o pipefail
           go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/assessment-skill-followup.log
           grep -q 'genuine measured skill browser: three wrong answers, scoped recommendations, report and isolation' /tmp/assessment-skill-followup.log
           grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/assessment-skill-followup.log
+
+      - name: Verify student report scope and truthful remedial controls with real browser
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_SKILL_FOLLOWUP: "1"
+          PREPARED_QUIZ_TEST_FILTER: "Student report scope, evidence copy and remedial controls"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/student-reports-controls.log
+          grep -q 'genuine student reports: three wrong answers correctly measured, custom dates, empty foreign subject, scope persistence and exact foundation practice' /tmp/student-reports-controls.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/student-reports-controls.log
 
       - name: Verify published assessment question taxonomy through submission and reports
         env:
