@@ -2,6 +2,7 @@ package assessmenthttp
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -137,4 +138,45 @@ func TestPreparedQuizStageHTTPIsAdminOnlyAndInactive(t *testing.T) {
 	if w := request(http.MethodGet, admin, ""); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(w.Body.String(), `"targetUsers":[{"id":"student-id","name":"اسم","email":"student@example.invalid"}]`) {
 		t.Fatalf("admin read: %d %s", w.Code, w.Body.String())
 	}
+}
+
+// The prepared list is the learner's only start surface, so the response must
+// carry the attempt budget the start endpoint enforces; without it the card
+// offers Start on an exhausted quiz and the learner sees the generic Arabic
+// failure line instead of the real state.
+func TestPreparedQuizListCarriesAttemptBudget(t *testing.T) {
+	repo := &preparedBudgetHTTPRepo{}
+	student := staticAuth{user: identity.User{ID: "student-id", Roles: []identity.Role{identity.RoleStudent}}}
+	w := httptest.NewRecorder()
+	New(app.NewService(repo), student).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/prepared-available", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		Quizzes []struct {
+			ID                  string `json:"id"`
+			AttemptCount        int    `json:"attemptCount"`
+			MaxAttempts         int    `json:"maxAttempts"`
+			CanStart            bool   `json:"canStart"`
+			InProgressAttemptID string `json:"inProgressAttemptId"`
+		} `json:"quizzes"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Quizzes) != 1 {
+		t.Fatalf("quizzes %d", len(body.Quizzes))
+	}
+	card := body.Quizzes[0]
+	if card.AttemptCount != 2 || card.MaxAttempts != 2 || card.CanStart || card.InProgressAttemptID != "" {
+		t.Fatalf("exhausted card: %+v", card)
+	}
+}
+
+type preparedBudgetHTTPRepo struct {
+	app.Repository
+}
+
+func (r *preparedBudgetHTTPRepo) ListPreparedQuizzes(context.Context, string) ([]assessment.PreparedQuizCard, error) {
+	return []assessment.PreparedQuizCard{{ID: "quiz-id", Title: "اختبار", Mode: "saher", QuestionCount: 3, AttemptCount: 2, MaxAttempts: 2, CanStart: false}}, nil
 }

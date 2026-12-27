@@ -51,10 +51,10 @@ CREATE TABLE users(id uuid PRIMARY KEY,name text NOT NULL DEFAULT '',email text 
 CREATE TABLE paths(id uuid PRIMARY KEY,parent_path_id uuid,status text NOT NULL DEFAULT 'active',presentation jsonb NOT NULL DEFAULT '{}'::jsonb);
 CREATE TABLE levels(id uuid PRIMARY KEY,path_id uuid,status text NOT NULL DEFAULT 'active',presentation jsonb NOT NULL DEFAULT '{}'::jsonb);
 CREATE TABLE subjects(id uuid PRIMARY KEY,name text NOT NULL,path_id uuid,level_id uuid,status text NOT NULL DEFAULT 'active',presentation jsonb NOT NULL DEFAULT '{}'::jsonb);
-CREATE TABLE assessment_versions(assessment_id uuid NOT NULL,version int NOT NULL,assessment_kind text NOT NULL,title text NOT NULL,version_status text NOT NULL,subject_id uuid,path_id uuid, PRIMARY KEY(assessment_id,version));
+CREATE TABLE assessment_versions(assessment_id uuid NOT NULL,version int NOT NULL,assessment_kind text NOT NULL,title text NOT NULL,version_status text NOT NULL,subject_id uuid,path_id uuid,max_attempts int NOT NULL DEFAULT 1, PRIMARY KEY(assessment_id,version));
 CREATE TABLE assessment_version_questions(assessment_id uuid NOT NULL,assessment_version int NOT NULL,question_id uuid NOT NULL,question_version int NOT NULL);
 CREATE TABLE question_versions(question_id uuid NOT NULL,version int NOT NULL,PRIMARY KEY(question_id,version));
-CREATE TABLE assessment_attempts(id integer GENERATED ALWAYS AS IDENTITY,assessment_id uuid,assessment_version int,student_id uuid,source text);
+CREATE TABLE assessment_attempts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),assessment_id uuid,assessment_version int,student_id uuid,source text,assignment_id uuid,session_id uuid,placement_id uuid,status text NOT NULL DEFAULT 'in_progress',started_at timestamptz NOT NULL DEFAULT now(),expires_at timestamptz);
 CREATE TABLE assessment_public_attempts(id integer GENERATED ALWAYS AS IDENTITY,assessment_id uuid,assessment_version int);
 INSERT INTO users(id,name,email) VALUES ('00000000-0000-0000-0000-000000000001','admin','admin@example.invalid'),('00000000-0000-0000-0000-000000000002','student','student@example.invalid');
 INSERT INTO assessments(id,current_version,published_version) VALUES ('00000000-0000-0000-0000-000000000003',1,1);

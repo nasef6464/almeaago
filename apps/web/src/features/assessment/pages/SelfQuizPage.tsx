@@ -6,6 +6,7 @@ import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { attemptClient } from '../api/attempt-client';
 import { PreparedQuizList } from '../components/PreparedQuizList';
+import { preparedQuizzesVisibleFor } from '../preparedQuizCard';
 import { SelfQuizSkillPicker } from '../components/SelfQuizSkillPicker';
 
 const emptyTaxonomy: TaxonomyFull = { paths: [], subjects: [], skills: [] };
@@ -18,6 +19,7 @@ export function SelfQuizPage() {
   const [taxonomy, setTaxonomy] = useState<TaxonomyFull>(emptyTaxonomy);
   const [taxonomyError, setTaxonomyError] = useState('');
   const [mode, setMode] = useState(params.get('mode') === 'prepared' ? 'prepared' : params.get('mode') === 'self' || ['skillIds', 'pathId', 'subjectId', 'sectionId', 'questionCount', 'timeLimit', 'difficulty'].some(key => params.has(key)) ? 'self' : 'prepared');
+  const preparedVisible = preparedQuizzesVisibleFor(user);
   const [path, setPath] = useState(params.get('pathId') || '');
   const [subject, setSubject] = useState(params.get('subjectId') || '');
   const [section, setSection] = useState(params.get('sectionId') || '');
@@ -76,6 +78,10 @@ export function SelfQuizPage() {
     if (!id) setCount(value => Math.max(5, value));
   }
 
+  useEffect(() => {
+    if (!loading && !preparedVisible && mode === 'prepared') setMode('self');
+  }, [loading, preparedVisible, mode]);
+
   const start = async () => {
     if (!user || busy || bankBlocked) return;
     if (evidence !== 'assessment' && skills.length === 0) { setError('اختر مهارة واحدة على الأقل للاختبار الموجّه.'); return; }
@@ -112,13 +118,13 @@ export function SelfQuizPage() {
   return <main className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4" dir="rtl">
     <div className="max-w-3xl w-full rounded-2xl bg-white border border-gray-100 shadow-sm p-5 sm:p-7 space-y-5">
       <h1 className="text-center text-2xl sm:text-3xl font-bold text-gray-800">اختبار ساهر</h1>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-gray-100 rounded-xl p-1">
+      {preparedVisible && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-gray-100 rounded-xl p-1">
         <button type="button" onClick={() => setMode('prepared')} className={`py-3 rounded-lg font-bold ${mode === 'prepared' ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-600'}`}>اختبار جاهز</button>
         <button type="button" onClick={() => setMode('self')} className={`py-3 rounded-lg font-bold ${mode === 'self' ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-600'}`}>اختبار ذاتي</button>
-      </div>
+      </div>}
       {(error || (mode === 'self' && taxonomyError)) && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error || taxonomyError}</div>}
       {resumeId && <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"><div><h2 className="font-bold text-amber-900">يوجد تقدم محفوظ</h2><p className="text-sm text-amber-700 mt-1">استكمل الاختبار المحفوظ والوقت المتبقي.</p></div><Link to={`/assessment-attempts/${encodeURIComponent(resumeId)}`} className="rounded-lg bg-amber-600 px-4 py-2 text-center font-bold text-white">استعادة التقدم</Link></div>}
-      {mode === 'prepared' ? <PreparedQuizList /> : <div className="space-y-4">
+      {mode === 'prepared' && preparedVisible ? <PreparedQuizList /> : <div className="space-y-4">
         <p className="text-sm font-bold text-gray-600">اختبار ذاتي بمواصفاتك</p>
         {section && <div className="flex items-center justify-between gap-3 rounded-xl bg-indigo-50 px-4 py-3 text-sm font-bold text-indigo-800"><span>القسم: {taxonomy.sections?.find(item => item.id === section)?.name || 'القسم المحدد'}</span><button type="button" onClick={() => { setSection(''); setSkills([]); }} className="text-xs underline">إزالة تحديد القسم</button></div>}
         {evidence !== 'assessment' && <div className="rounded-2xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm font-bold text-indigo-800">اختبار موجّه للمهارات المحددة؛ تُختار الأسئلة من نفس نطاقها.</div>}
