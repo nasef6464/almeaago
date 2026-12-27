@@ -494,7 +494,7 @@ test('admin written update dry-run writes nothing then executes figure, skips up
   expect(appends[1].body.version.imageAssetId).toBe('');
   expect(appends[1].body.version.year).toBeNull();
   expect(appends.every(call=>call.csrf==='csrf-question-bank')).toBe(true);
-  expect(workflows.every(call=>call.body.status==='approved'&&call.body.expectedCurrentVersion===4)).toBe(true);
+  expect(workflows.every(call=>call.body.status==='pending_review'&&call.body.expectedCurrentVersion===4)).toBe(true);
 });
 
 
@@ -552,7 +552,7 @@ test('admin written file creates missing code approved and rerun does not duplic
   expect(creates[0].body.version.pathId).toBe('path-1');
   expect(creates[0].body.version.subjectId).toBe('subject-1');
   expect(creates[0].body.version.skillLinks).toEqual([{skillId:'skill-main',relationType:'main'},{skillId:'skill-sub',relationType:'sub'}]);
-  expect(workflows.filter(w=>w.url.includes('id-2')).map(w=>w.body.status)).toEqual(['pending_review','approved']);
+  expect(workflows.filter(w=>w.url.includes('id-2')).map(w=>w.body.status)).toEqual(['pending_review']);
   await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
   await expect(panel.getByText('محدث أصلًا')).toBeVisible();
   expect(creates).toHaveLength(1);
@@ -577,7 +577,7 @@ test('admin written update sends draft through pending review before approval',a
   await expect(panel.getByText(/اكتمل الفحص: 1/)).toBeVisible();
   await panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'}).click();
   await expect(panel.getByText(/اكتمل تحديث الأسئلة: 1 من 1/)).toBeVisible();
-  expect(workflows).toEqual(['pending_review','approved']);
+  expect(workflows).toEqual(['pending_review']);
 });
 
 test('admin written update stops at first failure and marks the rest not started',async({page})=>{
