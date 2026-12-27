@@ -102,7 +102,7 @@ function bankSummary(direction: Direction) {
     id: 'question-1', questionCode: 'Q-PR1', currentVersion: 1, workflowStatus: 'approved', ownerType: 'platform',
     ownerId: '', pathId: 'path-1', subjectId: 'subject-1', assignedTeacherId: '', type: 'mcq', difficulty: 'medium',
     examType: '', source: 'manual', year: null, hasImage: false, hasVideo: false, hasExplanation: true,
-    text: mathQuestion(direction).text, mainSkillId: 'skill-main', skillIds: ['skill-main'],
+    text: mathQuestion(direction).text, mainSkillId: 'skill-main', skillIds: ['skill-main', 'skill-sub'],
     updatedAt: '2026-12-20T00:00:00Z', learnerPresentation: presentation(direction),
   };
 }
@@ -116,7 +116,7 @@ function bankDetail(direction: Direction) {
       sourceMeta: { learnerPresentation: presentation(direction), passage: mathQuestion(direction).passage },
       aiContext: {}, voiceExplanation: {}, difficulty: 'medium', examType: '', source: 'manual', year: null, revisionNote: '',
     },
-    options: mathQuestion(direction).options, skillLinks: [{ skillId: 'skill-main', relationType: 'main' }],
+    options: mathQuestion(direction).options, skillLinks: [{ skillId: 'skill-main', relationType: 'main' }, { skillId: 'skill-sub', relationType: 'sub' }],
   };
 }
 
@@ -325,10 +325,13 @@ test('question bank table and review modal honor mathDirection, labels, viewport
   let direction: Direction = 'ltr';
   await page.route('**/api/v1/taxonomy/bootstrap?phase=full', (route) => json(route, taxonomyFullFor(direction)));
   await page.route('**/api/v1/questions/coverage?**', (route) => json(route, {
-    questionsTotal: 1, approved: 1, pendingReview: 0, unlinked: 0, mainSkillCoverage: 1, subSkillCoverage: 0,
-    skills: [{ skillId: 'skill-main', relationType: 'main', questionCount: 1 }], skillPage: 1, skillLimit: 50, skillsHasMore: false,
+    questionsTotal: 1, approved: 1, pendingReview: 0, unlinked: 0, mainSkillCoverage: 1, subSkillCoverage: 1,
+    skills: [{ skillId: 'skill-main', relationType: 'main', questionCount: 1 }, { skillId: 'skill-sub', relationType: 'sub', questionCount: 1 }], skillPage: 1, skillLimit: 50, skillsHasMore: false,
   }));
-  await page.route('**/api/v1/questions?**', (route) => json(route, { items: [bankSummary(direction)], page: 1, limit: 50, hasMore: false }));
+  await page.route('**/api/v1/questions?**', (route) => {
+    const includeOptions = new URL(route.request().url()).searchParams.get('includeOptions') === 'true';
+    return json(route, { items: [{ ...bankSummary(direction), ...(includeOptions ? { options: mathQuestion(direction).options } : {}) }], page: 1, limit: 50, hasMore: false });
+  });
   await page.route('**/api/v1/questions/question-1/staff', (route) => json(route, { question: bankDetail(direction) }));
   await page.goto('/admin-dashboard/questions', { waitUntil: 'domcontentloaded' });
   for (const nextDirection of DIRECTIONS) {
@@ -373,8 +376,8 @@ test('existing staff review edits hint and AI context in one guarded revision wi
   const posts: unknown[] = [];
   let workflowCalls = 0;
   await page.route('**/api/v1/taxonomy/bootstrap?**', (route) => json(route, taxonomyFull));
-  await page.route('**/api/v1/questions/coverage?**', (route) => json(route, { questionsTotal: 1, approved: 1, pendingReview: 0, unlinked: 0, mainSkillCoverage: 1, subSkillCoverage: 0, skills: [], skillPage: 1, skillLimit: 50, skillsHasMore: false }));
-  await page.route('**/api/v1/questions?**', (route) => json(route, { items: [{ ...bankSummary('rtl'), currentVersion: current.currentVersion, workflowStatus: current.workflowStatus }], page: 1, limit: 50, hasMore: false }));
+  await page.route('**/api/v1/questions/coverage?**', (route) => json(route, { questionsTotal: 1, approved: 1, pendingReview: 0, unlinked: 0, mainSkillCoverage: 1, subSkillCoverage: 1, skills: [], skillPage: 1, skillLimit: 50, skillsHasMore: false }));
+  await page.route('**/api/v1/questions?**', (route) => json(route, { items: [{ ...bankSummary('rtl'), options: current.options, currentVersion: current.currentVersion, workflowStatus: current.workflowStatus }], page: 1, limit: 50, hasMore: false }));
   await page.route('**/api/v1/questions/question-1/staff', (route) => json(route, { question: current }));
   await page.route('**/api/v1/questions/question-1/workflow', (route) => { workflowCalls += 1; return json(route, {}, 500); });
   await page.route('**/api/v1/questions/question-1/versions', (route) => {
@@ -426,8 +429,8 @@ test('existing staff review stops on a stale hint and AI-context append', async 
   const detail = bankDetail('rtl');
   let posts = 0;
   await page.route('**/api/v1/taxonomy/bootstrap?**', (route) => json(route, taxonomyFull));
-  await page.route('**/api/v1/questions/coverage?**', (route) => json(route, { questionsTotal: 1, approved: 1, pendingReview: 0, unlinked: 0, mainSkillCoverage: 1, subSkillCoverage: 0, skills: [], skillPage: 1, skillLimit: 50, skillsHasMore: false }));
-  await page.route('**/api/v1/questions?**', (route) => json(route, { items: [bankSummary('rtl')], page: 1, limit: 50, hasMore: false }));
+  await page.route('**/api/v1/questions/coverage?**', (route) => json(route, { questionsTotal: 1, approved: 1, pendingReview: 0, unlinked: 0, mainSkillCoverage: 1, subSkillCoverage: 1, skills: [], skillPage: 1, skillLimit: 50, skillsHasMore: false }));
+  await page.route('**/api/v1/questions?**', (route) => json(route, { items: [{ ...bankSummary('rtl'), options: detail.options }], page: 1, limit: 50, hasMore: false }));
   await page.route('**/api/v1/questions/question-1/staff', (route) => json(route, { question: detail }));
   await page.route('**/api/v1/questions/question-1/versions', (route) => { posts += 1; return json(route, { message: 'Conflict' }, 409); });
   await page.goto('/admin-dashboard/questions', { waitUntil: 'domcontentloaded' });
@@ -503,9 +506,10 @@ test('staff repairs legacy plain textual AI context with explicit warning and ca
   let current = { ...detail, version: { ...detail.version, aiContext: legacy } };
   const posts: unknown[] = [];
   await page.route('**/api/v1/taxonomy/bootstrap?**', route => json(route,taxonomyFull));
-  await page.route('**/api/v1/questions/coverage?**', route => json(route,{questionsTotal:1,approved:1,pendingReview:0,unlinked:0,mainSkillCoverage:1,subSkillCoverage:0,skills:[],skillPage:1,skillLimit:50,skillsHasMore:false}));
-  await page.route('**/api/v1/questions?**', route => json(route,{items:[bankSummary('rtl')],page:1,limit:50,hasMore:false}));
+  await page.route('**/api/v1/questions/coverage?**', route => json(route,{questionsTotal:1,approved:1,pendingReview:0,unlinked:0,mainSkillCoverage:1,subSkillCoverage:1,skills:[],skillPage:1,skillLimit:50,skillsHasMore:false}));
+  await page.route('**/api/v1/questions?**', route => json(route,{items:[{...bankSummary('rtl'),options:current.options}],page:1,limit:50,hasMore:false}));
   await page.route('**/api/v1/questions/question-1/staff',route=>json(route,{question:current}));
+  await page.route('**/api/v1/questions/duplicate-stem-preflight', route => json(route, { warnings: [] }));
   await page.route('**/api/v1/questions/question-1/versions',route=>{
     const body=route.request().postDataJSON();posts.push(body);
     current={...current,currentVersion:2,workflowStatus:'pending_review',version:{...body.version,version:2}};
