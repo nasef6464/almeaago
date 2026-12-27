@@ -112,7 +112,7 @@ func TestStudyPlanCompletionReadAfterWritePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, table := range []string{"lesson_progress", "lesson_video_progress"} {
+	for _, table := range []string{"lesson_progress", "lesson_video_progress", "reward_event_outbox"} {
 		if _, err = db.Exec(ctx, "CREATE TEMP TABLE "+table+" (LIKE public."+table+" INCLUDING ALL)"); err != nil {
 			t.Fatalf("migrated %s shape unavailable: %v", table, err)
 		}
@@ -123,6 +123,13 @@ func TestStudyPlanCompletionReadAfterWritePostgres(t *testing.T) {
 	const lesson = "00000000-0000-0000-0000-000000000503"
 	const course = "00000000-0000-0000-0000-000000000504"
 	const otherCourse = "00000000-0000-0000-0000-000000000505"
+	// Completion validates the actual lesson and its checkpoint definition before writing.
+	if _, err = db.Exec(ctx, "CREATE TEMP TABLE lessons (id uuid PRIMARY KEY, lesson_type text NOT NULL, content_text text NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, "INSERT INTO lessons VALUES ($1::uuid, 'video', 'ordinary')", lesson); err != nil {
+		t.Fatal(err)
+	}
 	repo := New(db)
 	if _, err = repo.GetLessonProgress(ctx, student, lesson, learning.LessonProgressCourse, course, ""); !errors.Is(err, learning.ErrNotFound) {
 		t.Fatalf("unstarted lesson must not create progress: %v", err)
