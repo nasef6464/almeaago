@@ -227,3 +227,41 @@ test('new written presentation uses taxonomy independently of explicit math dire
     assert.deepEqual(presentation.optionLabels, expected);
   }
 });
+
+test('written correctIndex requires an actual integer number, not coercible null, blank, boolean or string', () => {
+  for (const value of [null, false, true, '', ' ', '0', 1.5, -1, 4]) {
+    const parsed = parseWrittenQuestionUpdates(JSON.stringify([{ ...item, correctIndex: value }]), ['q03.png']);
+    assert.match(parsed.errors.join(' '), /الإجابة/, String(value));
+  }
+  for (const value of [0, 1, 2, 3]) {
+    const parsed = parseWrittenQuestionUpdates(JSON.stringify([{ ...item, correctIndex: value }]), ['q03.png']);
+    assert.equal(parsed.errors.length, 0);
+    assert.equal(parsed.items[0].correctIndex, value);
+  }
+});
+
+test('entry gate preserves authored math, values, descriptive text and metadata with artwork; exact copied description only warns', () => {
+  const texts = ['المثلث الأكبر', '$\\operatorname{distance}(A,B)$', '5 centimeters', 'A و B'];
+  const fig = (n: number) => ({ file: `figures/q03-opt-${n}.svg`, alt: `رسم ${n}`, description: n === 1 ? texts[0] : `وصف ${n}` });
+  const input={...item, options:texts.map((text,i)=>({text,figure:fig(i+1)})),aiContext:{...item.aiContext,optionTexts:texts}};
+  const parsed=parseWrittenQuestionUpdates(JSON.stringify([input]),['q03.png','q03-opt-1.png','q03-opt-2.png','q03-opt-3.png','q03-opt-4.png']);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.items[0].options.map(option=>option.text),texts);
+  assert.equal(parsed.items[0].options[0].figure?.description,texts[0]);
+  assert.equal(parsed.warnings?.length,1);
+});
+test('entry gate accepts a figure batch whose option texts are values and expressions', () => {
+  const fig = (n: number) => ({ file: `figures/q03-opt-${n}.svg`, alt: `رسم ${n}`, description: `وصف ${n}` });
+  const texts = ['5 cm', 'x', 'x=5', 'π'];
+  const batch = {
+    ...item,
+    options: texts.map((text, i) => ({ text, figure: fig(i + 1) })),
+    aiContext: { ...item.aiContext, optionTexts: texts },
+  };
+  const parsed = parseWrittenQuestionUpdates(
+    JSON.stringify([batch]),
+    ['q03.png', 'q03-opt-1.png', 'q03-opt-2.png', 'q03-opt-3.png', 'q03-opt-4.png'],
+  );
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.items.length, 1);
+});

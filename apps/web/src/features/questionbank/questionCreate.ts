@@ -37,4 +37,5 @@ export type QuestionCreateState = {
   subSkillId: string;
   correctOptionIndex: number;
   options: string[];
+  optionAssetIds: string[];
 };

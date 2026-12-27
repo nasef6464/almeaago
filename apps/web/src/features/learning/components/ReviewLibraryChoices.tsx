@@ -1,7 +1,7 @@
 import { CheckCircle2 } from 'lucide-react';
 import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionLabels, showOptionText } from '../../../shared/questionPresentation';
+import { optionLabel, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
 import type { ReviewQuestion } from '../api/review-mastery-client';
 import { ChoiceArtwork } from './ChoiceArtwork';
 
@@ -30,7 +30,7 @@ export function ReviewLibraryChoices({ question, hasImages, showAnswer, onZoom }
           }`}>
             <div className="min-w-0">
               {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
-              {showText ? <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={presentation?.mathDirection} /> : null}
+              {showText ? <QuestionRichContent className="choice-fit-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.assetId), showLabels)} mathDirection={presentation?.mathDirection} /> : null}
               {revealCorrect ? <span className="mr-2 inline-flex items-center gap-1 text-xs"><CheckCircle2 size={14} />الإجابة الصحيحة</span> : null}
             </div>
             {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} onZoom={onZoom} /> : null}

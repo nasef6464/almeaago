@@ -74,6 +74,14 @@ export function ImportReport({ result }: { result: ImportResult }) {
           ))}
         </ul>
       )}
+      {result.warningsUnavailable && <p role="status" className="mt-3 text-amber-950">لم يكتمل فحص تكرار النص في البنك. راجع الأسئلة يدويًا؛ هذا التنبيه لا يمنع الاستيراد.</p>}
+      {Boolean(result.warnings?.length) && (
+        <ul aria-label="تنبيهات تكرار النص" className="mt-3 list-disc space-y-2 ps-5 text-amber-950">
+          {result.warnings?.map(warning => (
+            <li key={warning.index}>العنصر {warning.index + 1}: {warning.existing && 'له نص مطابق في بنك الأسئلة. '}{warning.withinBatch && 'له نص مطابق في الدفعة. '}راجع الاختيارات والرسم قبل الاستيراد؛ التنبيه لا يمنع الحفظ.</li>
+          ))}
+        </ul>
+      )}
       {result.conflicts.length > 0 && (
         <ul aria-label="الأسئلة المتعارضة" className="mt-3 list-disc space-y-2 ps-5 text-amber-950">
           {result.conflicts.map((conflict) => (

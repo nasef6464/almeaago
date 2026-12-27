@@ -300,6 +300,12 @@ func (s *ImportService) Import(ctx context.Context, actor identity.User, input I
 		return question.ImportResult{}, err
 	}
 	if input.DryRun {
+		stems := make([]question.StemDuplicateInput, len(commands))
+		for i, command := range commands {
+			stems[i] = question.StemDuplicateInput{PathID: strings.ToLower(command.Create.PathID), SubjectID: strings.ToLower(command.Create.SubjectID), Text: command.Create.Version.TextContent}
+		}
+		duplicateRepository, _ := s.repo.(StemDuplicateRepository)
+		result.Warnings, result.WarningsUnavailable = stemWarnings(ctx, duplicateRepository, stems, "")
 		result.Status = "PASS"
 		result.Mode = "DRY_RUN"
 		if err := s.repo.SaveImportPreflight(

@@ -115,3 +115,21 @@ func TestBuildQuestionPromptIsolatesPromptInjectionAsQuestionData(t *testing.T) 
 		t.Fatalf("prompt leaked answer-key metadata: %s", prompt)
 	}
 }
+
+func TestReviewAIContextPartsOmitsUnclassifiedHistoricalScalars(t *testing.T) {
+	q := reviewQuestion()
+	for _, value := range []any{"PRIVATE_SENTINEL textual researcher notes", true, 12, []any{"PRIVATE_SENTINEL"}, `{"reviewerNotes":"PRIVATE_SENTINEL"}`, `["PRIVATE_SENTINEL"]`, ""} {
+		q.AIContext = encodeAIContext(t, value)
+		if got := reviewAIContextParts(q.AIContext, "", "", ""); len(got) != 0 {
+			t.Fatalf("unclassified historical context must not be forwarded: %T", value)
+		}
+		prompt := buildQuestionPrompt(reviewCard(), q, ai.QuestionAssistInput{HelpLevel: ai.HelpSteps})
+		if strings.Contains(prompt, "PRIVATE_SENTINEL") {
+			t.Fatal("unclassified historical context leaked in question data")
+		}
+	}
+	q.AIContext = encodeAIContext(t, map[string]string{"readableText": "staff approved readable text"})
+	if prompt := buildQuestionPrompt(reviewCard(), q, ai.QuestionAssistInput{HelpLevel: ai.HelpSteps}); !strings.Contains(prompt, "staff approved readable text") {
+		t.Fatal("canonical staff approved text must remain supported")
+	}
+}

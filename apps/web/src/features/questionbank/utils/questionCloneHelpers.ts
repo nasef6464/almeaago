@@ -72,6 +72,7 @@ export function buildClonedCreateState(
     correctOptionIndex:
       v.correctOptionIndex != null && v.correctOptionIndex >= 0 ? v.correctOptionIndex : 0,
     options: paddedOptions,
+    optionAssetIds: Array.from({ length: 4 }, (_, index) => q.options[index]?.assetId ?? ''),
   };
 }
 

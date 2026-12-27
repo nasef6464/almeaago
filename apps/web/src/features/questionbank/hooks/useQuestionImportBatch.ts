@@ -18,6 +18,8 @@ import {
   type BankSimilarityMeta,
 } from '../utils/questionImportBatchHelpers';
 import type { ImportPendingKind } from './useQuestionImportUpload';
+import { confirmAuthoringMathWarnings, inspectAuthoringMath } from '../utils/questionAuthoringMathWarnings';
+import type { MathAuthoringFieldWarning } from '../../../lib/questionMathAuthoring';
 import {
   applyQuestionPresentationDefaultsToImportItems,
   type QuestionPresentationPreset,
@@ -64,6 +66,7 @@ export function useQuestionImportBatch({
 }: UseQuestionImportBatchOptions) {
   const [allowRepeatedImages, setAllowRepeatedImages] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [mathWarnings, setMathWarnings] = useState<MathAuthoringFieldWarning[]>([]);
   const [batchDetails, setBatchDetails] = useState<ImportBatchDetails | null>(null);
   const [error, setError] = useState('');
   const [reviewedKeys, setReviewedKeys] = useState<Record<string, boolean>>({});
@@ -95,6 +98,7 @@ export function useQuestionImportBatch({
   const canImport = result?.status === 'PASS' && result.mode === 'DRY_RUN';
   const clearReport = () => {
     setResult(null);
+    setMathWarnings([]);
     setError('');
   };
 
@@ -293,16 +297,23 @@ export function useQuestionImportBatch({
   async function submit(dryRun: boolean, verified?: {snapshot:string;isCurrent:()=>boolean}) {
     if (verified && !verified.isCurrent()) return;
     if (pending || (!dryRun && !canImport)) return;
-    clearReport();
-    if (!batchId.trim()) return setError('أدخل معرف دفعة الاستيراد.');
+    if (!batchId.trim()) { clearReport(); return setError('أدخل معرف دفعة الاستيراد.'); }
     let items: unknown[];
     try {
       const parsed: unknown = JSON.parse(text);
       if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 100) throw new Error();
       items = applyQuestionPresentationDefaultsToImportItems(parsed, defaultPresentation);
     } catch {
+      clearReport();
       return setError('أدخل قائمة بصيغة JSON تحتوي على سؤال واحد إلى 100 سؤال.');
     }
+    const warnings = inspectAuthoringMath(items.map(item => item !== null && typeof item === 'object' && 'version' in item ? item.version : {}));
+    if (!dryRun && !confirmAuthoringMathWarnings(warnings)) {
+      setMathWarnings(warnings);
+      return;
+    }
+    clearReport();
+    setMathWarnings(warnings);
     setPending(dryRun ? 'check' : 'write');
     try {
       const csrf=await requireCsrf();
@@ -330,7 +341,7 @@ export function useQuestionImportBatch({
   }
 
   return {
-    allowRepeatedImages, setAllowRepeatedImages, result, batchDetails, error, setError,
+    allowRepeatedImages, setAllowRepeatedImages, result, batchDetails, mathWarnings, error, setError,
     reviewedKeys, setReviewedKeys, expandedEditorIdx, setExpandedEditorIdx,
     bulkDifficulty, setBulkDifficulty, bulkMainSkillId, setBulkMainSkillId,
     bankCandidates, bankSimilarityChecked, bankSimilarityError, bankSimilarityMeta,

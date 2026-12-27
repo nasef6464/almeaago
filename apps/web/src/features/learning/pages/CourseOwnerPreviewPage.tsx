@@ -4,9 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { userFacingError } from '../../../shared/api/http';
+import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
+import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
+import { ChoiceArtwork } from '../components/ChoiceArtwork';
+import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayout';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
-import { optionLabel, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+import { assessmentOptionLabel, showOptionLabels, showOptionText, stripDuplicateOptionLabel, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { contentClient } from '../../content/api/content-client';
 import type { CourseDetail, CourseModule, LessonDetail } from '../../content/api/content-types';
 import { parseCoursePresentation } from '../../content/utils/courseEditorHelpers';
@@ -61,6 +65,45 @@ function parseVideoBody(contentText: string): {
   }
 }
 
+function InteractiveQuestionPreview({ question, index }: { question: ReturnType<typeof parseVideoBody>['questions'][number]; index: number }) {
+  const [zoom, setZoom] = useState<string | null>(null);
+  const embedded = Boolean(question.optionsEmbeddedInImage);
+  const presentation = question.learnerPresentation;
+  const hasImages = !embedded && Boolean(question.optionAssetIds?.some(Boolean));
+  const options = question.options.map((text, optionIndex) => ({ index: optionIndex, text }));
+  return (
+    <fieldset className="min-w-0 rounded-xl border border-indigo-100 bg-white p-3">
+      <legend className="px-1 text-xs font-black text-indigo-700">سؤال {index + 1} — عند {question.timestamp} ثانية (معاينة قراءة فقط)</legend>
+      {!embedded && question.passage ? <QuestionRichContent as="div" value={question.passage} mathDirection={presentation?.mathDirection} className="mb-2 rounded-lg bg-slate-50 p-2 text-xs font-bold leading-7 text-slate-600" /> : null}
+      <QuestionStemLayout
+        text={!embedded ? <QuestionRichContent as="div" value={question.text} mathDirection={presentation?.mathDirection} className="mb-2 text-sm font-bold text-slate-900" /> : null}
+        figure={question.imageAssetId ? <QuestionAssetImage assetId={question.imageAssetId} alt={question.imageAlt || 'صورة السؤال'} onZoom={setZoom} /> : null}
+      />
+      <AutomaticChoiceGrid className="gap-1.5" count={options.length} hasImages={hasImages}
+        separatesStemArtwork={hasImages && Boolean(question.imageAssetId)}
+        changeKey={JSON.stringify([question.id, options, question.optionAssetIds, presentation])}>
+        {options.map(option => {
+          const label = assessmentOptionLabel(undefined, { learnerPresentation: presentation, optionsEmbeddedInImage: embedded, options }, option, option.index);
+          const labelsVisible = showOptionLabels(presentation, embedded);
+          const hasArtwork = !embedded && Boolean(question.optionAssetIds?.[option.index]);
+          const visibleText = stripDuplicateOptionLabel(option.text, label, hasArtwork, labelsVisible);
+          return (
+            <div key={option.index} className={`min-w-0 rounded-lg border border-slate-100 px-2 py-1.5 text-sm text-slate-700 ${hasImages ? 'choice-artwork-tile' : ''}`}>
+              <label className="flex min-w-0 items-center gap-2">
+                <input type="radio" name={`preview-${question.id}`} aria-label={label} disabled />
+                {labelsVisible ? <span className="shrink-0">{label}</span> : null}
+                {!embedded && showOptionText(presentation, false) && visibleText ? <QuestionRichContent className="choice-fit-text" value={visibleText} mathDirection={presentation?.mathDirection} /> : null}
+              </label>
+              {hasImages ? <ChoiceArtwork asset={question.optionAssetIds?.[option.index]} alt={`صورة الخيار ${label}`} onZoom={setZoom} /> : null}
+            </div>
+          );
+        })}
+      </AutomaticChoiceGrid>
+      <QuestionImageZoomModal imageUrl={zoom} onClose={() => setZoom(null)} />
+    </fieldset>
+  );
+}
+
 function LessonContent({ lesson }: { lesson: LessonDetail }) {
   const video = lesson.type === 'video' ? parseVideoBody(lesson.contentText) : null;
   const textHtml = useMemo(() => DOMPurify.sanitize(video ? video.text || '' : lesson.contentText || ''), [lesson, video]);
@@ -73,19 +116,7 @@ function LessonContent({ lesson }: { lesson: LessonDetail }) {
         {video?.questions.length ? (
           <div className="space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4">
             <h4 className="font-black text-indigo-900">الأسئلة التفاعلية داخل الفيديو ({video.questions.length})</h4>
-            {video.questions.map((question, index) => (
-              <fieldset key={question.id} disabled className="rounded-xl border border-indigo-100 bg-white p-3">
-                <legend className="px-1 text-xs font-black text-indigo-700">سؤال {index + 1} — عند {question.timestamp} ثانية (معاينة قراءة فقط)</legend>
-                {question.imageAssetId && <QuestionAssetImage assetId={question.imageAssetId} alt={question.imageAlt || 'صورة السؤال'} />}
-                {!question.optionsEmbeddedInImage && question.passage ? (
-                  <QuestionRichContent as="div" value={question.passage} mathDirection={question.learnerPresentation?.mathDirection} className="mb-2 rounded-lg bg-slate-50 p-2 text-xs font-bold leading-7 text-slate-600" />
-                ) : null}
-                {!question.optionsEmbeddedInImage && <QuestionRichContent as="div" value={question.text} mathDirection={question.learnerPresentation?.mathDirection} className="mb-2 text-sm font-bold text-slate-900" />}
-                <div className="grid gap-1.5">
-                  {question.options.map((option, optionIndex) => <label key={optionIndex} className="flex items-center gap-2 rounded-lg border border-slate-100 px-2 py-1.5 text-sm text-slate-700"><input type="radio" name={`preview-${question.id}`} disabled /><span>{optionLabel(optionIndex, question.learnerPresentation, question.optionsEmbeddedInImage ? option : undefined, Boolean(question.optionsEmbeddedInImage && question.options.some(o => /^[a-d]$/i.test(o.trim()))))}</span>{!question.optionsEmbeddedInImage && <QuestionRichContent value={option} mathDirection={question.learnerPresentation?.mathDirection} />}{!question.optionsEmbeddedInImage && question.optionAssetIds?.[optionIndex] && <QuestionAssetImage assetId={question.optionAssetIds[optionIndex]} alt="صورة الخيار" />}</label>)}
-                </div>
-              </fieldset>
-            ))}
+            {video.questions.map((question, index) => <InteractiveQuestionPreview key={question.id} question={question} index={index} />)}
           </div>
         ) : null}
       </div>
@@ -170,7 +201,7 @@ export function CourseOwnerPreviewPage() {
         </aside>
         <section className="min-w-0 rounded-3xl border bg-white p-5 shadow-sm">
           {selected ? (
-            <><div className="mb-4 border-b pb-3"><div className="flex flex-wrap items-center gap-2"><h2 className="text-xl font-black text-slate-900">{selected.title}</h2>{selected.isLocked ? <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-800">مقفل للطالب</span> : null}<span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600">{selected.type === 'video' ? 'فيديو' : selected.type === 'text' || selected.type === 'assignment' ? 'نص / مقال' : selected.type}</span></div>{selected.description ? <p className="mt-2 text-sm text-slate-600">{selected.description}</p> : null}</div><LessonContent lesson={selected} /></>
+            <><div className="mb-4 border-b pb-3"><div className="flex flex-wrap items-center gap-2"><h2 className="text-xl font-black text-slate-900">{selected.title}</h2>{selected.isLocked ? <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-800">مقفل للطالب</span> : null}<span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600">{selected.type === 'video' ? 'فيديو' : selected.type === 'text' || selected.type === 'assignment' ? 'نص / مقال' : selected.type}</span></div>{selected.description ? <p className="mt-2 text-sm text-slate-600">{selected.description}</p> : null}</div><LessonContent key={selected.id} lesson={selected} /></>
           ) : <p className="p-8 text-center text-sm font-bold text-slate-500">اختر درسًا من الفهرس لعرض محتواه.</p>}
         </section>
       </div>

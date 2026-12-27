@@ -27,6 +27,7 @@ import {
   buildFactoryTaxonomySnapshotId,
   formatFactoryIssues,
 } from '../utils/factoryContract';
+import { QuestionAuthoringMathWarnings } from './QuestionAuthoringMathWarnings';
 import type { BookImportHandoff } from '../utils/questionBookHandoff';
 import { questionCodePrefix } from '../utils/questionFactoryKit';
 
@@ -425,6 +426,7 @@ function QuestionImportPanelInner({
         onRollbackBatch={() => void batch.rollbackBatch()}
       />
 
+      <QuestionAuthoringMathWarnings warnings={batch.mathWarnings} />
       {batch.parsedItems.length > 0 ? (
         <QuestionImportItemReview
           parsedItems={batch.parsedItems}

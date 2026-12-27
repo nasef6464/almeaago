@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { QuestionBankRequestError, questionBankClient, type QuestionDetail } from '../api/questionbank-client';
-import { QuestionAIContextFields, readQuestionAIContext } from './QuestionAIContextFields';
+import { QuestionAIContextFields, legacyQuestionAIContextText, readQuestionAIContext } from './QuestionAIContextFields';
 import { useRichQuestionFields } from '../hooks/useRichQuestionFields';
 import { MathPhysicsToolbar } from './MathPhysicsToolbar';
 import { optionLabel } from '../../../shared/questionPresentation';
 import { userFacingError } from '../../../shared/api/http';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { prepareDraftStemFigure } from '../utils/prepareDraftStemFigure';
+import { checkQuestionAuthoringSave } from '../utils/questionAuthoringSaveCheck';
 
 interface QuestionContentEditorProps {
   question: QuestionDetail;
   isAdmin: boolean;
   getCsrf: () => Promise<string>;
-  onUpdated: (question: QuestionDetail) => void;
+  onUpdated: (question: QuestionDetail, warning?: string) => void;
 }
 
 type EditField = 'text' | 'explanation' | 'hint' | 'solvingStrategy' | `option-${number}`;
@@ -23,11 +24,18 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
   const [text, setText] = useState(v.text || '');
   const originalOptions = question.options || [];
   const [options, setOptions] = useState<string[]>(() => originalOptions.length ? originalOptions.map((option) => option.text) : ['', '', '', '']);
+  const [optionAssetIds, setOptionAssetIds] = useState(() => (originalOptions.length ? originalOptions.map(option => option.assetId) : ['', '', '', '']));
+  const [removeStem, setRemoveStem] = useState(false);
+  const [optionUploading, setOptionUploading] = useState(false);
+  const [failedOption, setFailedOption] = useState<number | null>(null);
   const [correctIndex, setCorrectIndex] = useState<number | null>(v.correctOptionIndex ?? null);
   const [explanation, setExplanation] = useState(v.explanation || '');
   const [hint, setHint] = useState(v.hint || '');
   const [solvingStrategy, setSolvingStrategy] = useState(v.solvingStrategy || '');
-  const initialAIContext = readQuestionAIContext(v.aiContext);
+  const legacyAIText = legacyQuestionAIContextText(v.aiContext);
+  const [acceptedLegacyText, setAcceptedLegacyText] = useState<string | undefined>();
+  const initialAIContext = legacyAIText !== undefined && acceptedLegacyText === legacyAIText
+    ? { readableText: legacyAIText } : readQuestionAIContext(v.aiContext);
   const [aiEdits, setAIEdits] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const [versionConflict, setVersionConflict] = useState(false);
@@ -39,9 +47,14 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
   const [loadedPreviewUrl, setLoadedPreviewUrl] = useState('');
   const [previewConfirmed, setPreviewConfirmed] = useState(false);
   const saving = useRef(false);
+  const active = useRef(true);
+  const draftSignature = JSON.stringify([text, options, optionAssetIds, correctIndex, explanation, hint, solvingStrategy, aiEdits, acceptedLegacyText, removeStem]);
+  const latestDraft = useRef({ draftSignature, candidate, open });
+  latestDraft.current = { draftSignature, candidate, open };
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const canReplaceStem = isAdmin && question.ownerType === 'platform' &&
-    ['approved', 'pending_review', 'rejected'].includes(question.workflowStatus);
-  const saveBlocked = !initialAIContext || busy || preparing || versionConflict || Boolean(fileError) ||
+    ['approved', 'pending_review', 'rejected', 'draft'].includes(question.workflowStatus);
+  const saveBlocked = !initialAIContext || busy || preparing || optionUploading || failedOption !== null || versionConflict || Boolean(fileError) ||
     Boolean(candidate && (!previewConfirmed || !previewUrl || previewUrl !== loadedPreviewUrl));
 
   useEffect(() => {
@@ -61,6 +74,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
 
   async function chooseStem(file: File) {
     clearCandidate();
+    setRemoveStem(false);
     setMessage('');
     setPreparing(true);
     try {
@@ -69,6 +83,25 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
       setFileError(userFacingError(error, 'تعذر تجهيز صورة السؤال.'));
     } finally {
       setPreparing(false);
+    }
+  }
+
+  async function uploadOption(index: number, file: File) {
+    if (!canReplaceStem || busy || preparing || optionUploading || versionConflict || (failedOption !== null && failedOption !== index)) return;
+    setOptionUploading(true);
+    setMessage('');
+    try {
+      const bytes = await prepareDraftStemFigure(file);
+      const csrf = await getCsrf();
+      const id = await questionBankClient.uploadDraftStemFigure(question.id, question.currentVersion, bytes, csrf);
+      setOptionAssetIds(previous => previous.map((asset, i) => i === index ? id : asset));
+      setFailedOption(previous => previous === index ? null : previous);
+    } catch (error) {
+      if (error instanceof QuestionBankRequestError && error.status === 409) setVersionConflict(true);
+      setFailedOption(index);
+      setMessage(userFacingError(error, 'تعذر رفع صورة الخيار.'));
+    } finally {
+      setOptionUploading(false);
     }
   }
 
@@ -100,8 +133,16 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
   async function save() {
     if (saveBlocked || saving.current) return;
     const isEssay = v.type === 'essay';
-    const nextOptions = (originalOptions.length ? options : isEssay ? [] : options.filter((option) => option.trim()))
-      .map((option, index) => ({ text: option, assetId: originalOptions[index]?.assetId ?? '' }));
+    const nextOptions = (isEssay ? [] : options.map((option, index) => ({ text: option, assetId: optionAssetIds[index] ?? '' })))
+      .filter(option => originalOptions.length || option.text.trim() || option.assetId);
+    if (!v.optionsEmbeddedInImage && !(question.learnerPresentation?.showOptionLabels && question.learnerPresentation?.showOptionText === false) && nextOptions.some(option => !option.text.trim() && !option.assetId)) {
+      setMessage('أضف نصاً أو صورة لكل خيار قبل الحفظ.');
+      return;
+    }
+    if (removeStem && (v.optionsEmbeddedInImage || !text.trim())) {
+      setMessage('اكتب نص السؤال قبل إزالة الصورة. لا يمكن إزالة صورة الخيارات المضمنة.');
+      return;
+    }
 
     if (originalOptions.some((option, index) => option.index !== index)) {
       setMessage('تعذر الحفظ لأن ترتيب الخيارات الحالي لا يمكن الاحتفاظ به.');
@@ -119,9 +160,17 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
     setMessage('');
     try {
       const csrf = await getCsrf();
+      const isCurrent = () => active.current && latestDraft.current.open && latestDraft.current.draftSignature === draftSignature && latestDraft.current.candidate === candidate;
+      const check = await checkQuestionAuthoringSave({
+        version: {pathId:question.pathId, subjectId:question.subjectId, text, explanation, hint, solvingStrategy, sourceMeta:v.sourceMeta, options:nextOptions},
+        csrf, excludeQuestionId:question.id, checkStem:text.trim() !== (v.text || '').trim(), isCurrent,
+        lookup:(items,token,signal)=>questionBankClient.duplicateStemPreflight(items,token,signal), confirm:message=>window.confirm(message),
+      });
+      if (!check.accepted) { if (active.current) setMessage(check.notice); return; }
       const imageAssetId = candidate
         ? await questionBankClient.uploadDraftStemFigure(question.id, question.currentVersion, candidate.bytes, csrf)
-        : v.imageAssetId;
+        : removeStem ? '' : v.imageAssetId;
+      if (!isCurrent()) { if (active.current) setMessage('تغيّر السؤال أثناء الفحص؛ أعد المراجعة قبل الحفظ.'); return; }
       const response = await questionBankClient.appendVersion(
         question.id,
         question.currentVersion,
@@ -131,7 +180,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
           type: v.type,
           text,
           imageAssetId,
-          imageAlt: v.imageAlt,
+          imageAlt: removeStem ? '' : v.imageAlt,
           optionsEmbeddedInImage: v.optionsEmbeddedInImage,
           correctOptionIndex: isEssay ? null : correctIndex,
           explanation,
@@ -151,7 +200,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
         },
         csrf,
       );
-      onUpdated(response.question);
+      onUpdated(response.question,check.notice);
       setOpen(false);
     } catch (error) {
       const conflict = error instanceof QuestionBankRequestError && error.status === 409;
@@ -170,10 +219,19 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
       <button
         type="button"
         onClick={() => {
-          if (open) clearCandidate();
+          if (open) {
+            clearCandidate();
+            setFailedOption(null);
+            setRemoveStem(false);
+            setOptionAssetIds(originalOptions.length ? originalOptions.map(option => option.assetId) : ['', '', '', '']);
+            if (legacyAIText !== undefined) {
+              setAcceptedLegacyText(undefined);
+              setAIEdits({});
+            }
+          }
           setOpen((prev) => !prev);
         }}
-        disabled={busy || preparing}
+        disabled={busy || preparing || optionUploading}
         className="font-black text-amber-900 cursor-pointer"
       >
         {open ? 'إغلاق محرر نص السؤال والمعادلات' : 'تعديل نص السؤال والمعادلات والخيارات'}
@@ -194,7 +252,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
                 id={`stem-replacement-${question.id}`}
                 type="file"
                 accept="image/webp,image/png,image/jpeg,.webp,.png,.jpg,.jpeg"
-                disabled={busy || preparing}
+                disabled={busy || preparing || optionUploading}
                 onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
                   event.currentTarget.value = '';
@@ -202,6 +260,12 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
                 }}
                 className="block max-w-full text-xs"
               />
+              {!v.optionsEmbeddedInImage && (v.imageAssetId || v.imageUrl) && !candidate ? (
+                <button type="button" disabled={busy || preparing || optionUploading} onClick={() => setRemoveStem(previous => !previous)} className="text-rose-700 font-bold underline">
+                  {removeStem ? 'تراجع عن إزالة صورة السؤال' : 'إزالة صورة السؤال الحالية'}
+                </button>
+              ) : null}
+              {removeStem ? <p role="status">ستُزال الصورة من الإصدار الجديد فقط.</p> : null}
               {preparing ? <p role="status">جارٍ تجهيز الصورة للمعاينة…</p> : null}
               {fileError ? <p role="alert" className="text-rose-700">{fileError}</p> : null}
               {candidate || fileError ? (
@@ -217,7 +281,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
             previewOptions={v.type === 'essay' ? [] : options}
             previewExplanation={explanation}
             previewPresentation={question.learnerPresentation}
-            previewChoiceAssetIds={originalOptions.map((option) => option.assetId)}
+            previewChoiceAssetIds={optionAssetIds}
             previewOptionsEmbedded={v.optionsEmbeddedInImage}
             previewPersistedOptionCount={originalOptions.length}
             previewRequired={Boolean(candidate)}
@@ -233,7 +297,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
                   onError={() => setFileError('تعذر عرض الصورة البديلة. اختر صورة أخرى.')}
                 />
               </figure>
-            ) : !candidate && (v.imageUrl || v.imageAssetId) ? (
+            ) : !candidate && !removeStem && (v.imageUrl || v.imageAssetId) ? (
               <QuestionAssetImage assetId={v.imageUrl || v.imageAssetId} alt={v.imageAlt || 'صورة السؤال الحالية'} />
             ) : null}
             previewFooter={candidate ? (
@@ -249,7 +313,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
             ) : null}
           />
 
-          <fieldset disabled={busy} className="min-w-0 space-y-3" onChangeCapture={() => setPreviewConfirmed(false)}>
+          <fieldset disabled={busy || preparing || optionUploading} className="min-w-0 space-y-3" onChangeCapture={() => setPreviewConfirmed(false)}>
             <textarea
               aria-label="تعديل نص السؤال"
               dir="auto"
@@ -265,7 +329,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
             {v.type !== 'essay' ? (
               <div className="grid gap-2 sm:grid-cols-2">
                 {options.map((opt, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
+                  <div key={idx} className="space-y-1"><div className="flex items-center gap-2">
                     <span className="text-xs font-black text-slate-600">{optionLabel(idx, question.learnerPresentation)}</span>
                     <input
                       aria-label={`تعديل الخيار ${idx + 1}`}
@@ -286,6 +350,19 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
                       aria-label={`تحديد الخيار ${idx + 1} كإجابة صحيحة`}
                       className="accent-emerald-600"
                     />
+                  </div>
+                  {canReplaceStem && !v.optionsEmbeddedInImage ? (
+                    <div className="space-y-1">
+                      {optionAssetIds[idx] ? <QuestionAssetImage assetId={optionAssetIds[idx]} alt={`صورة الخيار ${idx + 1}`} className="max-h-24 max-w-full object-contain" /> : null}
+                      <input type="file" aria-label={`تعديل صورة الخيار ${idx + 1}`} accept="image/webp,image/png,image/jpeg" disabled={failedOption !== null && failedOption !== idx} onChange={event => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = '';
+                        if (file) void uploadOption(idx, file);
+                      }} className="block max-w-full text-xs" />
+                      {failedOption === idx ? <button type="button" onClick={() => { setFailedOption(null); setMessage(''); }} className="text-indigo-700 text-xs underline">إلغاء محاولة رفع صورة الخيار {idx + 1}</button> : null}
+                      {optionAssetIds[idx] ? <button type="button" onClick={() => { setOptionAssetIds(previous => previous.map((id, index) => index === idx ? '' : id)); if (failedOption === idx) { setFailedOption(null); setMessage(''); } }} className="text-rose-700 text-xs underline">إزالة صورة الخيار {idx + 1}</button> : null}
+                    </div>
+                  ) : null}
                   </div>
                 ))}
               </div>
@@ -329,11 +406,26 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
             placeholder="استراتيجية الحل السريع..."
           />
 
+          {legacyAIText !== undefined ? (
+            <div className="space-y-2 rounded-xl border border-amber-300 bg-white p-3 text-xs text-amber-900">
+              <p role="status">وجدنا سياق نصي قديم غير مصنّف. لا يُرسل إلى المساعد. راجع النص بالكامل، ولا توافق إذا تضمن إجابات أو مفاتيح أو بيانات خاصة.</p>
+              <pre data-testid="legacy-ai-context-preview" dir="auto" className="max-h-44 overflow-auto whitespace-pre-wrap break-words rounded bg-slate-50 p-2">{legacyAIText}</pre>
+              <label className="flex items-start gap-2 font-semibold">
+                <input type="checkbox" checked={acceptedLegacyText === legacyAIText} onChange={(event) => {
+                  setAcceptedLegacyText(event.target.checked ? legacyAIText : undefined);
+                  setAIEdits({});
+                }} />
+                أوافق على تحويل النص بعد مراجعته إلى النص المقروء الذي يمكن للمساعد استخدامه في الإصدار الجديد.
+              </label>
+            </div>
+          ) : null}
           {initialAIContext ? (
             <QuestionAIContextFields initial={{ ...initialAIContext, ...aiEdits }}
               onChange={(key, value) => setAIEdits((previous) => ({ ...previous, [key]: value }))} />
           ) : (
-            <p role="alert" className="text-xs text-rose-700">تعذر قراءة سياق الذكاء الاصطناعي الحالي دون فقدان بياناته. لم يُسمح بالحفظ.</p>
+            <p role="alert" className="text-xs text-rose-700">{legacyAIText !== undefined
+              ? 'لن يُسمح بالحفظ حتى مراجعة النص والموافقة صراحةً على تحويله.'
+              : 'تعذر قراءة سياق الذكاء الاصطناعي الحالي بأمان دون فقدان بياناته. لم يُسمح بالحفظ.'}</p>
           )}
           </fieldset>
 

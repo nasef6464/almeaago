@@ -23,6 +23,15 @@ export function readQuestionAIContext(value: unknown): Record<string, unknown> |
   return value == null ? {} : record(value);
 }
 
+// Unclassified historical text is never a canonical context until staff
+// explicitly reviews it. Reject encoded/fenced/quoted structured material.
+export function legacyQuestionAIContextText(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || /^[{\["'“”‘’<`]/u.test(trimmed) || /(?:```|~~~|["'][^"'\n]+["']\s*:)/u.test(trimmed)) return undefined;
+  return value;
+}
+
 const stringValue = (value: unknown) => typeof value === 'string' ? value : '';
 const areaStyle = 'w-full rounded-lg border bg-white p-2 text-sm leading-relaxed';
 

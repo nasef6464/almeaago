@@ -44,6 +44,7 @@ export interface WrittenQuestionUpdate {
 export interface WrittenQuestionParseResult {
   items: WrittenQuestionUpdate[];
   errors: string[];
+  warnings?: string[];
 }
 
 const objectValue = (value: unknown): Record<string, unknown> | null =>
@@ -79,6 +80,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
   }
 
   const errors: string[] = [];
+  const warnings: string[] = [];
   const items: WrittenQuestionUpdate[] = [];
   const seenCodes = new Set<string>();
 
@@ -130,13 +132,18 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
     if (options.length !== 4 || options.some((option) => !option.text && !option.figure)) {
       errors.push(`${label}: يلزم أربعة اختيارات، وكل اختيار له نص أو رسم على الأقل.`);
     }
+    options.forEach((option, index) => {
+      if (option.figure && option.text && option.text === option.figure.description) {
+        warnings.push(`${label}: الخيار ${index + 1} يكرر وصف الرسم في نص الخيار. راجع المقصود؛ الوصف يبقى بيانات مستقلة والنص يُحفظ كما هو.`);
+      }
+    });
     const mathDirection = mathDirectionOf(row.mathDirection);
     // Presentation carries one math direction per question; an option
     // direction that differs would be silently lost, so reject it loudly.
     if (options.some((option) => option.mathDirection && option.mathDirection !== mathDirection)) {
       errors.push(`${label}: اتجاه رياضيات الاختيار يجب أن يطابق اتجاه رياضيات السؤال.`);
     }
-    const correctIndex = Number(row.correctIndex);
+    const correctIndex = typeof row.correctIndex === 'number' ? row.correctIndex : Number.NaN;
     if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex > 3) {
       errors.push(`${label}: مؤشر الإجابة الصحيحة يجب أن يكون من 0 إلى 3.`);
     }
@@ -232,7 +239,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
     });
   });
 
-  return { items: errors.length ? [] : items, errors };
+  return { items: errors.length ? [] : items, errors, warnings };
 }
 
 type CurrentQuestionShape = Pick<QuestionDetail, 'workflowStatus' | 'options'> & {

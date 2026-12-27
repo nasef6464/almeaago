@@ -16,6 +16,7 @@ import {
 import { useQuestionBankBulkActions } from './useQuestionBankBulkActions';
 import { useQuestionMediaUpload } from './useQuestionMediaUpload';
 import { useQuestionWorkflowActions } from './useQuestionWorkflowActions';
+import { checkQuestionAuthoringSave } from '../utils/questionAuthoringSaveCheck';
 
 interface CoverageState {
   questionsTotal: number;
@@ -67,6 +68,10 @@ export function useQuestionBankMutations({
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [create, setCreate] = useState<QuestionCreateState>(createEmptyQuestionState);
+  const active = useRef(true);
+  const latestCreate = useRef({ create, showCreate });
+  latestCreate.current = { create, showCreate };
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const createCollections = useQuestionCollections(
     isAdmin ? create.pathId : '',
     create.subjectId,
@@ -94,6 +99,8 @@ export function useQuestionBankMutations({
     setNotice,
     getCsrfToken,
     questionCode: create.questionCode,
+    scopeKey: JSON.stringify([create.questionCode.trim(), create.pathId, create.subjectId, create.type]),
+    isAdmin,
     setCreate,
   });
 
@@ -173,18 +180,18 @@ export function useQuestionBankMutations({
   }
 
   async function cloneToBuilder(row: QuestionSummary) {
-    await run(
+    if (pending === 'media' || pending === 'create' || mediaUpload.isOptionUploading()) return null;
+    return run(
       'clone-builder-' + row.id,
       async () => {
         const q = (await questionBankClient.get(row.id)).question;
-        mediaUpload.setMediaAsset(null);
-        mediaUpload.setMediaFile(null);
-        mediaUpload.setImagePreviewUrl(q.version.imageUrl || '');
-        setCreate((prev) => buildClonedCreateState(q, row, prev));
+        mediaUpload.resetPrivateMedia();
+        setCreate((prev) => ({ ...buildClonedCreateState(q, row, prev), imageAssetId: '', imageAlt: '', optionsEmbeddedInImage: false, showOptionText: true, optionAssetIds: ['', '', '', ''] }));
         setShowCreate(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        return true;
       },
-      'تم فتح نسخة من السؤال في المنشئ الموحد — يمكنك تغيير المسار أو المادة وحفظه.',
+      'تم فتح نسخة نصية من السؤال. أعد رفع صورة الرأس والخيارات المستقلة قبل الحفظ.',
     );
   }
 
@@ -276,6 +283,9 @@ export function useQuestionBankMutations({
   }
 
   async function createQuestion(keepOpen = false, keepMediaAndPassage = false) {
+    if (pending === 'media' || mediaUpload.isOptionUploading() || mediaUpload.failedOptionUpload !== null) return setError('أعد رفع صورة الخيار أو ألغ محاولة الرفع قبل الحفظ.');
+    const reservationId = isAdmin ? mediaUpload.creationReservationId() : '';
+    if (isAdmin && (create.imageAssetId || create.optionAssetIds.some(Boolean)) && !reservationId) return setError('حجز الصور غير صالح. أعد تجهيز الصور قبل الحفظ.');
     const built = buildQuestionCreatePayload({
       create,
       hasPendingMediaFile: Boolean(mediaUpload.mediaFile),
@@ -287,18 +297,28 @@ export function useQuestionBankMutations({
     await run(
       'create',
       async (csrf) => {
-        const result = await questionBankClient.create(built.payload, csrf);
+        const isCurrent = () => active.current && latestCreate.current.showCreate && latestCreate.current.create === create;
+        const check = await checkQuestionAuthoringSave({ version: built.payload.version, csrf, isCurrent,
+          lookup: (items, token, signal) => questionBankClient.duplicateStemPreflight(items, token, signal),
+          confirm: (message) => window.confirm(message),
+        });
+        if (!check.accepted) { if (active.current) setNotice(check.notice); return; }
+        if (!isCurrent() || (reservationId && mediaUpload.creationReservationId() !== reservationId)) {
+          if (active.current) setError('تغيّر السؤال أو انتهى حجز الوسائط. أعد الفحص قبل الحفظ.'); return;
+        }
+        const result = await questionBankClient.create({ ...built.payload, ...(reservationId ? { creationReservationId: reservationId } : {}) }, csrf);
         setDetail(result.question);
         setShowCreate(keepOpen);
-        if (!(keepOpen && keepMediaAndPassage)) {
+        if (isAdmin) mediaUpload.resetPrivateMedia();
+        else if (!(keepOpen && keepMediaAndPassage)) {
           mediaUpload.setMediaAsset(null);
           mediaUpload.setMediaFile(null);
           mediaUpload.setImagePreviewUrl('');
         }
         setCreate((prev) => buildNextQuestionCreateState(prev, keepOpen, keepMediaAndPassage));
         setReload((x) => x + 1);
+        setNotice(['تم إنشاء السؤال كمسودة بإصدار أول.', check.notice].filter(Boolean).join(' '));
       },
-      'تم إنشاء السؤال كمسودة بإصدار أول. تم حفظ السؤال الجديد كمسودة معتمدة.',
     );
   }
 

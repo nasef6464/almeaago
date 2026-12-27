@@ -133,6 +133,69 @@ test('editing presentation creates a version without discarding question content
   expect(payload.version.options).toEqual(detail().options.map(({text,assetId})=>({text,assetId})));
 });
 
+
+test('review phone preview simulates a phone on a wide screen', async ({page})=>{
+  await page.setViewportSize({width:1440,height:1000});
+  await auth(page,admin); await mockBase(page);
+  const stem = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#eef2ff"/><circle cx="150" cy="100" r="60" fill="none" stroke="#3730a3" stroke-width="4"/></svg>');
+  const question = {
+    ...detail('pending_review'),
+    version:{...detail().version, text:'ما ناتج ٢ + ٢؟', imageAssetId:'', imageUrl:stem, correctOptionIndex:1},
+    options:['٣٠٠ سم','٤٠٠ سم','٥٠٠ سم','٦٠٠ سم'].map((text,index)=>({index,text,assetId:''})),
+  };
+  await page.route('**/api/v1/questions/question-1/staff',r=>json(r,{question}));
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('button',{name:'فتح',exact:true}).first().click();
+  await expect(page.getByText('معاينة كما يراها الطالب')).toBeVisible();
+  const pendingCaption=page.getByText('صورة النسخة الحالية (غير معتمدة):',{exact:true});
+  await expect(pendingCaption).toBeVisible();
+  await expect(page.getByText('صورة السؤال المعتمدة:',{exact:true})).toHaveCount(0);
+  const preview = page.locator('[data-preview-width]');
+  await expect(preview.getByText('صورة النسخة الحالية (غير معتمدة):')).toHaveCount(0);
+  const stemImage=preview.locator('.learner-stem-figure img');
+  await expect(stemImage).toHaveCount(1);
+  await expect.poll(()=>stemImage.evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(300);
+  await stemImage.click();
+  await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toHaveCount(0);
+  const stemLayout = preview.locator('.learner-stem-layout');
+  const grid = preview.locator('.automatic-choice-grid');
+  const columns = () => grid.evaluate(el=>getComputedStyle(el).getPropertyValue('--automatic-choice-columns').trim());
+  const stemBoxes = () => stemLayout.evaluate(el=>{
+    const text = el.querySelector('.learner-stem-text')!.getBoundingClientRect();
+    const figure = el.querySelector('.learner-stem-figure')!.getBoundingClientRect();
+    return {direction:getComputedStyle(el).flexDirection, textY:text.y, figureY:figure.y, figureWidth:figure.width};
+  });
+  // Wide preview on the desktop screen: figure beside the text, short text
+  // choices in one row of four.
+  await expect(preview).toHaveAttribute('data-preview-width','wide');
+  await expect.poll(columns).toBe('4');
+  const wide = await stemBoxes();
+  expect(wide.direction).toBe('row');
+  expect(Math.abs(wide.figureY - wide.textY)).toBeLessThan(40);
+  // Phone preview in the same wide viewport must stack like a real phone:
+  // figure below the text and text choices by container width (two columns),
+  // not by the 1440px viewport.
+  await page.getByRole('button',{name:'جوال',exact:true}).click();
+  await expect(preview).toHaveAttribute('data-preview-width','phone');
+  const frameWidth = await preview.evaluate(el=>el.getBoundingClientRect().width);
+  expect(frameWidth).toBeLessThanOrEqual(390);
+  await expect.poll(columns).toBe('2');
+  const phone = await stemBoxes();
+  expect(phone.direction).toBe('column');
+  expect(phone.figureY).toBeGreaterThan(phone.textY);
+  const tiles = await grid.locator(':scope > div').evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y)};}));
+  expect(tiles).toHaveLength(4);
+  expect(tiles[0].y).toBe(tiles[1].y);
+  expect(tiles[2].y).toBeGreaterThan(tiles[0].y);
+  expect(tiles[2].y).toBe(tiles[3].y);
+  // Back to wide restores the desktop layout.
+  await page.getByRole('button',{name:'كمبيوتر',exact:true}).click();
+  await expect.poll(columns).toBe('4');
+  expect((await stemBoxes()).direction).toBe('row');
+});
+
 for(const width of [390,820,1440]){
   test(`authoring answer parity remaps sparse choices at ${width}px`,async({page})=>{
     await page.setViewportSize({width,height:width===390?844:1180});
@@ -174,61 +237,57 @@ test('authoring answer parity rejects a blank selected answer and preserves draf
 });
 
 for(const type of ['mcq','true_false'] as const){
-test(`authoring answer parity preserves embedded image answer positions for ${type}`,async({page})=>{
-  let payload!: QuestionWritePayload;
-  const asset={id:'10000000-0000-4000-8000-000000000006',publicUrl:'https://cdn.example.test/embedded.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:'active',verifiedAt:'2026-11-01T00:00:00Z'};
-  await page.route('**/api/v1/media/uploads/presign',r=>json(r,{
-    asset:{...asset,status:'pending_upload'},uploadRequired:true,
-    upload:{url:'https://upload.example.test/embedded',headers:{'Content-Type':'image/webp'},expiresAt:'2026-11-01T01:00:00Z'},
-  }));
-  await page.route('https://upload.example.test/embedded',r=>r.fulfill({status:200,body:''}));
-  await page.route(`**/api/v1/media/uploads/${asset.id}/complete`,r=>json(r,{asset}));
-  await page.route('**/api/v1/questions',r=>{
-    payload=r.request().postDataJSON();return json(r,{question:detail()},201);
-  });
+test(`fresh ${type} manual authoring exposes independent choices, not combined images`,async({page})=>{
   await openAnswerDraft(page);
   await page.getByLabel('نوع السؤال الجديد').selectOption(type);
-  await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'embedded.webp',mimeType:'image/webp',buffer:Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')});
-  await page.getByRole('button',{name:'رفع وتحقق'}).click();
-  await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
-  await page.getByLabel('الاختيارات وقيمها داخل صورة السؤال').check();
-  await page.getByLabel('نص الخيار 2').fill('قيمة ب');
-  if(type==='mcq')await page.getByLabel('نص الخيار 4').fill('قيمة د');
-  await page.getByLabel(`الإجابة الصحيحة ${type==='mcq'?4:2}`).check();
-  await page.getByRole('button',{name:'حفظ السؤال كمسودة'}).click();
-  await expect(page.getByText('تم إنشاء السؤال كمسودة بإصدار أول.')).toBeVisible();
-  expect(payload.version.optionsEmbeddedInImage).toBe(true);
-  expect(payload.version.imageAssetId).toBe(asset.id);
-  const texts=type==='mcq'?['','قيمة ب','','قيمة د']:['','قيمة ب'];
-  expect(payload.version.options).toEqual(texts.map(text=>({text,assetId:''})));
-  expect(payload.version.aiContext.optionTexts).toBeUndefined();
-  expect(payload.version.sourceMeta.learnerPresentation).toMatchObject({optionLabelStyle:'arabic',showOptionLabels:true,showOptionText:false});
-  expect(payload.version.correctOptionIndex).toBe(type==='mcq'?3:1);
+  await expect(page.getByLabel('الاختيارات وقيمها داخل صورة السؤال')).toHaveCount(0);
+  await expect(page.getByLabel('ملف صورة الخيار 1')).toBeVisible();
 });
 }
 
+test('cloning combined legacy artwork creates only a text draft and never reuses prior image IDs', async ({page}) => {
+  await auth(page,admin); await mockBase(page);
+  const legacy={...detail('approved'),version:{...detail().version,text:'',optionsEmbeddedInImage:true,imageAssetId:'legacy-image'},options:[{index:0,text:'',assetId:'legacy-option-a'},{index:1,text:'',assetId:'legacy-option-b'}]};
+  await page.route('**/api/v1/questions/question-1/staff',r=>json(r,{question:legacy}));
+  let creates=0;
+  await page.route('**/api/v1/questions',r=>{creates++;return json(r,{},500);});
+  await page.goto('/admin-dashboard/questions');
+  await page.getByTitle('فتح نسخة في المنشئ الموحد (لنقلها لمادة أخرى)').click();
+  await expect(page.getByLabel('الاختيارات وقيمها داخل صورة السؤال')).toHaveCount(0);
+  await expect(page.getByTestId('question-image-upload').getByRole('img')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:/إزالة صورة الخيار/})).toHaveCount(0);
+  await page.getByRole('button',{name:'حفظ السؤال كمسودة'}).click();
+  await expect(page.getByText('يلزم خياران على الأقل.')).toBeVisible();
+  expect(creates).toBe(0);
+});
+
 test('admin desktop creates a canonical question with direct media upload and no destructive delete',async({page})=>{
   await auth(page,admin);await mockBase(page);
-  let presignCsrf='',completeCsrf='',createCsrf='',uploadPut=false;
+  let reserveCsrf='',uploadCsrf='',createCsrf='';
   let verified=true;
-  let presignBody: {kind:string; mimeType:string; sizeBytes:number; sha256:string}|null=null;
+  const reserved='11111111-2222-4333-8444-555555555555';
+  const assetID='22222222-3333-4444-8555-666666666666';
   let uploadedBytes:Buffer|null=null;
+  let uploadHash='';
+  let publicUploads=0;
   let createBody!: QuestionWritePayload;
-
-  await page.route('**/api/v1/media/uploads/presign',async r=>{
-    presignCsrf=r.request().headers()['x-csrf-token']||'';
-    presignBody=r.request().postDataJSON();
-    return json(r,{asset:{id:'asset-new',publicUrl:'https://cdn.example.test/q.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:'pending_upload',verifiedAt:null},uploadRequired:true,upload:{url:'https://upload.example.test/object',headers:{'Content-Type':'image/webp'},expiresAt:'2026-09-27T11:00:00Z'}});
+  await page.route('**/api/v1/questions/create-reservations',r=>{
+    reserveCsrf=r.request().headers()['x-csrf-token']||'';
+    expect(r.request().postDataJSON()).toEqual({questionCode:'Q-NEW'});
+    return json(r,{reservation:{id:reserved,questionCode:'Q-NEW',expiresAt:'2099-01-01T00:00:00Z'}},201);
   });
-  await page.route('https://upload.example.test/object',r=>{uploadPut=r.request().method()==='PUT';uploadedBytes=r.request().postDataBuffer();return r.fulfill({status:200,body:''})});
-  await page.route('**/api/v1/media/uploads/asset-new/complete',r=>{
-    completeCsrf=r.request().headers()['x-csrf-token']||'';
-    return json(r,{asset:{id:'asset-new',publicUrl:'https://cdn.example.test/q.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:verified?'active':'pending_upload',verifiedAt:verified?'2026-09-27T10:05:00Z':null}});
+  await page.route('**/api/v1/media/uploads/presign',r=>{publicUploads++;return json(r,{message:'public forbidden'},403);});
+  await page.route(`**/api/v1/media/question-figures/${reserved}/1`,r=>{
+    uploadCsrf=r.request().headers()['x-csrf-token']||'';
+    expect(r.request().method()).toBe('PUT');
+    uploadedBytes=r.request().postDataBuffer();
+    uploadHash=r.request().headers()['x-content-sha256'];
+    return json(r,{asset:{id:assetID,publicUrl:`/api/v1/media/question-figures/${assetID}`,mimeType:'image/webp',sizeBytes:uploadedBytes?.length,sha256:uploadHash,status:verified?'active':'pending_upload',verifiedAt:verified?'2026-09-27T10:05:00Z':null}});
   });
   await page.route('**/api/v1/questions',async r=>{
     createCsrf=r.request().headers()['x-csrf-token']||'';
     createBody=r.request().postDataJSON();
-    return json(r,{question:{...detail(),id:'question-new',questionCode:'Q-NEW',version:{...detail().version,imageAssetId:'asset-new'}}},201);
+    return json(r,{question:{...detail(),id:'question-new',questionCode:'Q-NEW',version:{...detail().version,imageAssetId:assetID}}},201);
   });
 
   await page.setViewportSize({width:1440,height:1000});
@@ -268,23 +327,20 @@ test('admin desktop creates a canonical question with direct media upload and no
   const webp=Buffer.from(uploadedBytes??[]);
   expect(webp.subarray(0,4).toString('ascii')).toBe('RIFF');
   expect(webp.subarray(8,12).toString('ascii')).toBe('WEBP');
-  expect(presignBody).toMatchObject({
-    kind:'question_image',mimeType:'image/webp',sizeBytes:webp.length,
-    sha256:createHash('sha256').update(webp).digest('hex'),
-  });
+  expect(uploadHash).toBe(createHash('sha256').update(webp).digest('hex'));
 
   verified=false;
   const save=page.getByRole('button',{name:'حفظ السؤال كمسودة'});
-  await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'replacement.webp',mimeType:'image/webp',buffer:Buffer.from([4,3,2,1])});
+  await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:Buffer.from(pngBase64,'base64')});
   await expect(save).toBeDisabled();
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
-  await expect(page.getByText('لم يكتمل التحقق من الصورة. أعد محاولة الرفع.')).toBeVisible();
+  await expect(page.getByText('تعذر التحقق من ملف الصورة المرفوع. لم يُحفظ إصدار جديد.')).toBeVisible();
   await expect(save).toBeDisabled();
   verified=true;
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
   await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
   const imagePanel=page.getByTestId('question-image-upload');
-  await expect(imagePanel.getByText('replacement.webp')).toBeVisible();
+  await expect(imagePanel.getByText('replacement.png')).toBeVisible();
   for (const [width,height] of [[390,844],[820,1180],[1440,900]]) {
     await page.setViewportSize({width,height});
     expect(await imagePanel.evaluate(panel => getComputedStyle(panel).direction)).toBe('rtl');
@@ -292,14 +348,21 @@ test('admin desktop creates a canonical question with direct media upload and no
     await test.info().attach(`verified-question-image-${width}`, {body:await imagePanel.screenshot(),contentType:'image/png'});
   }
 
+  // Client reservation expiration is fail-closed without posting a new question.
+  await page.clock.setFixedTime(new Date('2100-01-01T00:00:00Z'));
+  await page.getByRole('button',{name:'حفظ السؤال كمسودة'}).click();
+  await expect(page.getByText('حجز الصور غير صالح. أعد تجهيز الصور قبل الحفظ.')).toBeVisible();
+  expect(createBody).toBeUndefined();
+  await page.clock.setFixedTime(new Date());
   await page.getByRole('button',{name:'حفظ السؤال كمسودة'}).click();
   await expect(page.getByText('تم إنشاء السؤال كمسودة بإصدار أول.')).toBeVisible();
 
-  expect(presignCsrf).toBe('csrf-question-bank');
-  expect(completeCsrf).toBe('csrf-question-bank');
+  expect(reserveCsrf).toBe('csrf-question-bank');
+  expect(uploadCsrf).toBe('csrf-question-bank');
   expect(createCsrf).toBe('csrf-question-bank');
-  expect(uploadPut).toBe(true);
-  expect(createBody.version.imageAssetId).toBe('asset-new');
+  expect(publicUploads).toBe(0);
+  expect(createBody.creationReservationId).toBe(reserved);
+  expect(createBody.version.imageAssetId).toBe(assetID);
   expect(createBody.version.skillLinks).toEqual([
     {skillId:'skill-main',relationType:'main'},
     {skillId:'skill-sub',relationType:'sub'},
@@ -308,8 +371,8 @@ test('admin desktop creates a canonical question with direct media upload and no
   await page.screenshot({path:'test-results/question-bank-admin-desktop.png',fullPage:true});
 });
 
-test('admin uploads media straight to Cloudinary with signed POST form and no secret in browser',async({page})=>{
-  await auth(page,admin);await mockBase(page);
+test('teacher legacy stem uploads media straight to Cloudinary with signed POST form and no secret in browser',async({page})=>{
+  await auth(page,teacher);await mockBase(page);
   let uploadMethod='',uploadBody='';
   await page.route('**/api/v1/media/uploads/presign',r=>json(r,{
     asset:{id:'asset-cloudinary',publicUrl:'https://res.cloudinary.com/staging/image/upload/question.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:'pending_upload',verifiedAt:null},
@@ -326,6 +389,7 @@ test('admin uploads media straight to Cloudinary with signed POST form and no se
   await page.goto('/admin-dashboard/questions');
   await page.getByRole('button',{name:'سؤال جديد'}).click();
   await page.getByLabel('كود السؤال الجديد').fill('Q-NEW');
+  await expect(page.getByLabel('ملف صورة الخيار 1')).toHaveCount(0);
   await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'q.webp',mimeType:'image/webp',buffer:Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')});
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
   await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();

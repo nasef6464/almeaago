@@ -1,3 +1,4 @@
+import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { useState } from 'react';
 import { Eye, ShieldCheck } from 'lucide-react';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
@@ -32,7 +33,7 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
   const displayLabels = showOptionLabels(presentation, create.optionsEmbeddedInImage);
   const displayText = showOptionText(presentation, create.optionsEmbeddedInImage);
   const hasQuestion = create.text.trim().length > 0 || Boolean(imagePreviewUrl);
-  const hasOptions = create.options.some((option) => option.trim().length > 0);
+  const hasOptions = create.options.some((option, index) => option.trim().length > 0 || Boolean(create.optionAssetIds[index]));
 
   return (
     <aside
@@ -138,9 +139,10 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
                     option.trim() ? (
                       <QuestionRichContent value={option} mathDirection={create.mathDirection} className="min-w-0 flex-1" />
                     ) : (
-                      <span className="text-slate-400">خيار فارغ</span>
+                      !create.optionAssetIds[index] ? <span className="text-slate-400">خيار فارغ</span> : null
                     )
                   ) : null}
+                  {!create.optionsEmbeddedInImage && create.optionAssetIds[index] ? <QuestionAssetImage assetId={create.optionAssetIds[index]} alt={`صورة الخيار ${index + 1}`} className="max-h-28 max-w-full object-contain" /> : null}
                 </li>
               );
             })}

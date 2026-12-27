@@ -184,6 +184,8 @@ export interface ImportResult{
   inserted:number;
   questionCodes:string[];
   issues:Array<{index:number;questionCode:string;code:string;message:string}>;
+  warnings?:Array<{index:number;existing:boolean;withinBatch:boolean}>;
+  warningsUnavailable?:boolean;
   conflicts:Array<{ID:string;QuestionCode:string;ImportBatchID:string;SourceItemID:string}>;
   batch?:ImportBatchDetails;
 }
@@ -408,6 +410,9 @@ export const questionBankClient={
   },
   bulkDelete(ids:string[],csrf:string){
     return request<{deletedIds:string[];blocked:Array<{id:string;reason:string}>}>('/api/v1/questions/bulk-delete',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({ids})});
+  },
+  duplicateStemPreflight(items:Array<{pathId:string;subjectId:string;text:string;excludeQuestionId?:string}>,csrf:string,signal?:AbortSignal){
+    return request<{warnings:Array<{index:number;existing:boolean;withinBatch:boolean}>;warningsUnavailable?:boolean}>('/api/v1/questions/duplicate-stem-preflight',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({items}),signal});
   },
   async importBatch(batchId:string,dryRun:boolean,items:unknown[],csrf:string,settings?:{allowRepeatedImages?:boolean;collectionIds?:string[];assignedTeacherId?:string;assignedReviewerId?:string;taxonomySnapshot?:string}){
     try {

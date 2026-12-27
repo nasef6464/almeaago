@@ -89,15 +89,17 @@ func (h *Handler) rollbackImportBatch(w http.ResponseWriter, r *http.Request) {
 
 func presentImportResult(result question.ImportResult) map[string]any {
 	body := map[string]any{
-		"status":        result.Status,
-		"mode":          result.Mode,
-		"batchId":       result.BatchID,
-		"requested":     result.Requested,
-		"prepared":      result.Prepared,
-		"inserted":      result.Inserted,
-		"questionCodes": result.QuestionCodes,
-		"issues":        result.Issues,
-		"conflicts":     result.Conflicts,
+		"status":              result.Status,
+		"mode":                result.Mode,
+		"batchId":             result.BatchID,
+		"requested":           result.Requested,
+		"prepared":            result.Prepared,
+		"inserted":            result.Inserted,
+		"questionCodes":       result.QuestionCodes,
+		"issues":              result.Issues,
+		"warnings":            result.Warnings,
+		"warningsUnavailable": result.WarningsUnavailable,
+		"conflicts":           result.Conflicts,
 	}
 	if result.Batch != nil {
 		body["batch"] = presentImportBatch(*result.Batch)

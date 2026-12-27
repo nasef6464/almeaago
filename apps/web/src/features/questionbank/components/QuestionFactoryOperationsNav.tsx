@@ -5,6 +5,7 @@ export type QuestionFactoryOperation = 'create' | 'import' | 'book' | 'update' |
 interface QuestionFactoryOperationsNavProps {
   active: QuestionFactoryOperation;
   isAdmin: boolean;
+  disabled?: boolean;
   onChange: (operation: QuestionFactoryOperation) => void;
 }
 
@@ -16,7 +17,7 @@ const OPERATIONS = [
   { id: 'update', label: 'تحديث الأسئلة', icon: FilePenLine, adminOnly: true },
 ] as const;
 
-export function QuestionFactoryOperationsNav({ active, isAdmin, onChange }: QuestionFactoryOperationsNavProps) {
+export function QuestionFactoryOperationsNav({ active, isAdmin, onChange, disabled = false }: QuestionFactoryOperationsNavProps) {
   const operations = OPERATIONS.filter((operation) => !('adminOnly' in operation) || !operation.adminOnly || isAdmin);
   return (
     <div role="group" aria-label="عمليات مصنع الأسئلة" className="flex flex-wrap gap-2 rounded-2xl border border-violet-100 bg-violet-50/60 p-2">
@@ -28,6 +29,7 @@ export function QuestionFactoryOperationsNav({ active, isAdmin, onChange }: Ques
             key={operation.id}
             type="button"
             aria-pressed={selected}
+            disabled={disabled}
             onClick={() => onChange(operation.id)}
             className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-sm font-black transition-colors ${
               selected ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 hover:bg-violet-100'

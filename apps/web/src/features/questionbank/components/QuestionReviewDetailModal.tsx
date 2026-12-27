@@ -1,7 +1,10 @@
 import { Archive, ExternalLink, Play, X } from 'lucide-react';
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, pathPresentation } from '../../../shared/questionPresentation';
+import { optionLabel, pathPresentation, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
+import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
+import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayout';
+import { ChoiceArtwork } from '../../learning/components/ChoiceArtwork';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import type { QuestionDetail, QuestionWorkflowStatus } from '../api/questionbank-client';
@@ -44,9 +47,14 @@ export function QuestionReviewDetailModal({
   workflow,
   openRejectionDialog,
 }: QuestionReviewDetailModalProps) {
+  const [authoringNotice, setAuthoringNotice] = useState('');
   const detailPath = taxonomy.paths.find((path) => path.id === detail.pathId);
   const presentation = pathPresentation(detail.learnerPresentation, `${detailPath?.code ?? ''} ${detailPath?.name ?? ''}`);
   const mathDirection = presentation?.mathDirection;
+  const [previewWidth, setPreviewWidth] = useState<'phone' | 'wide'>('wide');
+  const embedded = detail.version.optionsEmbeddedInImage;
+  const hasChoiceImages = !embedded && detail.options.some((opt) => Boolean(opt.assetId));
+  const showsOptionText = !embedded && showOptionText(presentation, false);
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
       <article className="w-full max-w-4xl rounded-3xl bg-white shadow-2xl p-6 max-h-[92vh] overflow-y-auto space-y-4">
@@ -80,69 +88,95 @@ export function QuestionReviewDetailModal({
             setReload((value) => value + 1);
           }}
         />
+        {authoringNotice ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900">{authoringNotice}</p> : null}
         <QuestionContentEditor
           key={`content:${detail.id}:${detail.currentVersion}`}
           question={detail}
           isAdmin={isAdmin}
           getCsrf={getCsrfToken}
-          onUpdated={(updated) => {
+          onUpdated={(updated, notice) => {
+            setAuthoringNotice(notice || '');
             setDetail(updated);
             setReload((value) => value + 1);
           }}
         />
 
-        <div className="rounded-2xl bg-slate-50 p-4">
+        {/* معاينة كما يراها الطالب: نفس شبكة الاختيارات وتخطيط رسمة الرأس،
+            والإجابة الصحيحة علامة مراجع أسفل الاختيار لا تغيّر العرض. */}
+        <div className="rounded-2xl bg-slate-50 p-4" data-learner-figure-fit={hasChoiceImages || undefined}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-violet-700">
-              معاينة السؤال
-            </span>
+            <span className="text-xs font-bold text-violet-700">معاينة كما يراها الطالب</span>
             <div className="flex items-center gap-1.5">
-              {detail.version.optionsEmbeddedInImage ? (
-                <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-800">
-                  خيارات بالصورة
-                </span>
+              <div role="group" aria-label="عرض المعاينة" className="flex overflow-hidden rounded-lg border border-gray-200 bg-white text-[11px] font-black">
+                <button type="button" aria-pressed={previewWidth === 'phone'} onClick={() => setPreviewWidth('phone')}
+                  className={`px-2.5 py-1 cursor-pointer ${previewWidth === 'phone' ? 'bg-violet-700 text-white' : 'text-gray-600'}`}>جوال</button>
+                <button type="button" aria-pressed={previewWidth === 'wide'} onClick={() => setPreviewWidth('wide')}
+                  className={`px-2.5 py-1 cursor-pointer ${previewWidth === 'wide' ? 'bg-violet-700 text-white' : 'text-gray-600'}`}>كمبيوتر</button>
+              </div>
+              {embedded ? (
+                <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-800">خيارات بالصورة</span>
               ) : null}
-              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-black shadow-xs">
-                {statusLabel[detail.workflowStatus]}
-              </span>
+              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-black shadow-xs">{statusLabel[detail.workflowStatus]}</span>
             </div>
           </div>
-          <h3 className="mt-2 text-base font-black leading-relaxed">
-            <QuestionRichContent value={detail.version.text || 'سؤال بصري / صورة'} mathDirection={mathDirection} />
-          </h3>
-          <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
-            <span>{typeLabel[detail.version.type]}</span>
-            <span>•</span>
-            <span>الصعوبة: {detail.version.difficulty || 'متوسط'}</span>
-            {detail.version.source ? (
-              <>
-                <span>•</span>
-                <span>المصدر: {detail.version.source}</span>
-              </>
+          {(detail.version.imageUrl || detail.version.imageAssetId) ? (
+            <p className="mt-2 text-xs font-black text-violet-800">
+              {detail.workflowStatus === 'approved' ? 'صورة السؤال المعتمدة:'
+                : detail.workflowStatus === 'archived' ? 'صورة النسخة المؤرشفة:' : 'صورة النسخة الحالية (غير معتمدة):'}
+            </p>
+          ) : null}
+          <div data-preview-width={previewWidth}
+            className={`learner-question-preview mx-auto mt-3 rounded-2xl border border-gray-100 bg-white ${previewWidth === 'phone' ? 'learner-preview-phone max-w-[390px] p-3.5' : 'max-w-none p-3.5 sm:p-5'}`}>
+            <QuestionStemLayout
+              text={!embedded ? (
+                <h3 className="text-base font-black leading-relaxed">
+                  <QuestionRichContent value={detail.version.text || 'سؤال بصري / صورة'} mathDirection={mathDirection} />
+                </h3>
+              ) : null}
+              figure={detail.version.imageUrl || detail.version.imageAssetId ? (
+                <div className="overflow-hidden rounded-2xl border border-gray-100 bg-slate-50 p-2 text-center">
+                  {detail.version.imageUrl ? (
+                    <img loading="lazy" decoding="async" src={detail.version.imageUrl} alt={detail.questionCode}
+                      className="mx-auto w-full rounded-xl object-contain cursor-zoom-in"
+                      onClick={() => setZoomImageUrl(detail.version.imageUrl || null)} />
+                  ) : (
+                    <QuestionAssetImage assetId={detail.version.imageAssetId} alt={detail.questionCode}
+                      onZoom={(url) => setZoomImageUrl(url)} />
+                  )}
+                </div>
+              ) : null}
+            />
+            {detail.options.length > 0 ? (
+              <AutomaticChoiceGrid className="mt-4 gap-2" count={detail.options.length} hasImages={hasChoiceImages}
+                separatesStemArtwork={hasChoiceImages && Boolean(detail.version.imageUrl || detail.version.imageAssetId)}
+                changeKey={JSON.stringify([detail.id, detail.currentVersion, previewWidth, detail.options])}>
+                {detail.options.map((opt, i) => {
+                  const isCorrect = i === detail.version.correctOptionIndex;
+                  const label = optionLabel(i, presentation);
+                  const visibleText = stripDuplicateOptionLabel(opt.text, label, Boolean(opt.assetId), showOptionLabels(presentation, embedded));
+                  return (
+                    <div key={i} className={`min-w-0 rounded-xl border p-2 text-sm font-bold ${hasChoiceImages ? 'choice-artwork-tile' : ''} ${
+                      isCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-gray-100 bg-gray-50 text-gray-700'}`}>
+                      <div className="min-w-0">
+                        {showOptionLabels(presentation, embedded) ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
+                        {showsOptionText && visibleText ? (
+                          <QuestionRichContent className="choice-fit-text" value={visibleText} mathDirection={mathDirection} />
+                        ) : null}
+                        {isCorrect ? <span className="mt-1 block text-[11px] font-black text-emerald-700">الإجابة الصحيحة ✓</span> : null}
+                      </div>
+                      {hasChoiceImages ? <ChoiceArtwork asset={opt.assetId} alt={`صورة الخيار ${label}`} onZoom={(url) => setZoomImageUrl(url)} /> : null}
+                    </div>
+                  );
+                })}
+              </AutomaticChoiceGrid>
             ) : null}
           </div>
-        </div>
-
-        {/* صورة السؤال المعتمدة */}
-        {detail.version.imageUrl || detail.version.imageAssetId ? (
-          <div className="overflow-hidden rounded-2xl border border-violet-100 bg-white p-3 shadow-xs">
-            <p className="mb-2 text-xs font-black text-violet-800">صورة السؤال المعتمدة:</p>
-            {detail.version.imageUrl ? (
-              <img loading="lazy" decoding="async"
-                src={detail.version.imageUrl}
-                alt={detail.questionCode}
-                className="mx-auto max-h-72 sm:max-h-80 w-full rounded-xl object-contain cursor-pointer"
-                onClick={() => setZoomImageUrl(detail.version.imageUrl || null)}
-              />
-            ) : (
-              <QuestionAssetImage
-                assetId={detail.version.imageAssetId}
-                alt={detail.questionCode}
-                className="mx-auto max-h-72 sm:max-h-80 rounded-xl object-contain"
-              />
-            )}
+          <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
+            <span>{typeLabel[detail.version.type]}</span><span>•</span>
+            <span>الصعوبة: {detail.version.difficulty || 'متوسط'}</span>
+            {detail.version.source ? (<><span>•</span><span>المصدر: {detail.version.source}</span></>) : null}
           </div>
-        ) : null}
+        </div>
 
         {/* فيديو شرح السؤال */}
         {detail.version.videoUrl ? (
@@ -164,45 +198,6 @@ export function QuestionReviewDetailModal({
             >
               فتح الفيديو <ExternalLink size={12} />
             </a>
-          </div>
-        ) : null}
-
-        {/* الخيارات والإجابة الصحيحة */}
-        {detail.options && detail.options.length > 0 ? (
-          <div className="space-y-2">
-            <p className="text-xs font-black text-gray-500">الخيارات والإجابة المعتمدة:</p>
-            <div className="grid gap-2">
-              {detail.options.map((opt, i) => {
-                const isCorrect = i === detail.version.correctOptionIndex;
-                return (
-                  <div
-                    key={i}
-                    className={`flex items-center justify-between rounded-xl border p-2.5 text-xs font-bold transition-colors ${
-                      isCorrect
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-900 shadow-xs'
-                        : 'border-gray-200 bg-white text-gray-700'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black ${
-                          isCorrect ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600'
-                        }`}
-                      >
-                        {optionLabel(i, presentation)}
-                      </span>
-                      <QuestionRichContent value={opt.text || `خيار ${i + 1}`} mathDirection={mathDirection} />
-                      {opt.assetId ? <QuestionAssetImage assetId={opt.assetId} alt={`صورة الخيار ${i + 1}`} className="max-h-32 max-w-full rounded-lg object-contain" /> : null}
-                    </div>
-                    {isCorrect ? (
-                      <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white">
-                        الإجابة الصحيحة ✓
-                      </span>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
           </div>
         ) : null}
 

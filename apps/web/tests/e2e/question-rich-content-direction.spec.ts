@@ -72,7 +72,7 @@ test('RTL tables render structured math inside the responsive content boundary',
   await expect(node.locator('th')).toHaveText(['المادة', 'Value']);
   await expect(node.locator('td')).toHaveCount(4);
   await expect(node.locator('.almeaa-rtl-math').first()).toBeVisible();
-  expect(await node.locator('table').evaluate((table) => getComputedStyle(table).overflowX)).toBe('auto');
+  expect(await node.locator('table').evaluate((table) => getComputedStyle(table.closest('.question-rich-content')!).overflowX)).toBe('auto');
 });
 
 test('mixed Arabic/English direction markers survive sanitization inside RTL content', async ({ page }) => {

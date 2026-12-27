@@ -39,6 +39,7 @@ func New(service *questionapp.Service, auth Authenticator, options ...Options) h
 	r.Get("/", h.staffList)
 	r.Post("/", h.create)
 	r.Post("/create-reservations", h.reserveCreation)
+	r.Post("/duplicate-stem-preflight", h.duplicateStemPreflight)
 	r.Get("/coverage", h.coverage)
 	r.Get("/collections", h.listCollections)
 	r.Get("/collection-catalog", h.collectionCatalog)

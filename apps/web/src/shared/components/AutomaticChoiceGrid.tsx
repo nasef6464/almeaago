@@ -1,5 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import './automaticChoiceGrid.css';
+import { choiceGridColumns, isWideChoiceContainer } from '../choiceGridLayout';
 
 interface Props {
   children: ReactNode;
@@ -58,62 +59,85 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
     const grid = ref.current;
     if (!grid) return;
     const card = grid.closest<HTMLElement>('[data-learner-figure-fit]');
-    const desktop = window.matchMedia('(min-width: 1024px)');
     let chrome = 70;
-    let widestArtworkText = 0;
     let widestText = 0;
     let alive = true;
-    const place = () => {
-      const available = grid.clientWidth;
-      const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
-      const artworkWidth = artworkProbe.current?.getBoundingClientRect().width ?? 0;
-      // A readable figure frame costs space in addition to its own choice text.
-      const preferred = Math.max(108, chrome + widestText,
-        hasImages ? chrome + widestArtworkText + artworkWidth + 6 : 0);
-      const upper = Math.min(count, desktop.matches ? 4 : 2);
-      const candidates = [4, 3, 2];
-      // Four and six choices use complete rows when possible. Five choices can
-      // use three or two; both leave only one unused grid slot.
-      const fitting = candidates.find(n => n <= upper &&
-        (n === 2 || count <= 5 || count % n === 0) &&
-        !(count === 4 && n === 3) && n * preferred + (n - 1) * gap <= available);
-      grid.style.setProperty('--automatic-choice-columns', String(fitting ?? 1));
-      if (card && artworkProbe.current) fitArtworkToViewport(grid, card, artworkProbe.current);
-    };
-    const measure = () => {
-      if (!alive) return;
+    let frameRequest = 0;
+    let measuredWidth = -1;
+    let lastFit = '';
+
+    const measure = (available: number) => {
       widestText = 0;
-      widestArtworkText = 0;
       for (const text of grid.querySelectorAll<HTMLElement>('.choice-fit-text')) {
-        const width = measureUnwrapped(text);
-        widestText = Math.max(widestText, width);
-        if (text.closest('.choice-artwork-tile')?.querySelector('.automatic-choice-artwork:not([aria-hidden])')) {
-          widestArtworkText = Math.max(widestArtworkText, width);
+        widestText = Math.max(widestText, measureUnwrapped(text));
+      }
+      chrome = parseFloat(getComputedStyle(grid).getPropertyValue('--choice-fit-chrome')) || 70;
+      measuredWidth = available;
+      lastFit = '';
+    };
+    const place = () => {
+      frameRequest = 0;
+      if (!alive) return;
+      const available = grid.clientWidth;
+      if (available !== measuredWidth) measure(available);
+      const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
+      // Artwork sits below its choice body. Measure the real widest rendered
+      // text/table even in mixed questions, and the actual CSS artwork frame.
+      const probe = artworkProbe.current;
+      const frame = probe?.getBoundingClientRect().width ?? 0;
+      const artworkTile = grid.querySelector<HTMLElement>('.choice-artwork-tile');
+      const tileStyle = artworkTile ? getComputedStyle(artworkTile) : undefined;
+      const artworkChrome = tileStyle ? ['padding-left','padding-right','border-left-width','border-right-width']
+        .reduce((sum, key) => sum + (parseFloat(tileStyle.getPropertyValue(key)) || 0), 0) : 0;
+      const preferred = Math.max(72, chrome + widestText, hasImages ? frame + artworkChrome + 4 : 0);
+      const columns = String(choiceGridColumns({
+        count, hasImages, available, preferred, gap, desktop: isWideChoiceContainer(available),
+      }));
+      if (grid.style.getPropertyValue('--automatic-choice-columns') !== columns) {
+        grid.style.setProperty('--automatic-choice-columns', columns);
+      }
+      if (card && probe) {
+        // The fit writes card/grid heights. Never use those self-mutated heights
+        // as invalidation inputs: observer callbacks after a fit are no-ops.
+        const cardTop = card.getBoundingClientRect().top;
+        const intrinsic = [
+          available, columns, window.visualViewport?.height ?? window.innerHeight,
+          Math.round(cardTop + window.scrollY),
+          Math.round(grid.getBoundingClientRect().top - cardTop),
+          probe.getBoundingClientRect().height,
+        ].join(':');
+        if (lastFit !== intrinsic) {
+          lastFit = intrinsic;
+          fitArtworkToViewport(grid, card, probe);
         }
       }
-      // This is the space outside the rendered text: labels, padding, border
-      // and (in an attempt) the radio mark. The column calculation is shared.
-      chrome = parseFloat(getComputedStyle(grid).getPropertyValue('--choice-fit-chrome')) || 70;
-      place();
     };
-    measure();
-    const observer = new ResizeObserver(place);
+    const schedule = () => {
+      if (alive && !frameRequest) frameRequest = requestAnimationFrame(place);
+    };
+    const fontsChanged = () => {
+      measuredWidth = -1;
+      schedule();
+    };
+    // Out-of-observer animation frames coalesce viewport resize, CSS font
+    // loading and intrinsic stem/artwork changes without a resize feedback loop.
+    schedule();
+    const observer = new ResizeObserver(schedule);
     observer.observe(grid);
     if (artworkProbe.current) observer.observe(artworkProbe.current);
     if (card) observer.observe(card);
-    window.addEventListener('resize', place);
-    window.visualViewport?.addEventListener('resize', place);
-    desktop.addEventListener('change', place);
-    void document.fonts.ready.then(measure);
-    document.fonts.addEventListener('loadingdone', measure);
+    window.addEventListener('resize', schedule);
+    window.visualViewport?.addEventListener('resize', schedule);
+    void document.fonts.ready.then(fontsChanged);
+    document.fonts.addEventListener('loadingdone', fontsChanged);
     return () => {
       alive = false;
+      if (frameRequest) cancelAnimationFrame(frameRequest);
       observer.disconnect();
-      desktop.removeEventListener('change', place);
-      window.removeEventListener('resize', place);
-      window.visualViewport?.removeEventListener('resize', place);
+      window.removeEventListener('resize', schedule);
+      window.visualViewport?.removeEventListener('resize', schedule);
       card?.style.removeProperty('--learner-figure-fit-block');
-      document.fonts.removeEventListener('loadingdone', measure);
+      document.fonts.removeEventListener('loadingdone', fontsChanged);
     };
   }, [changeKey, count, hasImages]);
 

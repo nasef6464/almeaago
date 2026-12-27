@@ -3,6 +3,8 @@ import { renderFigureTemplateSvg } from '../utils/figureTemplates/renderTemplate
 import { buildValidatedFigureSvg } from '../utils/figureTemplates/buildValidatedFigureSvg';
 import { editFigureTemplateField } from '../utils/figureTemplates/templateEditing';
 import { toAsciiDigits } from '../utils/svgToWebp';
+import { renderGeneratedFigurePngDataUrl } from '../utils/figureTemplates/generatedFigureExport';
+import { loadTajawalFontFaceCss } from '../utils/tajawalFontEmbed';
 import type { FigureTemplateSpec } from '../utils/figureTemplates/types';
 
 type SpecField = { key: string; label: string; get: (spec: FigureTemplateSpec) => string };
@@ -47,28 +49,6 @@ const FIGURE_PRESETS: readonly FigurePreset[] = [
 
 const svgDataUrl = (svg: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 
-async function svgToPngDataUrl(svg: string): Promise<string> {
-  const image = new Image();
-  const objectUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
-  try {
-    image.src = objectUrl;
-    await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error('تعذر تجهيز الرسم.')); });
-    const width = Math.max(1, image.naturalWidth || 960);
-    const height = Math.max(1, image.naturalHeight || 540);
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('تعذر تجهيز الرسم.');
-    context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, width, height);
-    context.drawImage(image, 0, 0, width, height);
-    return canvas.toDataURL('image/png');
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
-}
-
 export function QuestionFigureLibrary({ onInsert }: { onInsert: (dataUrl: string) => void | Promise<void> }) {
   const [specs, setSpecs] = useState<Record<string, FigureTemplateSpec>>(() => Object.fromEntries(FIGURE_PRESETS.map((preset) => [preset.id, preset.spec])));
   const [fieldValues, setFieldValues] = useState<Record<string, Record<string, string>>>({});
@@ -98,7 +78,7 @@ export function QuestionFigureLibrary({ onInsert }: { onInsert: (dataUrl: string
     try {
       const result = buildValidatedFigureSvg(specs[preset.id]);
       if (!result.ok) throw new Error('Invalid figure');
-      const png = await svgToPngDataUrl(result.svg);
+      const png = await renderGeneratedFigurePngDataUrl(result.svg, await loadTajawalFontFaceCss());
       await onInsert(png);
       setMessage('تم تجهيز رسم «' + preset.label + '» وإرساله للتحقق والرفع.');
     } catch {
@@ -108,7 +88,7 @@ export function QuestionFigureLibrary({ onInsert }: { onInsert: (dataUrl: string
   return (
     <details data-testid="question-figure-library" className="rounded-xl border border-violet-200 bg-violet-50/40 p-3">
       <summary className="cursor-pointer text-sm font-black text-violet-900">مكتبة الرسومات — 7 قوالب علمية قابلة للتعديل</summary>
-      <p className="mt-2 text-xs text-slate-700">اختر قالبًا أو عدّل قيمه ثم أدرجه؛ سيُحوَّل تلقائيًا إلى صورة PNG ويُرسل عبر مسار التحقق والرفع نفسه.</p>
+      <p className="mt-2 text-xs text-slate-700">اختر قالبًا أو عدّل قيمه ثم أدرجه؛ سيُدرج بخلفية شفافة وبجودة عالية، ثم يُرسل عبر مسار التحقق والرفع نفسه.</p>
       {error ? <p role="alert" className="mt-2 text-xs font-bold text-red-700">{error}</p> : null}
       {message ? <p role="status" className="mt-2 text-xs font-bold text-emerald-700">{message}</p> : null}
       <div className="mt-3 grid gap-2 sm:grid-cols-2">

@@ -261,6 +261,19 @@ jobs:
           grep -q '4 passed' /tmp/factory-rich-authoring.log
           npx playwright test tests/e2e/question-rich-package-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-package.log
           grep -q '1 passed' /tmp/factory-rich-package.log
+          # Restart disposable object boundary; the manual private-media test verifies held PUTs and needs an empty store.
+          kill "$media_pid" 2>/dev/null || true
+          wait "$media_pid" || true
+          QF9_LOCAL_MEDIA_MANUAL=1 node tests/e2e/question-book-media-stub.mjs > "$RUNNER_TEMP/qf-factory-manual-media.log" 2>&1 &
+          media_pid=$!
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null
+          npx playwright test tests/e2e/question-media-authoring-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-manual-media.log
+          grep -q 'MANUAL_MEDIA_REAL:' /tmp/factory-manual-media.log
+          grep -q '1 passed' /tmp/factory-manual-media.log
 
       - name: Verify practice answer integrity and disabled-assignment start guards
         env:
@@ -701,10 +714,12 @@ jobs:
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
         run: |
           set -o pipefail
-          go test ./internal/questionbank/repository/postgres -run '^Test(ImportServiceWebPBatchPostgresRoundTrip|PublishedQuestionScopeWorkflowAndRollbackPostgres|DraftFigure.*Postgres|PrivateInitialQuestionReservationPostgres|PrivateInitialQuestionHTTPPostgres|CreationReservationContentionPostgres)$' -count=1 -v | tee /tmp/questionbank-repo-postgres.log
+          go test ./internal/questionbank/repository/postgres -run '^Test(ImportServiceWebPBatchPostgresRoundTrip|PublishedQuestionScopeWorkflowAndRollbackPostgres|DraftFigure.*Postgres|PrivateInitialQuestionReservationPostgres|PrivateInitialQuestionHTTPPostgres|CreationReservationContentionPostgres|LegacyTextAIContextRepairHTTPPostgres|DuplicateStemQueryPlanPostgres)$' -count=1 -v | tee /tmp/questionbank-repo-postgres.log
           grep -q '^--- PASS: TestPrivateInitialQuestionReservationPostgres ' /tmp/questionbank-repo-postgres.log
           grep -q '^--- PASS: TestPrivateInitialQuestionHTTPPostgres ' /tmp/questionbank-repo-postgres.log
           grep -q '^--- PASS: TestCreationReservationContentionPostgres ' /tmp/questionbank-repo-postgres.log
+          grep -q '^--- PASS: TestLegacyTextAIContextRepairHTTPPostgres ' /tmp/questionbank-repo-postgres.log
+          grep -q '^--- PASS: TestDuplicateStemQueryPlanPostgres ' /tmp/questionbank-repo-postgres.log
           go test ./internal/questionbank/transport/http -run '^TestImportHTTPMediaEndToEndPostgres$' -count=1 -v
           go test ./internal/questionbank/transport/http -run '^TestPublishedLearnerPresentationHTTPPostgres$' -count=1 -v | tee /tmp/published-presentation-http.log
           grep -q '^--- PASS: TestPublishedLearnerPresentationHTTPPostgres ' /tmp/published-presentation-http.log

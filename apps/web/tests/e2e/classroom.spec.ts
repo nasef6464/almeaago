@@ -137,11 +137,16 @@ test('teacher runs QR lobby roster attendance challenge reveal and immutable rep
 });
 
 test('student joins from QR, revises answer, and restores server truth after reconnect',async({page})=>{
+ test.setTimeout(60000);
  await auth(page,student);
  await page.setViewportSize({width:390,height:844});
  await page.routeWebSocket('**/api/v1/classroom/sessions/**/stream',()=>{});
  const live={...baseSession,status:'live',activeBatchId:'batch-1',activeQuestionOrdinal:0,revision:3,startedAt:'2026-09-28T09:01:00Z'};
  let selected:number|null=null;let answerWrites=0;let qrJoinBody:any=null;
+ await page.route('**/api/v1/media/assets/stem-fixture', route=>json(route,{asset:{id:'stem-fixture',publicUrl:'https://example.invalid/stem.svg',status:'active',mimeType:'image/svg+xml'}}));
+ await page.route('https://example.invalid/stem.svg', route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="220" height="140" fill="white" stroke="black"/></svg>'}));
+ await page.route('**/api/v1/media/assets/choice-fixture', route=>json(route,{asset:{id:'choice-fixture',publicUrl:'https://example.invalid/choice.svg',status:'active',mimeType:'image/svg+xml'}}));
+ await page.route('https://example.invalid/choice.svg', route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100"><rect width="100" height="80" fill="white" stroke="black"/></svg>'}));
  let joinByPinHeader='',joinHeader='',answerHeader='';
  await page.route('**/api/v1/classroom/join-by-pin',route=>{
   joinByPinHeader=route.request().headers()['x-csrf-token']||'';qrJoinBody=route.request().postDataJSON();
@@ -154,9 +159,9 @@ test('student joins from QR, revises answer, and restores server truth after rec
  await page.route('**/api/v1/classroom/sessions/session-1/current',route=>{const now=new Date();return json(route,{state:{
   sessionId:'session-1',status:'live',publishedMode:'single',activeBatchId:'batch-1',activeQuestionOrdinal:0,
   challenge:{sessionId:'session-1',activeBatchId:'batch-1',competitionEnabled:true,challengeDurationSeconds:120,timerStartedAt:now.toISOString(),timerEndsAt:new Date(now.getTime()+120_000).toISOString(),expired:false,serverNow:now.toISOString()},
-  questions:[{ordinal:0,questionId:'question-1',questionVersion:3,text:'احسب $\\frac{1}{2} + \\sqrt{4}$ ثم اختر',imageAssetId:'',imageAlt:'',
+  questions:[{ordinal:0,questionId:'question-1',questionVersion:3,text:'احسب $\\frac{1}{2} + \\sqrt{4}$ ثم اختر',imageAssetId:'stem-fixture',imageAlt:'رسم نص السؤال',
    passage:'اقرأ القطعة: $x^2$',learnerPresentation:{mathDirection:'rtl',optionLabelStyle:'arabic'},
-   optionsEmbeddedInImage:false,options:[{index:0,text:'$\\frac{1}{2}$',assetId:''},{index:1,text:'$\\sqrt{9}$',assetId:''}],
+   optionsEmbeddedInImage:false,options:[{index:0,text:'$\\frac{1}{2}$',assetId:''},{index:1,text:'$\\sqrt{9}$',assetId:'choice-fixture'},{index:2,text:'ج)',assetId:'choice-fixture'},{index:3,text:'ب)',assetId:'choice-fixture'}],
    difficulty:'easy',revealed:false,correctOptionIndex:null,explanation:'',selectedOptionIndex:selected}]
  }});});
  await page.route('**/api/v1/classroom/sessions/session-1/answers/0',route=>{
@@ -172,6 +177,26 @@ test('student joins from QR, revises answer, and restores server truth after rec
  await expect(page.getByText('اقرأ القطعة')).toBeVisible();
  await expect(page.locator('.question-rich-content .almeaa-rtl-math').first()).toBeVisible();
  await expect(page.getByTestId('classroom-answer-0-0').locator('.almeaa-rtl-math').first()).toBeVisible();
+ await expect(page.getByRole('group',{name:'الاختيارات'})).toBeVisible();
+ const stem=page.getByRole('img',{name:'رسم نص السؤال'});
+ await expect.poll(()=>stem.evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(240);
+ await expect(page.getByTestId('classroom-answer-0-2').locator('.choice-fit-text')).toHaveCount(0);
+ await expect(page.getByTestId('classroom-answer-0-3').locator('.choice-fit-text')).toHaveText('ب)');
+ const optionArt=page.getByRole('img',{name:'صورة الخيار ب'});
+ await expect(optionArt).toBeVisible();
+ await expect.poll(()=>optionArt.evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(120);
+ for(const width of [390,820,1440]){
+  await page.setViewportSize({width,height:844});
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  await expect(page.getByRole('group',{name:'الاختيارات'})).toBeVisible();
+  await expect(page.locator('.learner-stem-layout')).toHaveCSS('flex-direction',width===390?'column':'row');
+ }
+ await page.setViewportSize({width:390,height:844});
+ await optionArt.click();
+ await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toBeVisible();
+ expect(answerWrites).toBe(0);
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toHaveCount(0);
  await expect(page.getByText('تم كشف الحل بواسطة المعلم')).toHaveCount(0);
  await expect(page.getByTestId('student-challenge-timer')).toBeVisible();
  await page.getByTestId('classroom-answer-0-0').click();
@@ -184,6 +209,48 @@ test('student joins from QR, revises answer, and restores server truth after rec
  await expect(page.getByText('تم كشف الحل بواسطة المعلم')).toHaveCount(0);
  expect(joinByPinHeader).toBe('csrf-token');expect(joinHeader).toBe('csrf-token');expect(answerHeader).toBe('csrf-token');
  await page.screenshot({path:'test-results/classroom-student-mobile.png',fullPage:true});
+});
+
+test('student embedded artwork keeps independent passage, stem and explicit option text without revealing answer',async({page})=>{
+ test.setTimeout(60000);
+ await auth(page,student);
+ await page.setViewportSize({width:390,height:844});
+ await page.routeWebSocket('**/api/v1/classroom/sessions/**/stream',()=>{});
+ const live={...baseSession,status:'live',activeBatchId:'batch-1',activeQuestionOrdinal:0,revision:3,startedAt:'2026-09-28T09:01:00Z'};
+ let selected:number|null=null;
+ let writes=0;
+ await page.route('**/api/v1/media/assets/stem-fixture',route=>json(route,{asset:{id:'stem-fixture',publicUrl:'https://example.invalid/stem.svg',status:'active',mimeType:'image/svg+xml'}}));
+ await page.route('https://example.invalid/stem.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100"><rect width="100" height="80" fill="white" stroke="black"/></svg>'}));
+ await page.route('**/api/v1/classroom/sessions/session-1/join',route=>json(route,{participant:{sessionId:'session-1',studentId:'student-1',joinedAt:'2026-09-28T09:01:00Z',joinedMethod:'dashboard_cta',attendanceStatus:'present'},session:live}));
+ await page.route('**/api/v1/classroom/sessions/session-1/current',route=>json(route,{state:{
+  sessionId:'session-1',status:'live',publishedMode:'single',activeBatchId:'batch-1',activeQuestionOrdinal:0,challenge:null,
+  questions:[{ordinal:0,questionId:'embedded-question',questionVersion:3,text:'اختر الرسم المناسب للمعطى',imageAssetId:'stem-fixture',imageAlt:'الرسم المتضمن الخيارات',
+   passage:'قطعة مستقلة لا توجد في الصورة',learnerPresentation:{mathDirection:'rtl',optionLabelStyle:'arabic',showOptionText:true},
+   optionsEmbeddedInImage:true,options:[{index:0,text:'القيمة الأولى',assetId:''},{index:1,text:'القيمة الثانية',assetId:''}],
+   difficulty:'easy',revealed:false,correctOptionIndex:null,explanation:'',selectedOptionIndex:selected}]
+ }}));
+ await page.route('**/api/v1/classroom/sessions/session-1/answers/0',route=>{
+  writes++; const body=route.request().postDataJSON(); selected=body.selectedOptionIndex;
+  return json(route,{response:{questionOrdinal:0,selectedOptionIndex:selected,submittedAt:'2026-09-28T09:04:00Z'}});
+ });
+ await page.goto('/classroom/session-1');
+ await expect(page.getByText('قطعة مستقلة لا توجد في الصورة')).toBeVisible();
+ await expect(page.getByText('اختر الرسم المناسب للمعطى')).toBeVisible();
+ await expect(page.getByRole('img',{name:'الرسم المتضمن الخيارات'})).toBeVisible();
+ const first=page.getByTestId('classroom-answer-0-0'), second=page.getByTestId('classroom-answer-0-1');
+ await expect(first).toContainText('أ');
+ await expect(first).toContainText('القيمة الأولى');
+ await expect(second).toContainText('ب');
+ await expect(second).toContainText('القيمة الثانية');
+ await expect(first).not.toHaveClass(/border-emerald/);
+ await expect(second).not.toHaveClass(/border-emerald/);
+ await expect(page.getByText('تم كشف الحل من المعلم')).toHaveCount(0);
+ await second.click();
+ await expect.poll(()=>selected).toBe(1);
+ await expect(second).toHaveAttribute('aria-pressed','true');
+ expect(writes).toBe(1);
+ await expect(second).not.toHaveClass(/border-emerald/);
+ await expect(page.getByText('طريقة الحل والشرح المعتمد:')).toHaveCount(0);
 });
 
 test('projector lobby exposes PIN and QR without student identity',async({page})=>{

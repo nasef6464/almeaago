@@ -40,6 +40,10 @@ type QuestionAuthoringPanelProps = {
   selectImage: (file: File) => void;
   removeImage: () => void;
   uploadMedia: () => Promise<void>;
+  uploadOptionImage: (index: number, file: File) => Promise<void>;
+  failedOptionUpload: number | null;
+  cancelFailedOptionUpload: () => void;
+  resetPrivateMedia: () => void;
   getCsrfToken?: () => Promise<string>;
   createQuestion: (keepOpen?: boolean, keepMediaAndPassage?: boolean) => Promise<void>;
   updateOption: (index: number, value: string) => void;
@@ -66,6 +70,10 @@ export function QuestionAuthoringPanel({
   selectImage,
   removeImage,
   uploadMedia,
+  uploadOptionImage,
+  failedOptionUpload,
+  cancelFailedOptionUpload,
+  resetPrivateMedia,
   getCsrfToken,
   createQuestion,
   updateOption,
@@ -113,6 +121,7 @@ export function QuestionAuthoringPanel({
         <button
           type="button"
           aria-label="إغلاق إنشاء السؤال"
+          disabled={Boolean(pending)}
           onClick={() => setShowCreate(false)}
           className="cursor-pointer"
         >
@@ -155,6 +164,7 @@ export function QuestionAuthoringPanel({
             <div className="flex gap-2">
               <input
                 aria-label="كود السؤال الجديد"
+                disabled={Boolean(pending)}
                 value={create.questionCode}
                 onChange={(e) => setCreate({ ...create, questionCode: e.target.value })}
                 placeholder="الكود الثابت (مثال: Q-ALG-01)"
@@ -163,6 +173,7 @@ export function QuestionAuthoringPanel({
               <button
                 type="button"
                 onClick={autoGenerateCode}
+                disabled={Boolean(pending)}
                 className="rounded-xl border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-black text-indigo-700 hover:bg-indigo-50 shrink-0 cursor-pointer"
                 title="توليد كود تلقائي"
               >
@@ -171,6 +182,7 @@ export function QuestionAuthoringPanel({
             </div>
             <select
               aria-label="نوع السؤال الجديد"
+                disabled={Boolean(pending)}
               value={create.type}
               onChange={(e) => setCreate({ ...create, type: e.target.value as QuestionType })}
               className="rounded-xl border p-2.5"
@@ -186,6 +198,7 @@ export function QuestionAuthoringPanel({
           <div className="grid gap-2 sm:grid-cols-2">
             <select
               aria-label="مسار السؤال الجديد"
+                disabled={Boolean(pending)}
               value={create.pathId}
               onChange={(e) =>
                 setCreate({ ...create, pathId: e.target.value, subjectId: '', sectionId: '', collectionIds: [], mainSkillId: '', subSkillId: '' })
@@ -201,6 +214,7 @@ export function QuestionAuthoringPanel({
             </select>
             <select
               aria-label="مادة السؤال الجديد"
+                disabled={Boolean(pending)}
               value={create.subjectId}
               onChange={(e) => {
                 const subjectId = e.target.value;
@@ -267,29 +281,14 @@ export function QuestionAuthoringPanel({
                 className="w-full rounded-xl border p-2 text-xs font-medium"
               />
             </div>
-            <div className="flex items-end">
-              <label className="flex w-full cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-700">
-                <input
-                  type="checkbox"
-                  aria-label="الاختيارات وقيمها داخل صورة السؤال"
-                  checked={create.optionsEmbeddedInImage}
-                  onChange={(e) =>
-                    setCreate({
-                      ...create,
-                      optionsEmbeddedInImage: e.target.checked,
-                      showOptionText: !e.target.checked,
-                    })
-                  }
-                  className="h-4 w-4 rounded accent-indigo-600"
-                />
-                <span>الاختيارات وقيمها داخل صورة السؤال</span>
-              </label>
+            <div className="flex items-end text-xs font-bold text-slate-700">
+              ارفع صورة رأس السؤال والخيارات كلًّا على حدة؛ لا تجمع الخيارات في صورة الرأس.
             </div>
           </div>
 
           <QuestionContentSection create={create} setCreate={setCreate} insertAtCursor={insertAtCursor} registerFocus={registerFocus} handleRichPaste={handleRichPaste} handleInsertDrawing={handleInsertDrawing} />
           <QuestionDisplaySettingsSection create={create} setCreate={setCreate} />
-          <QuestionOptionsSection create={create} setCreate={setCreate} updateOption={updateOption} registerFocus={registerFocus} handleRichPaste={handleRichPaste} />
+          <QuestionOptionsSection allowArtwork={isAdmin} pending={pending} uploadOptionImage={uploadOptionImage} failedOptionUpload={failedOptionUpload} cancelFailedOptionUpload={cancelFailedOptionUpload} create={create} setCreate={setCreate} updateOption={updateOption} registerFocus={registerFocus} handleRichPaste={handleRichPaste} />
         </div>
 
         <div className="space-y-3">
@@ -316,6 +315,10 @@ export function QuestionAuthoringPanel({
             onExtractFromImage={handleExtractFromImage}
           />
 
+          {isAdmin && (mediaFile || imagePreviewUrl || create.imageAssetId || create.optionAssetIds.some(Boolean) || failedOptionUpload !== null) ? (
+            <button type="button" disabled={Boolean(pending)} onClick={resetPrivateMedia} className="text-xs font-bold text-rose-700 underline">إعادة تجهيز صور السؤال والخيارات</button>
+          ) : null}
+
           <QuestionSourceAiSection create={create} setCreate={setCreate} />
 
           <label className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs font-bold text-indigo-950 cursor-pointer">
@@ -325,13 +328,13 @@ export function QuestionAuthoringPanel({
               onChange={(e) => setKeepMediaAndPassage(e.target.checked)}
               className="h-4 w-4 rounded accent-indigo-600"
             />
-            <span>تثبيت القطعة القرائية والصورة للسؤال التالي (للأسئلة المرتبطة بنفس النص أو الرسمة)</span>
+            <span>{isAdmin ? "تثبيت القطعة القرائية للسؤال التالي؛ أعد رفع الصورة للحفاظ على خصوصية الإصدار" : "تثبيت القطعة القرائية والصورة للسؤال التالي (للأسئلة المرتبطة بنفس النص أو الرسمة)"}</span>
           </label>
 
           <div className="grid gap-2 sm:grid-cols-2">
             <button
               type="button"
-              disabled={pending === 'create' || pending === 'media' || Boolean(mediaFile && !mediaAsset)}
+              disabled={pending === 'create' || pending === 'media' || failedOptionUpload !== null || Boolean(mediaFile && !mediaAsset)}
               onClick={() => void createQuestion(false, false)}
               className="w-full rounded-xl bg-slate-950 py-3 font-black text-white shadow-sm transition hover:bg-slate-900 disabled:opacity-50 cursor-pointer"
             >
@@ -339,7 +342,7 @@ export function QuestionAuthoringPanel({
             </button>
             <button
               type="button"
-              disabled={pending === 'create' || pending === 'media' || Boolean(mediaFile && !mediaAsset)}
+              disabled={pending === 'create' || pending === 'media' || failedOptionUpload !== null || Boolean(mediaFile && !mediaAsset)}
               onClick={() => void createQuestion(true, keepMediaAndPassage)}
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-600 py-3 font-black text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
             >

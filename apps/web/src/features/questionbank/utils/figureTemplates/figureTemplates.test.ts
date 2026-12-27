@@ -86,7 +86,7 @@ const VALID_TEMPLATES: ReadonlyArray<{ spec: FigureTemplateSpec; questionText?: 
       segments: [{ from: [0, 0], to: [3, 4], dashed: false }],
       facts: [3, 4],
     },
-    expectRegex: /أ\(3, 4\)/,
+    expectRegex: /<tspan direction="rtl" unicode-bidi="isolate">أ<\/tspan> <tspan direction="ltr" unicode-bidi="isolate">\(3, 4\)<\/tspan>/,
   },
   {
     spec: {
@@ -170,5 +170,27 @@ test('buildValidatedFigureSvg rejects XSS payloads injected via template labels 
       assert.equal(res.svg, '');
       assert.ok(res.reasons.length > 0);
     }
+  }
+});
+
+test('generated figures have transparent canvases, contrasting ink and unchanged semantic masks', () => {
+  for (const { spec, questionText } of VALID_TEMPLATES) {
+    const built = buildValidatedFigureSvg(spec, questionText);
+    assert.equal(built.ok, true);
+    if (!built.ok) continue;
+    assert.doesNotMatch(built.svg, /<rect x="0" y="0"/, 'no opaque background or border');
+    assert.match(built.svg, /<text[^>]+stroke="#ffffff"[^>]+paint-order="stroke fill"/);
+    assert.match(built.svg, /stroke="#ffffff"[^>]+stroke-width=/, 'contrasting outline');
+  }
+  const open = buildValidatedFigureSvg({kind:'number_line',min:0,max:4,ray:{from:2,direction:'right',inclusive:false},facts:[0,2,4]});
+  assert.ok(open.ok && /<circle[^>]+fill="#ffffff"/.test(open.svg));
+});
+
+
+test('coordinate tuple keeps signed and decimal values in their literal x/y order', () => {
+  const built = buildValidatedFigureSvg({kind:'coordinate_axes',xRange:[-5,5],yRange:[-5,5],points:[{x:-3,y:1.5,label:'أ٢',showCoords:true}],facts:[3,1.5,2]});
+  assert.ok(built.ok);
+  if (built.ok) {
+    assert.match(built.svg, /<tspan direction="rtl" unicode-bidi="isolate">أ٢<\/tspan> <tspan direction="ltr" unicode-bidi="isolate">\(-3, 1.5\)<\/tspan>/);
   }
 });

@@ -61,14 +61,16 @@ type ImportBatch struct {
 }
 
 type ImportResult struct {
-	Status        string
-	Mode          string
-	BatchID       string
-	Requested     int
-	Prepared      int
-	Inserted      int
-	QuestionCodes []string
-	Issues        []ImportIssue
-	Conflicts     []ImportConflict
-	Batch         *ImportBatch
+	Status              string
+	Mode                string
+	BatchID             string
+	Requested           int
+	Prepared            int
+	Inserted            int
+	QuestionCodes       []string
+	Warnings            []StemDuplicateWarning
+	WarningsUnavailable bool
+	Issues              []ImportIssue
+	Conflicts           []ImportConflict
+	Batch               *ImportBatch
 }

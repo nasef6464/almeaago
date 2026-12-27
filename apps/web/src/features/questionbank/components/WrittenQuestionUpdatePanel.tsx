@@ -58,6 +58,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
   const [figureFiles, setFigureFiles] = useState<File[]>([]);
   const [rows, setRows] = useState<UpdateRow[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState<'check' | 'execute' | ''>('');
   const [createPathId, setCreatePathId] = useState('');
@@ -85,6 +86,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
     runRef.current += 1;
     setRows([]);
     setErrors([]);
+    setWarnings([]);
     setMessage('');
   }
 
@@ -93,11 +95,13 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
     const run = ++runRef.current;
     setBusy('check');
     setErrors([]);
+    setWarnings([]);
     setMessage('');
     setRows([]);
     try {
       const parsed = parseWrittenQuestionUpdates(await jsonFile.text(), figureFiles.map((file) => file.name));
       if (run !== runRef.current) return;
+      setWarnings(parsed.warnings ?? []);
       if (parsed.errors.length) {
         setErrors(parsed.errors);
         return;
@@ -420,6 +424,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
         </button>
       </div>
 
+      {warnings.length > 0 && <div role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-950">{warnings.map((warning) => <p key={warning}>{warning}</p>)}</div>}
       {errors.length > 0 && (
         <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold leading-7 text-rose-800">
           {errors.map((error) => <p key={error}>{error}</p>)}

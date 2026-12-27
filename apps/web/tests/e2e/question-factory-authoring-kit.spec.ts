@@ -248,3 +248,27 @@ test('attached bank request rechecks current bank name before each dry-run and w
  await page.waitForTimeout(200);
  expect(posted).toEqual([true]);
 });
+
+test('math preflight warns before import, cancellation writes nothing, and Unicode is not rewritten', async ({page})=>{
+  const calls:boolean[]=[];
+  await page.route('**/api/v1/questions/import-batches',r=>{
+    const data=r.request().postDataJSON() as {dryRun:boolean;batchId:string;items:unknown[]};
+    calls.push(data.dryRun);
+    return json(r,{status:data.dryRun?'PASS':'IMPORTED',mode:data.dryRun?'DRY_RUN':'WRITE',batchId:data.batchId,requested:1,prepared:1,inserted:data.dryRun?0:1,questionCodes:['MATH-1'],issues:[],conflicts:[]});
+  });
+  await openQuestionBank(page);
+  const manifest=[{questionCode:'MATH-1',version:{pathId:'path-1',subjectId:'subject-1',type:'mcq',text:'H₂O ⇌ CO₂',correctOptionIndex:0,options:[{text:'$\\frac{1}{$'},{text:'٥'}],skillLinks:[{skillId:'skill-1',relationType:'main'}]}}];
+  await page.getByLabel('معرف دفعة الاستيراد').fill('BATCH_MATH_WARN');
+  await page.getByLabel('عناصر الدفعة بصيغة JSON').fill(JSON.stringify(manifest));
+  await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
+  await expect(page.getByTestId('question-authoring-math-warnings')).toContainText('الخيار 1');
+  await expect(page.getByRole('button',{name:'استيراد الدفعة للمراجعة'})).toBeEnabled();
+  page.once('dialog',dialog=>dialog.dismiss());
+  await page.getByRole('button',{name:'استيراد الدفعة للمراجعة'}).click();
+  expect(calls).toEqual([true]);
+  await expect(page.getByRole('button',{name:'استيراد الدفعة للمراجعة'})).toBeEnabled();
+  await expect(page.getByLabel('عناصر الدفعة بصيغة JSON')).toHaveValue(/H₂O ⇌ CO₂/);
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'استيراد الدفعة للمراجعة'}).click();
+  await expect.poll(()=>calls).toEqual([true,false]);
+});

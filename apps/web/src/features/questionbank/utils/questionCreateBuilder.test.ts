@@ -131,28 +131,12 @@ test('essay payload clears options and sets correctOptionIndex to null', () => {
   assert.equal(res.payload.version.correctOptionIndex, null);
 });
 
-test('optionsEmbeddedInImage retains empty option positions and populates aiContext.optionTexts when all filled', () => {
+test('fresh manual authoring rejects combined images; legacy display/import is separate', () => {
   const res = buildQuestionCreatePayload({
-    create: {
-      ...baseValidState(),
-      optionsEmbeddedInImage: true,
-      options: ['خيار 1', 'خيار 2', 'خيار 3', 'خيار 4'],
-      correctOptionIndex: 2,
-    },
-    hasPendingMediaFile: false,
-    hasUploadedMediaAsset: false,
-    isAdmin: true,
-    userId: 'admin-1',
+    create: { ...baseValidState(), optionsEmbeddedInImage: true },
+    hasPendingMediaFile: false, hasUploadedMediaAsset: false, isAdmin: true, userId: 'admin-1',
   });
-
-  assert.equal(res.ok, true);
-  if (!res.ok) return;
-  assert.equal(res.payload.version.optionsEmbeddedInImage, true);
-  assert.equal(res.payload.version.options.length, 4);
-  assert.equal(res.payload.version.correctOptionIndex, 2);
-  assert.deepEqual(res.payload.version.aiContext, {
-    optionTexts: ['خيار 1', 'خيار 2', 'خيار 3', 'خيار 4'],
-  });
+  assert.equal(res.ok, false);
 });
 
 test('buildNextQuestionCreateState resets cleanly or keeps scope/media/passage according to flags', () => {
@@ -192,4 +176,14 @@ test('buildNextQuestionCreateState resets cleanly or keeps scope/media/passage a
   assert.equal(keepMedia.optionsEmbeddedInImage, true);
   assert.equal(keepMedia.passage, 'قطعة طويلة');
   assert.equal(keepMedia.showPassage, true);
+});
+
+test('manual creation preserves individual choice artwork and correct index in version one', () => {
+  const create = { ...baseValidState(), options: ['', '4', '', '6'], optionAssetIds: ['asset-a', '', 'asset-c', ''], correctOptionIndex: 2 };
+  const result = buildQuestionCreatePayload({ create, hasPendingMediaFile: false, hasUploadedMediaAsset: false, isAdmin: true, userId: '' });
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.deepEqual(result.payload.version.options, [{text:'', assetId:'asset-a'}, {text:'4', assetId:''}, {text:'', assetId:'asset-c'}, {text:'6', assetId:''}]);
+  assert.equal(result.payload.version.correctOptionIndex, 2);
+  assert.deepEqual(buildNextQuestionCreateState(create, true, true).optionAssetIds, ['', '', '', '']);
 });

@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { checkQuestionAuthoringSave } from './questionAuthoringSaveCheck.ts';
+
+const sample={pathId:'p',subjectId:'s',text:'ما نتيجة $x^2$؟',options:[{text:'H₂O'}]};
+test('duplicate warning uses one bounded scoped request, excludes self and cancellation prevents save',async()=>{
+  let calls=0;
+  const result=await checkQuestionAuthoringSave({version:sample,csrf:'token',excludeQuestionId:'q',isCurrent:()=>true,
+    lookup:async(items,csrf,signal)=>{calls++;assert.deepEqual(items,[{pathId:'p',subjectId:'s',text:sample.text,excludeQuestionId:'q'}]);assert.equal(csrf,'token');assert.ok(signal instanceof AbortSignal);return {warnings:[{index:0,existing:true,withinBatch:false}]};},
+    confirm:(message)=>{assert.match(message,/متكرر/);return false;}
+  });
+  assert.equal(calls,1);assert.equal(result.accepted,false);
+});
+test('unavailable duplicate search is not misreported as a successful check or a save blocker',async()=>{
+  const result=await checkQuestionAuthoringSave({version:sample,csrf:'token',isCurrent:()=>true,lookup:async()=>{throw Error('service unavailable');},confirm:()=>{throw Error('no confirmation expected');}});
+  assert.equal(result.accepted,true);assert.match(result.notice,/لم يكتمل/);
+});
+test('unchanged stem skips network; invalid math still warns; stale draft never confirms or writes',async()=>{
+  let called=false;
+  const invalid={...sample,text:'$\\frac{1}{$'};
+  const r=await checkQuestionAuthoringSave({version:invalid,csrf:'token',checkStem:false,isCurrent:()=>true,lookup:async()=>{called=true;return {warnings:[]}},confirm:(text)=>{assert.match(text,/LaTeX/);return false;}});
+  assert.equal(called,false);assert.equal(r.accepted,false);
+  let current=true;
+  const stale=await checkQuestionAuthoringSave({version:sample,csrf:'token',isCurrent:()=>current,lookup:async()=>{current=false;return {warnings:[{index:0,existing:true,withinBatch:false}]}},confirm:()=>{throw Error('stale draft should not confirm')}});
+  assert.equal(stale.accepted,false);assert.match(stale.notice,/تغيّر/);
+});

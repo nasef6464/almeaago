@@ -434,10 +434,17 @@ button,
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.question-rich-content table {
+/* A real semantic table may have a larger intrinsic minimum than the stem,
+   passage, or option. Scroll its rich-content boundary horizontally instead of
+   clipping it in an outer card or forcing the table itself to display:block. */
+.question-rich-content:has(table) {
   display: block;
-  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.question-rich-content table {
+  display: table;
+  max-width: 100%;
   border-collapse: collapse;
 }
 .question-rich-content th,
@@ -445,6 +452,7 @@ button,
   border: 1px solid #cbd5e1;
   padding: 0.35rem 0.6rem;
   text-align: start;
+  overflow-wrap: normal;
 }
 html.dark .question-rich-content th,
 html.dark .question-rich-content td {

@@ -139,3 +139,34 @@ for (const [width, height] of [[390, 844], [1280, 900]]) {
     }
   });
 }
+
+test('manual authoring checks exact stem once per save intent and duplicate cancellation writes nothing',async({page})=>{
+  const checked:string[]=[];
+  let created=0;
+  await page.route('**/api/v1/questions/duplicate-stem-preflight',r=>{
+    const body=r.request().postDataJSON() as {items:Array<{pathId:string;subjectId:string;text:string}>};
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0]).toMatchObject({pathId:'path-1',subjectId:'subject-1'});
+    checked.push(body.items[0].text);
+    return json(r,{warnings:checked.length===1?[{index:0,existing:true,withinBatch:false}]:[]});
+  });
+  await page.route('**/api/v1/questions',r=>{
+    if(r.request().method()!=='POST')return r.fallback();
+    created++;
+    const body=r.request().postDataJSON() as {version:{text:string;options:Array<{text:string;assetId:string}>;skillLinks:unknown[]}};
+    return json(r,{question:{...summary,version:{...body.version,version:1,aiContext:{},sourceMeta:{},imageAssetId:'',imageUrl:'',optionsEmbeddedInImage:false,correctOptionIndex:1},options:body.version.options.map((o,index)=>({...o,index})),skillLinks:body.version.skillLinks}},201);
+  });
+  await openDraft(page);
+  await page.getByLabel('كود السؤال الجديد').fill('Q-PREFLIGHT');
+  expect(checked).toEqual([]);
+  const save=page.getByRole('button',{name:'حفظ السؤال كمسودة',exact:true});
+  page.once('dialog',dialog=>{expect(dialog.message()).toContain('متكرر');return dialog.dismiss();});
+  await save.click();
+  await expect.poll(()=>checked.length).toBe(1);
+  expect(created).toBe(0);
+  await expect(save).toBeEnabled();
+  await page.getByLabel('نص السؤال الجديد').fill('ما ناتج ٣ + ٥؟');
+  await save.click();
+  await expect.poll(()=>created).toBe(1);
+  expect(checked).toEqual(['ما ناتج ٣ + ٤؟','ما ناتج ٣ + ٥؟']);
+});

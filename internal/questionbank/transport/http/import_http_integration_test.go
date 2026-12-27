@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	contentpg "github.com/nasef6464/almeaago/internal/content/repository/postgres"
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	mediaapp "github.com/nasef6464/almeaago/internal/media/application"
@@ -28,6 +29,7 @@ import (
 	mediahttp "github.com/nasef6464/almeaago/internal/media/transport/http"
 	operationsrepo "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
 	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
+	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 	questionpg "github.com/nasef6464/almeaago/internal/questionbank/repository/postgres"
 	questionhttp "github.com/nasef6464/almeaago/internal/questionbank/transport/http"
 )
@@ -35,6 +37,9 @@ import (
 type roleAuthStub struct{}
 
 func (roleAuthStub) Authenticate(_ context.Context, token string) (identityapp.Authenticated, error) {
+	if token == "teacher-token" {
+		return identityapp.Authenticated{User: identity.User{ID: "10000000-0000-4000-8000-000000000003", Roles: []identity.Role{identity.RoleTeacher}}}, nil
+	}
 	if token == "student-token" {
 		return identityapp.Authenticated{
 			User: identity.User{
@@ -217,7 +222,7 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 	mRepo := mediapg.New(db, auditWriter)
 	mSvc := mediaapp.NewService(mRepo, store, 5*1024*1024, 15*time.Minute)
 	qRepo := questionpg.New(db, auditWriter)
-	qSvc := questionapp.NewService(qRepo)
+	qSvc := questionapp.NewServiceWithAuthorScope(qRepo, contentpg.New(db, auditWriter))
 	impSvc := questionapp.NewImportService(qRepo, mSvc, 15*time.Minute)
 
 	router := chi.NewRouter()
@@ -524,4 +529,116 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 	if rbOut.Batch.Status != "rolled_back" {
 		t.Fatalf("expected rolled_back status, got %s", rbRec.Body.String())
 	}
+	t.Run("bounded duplicate stem advice is scoped and read-only", func(t *testing.T) {
+		const otherSubject = "20000000-0000-4000-8000-000000000004"
+		if _, err = db.Exec(ctx, `INSERT INTO subjects(id,path_id,code,name) VALUES($1,$2,'OTHER','Other')`, otherSubject, pathID); err != nil {
+			t.Fatal(err)
+		}
+		const teacherID = "10000000-0000-4000-8000-000000000003"
+		if _, err = db.Exec(ctx, `INSERT INTO users(id,email,name,password_hash,status) VALUES($1,'teacher@test.local','Teacher','h','active')`, teacherID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO user_roles(user_id,role) VALUES($1,'teacher')`, teacherID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO content_trainer_subject_scopes(user_id,subject_id) VALUES($1,$2)`, teacherID, subjectID); err != nil {
+			t.Fatal(err)
+		}
+		for n, fixture := range []struct{ scope, stem, owner, status string }{
+			{subjectID, "same text", "platform", "approved"},
+			{subjectID, "archive only", "platform", "archived"},
+			{subjectID, "school only", "school", "approved"},
+			{otherSubject, "other only", "platform", "approved"},
+			{subjectID, "own draft", "teacher", "draft"},
+			{subjectID, "assigned draft", "platform", "draft"},
+			{subjectID, "reviewer draft", "platform", "draft"},
+			{subjectID, "foreign teacher", "teacher", "draft"},
+		} {
+			id := fmt.Sprintf("30000000-0000-4000-8000-%012d", n+1)
+			tx, e := db.Begin(ctx)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer tx.Rollback(ctx)
+			if _, e = tx.Exec(ctx, `INSERT INTO questions(id,question_code,current_version,workflow_status,owner_type,owner_id,path_id,subject_id) VALUES($1,$2,1,$3,$4,CASE WHEN $4 IN ('school','teacher') THEN $5::uuid ELSE NULL END,$6,$7)`, id, fmt.Sprintf("DUP-%d", n), fixture.status, fixture.owner, adminID, pathID, fixture.scope); e != nil {
+				t.Fatal(e)
+			}
+			if _, e = tx.Exec(ctx, `INSERT INTO question_versions(question_id,version,question_type,text_content) VALUES($1,1,'mcq',$2)`, id, fixture.stem); e != nil {
+				t.Fatal(e)
+			}
+			if e = tx.Commit(ctx); e != nil {
+				t.Fatal(e)
+			}
+		}
+		if _, err = db.Exec(ctx, `UPDATE questions SET owner_id=$1 WHERE question_code='DUP-4'`, teacherID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `UPDATE questions SET assigned_teacher_id=$1 WHERE question_code='DUP-5'`, teacherID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `UPDATE questions SET assigned_reviewer_id=$1 WHERE question_code='DUP-6'`, teacherID); err != nil {
+			t.Fatal(err)
+		}
+		inputs := []question.StemDuplicateInput{
+			{PathID: pathID, SubjectID: subjectID, Text: "  same text "},
+			{PathID: pathID, SubjectID: subjectID, Text: "same text"},
+			{PathID: pathID, SubjectID: subjectID, Text: "archive only"},
+			{PathID: pathID, SubjectID: subjectID, Text: "school only"},
+			{PathID: pathID, SubjectID: subjectID, Text: "other only"},
+		}
+		post := func(items []question.StemDuplicateInput, token string) *httptest.ResponseRecorder {
+			body, _ := json.Marshal(map[string]any{"items": items})
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/questions/duplicate-stem-preflight", bytes.NewReader(body))
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			return rec
+		}
+		rec := post(inputs, "admin-token")
+		var out struct {
+			Warnings []question.StemDuplicateWarning `json:"warnings"`
+		}
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &out) != nil || len(out.Warnings) != 2 || out.Warnings[0] != (question.StemDuplicateWarning{Index: 0, Existing: true, WithinBatch: true}) || out.Warnings[1] != (question.StemDuplicateWarning{Index: 1, Existing: true, WithinBatch: true}) {
+			t.Fatalf("unexpected duplicate advice %d %s", rec.Code, rec.Body.String())
+		}
+		inputs[0].ExcludeQuestionID = "30000000-0000-4000-8000-000000000001"
+		if rec = post(inputs[:1], "admin-token"); rec.Code != 200 || !bytes.Contains(rec.Body.Bytes(), []byte(`"warnings":[]`)) {
+			t.Fatalf("self match %d %s", rec.Code, rec.Body.String())
+		}
+		if rec = post(inputs, "student-token"); rec.Code != 403 {
+			t.Fatalf("student status %d", rec.Code)
+		}
+		if rec = post(make([]question.StemDuplicateInput, 101), "admin-token"); rec.Code != 400 {
+			t.Fatalf("oversized batch status %d", rec.Code)
+		}
+		teacherInputs := []question.StemDuplicateInput{
+			{PathID: pathID, SubjectID: subjectID, Text: "own draft"},
+			{PathID: pathID, SubjectID: subjectID, Text: "assigned draft"},
+			{PathID: pathID, SubjectID: subjectID, Text: "reviewer draft"},
+			{PathID: pathID, SubjectID: subjectID, Text: "foreign teacher"},
+			{PathID: pathID, SubjectID: subjectID, Text: "school only"},
+		}
+		rec = post(teacherInputs, "teacher-token")
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &out) != nil || len(out.Warnings) != 2 || out.Warnings[0].Index != 0 || out.Warnings[1].Index != 1 {
+			t.Fatalf("teacher scope %d %s", rec.Code, rec.Body.String())
+		}
+		if rec = post([]question.StemDuplicateInput{{PathID: pathID, SubjectID: otherSubject, Text: "other only"}}, "teacher-token"); rec.Code != 403 {
+			t.Fatalf("other subject status %d %s", rec.Code, rec.Body.String())
+		}
+		if rec = post([]question.StemDuplicateInput{{PathID: pathID, SubjectID: subjectID, Text: "x"}}, "admin-token"); rec.Code != 200 || !bytes.Contains(rec.Body.Bytes(), []byte(`"warningsUnavailable":true`)) {
+			t.Fatalf("short stem unreported %d %s", rec.Code, rec.Body.String())
+		}
+		dryRunPayload, _ := json.Marshal(map[string]any{"batchId": "BATCH-DUP-TEXT", "dryRun": true, "items": []any{map[string]any{
+			"questionCode": "QDR-QNT-DUP-P001-Q01",
+			"version":      map[string]any{"pathId": pathID, "subjectId": subjectID, "type": "mcq", "text": "same text", "correctOptionIndex": 0, "explanation": "explanation", "options": []any{map[string]any{"text": "A"}, map[string]any{"text": "B"}}, "skillLinks": []any{map[string]any{"skillId": skillID, "relationType": "main"}}, "sourceMeta": map[string]any{"documentCode": "DUP", "sourceItemId": "DUP-TEXT-01", "printedPageNumber": 1, "printedQuestionNumber": 1}},
+		}}})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/questions/import-batches", bytes.NewReader(dryRunPayload))
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != 200 || !bytes.Contains(rec.Body.Bytes(), []byte(`"status":"PASS"`)) || !bytes.Contains(rec.Body.Bytes(), []byte(`"existing":true`)) {
+			t.Fatalf("dry run advice %d %s", rec.Code, rec.Body.String())
+		}
+
+	})
+
 }

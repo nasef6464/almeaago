@@ -38,6 +38,7 @@ export function createEmptyQuestionState(): QuestionCreateState {
     subSkillId: '',
     correctOptionIndex: 0,
     options: ['', '', '', ''],
+    optionAssetIds: ['', '', '', ''],
   };
 }
 
@@ -61,9 +62,11 @@ export function buildQuestionCreatePayload(params: {
     return { ok: false, error: 'الكود والمسار والمادة والمهارة الرئيسية مطلوبة.' };
   }
 
+  if (create.optionsEmbeddedInImage) return { ok: false, error: 'أنشئ السؤال بصورة رأس منفصلة وخيارات مستقلة؛ الصور المجمعة القديمة تظل قابلة للعرض.' };
+
   const optionRows = create.options
-    .map((text, index) => ({ text: text.trim(), index }))
-    .filter((row) => row.text);
+    .map((text, index) => ({ text: text.trim(), index, assetId: create.optionAssetIds?.[index] ?? '' }))
+    .filter((row) => row.text || row.assetId);
   const imageOptionTexts = create.options
     .slice(0, create.type === 'true_false' ? 2 : create.options.length)
     .map((text) => text.trim());
@@ -74,8 +77,8 @@ export function buildQuestionCreatePayload(params: {
     create.type === 'essay'
       ? []
       : retainOptionPositions
-        ? imageOptionTexts.map((text) => ({ text, assetId: '' }))
-        : optionRows.map(({ text }) => ({ text, assetId: '' }));
+        ? imageOptionTexts.map((text, index) => ({ text, assetId: create.optionAssetIds?.[index] ?? '' }))
+        : optionRows.map(({ text, assetId }) => ({ text, assetId }));
 
   if (create.type !== 'essay' && options.length < 2) {
     return { ok: false, error: 'يلزم خياران على الأقل.' };
@@ -226,5 +229,6 @@ export function buildNextQuestionCreateState(
     subSkillId: keepOpen ? prev.subSkillId : '',
     correctOptionIndex: 0,
     options: ['', '', '', ''],
+    optionAssetIds: ['', '', '', ''],
   };
 }
