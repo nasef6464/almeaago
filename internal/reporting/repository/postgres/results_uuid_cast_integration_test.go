@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	reporting "github.com/nasef6464/almeaago/internal/reporting/domain"
 )
 
@@ -94,12 +95,26 @@ CREATE TEMP TABLE assessment_results(
 	time_spent_seconds integer NOT NULL DEFAULT 0,
 	finalized_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE TEMP TABLE skills(id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TEMP TABLE skills(id uuid PRIMARY KEY, name text NOT NULL, subject_id uuid);
+CREATE TEMP TABLE subjects(id uuid PRIMARY KEY, path_id uuid NOT NULL);
+CREATE TEMP TABLE courses(id uuid PRIMARY KEY, owner_user_id uuid, assigned_teacher_id uuid, workflow_status text);
+CREATE TEMP TABLE commerce_entitlements(user_id uuid, product_id uuid, status text, subject_type text, expires_at timestamptz);
+CREATE TEMP TABLE commerce_products(id uuid, course_id uuid);
+CREATE TEMP TABLE commerce_packages(id uuid, product_id uuid);
+CREATE TEMP TABLE commerce_package_items(package_id uuid, scope_type text, course_id uuid);
+CREATE TEMP TABLE lesson_progress(course_id uuid, status text, context_type text);
+CREATE TEMP TABLE assessments(id uuid PRIMARY KEY, owner_user_id uuid, assigned_teacher_id uuid);
+CREATE TEMP TABLE lessons(owner_user_id uuid, assigned_teacher_id uuid, lesson_type text);
+CREATE TEMP TABLE questions(owner_type text, owner_id uuid, assigned_teacher_id uuid);
+CREATE TEMP TABLE content_trainer_path_scopes(user_id uuid, path_id uuid);
+CREATE TEMP TABLE content_trainer_subject_scopes(user_id uuid, subject_id uuid);
+CREATE TEMP TABLE commerce_revenue_entries(trainer_user_id uuid, allocation_status text, trainer_share_minor bigint);
 CREATE TEMP TABLE mastery_evidence(
 	id uuid PRIMARY KEY,
 	student_id uuid NOT NULL,
 	source_attempt_id uuid,
 	is_correct boolean NOT NULL,
+	answered boolean NOT NULL DEFAULT true,
 	occurred_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TEMP TABLE mastery_evidence_skills(evidence_id uuid NOT NULL, skill_id uuid NOT NULL);
@@ -120,7 +135,13 @@ INSERT INTO assessment_attempts(id,assessment_id,assessment_version,student_id,s
 INSERT INTO assessment_results(attempt_id,assessment_id,assessment_version,student_id,score,correct_answers,wrong_answers,unanswered,passed,time_spent_seconds,finalized_at) VALUES
 	('52000000-0000-4000-8000-000000000041','52000000-0000-4000-8000-000000000021',1,'52000000-0000-4000-8000-000000000001',40,1,2,0,false,60,now()-interval '90 minutes'),
 	('52000000-0000-4000-8000-000000000043','52000000-0000-4000-8000-000000000021',1,'52000000-0000-4000-8000-000000000002',90,9,1,0,true,20,now()-interval '80 minutes');
-INSERT INTO skills(id,name) VALUES ('52000000-0000-4000-8000-000000000051','UUID Scope Skill');
+INSERT INTO subjects(id,path_id) VALUES ('52000000-0000-4000-8000-000000000011','52000000-0000-4000-8000-000000000010');
+INSERT INTO skills(id,name,subject_id) VALUES
+	('52000000-0000-4000-8000-000000000051','UUID Scope Skill','52000000-0000-4000-8000-000000000011'),
+	('52000000-0000-4000-8000-000000000052','Skipped Only','52000000-0000-4000-8000-000000000011'),
+	('52000000-0000-4000-8000-000000000053','Mixed Skill','52000000-0000-4000-8000-000000000011');
+INSERT INTO content_trainer_path_scopes(user_id,path_id) VALUES ('52000000-0000-4000-8000-000000000001','52000000-0000-4000-8000-000000000010');
+INSERT INTO content_trainer_subject_scopes(user_id,subject_id) VALUES ('52000000-0000-4000-8000-000000000002','52000000-0000-4000-8000-000000000011');
 INSERT INTO mastery_evidence(id,student_id,source_attempt_id,is_correct,occurred_at) VALUES
 	('52000000-0000-4000-8000-000000000061','52000000-0000-4000-8000-000000000001','52000000-0000-4000-8000-000000000041',false,now()-interval '30 minutes'),
 	('52000000-0000-4000-8000-000000000062','52000000-0000-4000-8000-000000000001','52000000-0000-4000-8000-000000000041',false,now()-interval '29 minutes'),
@@ -134,7 +155,22 @@ INSERT INTO mastery_evidence_skills(evidence_id,skill_id) VALUES
 	('52000000-0000-4000-8000-000000000063','52000000-0000-4000-8000-000000000051'),
 	('52000000-0000-4000-8000-000000000071','52000000-0000-4000-8000-000000000051'),
 	('52000000-0000-4000-8000-000000000072','52000000-0000-4000-8000-000000000051'),
-	('52000000-0000-4000-8000-000000000073','52000000-0000-4000-8000-000000000051');
+	('52000000-0000-4000-8000-000000000073','52000000-0000-4000-8000-000000000051'),
+	('52000000-0000-4000-8000-000000000061','52000000-0000-4000-8000-000000000053');
+INSERT INTO mastery_evidence(id,student_id,source_attempt_id,is_correct,answered,occurred_at) VALUES
+	('52000000-0000-4000-8000-000000000081','52000000-0000-4000-8000-000000000001','52000000-0000-4000-8000-000000000041',false,false,now()-interval '3 minutes'),
+	('52000000-0000-4000-8000-000000000082','52000000-0000-4000-8000-000000000001','52000000-0000-4000-8000-000000000041',false,false,now()-interval '2 minutes'),
+	('52000000-0000-4000-8000-000000000083','52000000-0000-4000-8000-000000000001','52000000-0000-4000-8000-000000000041',false,false,now()-interval '1 minute'),
+	('52000000-0000-4000-8000-000000000084','52000000-0000-4000-8000-000000000001','52000000-0000-4000-8000-000000000041',true,true,now()-interval '40 minutes');
+INSERT INTO mastery_evidence_skills(evidence_id,skill_id) VALUES
+	('52000000-0000-4000-8000-000000000081','52000000-0000-4000-8000-000000000051'),
+	('52000000-0000-4000-8000-000000000081','52000000-0000-4000-8000-000000000052'),
+	('52000000-0000-4000-8000-000000000082','52000000-0000-4000-8000-000000000052'),
+	('52000000-0000-4000-8000-000000000083','52000000-0000-4000-8000-000000000052'),
+	('52000000-0000-4000-8000-000000000081','52000000-0000-4000-8000-000000000053'),
+	('52000000-0000-4000-8000-000000000082','52000000-0000-4000-8000-000000000053'),
+	('52000000-0000-4000-8000-000000000083','52000000-0000-4000-8000-000000000053'),
+	('52000000-0000-4000-8000-000000000084','52000000-0000-4000-8000-000000000053');
 `); err != nil {
 		t.Fatalf("insert reporting temp fixtures: %v", err)
 	}
@@ -208,6 +244,29 @@ INSERT INTO mastery_evidence_skills(evidence_id,skill_id) VALUES
 	}
 	if empty.Assessment.ResultCount != 0 || empty.Assessment.AttemptCount != 0 || len(empty.WeakestSkills) != 0 {
 		t.Fatalf("unmatched uuid[] scope leaked rows: %+v", empty)
+	}
+
+	// Recent skipped questions must not consume the answered-evidence sample.
+	bounded, err := repo.Overview(ctx, scope, reporting.Query{ResultLimit: 100, AttemptLimit: 3})
+	if err != nil {
+		t.Fatalf("bounded answered evidence: %v", err)
+	}
+	if len(bounded.WeakestSkills) != 1 || bounded.WeakestSkills[0].SkillID != uuidScopeSkill || bounded.WeakestSkills[0].EvidenceCount != 3 {
+		t.Fatalf("skips consumed the answered evidence sample: %+v", bounded.WeakestSkills)
+	}
+
+	// Both path-only and subject-only trainer authorizations must exclude skips.
+	for _, trainerID := range []string{uuidScopeStudent1, uuidScopeStudent2} {
+		overview, err := repo.TrainerOverview(ctx, identity.User{ID: trainerID})
+		if err != nil {
+			t.Fatalf("trainer skill overview: %v", err)
+		}
+		if len(overview.Skills) != 2 || overview.Skills[0].SkillID != uuidScopeSkill ||
+			overview.Skills[0].EvidenceCount != 6 || overview.Skills[0].Mastery != 0 ||
+			overview.Skills[1].SkillName != "Mixed Skill" || overview.Skills[1].EvidenceCount != 2 ||
+			overview.Skills[1].Mastery != 50 {
+			t.Fatalf("trainer counted unanswered evidence for %s: %+v", trainerID, overview.Skills)
+		}
 	}
 
 	// The student scope clause continues to bound the result page by actor.
