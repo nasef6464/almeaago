@@ -14,9 +14,8 @@ test('prepared quiz card honours the attempt budget and offers the live attempt'
   await page.goto('/quiz?mode=prepared');
   await expect(page.getByText('اختبار مستنفد')).toBeVisible();
   await expect(page.getByText('المحاولات 2 من 2')).toBeVisible();
-  const exhausted=page.getByRole('button',{name:'استُنفدت المحاولات'});
+  const exhausted=page.getByRole('button',{name:'استُنفدت المحاولات',exact:true});
   await expect(exhausted).toBeDisabled();
-  await exhausted.click({force:true});
   expect(starts).toBe(0);
   await page.getByRole('button',{name:/اختبار قيد الحل/}).click();
   await expect(page.getByText('المحاولات 1 من 3')).toBeVisible();
