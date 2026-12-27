@@ -38,6 +38,7 @@ export interface QuestionCoverage{
   questionsTotal:number;
   approved:number;
   pendingReview:number;
+  pendingReviewInScope?:number;
   unlinked:number;
   mainSkillCoverage:number;
   subSkillCoverage:number;

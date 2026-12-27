@@ -23,7 +23,7 @@ type QuestionBankTableProps = {
   setReload: Dispatch<SetStateAction<number>>;
   toggleSelectAll: () => void;
   toggleSelectQuestion: (id: string) => void;
-  openQuestion: (id: string) => Promise<void>;
+  openQuestion: (id: string, previewOnly?: boolean) => Promise<void>;
   openRejectionDialog: (ids: string[], label: string) => void;
   workflow: (
     nextStatus: QuestionWorkflowStatus,
@@ -335,16 +335,10 @@ export function QuestionBankTable({
                           )}
                           <button
                             type="button"
-                            onClick={() => {
-                              const media = resolveQuestionMedia(row.text, row.imageUrl);
-                              if (media.resolvedImage || row.imageUrl) {
-                                setZoomImageUrl(media.resolvedImage || row.imageUrl || null);
-                              } else {
-                                void openQuestion(row.id);
-                              }
-                            }}
+                            onClick={() => void openQuestion(row.id, true)}
                             className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                             title="معاينة السؤال"
+                            aria-label={`معاينة السؤال ${row.questionCode} كما يراه الطالب`}
                           >
                             <Eye size={17} />
                           </button>

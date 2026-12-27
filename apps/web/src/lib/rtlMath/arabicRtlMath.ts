@@ -23,7 +23,7 @@ export interface LexToken {
 }
 const COMMAND_OPS: Readonly<Record<string, string>> = {
   times: '×', div: '÷', pm: '±', mp: '∓', cdot: '·',
-  le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠', approx: '≈', infty: '∞', degree: '°',
+  lt: '<', gt: '>', le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠', approx: '≈', infty: '∞', degree: '°',
 };
 const SIMPLE_OPS = new Set(['+', '-', '=', '<', '>', ',', ':', '؛', '،', '!', '/', '*', '%', '°']);
 const ARABIC_CHAR_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;

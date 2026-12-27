@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { protectLatexForHtmlSanitizer, splitMathSegments, splitQuestionText } from './questionMath.ts';
+import { editableQuestionSource, protectLatexForHtmlSanitizer, splitMathSegments, splitQuestionText } from './questionMath.ts';
 
 test('legacy dollar delimiters tokenize inline and display math without touching plain text', () => {
   const segments = splitQuestionText('قيمة $\\frac{1}{2}$ و $\\sqrt{3}$ و $(a+b)^6$');
@@ -161,4 +161,21 @@ test('unrelated isolates, mixed and incomplete chains stay untouched', () => {
     `نص ${a} → ${b}`, `${a} → ${b}\n`, `${a} → \u2067B\u2069`, '\u206630 s\u2069']) {
     assert.deepEqual(splitQuestionText(value, 'rtl'), [{ kind: 'text', value }], value);
   }
+});
+
+test('incomplete plain one-letter comparators and quoted math remain literal through the safe sanitizer boundary', () => {
+  for (const [input, expected] of [['a<b','a&lt;b'],['a <b','a &lt;b'],['a<b²','a&lt;b²'],['a <b₃','a &lt;b₃'],['𝑥<b','𝑥&lt;b'],['س <b′','س &lt;b′'],['<p>a <b²</p>','<p>a &lt;b²</p>'],['x<y, z>q','x&lt;y, z>q'],['<p>a<b</p>','<p>a&lt;b</p>'],['a<b<script>x</script>','a&lt;b<script>x</script>']]) {
+    assert.equal(protectLatexForHtmlSanitizer(input),expected);
+  }
+  for (const raw of ['<p title="a<b">x<b>y</b></p>','<script>alert(1)</script>','a<b class="x">y</b>']) assert.equal(protectLatexForHtmlSanitizer(raw),raw);
+  for (const entity of ['&#34;','&#x22;','&#X022;','&#00034;','&quot;','&QUOT;']) {
+    const text = '$\\text{'+entity+'abc'+entity+'}$';
+    assert.equal(protectLatexForHtmlSanitizer(text),text);
+  }
+});
+test('staff source displays math quotes/comparators without globally decoding rich or escaped tag-shaped HTML', () => {
+  assert.equal(editableQuestionSource('س &lt; ٥ و $\\text{&#34;abc&#34;}$'),'س < ٥ و $\\text{"abc"}$');
+  for (const raw of ['a<b', 'a <b', 'a<b²', 'a <b₃', '𝑥<b', 'س <b′']) assert.equal(editableQuestionSource(raw.replace('<', '&lt;')),raw);
+  assert.equal(editableQuestionSource('f&#39;(x) و &#34;نص&#34;'),"f'(x) و \"نص\"");
+  for (const text of ['&lt;script&gt;alert(1)&lt;/script&gt;', '<p>س &lt; ٥</p>', '&amp;lt;script&amp;gt;', '$\\text{&amp;#34;abc&amp;#34;}$']) assert.equal(editableQuestionSource(text),text);
 });

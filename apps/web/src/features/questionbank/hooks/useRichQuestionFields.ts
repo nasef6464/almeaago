@@ -1,9 +1,19 @@
 import { useRef, useState, type ClipboardEvent, type FocusEvent } from 'react';
+import { applyFormulaRange, captureFormulaRange, type FormulaRange } from '../utils/questionFormulaComposer';
 import { protectLatexForHtmlSanitizer } from '../../../lib/questionMath';
 import { hasRichQuestionMarkup, normalizePastedQuestionText } from '../utils/wordPasteNormalize';
 
+type FieldElement = HTMLInputElement | HTMLTextAreaElement;
+export type FormulaControls<TField extends string> = {
+  registerField: (field: TField) => (element: FieldElement | null) => void;
+  openFormula: (field?: TField) => void;
+  disabled: boolean;
+};
+type FormulaTarget<TField extends string> = {field:TField; range:FormulaRange; element:FieldElement; contextKey:string};
 export interface UseRichQuestionFieldsOptions<TField extends string> {
   defaultField: TField;
+  contextKey: string;
+  disabled?: boolean;
   getValue: (field: TField) => string;
   setValue: (field: TField, nextValue: string) => void;
   onImagePaste?: (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => void;
@@ -15,6 +25,8 @@ export interface UseRichQuestionFieldsOptions<TField extends string> {
  */
 export function useRichQuestionFields<TField extends string>({
   defaultField,
+  contextKey,
+  disabled = false,
   getValue,
   setValue,
   onImagePaste,
@@ -22,6 +34,48 @@ export function useRichQuestionFields<TField extends string>({
   const [activeField, setActiveField] = useState<TField>(defaultField);
   const activeElementRef = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
 
+  const elements = useRef(new Map<TField, FieldElement>());
+  const latest = useRef({getValue,setValue,contextKey,disabled});
+  latest.current = {getValue,setValue,contextKey,disabled};
+  const [formulaTarget,setFormulaTarget] = useState<FormulaTarget<TField>|null>(null);
+  const [formulaError,setFormulaError] = useState('');
+  const registerField = (field:TField) => (element:FieldElement|null) => {
+    if(element)elements.current.set(field,element);
+    else elements.current.delete(field);
+  };
+  const openFormula = (field=activeField) => {
+    if(latest.current.disabled)return;
+    const element=elements.current.get(field);
+    const source=latest.current.getValue(field);
+    const range=element&&element.value===source
+      ?captureFormulaRange(source,element.selectionStart??source.length,element.selectionEnd??source.length):null;
+    if(!element||!range){setFormulaError('اختر موضعًا داخل نص الحقل، بعيدًا عن علامات التنسيق.');return;}
+    setFormulaError('');
+    setFormulaTarget({field,range,element,contextKey:latest.current.contextKey});
+  };
+  const restoreTarget = (target:FormulaTarget<TField>,start:number,end=start) => {
+    window.requestAnimationFrame(()=>{
+      if(latest.current.contextKey===target.contextKey&&elements.current.get(target.field)===target.element&&target.element.isConnected){
+        target.element.focus();target.element.setSelectionRange(start,end);
+      }
+    });
+  };
+  const cancelFormula = () => {
+    if(formulaTarget)restoreTarget(formulaTarget,formulaTarget.range.start,formulaTarget.range.end);
+    setFormulaTarget(null);setFormulaError('');
+  };
+  const confirmFormula = (latex:string) => {
+    if(!formulaTarget)return;
+    const target=formulaTarget,current=latest.current;
+    const next=applyFormulaRange(target.range,current.getValue(target.field),latex);
+    if(current.disabled||current.contextKey!==target.contextKey||elements.current.get(target.field)!==target.element||!target.element.isConnected||next===null){
+      setFormulaError('تغيّر الحقل أو السؤال منذ فتح المحرر؛ ألغِ العملية وافتح المحرر مجددًا.');return;
+    }
+    current.setValue(target.field,next);
+    setFormulaTarget(null);setFormulaError('');
+    restoreTarget(target,target.range.start+next.length-target.range.source.length+target.range.end-target.range.start);
+  };
+  const formula:FormulaControls<TField>={registerField,openFormula,disabled};
   const registerFocus = (field: TField) => (
     event: FocusEvent<HTMLTextAreaElement | HTMLInputElement>,
   ) => {
@@ -75,5 +129,5 @@ export function useRichQuestionFields<TField extends string>({
     });
   };
 
-  return { registerFocus, insertAtCursor, handleRichPaste };
+  return { registerFocus, insertAtCursor, handleRichPaste, formula, formulaTarget, formulaError, confirmFormula, cancelFormula };
 }

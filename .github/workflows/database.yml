@@ -261,6 +261,9 @@ jobs:
           grep -q '4 passed' /tmp/factory-rich-authoring.log
           npx playwright test tests/e2e/question-rich-package-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-package.log
           grep -q '1 passed' /tmp/factory-rich-package.log
+          npx playwright test tests/e2e/question-comparison-roundtrip-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-comparison-browser.log
+          grep -q 'ACTUAL_COMPARISON_ROUNDTRIP' /tmp/factory-comparison-browser.log
+          grep -q '1 passed' /tmp/factory-comparison-browser.log
           # Restart disposable object boundary; the manual private-media test verifies held PUTs and needs an empty store.
           kill "$media_pid" 2>/dev/null || true
           wait "$media_pid" || true
@@ -453,6 +456,19 @@ jobs:
           go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/assessment-skill-followup.log
           grep -q 'genuine measured skill browser: three wrong answers, scoped recommendations, report and isolation' /tmp/assessment-skill-followup.log
           grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/assessment-skill-followup.log
+
+      - name: Verify actual admin review queue and exact learner preview
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: '1'
+          PREPARED_SKILL_FOLLOWUP: '1'
+          PREPARED_IMAGE_QUIZ: '1'
+          PREPARED_QUIZ_TEST_FILTER: 'Admin question review queue scoped filtering and exact learner preview actual'
+        run: |
+          set -euo pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/question-review-preview-browser.log
+          grep -q 'genuine exact staff learner preview for image, no key or editing, separate detail and zoom retained' /tmp/question-review-preview-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/question-review-preview-browser.log
 
       - name: Verify student report scope and truthful remedial controls with real browser
         env:

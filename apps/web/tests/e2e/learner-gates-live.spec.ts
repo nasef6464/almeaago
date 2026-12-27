@@ -220,7 +220,7 @@ test('learners keep the approved revision and all four gates pass on the real st
   await admin.goto('/admin-dashboard/questions', { waitUntil: 'domcontentloaded' });
   await admin.getByLabel('بحث بنك الأسئلة').fill(`${bankKey}-1`);
   const row = admin.getByRole('row').filter({ hasText: `${bankKey}-1` });
-  await row.getByTitle('معاينة السؤال').click();
+  await row.getByRole('button',{name:'فتح وتفاصيل'}).click();
   await admin.getByRole('button', { name: 'تعديل نص السؤال والمعادلات والخيارات', exact: true }).click();
   await admin.getByLabel('تعديل نص السؤال', { exact: true }).fill('التمرين الاصطناعي المراجع');
   await admin.getByLabel('تعديل شرح السؤال', { exact: true }).fill(primeExplanation);

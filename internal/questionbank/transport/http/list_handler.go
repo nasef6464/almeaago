@@ -62,16 +62,17 @@ func (h *Handler) coverage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"questionsTotal":    result.QuestionsTotal,
-		"approved":          result.Approved,
-		"pendingReview":     result.PendingReview,
-		"unlinked":          result.Unlinked,
-		"mainSkillCoverage": result.MainSkillCoverage,
-		"subSkillCoverage":  result.SubSkillCoverage,
-		"skills":            presentSkillCoverage(result.Skills),
-		"skillPage":         result.SkillPage,
-		"skillLimit":        result.SkillLimit,
-		"skillsHasMore":     result.SkillsHasMore,
+		"questionsTotal":       result.QuestionsTotal,
+		"approved":             result.Approved,
+		"pendingReview":        result.PendingReview,
+		"pendingReviewInScope": result.PendingReviewInScope,
+		"unlinked":             result.Unlinked,
+		"mainSkillCoverage":    result.MainSkillCoverage,
+		"subSkillCoverage":     result.SubSkillCoverage,
+		"skills":               presentSkillCoverage(result.Skills),
+		"skillPage":            result.SkillPage,
+		"skillLimit":           result.SkillLimit,
+		"skillsHasMore":        result.SkillsHasMore,
 	})
 }
 

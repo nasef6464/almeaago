@@ -141,3 +141,31 @@ func TestQuestionRichTextPrimeNotationSurvivesResave(t *testing.T) {
 		}
 	}
 }
+
+func TestQuestionRichTextComparisonAndQuotedMathRoundTrip(t *testing.T) {
+	for _, input := range []string{"a<b", "a <b", "a<b²", "a <b₃", "𝑥<b", "س <b′", "<p>a <b²</p>", "س<ص", "x<y, z>q", "<p>a<b</p>", "$\\text{\"abc\"}$", "$f(\"س\")$", "$a<b$", "س < ٥"} {
+		saved := sanitizeQuestionRichText(input)
+		if html.UnescapeString(saved) != input {
+			t.Fatalf("math source %q truncated/replaced: %q", input, saved)
+		}
+		if again := sanitizeQuestionRichText(saved); again != saved {
+			t.Fatalf("resave changed %q to %q", saved, again)
+		}
+	}
+	for _, entity := range []string{"&#34;", "&#x22;", "&#X022;", "&#00034;", "&quot;", "&QUOT;"} {
+		raw := "$\\text{" + entity + "abc" + entity + "}$"
+		got := sanitizeQuestionRichText(raw)
+		if html.UnescapeString(got) != "$\\text{\"abc\"}$" || sanitizeQuestionRichText(got) != got {
+			t.Fatalf("quote %q: %q", entity, got)
+		}
+	}
+	for _, input := range []string{"<p title=\"a<b\">x<b>y</b></p>", "a<b<script>alert(1)</script>", "<p><strong>Nested</strong><img src=x onerror=alert(1)><script>alert(2)</script></p>", "<a href=\"javascript:alert(3)\">link</a>"} {
+		got := sanitizeQuestionRichText(input)
+		if strings.Contains(got, "<script") || strings.Contains(got, "onerror") || strings.Contains(got, "javascript:") {
+			t.Fatalf("unsafe markup: %q", got)
+		}
+	}
+	if got := sanitizeQuestionRichText("<p><strong>Nested</strong></p>"); got != "<p><strong>Nested</strong></p>" {
+		t.Fatalf("lost rich markup: %q", got)
+	}
+}

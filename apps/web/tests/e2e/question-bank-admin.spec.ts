@@ -1519,7 +1519,7 @@ for (const {name, stale, labelOnly} of [
       return json(r, {question: head});
     });
     await page.goto('/admin-dashboard/questions');
-    await page.getByRole('row').filter({hasText: 'Q-001'}).getByTitle('معاينة السؤال').click();
+    await page.getByRole('row').filter({hasText: 'Q-001'}).getByRole('button',{name:'فتح وتفاصيل'}).click();
     await page.getByRole('button', {name: 'تعديل نص السؤال والمعادلات والخيارات', exact: true}).click();
     const picker = page.getByLabel('استبدال صورة السؤال', {exact: true});
     const save = page.getByRole('button', {name: 'حفظ التعديل كإصدار جديد', exact: true});
@@ -1662,3 +1662,72 @@ test(`written check blocks uncertain media metadata ${status} instead of creatin
   expect(writes).toBe(0);
 });
 }
+
+for (const nextActor of [teacher, {...teacher,id:admin.id,email:admin.email}]) {
+  test(`staff preview and private zoom cannot survive actor scope ${nextActor.id === admin.id ? 'role change' : 'account change'}`, async ({page})=>{
+    await auth(page, admin); await mockBase(page);
+    let switched=false;
+    await page.route('**/api/v1/auth/login',r=>{switched=true;return json(r,{user:nextActor,csrfToken:'csrf-new-actor'});});
+    const imageUrl='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22red%22/%3E%3C/svg%3E';
+    await page.route('**/api/v1/questions?**',r=>json(r,{items:switched?[]:[{...summary('pending_review'),text:'private synthetic A stem',imageUrl,options:[{index:0,text:'A',assetId:''},{index:1,text:'B',assetId:''}]}],page:1,limit:50,hasMore:false}));
+    let release!:()=>void;
+    let settled!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const done=new Promise<void>(resolve=>{settled=resolve;});
+    await page.route('**/api/v1/questions/question-1/staff',async r=>{
+      await gate;
+      await json(r,{question:{...detail('pending_review'),version:{...detail().version,text:'late private synthetic A detail',imageUrl}}}).catch(()=>{});
+      settled();
+    });
+    await page.goto('/tests/e2e/fixtures/question-bank-actor-scope.html');
+    await expect(page.getByTestId('actor-scope')).toHaveText(admin.id+':admin');
+    const row=page.getByRole('row').filter({hasText:'Q-001'});
+    const requested=page.waitForRequest('**/api/v1/questions/question-1/staff');
+    await row.getByTitle('معاينة السؤال').click();
+    await requested;
+    await row.getByTitle('اضغط لتكبير صورة السؤال').click();
+    await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toBeVisible();
+    await page.getByRole('button',{name:'تبديل المستخدم التجريبي'}).click();
+    await expect(page.getByTestId('actor-scope')).toHaveText(nextActor.id+':teacher');
+    await expect(page.locator('html')).toHaveAttribute('data-private-question-dialog-after-switch','clear');
+    await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toHaveCount(0);
+    await expect(page.getByText('private synthetic A stem',{exact:true})).toHaveCount(0);
+    release();
+    await done;
+    await expect(page.getByRole('dialog',{name:'معاينة السؤال كما يراه الطالب'})).toHaveCount(0);
+    await expect(page.getByText('late private synthetic A detail',{exact:true})).toHaveCount(0);
+  });
+}
+
+test('staff preview retains legacy raw image and explicit asset with no duplicate or unsafe scheme', async ({page})=>{
+  await auth(page,admin);await mockBase(page);
+  const legacy='https://example.invalid/legacy-preview.png';
+  const canonical='https://example.invalid/canonical-preview.png';
+  const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XrXYAAAAASUVORK5CYII=','base64');
+  await page.route('https://example.invalid/*-preview.png',r=>r.fulfill({contentType:'image/png',body:image}));
+  await page.route('**/api/v1/media/assets/asset-1',r=>json(r,{asset:{id:'asset-1',publicUrl:canonical,status:'active',mimeType:'image/png'}}));
+  const cases=[
+    {id:'legacy',code:'Q-LEGACY',text:legacy,imageUrl:'',imageAssetId:'',embedded:true,expected:legacy},
+    {id:'explicit',code:'Q-EXPLICIT',text:'مقدمة نصية <img src="'+canonical+'">',imageUrl:canonical,imageAssetId:'asset-1',embedded:false,expected:canonical},
+    {id:'asset-only',code:'Q-ASSET-ONLY',text:'image:'+legacy,imageUrl:'',imageAssetId:'asset-1',embedded:true,expected:canonical},
+    {id:'markdown',code:'Q-MARKDOWN',text:'نص مع رسم ![الرسم]('+legacy+')',imageUrl:'',imageAssetId:'',embedded:false,expected:legacy},
+    {id:'unsafe',code:'Q-UNSAFE',text:'image:javascript:alert(1)',imageUrl:'',imageAssetId:'',embedded:true,expected:''},
+  ];
+  await page.route('**/api/v1/questions?**',r=>json(r,{items:cases.map(c=>({...summary('pending_review'),id:c.id,questionCode:c.code,text:c.text,imageUrl:c.imageUrl,imageAssetId:c.imageAssetId,options:detail().options})),page:1,limit:50,hasMore:false}));
+  for(const c of cases)await page.route('**/api/v1/questions/'+c.id+'/staff',r=>json(r,{question:{...detail('pending_review'),id:c.id,questionCode:c.code,version:{...detail().version,text:c.text,imageUrl:c.imageUrl,imageAssetId:c.imageAssetId,optionsEmbeddedInImage:c.embedded}}}));
+  await page.goto('/admin-dashboard/questions');
+  for(const c of cases){
+    await page.getByRole('row').filter({hasText:c.code}).getByTitle('معاينة السؤال').click();
+    const preview=page.getByRole('dialog',{name:'معاينة السؤال كما يراه الطالب'});
+    await expect(preview).toBeVisible();
+    const media=preview.locator('.learner-question-preview img');
+    if(c.expected){
+      await expect(media).toHaveCount(1);
+      await expect(media).toHaveAttribute('src',c.expected);
+    }else await expect(media).toHaveCount(0);
+    if(c.id==='explicit')await expect(preview.getByText('مقدمة نصية',{exact:true})).toBeVisible();
+    if(c.id==='markdown')await expect(preview.getByText('نص مع رسم',{exact:true})).toBeVisible();
+    await expect(preview.getByText('الإجابة الصحيحة ✓')).toHaveCount(0);
+    await preview.getByRole('button',{name:'إغلاق تفاصيل السؤال'}).click();
+  }
+});

@@ -1,20 +1,24 @@
+import { QuestionFormulaButton } from './QuestionFormulaComposer';
+import type { FormulaControls } from '../hooks/useRichQuestionFields';
+import type { QuestionFormulaField } from '../utils/questionFormulaComposer';
 import type { ClipboardEvent, Dispatch, FocusEvent, SetStateAction } from 'react';
 import type { QuestionCreateState } from '../questionCreate';
 
-type TargetField = 'text' | 'passage' | 'explanation' | 'solvingStrategy' | `option-${number}`;
+type TargetField = QuestionFormulaField;
 type RichFocus = (field: TargetField) => (event: FocusEvent<HTMLTextAreaElement | HTMLInputElement>) => void;
 type RichPaste = (field: TargetField) => (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => void;
 type CommonProps = { create: QuestionCreateState; setCreate: Dispatch<SetStateAction<QuestionCreateState>> };
 
 import { QuestionHintField } from './QuestionAuthoringMetadataFields';
 
-type Props = CommonProps & { registerFocus: RichFocus; handleRichPaste: RichPaste };
+type Props = CommonProps & { formula: FormulaControls<TargetField>; registerFocus: RichFocus; handleRichPaste: RichPaste };
 
-export function QuestionExplanationSection({ create, setCreate, registerFocus, handleRichPaste }: Props) {
+export function QuestionExplanationSection({ create, setCreate, formula, registerFocus, handleRichPaste }: Props) {
   return (
     <>
           <h3 id="qf-editor-explanation" className="scroll-mt-24 text-sm font-black text-amber-900">الشرح والتلميحات</h3>
-          <textarea
+          <QuestionFormulaButton field="explanation" formula={formula}/>
+          <textarea ref={formula.registerField('explanation')}
             aria-label="شرح السؤال الجديد"
             dir="auto"
             value={create.explanation}
@@ -24,7 +28,8 @@ export function QuestionExplanationSection({ create, setCreate, registerFocus, h
             placeholder="الشرح وتوضيح الإجابة الصحيحة..."
             className="min-h-20 w-full rounded-xl border p-3 leading-relaxed"
           />
-          <textarea
+          <QuestionFormulaButton field="solvingStrategy" formula={formula}/>
+          <textarea ref={formula.registerField('solvingStrategy')}
             aria-label="استراتيجية الحل السريع للسؤال"
             dir="auto"
             value={create.solvingStrategy}
@@ -35,7 +40,7 @@ export function QuestionExplanationSection({ create, setCreate, registerFocus, h
             className="min-h-16 w-full rounded-xl border p-3 leading-relaxed"
           />
 
-          <QuestionHintField create={create} setCreate={setCreate} />
+          <QuestionFormulaButton field="hint" formula={formula}/><QuestionHintField create={create} setCreate={setCreate} formula={formula} registerFocus={registerFocus} handleRichPaste={handleRichPaste} />
     </>
   );
 }

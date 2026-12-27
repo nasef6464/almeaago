@@ -128,21 +128,36 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 }
 
 func (r *Repository) Coverage(ctx context.Context, query question.CoverageQuery) (question.Coverage, error) {
-	clauses, args := buildListFilters(query.ListQuery)
-	filtered := `
+	scopeQuery := query.ListQuery
+	scopeQuery.WorkflowStatus = ""
+	clauses, args := buildListFilters(scopeQuery)
+	scoped := `
 		SELECT q.id, q.workflow_status
 		FROM questions q
 		JOIN question_versions qv
 		  ON qv.question_id=q.id AND qv.version=q.current_version
 		WHERE ` + strings.Join(clauses, " AND ")
 
+	// The review queue badge ignores only the status dropdown, not the
+	// search, actor, path, subject, bank or other scope filters. Existing
+	// aggregate and skill coverage still reflect the exact filtered rows.
+	filter := "SELECT * FROM scoped"
+	if query.WorkflowStatus != "" {
+		args = append(args, string(query.WorkflowStatus))
+		filter += fmt.Sprintf(" WHERE workflow_status=$%d", len(args))
+	}
+	prefix := `WITH scoped AS NOT MATERIALIZED (` + scoped + `), filtered AS (` + filter + `) `
+	pendingInScope := "count(*) FILTER (WHERE workflow_status='pending_review')::int"
+	if query.WorkflowStatus != "" && query.WorkflowStatus != question.WorkflowPendingReview {
+		pendingInScope = "(SELECT count(*)::int FROM scoped WHERE workflow_status='pending_review')"
+	}
 	var result question.Coverage
-	aggregateSQL := `
-		WITH filtered AS (` + filtered + `)
-		SELECT
+	aggregateSQL := prefix + `
+        SELECT
 			count(*)::int,
 			count(*) FILTER (WHERE workflow_status='approved')::int,
 			count(*) FILTER (WHERE workflow_status='pending_review')::int,
+            ` + pendingInScope + `,
 			count(*) FILTER (
 				WHERE
 					NOT EXISTS (
@@ -185,6 +200,7 @@ func (r *Repository) Coverage(ctx context.Context, query question.CoverageQuery)
 		&result.QuestionsTotal,
 		&result.Approved,
 		&result.PendingReview,
+		&result.PendingReviewInScope,
 		&result.Unlinked,
 		&result.MainSkillCoverage,
 		&result.SubSkillCoverage,
@@ -196,8 +212,7 @@ func (r *Repository) Coverage(ctx context.Context, query question.CoverageQuery)
 	limitPlaceholder := len(skillArgs) + 1
 	offsetPlaceholder := len(skillArgs) + 2
 	skillArgs = append(skillArgs, query.SkillLimit+1, (query.SkillPage-1)*query.SkillLimit)
-	skillSQL := `
-		WITH filtered AS (` + filtered + `)
+	skillSQL := prefix + `
 		SELECT
 			qsl.skill_id::text,
 			qsl.relation_type,

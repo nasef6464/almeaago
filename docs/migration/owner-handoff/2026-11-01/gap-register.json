@@ -9,6 +9,19 @@
     "inFlightOpenPrs": [],
     "items": [
       {
+        "id": "QF-EDITOR-REVIEW-20261227",
+        "priority": "P1",
+        "owner": "Dot",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL_AND_STATIC",
+        "baseSha": "7c976669065b11966dfbb9ad7cabe4bcbe953f2c",
+        "scope": "Comparison roundtrip, status-neutral review queue and exact staff learner preview, reusable visual math composer with Arabic/English taxonomy defaults and independent choice fields.",
+        "ownedFiles": [
+          "docs/migration/evidence/factory-editor-20261227/README_AR.md"
+        ],
+        "next": "Independent integrated review approved; exact PR/main CI and coordinated deployment pending. No production question/grade changes."
+      },
+      {
         "id": "GOV-DOCS-20261220",
         "priority": "P0",
         "owner": "governance",

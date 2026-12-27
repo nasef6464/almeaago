@@ -415,6 +415,9 @@ paths:
       operationId: questionBankCoverage
       description: >
         Separate filtered coverage/count endpoint so normal list reads stay bounded.
+        pendingReviewInScope counts pending questions ignoring only workflowStatus;
+        all other scope/search filters and authorization still apply. Other aggregates
+        retain the exact selected workflowStatus.
         Questions linked to multiple skills count once in Questions Total and once in each
         relevant per-skill count. Skill coverage rows are independently paginated to max 100.
       parameters:

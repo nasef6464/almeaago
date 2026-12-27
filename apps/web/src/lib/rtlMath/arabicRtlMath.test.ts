@@ -52,6 +52,9 @@ test('renders exponents, subscripts, absolute value, and inequalities cleanly', 
   const ineqLt = renderRtlLatexExpression('س < 5');
   assert.match(ineqLt, /class="almeaa-rtl-op">&lt;<\/span>/);
   assert.doesNotMatch(ineqLt, /<5|< 5/);
+  assert.equal(renderRtlLatexExpression('س \\lt 5'), ineqLt);
+  assert.equal(renderRtlLatexExpression('س \\gt 5'), renderRtlLatexExpression('س > 5'));
+
 
   const ops = renderRtlLatexExpression('س \\ge 3 \\times 4 \\div 2 \\pm 1 \\neq 0');
   for (const sym of ['≥', '×', '÷', '±', '≠']) {

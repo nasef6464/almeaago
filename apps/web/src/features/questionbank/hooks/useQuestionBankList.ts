@@ -17,6 +17,7 @@ interface UseQuestionBankListOptions {
   userId?: string;
   isAdmin: boolean;
   isTeacher: boolean;
+  reviewOnly: boolean;
   onRequestFailed: () => void;
 }
 
@@ -25,6 +26,7 @@ export function useQuestionBankList({
   userId,
   isAdmin,
   isTeacher,
+  reviewOnly,
   onRequestFailed,
 }: UseQuestionBankListOptions) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -41,9 +43,10 @@ export function useQuestionBankList({
   const effectiveFilters = useMemo<QuestionFilters>(
     () => ({
       ...filters,
+      workflowStatus: reviewOnly ? 'pending_review' : filters.workflowStatus,
       skillIds: selectedSkillId ? [selectedSkillId] : filters.skillIds,
     }),
-    [filters, selectedSkillId],
+    [filters, selectedSkillId, reviewOnly],
   );
   const filterScopeKey = JSON.stringify({ ...effectiveFilters, page: 0, limit: 0 });
   const matchingScopeKey = JSON.stringify([filterScopeKey, userId, isAdmin]);
@@ -62,6 +65,7 @@ export function useQuestionBankList({
     mainSkillCoverage: 0,
     subSkillCoverage: 0,
   });
+  const [pendingReviewInScope, setPendingReviewInScope] = useState<number | null>(null);
   const [busy, setBusy] = useState(true);
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
@@ -127,6 +131,7 @@ export function useQuestionBankList({
       .then(async ([page, cov]) => {
         if (c.signal.aborted) return;
         setHasMore(page.hasMore);
+        setPendingReviewInScope(cov.pendingReviewInScope ?? (!effectiveFilters.workflowStatus || effectiveFilters.workflowStatus === 'pending_review' ? cov.pendingReview : null));
         setCoverage({
           questionsTotal: cov.questionsTotal,
           approved: cov.approved,
@@ -202,7 +207,7 @@ export function useQuestionBankList({
     setRows,
     hasMore,
     coverage,
-    setCoverage,
+    pendingReviewInScope,
     busy,
     pending,
     setPending,
