@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -15,6 +16,15 @@ const listHasQuestionImage = `(qv.image_asset_id IS NOT NULL OR
 
 func (r *Repository) List(ctx context.Context, query question.ListQuery) (question.QuestionPage, error) {
 	clauses, args := buildListFilters(query)
+	optionSQL := "NULL::jsonb"
+	if query.IncludeOptions {
+		optionSQL = `COALESCE((SELECT jsonb_agg(jsonb_build_object('Index',o.option_index,'Text',o.option_text,'AssetID',COALESCE(o.asset_id::text,'')) ORDER BY o.option_index) FROM question_options o WHERE (o.question_id,o.version)=(q.id,q.current_version)),'[]'::jsonb)`
+		if query.OptionViewerTeacherID != "" {
+			args = append(args, query.OptionViewerTeacherID, query.OptionViewerMayReview)
+			i, j := len(args)-1, len(args)
+			optionSQL = fmt.Sprintf("CASE WHEN q.assigned_teacher_id=$%d::uuid OR (q.owner_type='teacher' AND q.owner_id=$%d::uuid) OR (q.assigned_reviewer_id=$%d::uuid AND $%d::boolean) THEN %s ELSE NULL END", i, i, i, j, optionSQL)
+		}
+	}
 	limitPlaceholder := len(args) + 1
 	offsetPlaceholder := len(args) + 2
 	args = append(args, query.Limit+1, (query.Page-1)*query.Limit)
@@ -57,7 +67,8 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 			COALESCE(a.public_url, ''),
 			COALESCE(qv.image_asset_id::text, ''),
 			COALESCE(qv.options_embedded_in_image, false),
-			COALESCE(jsonb_build_object('learnerPresentation', qv.source_meta->'learnerPresentation'), '{}'::jsonb)
+			COALESCE(jsonb_build_object('learnerPresentation', qv.source_meta->'learnerPresentation'), '{}'::jsonb),
+			` + optionSQL + `
 		FROM questions q
 		JOIN question_versions qv
 		  ON qv.question_id=q.id AND qv.version=q.current_version
@@ -77,7 +88,7 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 	items := make([]question.QuestionSummary, 0, query.Limit+1)
 	for rows.Next() {
 		var row question.QuestionSummary
-		var learnerPresentationJSON []byte
+		var learnerPresentationJSON, optionsJSON []byte
 		if err := rows.Scan(
 			&row.ID,
 			&row.QuestionCode,
@@ -105,10 +116,16 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 			&row.ImageAssetID,
 			&row.OptionsEmbeddedInImage,
 			&learnerPresentationJSON,
+			&optionsJSON,
 		); err != nil {
 			return question.QuestionPage{}, err
 		}
 		row.LearnerPresentation, _ = question.ParseLearnerPresentation(learnerPresentationJSON)
+		if optionsJSON != nil {
+			if err := json.Unmarshal(optionsJSON, &row.Options); err != nil {
+				return question.QuestionPage{}, err
+			}
+		}
 		items = append(items, row)
 	}
 	if err := rows.Err(); err != nil {
@@ -128,21 +145,36 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 }
 
 func (r *Repository) Coverage(ctx context.Context, query question.CoverageQuery) (question.Coverage, error) {
-	clauses, args := buildListFilters(query.ListQuery)
-	filtered := `
+	scopeQuery := query.ListQuery
+	scopeQuery.WorkflowStatus = ""
+	clauses, args := buildListFilters(scopeQuery)
+	scoped := `
 		SELECT q.id, q.workflow_status
 		FROM questions q
 		JOIN question_versions qv
 		  ON qv.question_id=q.id AND qv.version=q.current_version
 		WHERE ` + strings.Join(clauses, " AND ")
 
+	// The review queue badge ignores only the status dropdown, not the
+	// search, actor, path, subject, bank or other scope filters. Existing
+	// aggregate and skill coverage still reflect the exact filtered rows.
+	filter := "SELECT * FROM scoped"
+	if query.WorkflowStatus != "" {
+		args = append(args, string(query.WorkflowStatus))
+		filter += fmt.Sprintf(" WHERE workflow_status=$%d", len(args))
+	}
+	prefix := `WITH scoped AS NOT MATERIALIZED (` + scoped + `), filtered AS (` + filter + `) `
+	pendingInScope := "count(*) FILTER (WHERE workflow_status='pending_review')::int"
+	if query.WorkflowStatus != "" && query.WorkflowStatus != question.WorkflowPendingReview {
+		pendingInScope = "(SELECT count(*)::int FROM scoped WHERE workflow_status='pending_review')"
+	}
 	var result question.Coverage
-	aggregateSQL := `
-		WITH filtered AS (` + filtered + `)
-		SELECT
+	aggregateSQL := prefix + `
+        SELECT
 			count(*)::int,
 			count(*) FILTER (WHERE workflow_status='approved')::int,
 			count(*) FILTER (WHERE workflow_status='pending_review')::int,
+            ` + pendingInScope + `,
 			count(*) FILTER (
 				WHERE
 					NOT EXISTS (
@@ -185,6 +217,7 @@ func (r *Repository) Coverage(ctx context.Context, query question.CoverageQuery)
 		&result.QuestionsTotal,
 		&result.Approved,
 		&result.PendingReview,
+		&result.PendingReviewInScope,
 		&result.Unlinked,
 		&result.MainSkillCoverage,
 		&result.SubSkillCoverage,
@@ -196,8 +229,7 @@ func (r *Repository) Coverage(ctx context.Context, query question.CoverageQuery)
 	limitPlaceholder := len(skillArgs) + 1
 	offsetPlaceholder := len(skillArgs) + 2
 	skillArgs = append(skillArgs, query.SkillLimit+1, (query.SkillPage-1)*query.SkillLimit)
-	skillSQL := `
-		WITH filtered AS (` + filtered + `)
+	skillSQL := prefix + `
 		SELECT
 			qsl.skill_id::text,
 			qsl.relation_type,

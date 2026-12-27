@@ -131,8 +131,10 @@ export function QuestionBankHeader({
 export function QuestionBankMetricsGrid({
   hasCurrentResults,
   coverage,
+  pendingReviewInScope,
 }: {
   hasCurrentResults: boolean;
+  pendingReviewInScope: number | null;
   coverage: {
     questionsTotal: number;
     approved: number;
@@ -146,7 +148,7 @@ export function QuestionBankMetricsGrid({
     <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
       <Stat icon={<BarChart3 size={18} />} label="إجمالي مطابق" value={hasCurrentResults ? coverage.questionsTotal : null} />
       <Stat icon={<CheckCircle2 size={18} />} label="معتمد" value={hasCurrentResults ? coverage.approved : null} />
-      <Stat icon={<Send size={18} />} label="بانتظار المراجعة" value={hasCurrentResults ? coverage.pendingReview : null} />
+      <Stat icon={<Send size={18} />} label="بانتظار المراجعة (قبل فلتر الحالة)" value={hasCurrentResults ? pendingReviewInScope : null} />
       <Stat icon={<Target size={18} />} label="غير مرتبط مهارياً" value={hasCurrentResults ? coverage.unlinked : null} />
       <Stat icon={<Target size={18} />} label="تغطية رئيسية" value={hasCurrentResults ? coverage.mainSkillCoverage : null} />
       <Stat icon={<Target size={18} />} label="تغطية فرعية" value={hasCurrentResults ? coverage.subSkillCoverage : null} />

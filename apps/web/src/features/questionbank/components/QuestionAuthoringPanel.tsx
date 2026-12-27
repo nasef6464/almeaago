@@ -1,3 +1,5 @@
+import { QuestionFormulaButton, QuestionFormulaComposer } from './QuestionFormulaComposer';
+import type { QuestionFormulaField } from '../utils/questionFormulaComposer';
 import { useQuestionImageExtraction } from './useQuestionImageExtraction';
 import { BookOpen, PlusCircle, Video, XCircle } from 'lucide-react';
 import { useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react';
@@ -78,17 +80,20 @@ export function QuestionAuthoringPanel({
   createQuestion,
   updateOption,
 }: QuestionAuthoringPanelProps) {
-  type TargetField = 'text' | 'passage' | 'explanation' | 'solvingStrategy' | `option-${number}`;
+  type TargetField = QuestionFormulaField;
   const [keepMediaAndPassage, setKeepMediaAndPassage] = useState(false);
   const { ocrBusy, ocrStatus, handleExtractFromImage } = useQuestionImageExtraction({
     getCsrfToken, mediaFile, imagePreviewUrl, pathId: create.pathId, setCreate,
   });
-  const { registerFocus, insertAtCursor, handleRichPaste } = useRichQuestionFields<TargetField>({
+  const { registerFocus, insertAtCursor, handleRichPaste, formula, formulaTarget, formulaError, confirmFormula, cancelFormula } = useRichQuestionFields<TargetField>({
     defaultField: 'text',
+    contextKey: JSON.stringify([create.questionCode,create.pathId,create.subjectId,create.type,create.mathDirection]),
+    disabled: Boolean(pending),
     getValue: (field) => {
       if (field === 'text') return create.text;
       if (field === 'passage') return create.passage;
       if (field === 'explanation') return create.explanation;
+      if (field === 'hint') return create.hint;
       if (field === 'solvingStrategy') return create.solvingStrategy;
       if (field.startsWith('option-')) return create.options[Number(field.slice(7))] ?? '';
       return create.text;
@@ -97,6 +102,7 @@ export function QuestionAuthoringPanel({
       if (field === 'text') setCreate((prev) => ({ ...prev, text: nextValue }));
       else if (field === 'passage') setCreate((prev) => ({ ...prev, passage: nextValue }));
       else if (field === 'explanation') setCreate((prev) => ({ ...prev, explanation: nextValue }));
+      else if (field === 'hint') setCreate(prev=>({...prev,hint:nextValue}));
       else if (field === 'solvingStrategy') setCreate((prev) => ({ ...prev, solvingStrategy: nextValue }));
       else if (field.startsWith('option-')) {
         const idx = Number(field.slice(7));
@@ -145,7 +151,9 @@ export function QuestionAuthoringPanel({
           </button>
         </div>
         {create.showPassage ? (
-          <textarea
+          <>
+          <QuestionFormulaButton field="passage" formula={formula}/>
+          <textarea ref={formula.registerField('passage')}
             rows={4}
             value={create.passage}
             onFocus={registerFocus('passage')}
@@ -154,6 +162,7 @@ export function QuestionAuthoringPanel({
             placeholder="أدخل نص القطعة أو المقال القرائي هنا..."
             className="w-full rounded-xl border border-amber-300 bg-white p-3 text-sm font-medium leading-relaxed outline-none focus:border-amber-500"
           />
+          </>
         ) : null}
       </div>
 
@@ -286,13 +295,13 @@ export function QuestionAuthoringPanel({
             </div>
           </div>
 
-          <QuestionContentSection create={create} setCreate={setCreate} insertAtCursor={insertAtCursor} registerFocus={registerFocus} handleRichPaste={handleRichPaste} handleInsertDrawing={handleInsertDrawing} />
+          <QuestionContentSection create={create} setCreate={setCreate} insertAtCursor={insertAtCursor} formula={formula} registerFocus={registerFocus} handleRichPaste={handleRichPaste} handleInsertDrawing={handleInsertDrawing} />
           <QuestionDisplaySettingsSection create={create} setCreate={setCreate} />
-          <QuestionOptionsSection allowArtwork={isAdmin} pending={pending} uploadOptionImage={uploadOptionImage} failedOptionUpload={failedOptionUpload} cancelFailedOptionUpload={cancelFailedOptionUpload} create={create} setCreate={setCreate} updateOption={updateOption} registerFocus={registerFocus} handleRichPaste={handleRichPaste} />
+          <QuestionOptionsSection allowArtwork={isAdmin} pending={pending} uploadOptionImage={uploadOptionImage} failedOptionUpload={failedOptionUpload} cancelFailedOptionUpload={cancelFailedOptionUpload} create={create} setCreate={setCreate} updateOption={updateOption} formula={formula} registerFocus={registerFocus} handleRichPaste={handleRichPaste} />
         </div>
 
         <div className="space-y-3">
-          <QuestionExplanationSection create={create} setCreate={setCreate} registerFocus={registerFocus} handleRichPaste={handleRichPaste} />
+          <QuestionExplanationSection create={create} setCreate={setCreate} formula={formula} registerFocus={registerFocus} handleRichPaste={handleRichPaste} />
 
           <QuestionMediaUploadBox
             imageAlt={create.imageAlt}
@@ -352,6 +361,7 @@ export function QuestionAuthoringPanel({
           </div>
         </div>
       </div>
+      {formulaTarget?<QuestionFormulaComposer field={formulaTarget.field} range={formulaTarget.range} mathDirection={create.mathDirection} error={formulaError} onConfirm={confirmFormula} onCancel={cancelFormula}/>:formulaError?<p role="alert">{formulaError}</p>:null}
     </section>
   );
 }

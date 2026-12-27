@@ -49,7 +49,7 @@ function detail(status='draft'){
       correctOptionIndex:1,explanation:'الإجابة الصحيحة أربعة',hint:'اجمع العددين',solvingStrategy:'',videoUrl:'',
       sourceMeta:{},aiContext:{},voiceExplanation:{},difficulty:'medium',examType:'',source:'manual',year:null,revisionNote:''},
     options:[{index:0,text:'٣',assetId:''},{index:1,text:'٤',assetId:''}],
-    skillLinks:[{skillId:'skill-main',relationType:'main'}],
+    skillLinks:[{skillId:'skill-main',relationType:'main'},{skillId:'skill-sub',relationType:'sub'}],
   };
 }
 async function mockBase(page:Page){
@@ -96,6 +96,38 @@ async function openAnswerDraft(page:Page){
   await page.getByLabel('نص السؤال الجديد').fill('اختر الإجابة الصحيحة');
 }
 
+
+for (const width of [390,820,1440]) {
+  test(`teacher authors a scoped text/math question without private choice upload at ${width}px`, async ({page})=>{
+    await page.setViewportSize({width,height:900});
+    await auth(page,teacher); await mockBase(page);
+    const calls: QuestionWritePayload[]=[];
+    await page.route('**/api/v1/questions',r=>{
+      calls.push(r.request().postDataJSON());
+      return json(r,{question:{...detail('draft'),ownerType:'teacher',ownerId:teacher.id,assignedTeacherId:teacher.id}},201);
+    });
+    await page.goto('/admin-dashboard/questions');
+    await page.getByRole('button',{name:'سؤال جديد'}).click();
+    await page.getByLabel('كود السؤال الجديد').fill('TEACHER-MATH');
+    await page.getByLabel('مسار السؤال الجديد').selectOption('path-1');
+    await page.getByLabel('مادة السؤال الجديد').selectOption('subject-1');
+    await page.getByLabel('المهارة الرئيسية للسؤال').selectOption('skill-main');
+    await page.getByLabel('نص السؤال الجديد').fill('ما ناتج ٣ + ٤؟');
+    await page.getByLabel('نص الخيار 1').fill('٦');
+    await page.getByLabel('نص الخيار 2').fill('٧');
+    await page.getByLabel('الإجابة الصحيحة 2').check();
+    await expect(page.getByLabel('ملف صورة الخيار 1')).toHaveCount(0);
+    const preview=page.getByTestId('question-draft-preview');
+    await expect(preview).toContainText('ما ناتج ٣ + ٤؟');
+    await expect(preview.locator('[data-correct-option="true"]')).toHaveCount(0);
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await page.getByRole('button',{name:'حفظ السؤال كمسودة'}).click();
+    await expect(page.getByText('تم إنشاء السؤال كمسودة بإصدار أول.')).toBeVisible();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].version).toMatchObject({pathId:'path-1',subjectId:'subject-1',correctOptionIndex:1,options:[{text:'٦',assetId:''},{text:'٧',assetId:''}]});
+  });
+}
+
 test('question presentation stores label-only choices separately from their text', async ({page})=>{
   let payload!: QuestionWritePayload;
   await page.route('**/api/v1/questions',r=>{payload=r.request().postDataJSON();return json(r,{question:detail()},201)});
@@ -134,7 +166,7 @@ test('editing presentation creates a version without discarding question content
 });
 
 
-test('review phone preview simulates a phone on a wide screen', async ({page})=>{
+test('review preview simulates phone and tablet on a wide screen', async ({page})=>{
   await page.setViewportSize({width:1440,height:1000});
   await auth(page,admin); await mockBase(page);
   const stem = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#eef2ff"/><circle cx="150" cy="100" r="60" fill="none" stroke="#3730a3" stroke-width="4"/></svg>');
@@ -171,6 +203,8 @@ test('review phone preview simulates a phone on a wide screen', async ({page})=>
   // choices in one row of four.
   await expect(preview).toHaveAttribute('data-preview-width','wide');
   await expect.poll(columns).toBe('4');
+  const wideWidth = await preview.evaluate(el=>el.getBoundingClientRect().width);
+  expect(wideWidth).toBeGreaterThan(820);
   const wide = await stemBoxes();
   expect(wide.direction).toBe('row');
   expect(Math.abs(wide.figureY - wide.textY)).toBeLessThan(40);
@@ -190,6 +224,15 @@ test('review phone preview simulates a phone on a wide screen', async ({page})=>
   expect(tiles[0].y).toBe(tiles[1].y);
   expect(tiles[2].y).toBeGreaterThan(tiles[0].y);
   expect(tiles[2].y).toBe(tiles[3].y);
+  // Tablet is a distinct constrained frame and remains responsive on a wide screen.
+  await page.getByRole('button',{name:'تابلت',exact:true}).click();
+  await expect(preview).toHaveAttribute('data-preview-width','tablet');
+  const tabletWidth = await preview.evaluate(el=>el.getBoundingClientRect().width);
+  expect(tabletWidth).toBeGreaterThan(frameWidth);
+  expect(tabletWidth).toBeLessThanOrEqual(820);
+  expect(tabletWidth).toBeLessThan(wideWidth);
+  await expect.poll(columns).toBe('4');
+  expect((await stemBoxes()).direction).toBe('row');
   // Back to wide restores the desktop layout.
   await page.getByRole('button',{name:'كمبيوتر',exact:true}).click();
   await expect.poll(columns).toBe('4');
@@ -1413,9 +1456,9 @@ test('staff filters form one server query across all pages, including the select
   expect(last()).not.toHaveProperty('collectionId');
   expect(last()).not.toHaveProperty('mainSkillId');
   await page.getByRole('button',{name:'أسئلة التحصيلي المصورة'}).click();
-  await expect.poll(last).toEqual({page:'1',limit:'50',pathId:'path-tah',withImage:'true'});
+  await expect.poll(last).toEqual({page:'1',limit:'50',pathId:'path-tah',withImage:'true',includeOptions:'true'});
   await page.getByRole('button',{name:'إعادة ضبط الفلاتر'}).click();
-  await expect.poll(last).toEqual({page:'1',limit:'50'});
+  await expect.poll(last).toEqual({page:'1',limit:'50',includeOptions:'true'});
 });
 
 test('stale questions cannot be selected while changed image filters load or fail', async ({page}) => {
@@ -1519,7 +1562,7 @@ for (const {name, stale, labelOnly} of [
       return json(r, {question: head});
     });
     await page.goto('/admin-dashboard/questions');
-    await page.getByRole('row').filter({hasText: 'Q-001'}).getByTitle('معاينة السؤال').click();
+    await page.getByRole('row').filter({hasText: 'Q-001'}).getByRole('button',{name:'فتح وتفاصيل'}).click();
     await page.getByRole('button', {name: 'تعديل نص السؤال والمعادلات والخيارات', exact: true}).click();
     const picker = page.getByLabel('استبدال صورة السؤال', {exact: true});
     const save = page.getByRole('button', {name: 'حفظ التعديل كإصدار جديد', exact: true});
@@ -1578,7 +1621,7 @@ for (const {name, stale, labelOnly} of [
     } else {
       await expect(page.getByText('النسخة 5', {exact: true})).toBeVisible();
       const modal = page.locator('article').filter({has: page.getByRole('heading', {name: 'مراجعة وتعديل عرض السؤال'})});
-      await expect(modal.getByRole('img', {name: 'Q-001', exact: true})).toHaveAttribute('src', '/api/v1/media/question-figures/new-scoped-figure');
+      await expect(modal.getByRole('img', {name: original.version.imageAlt, exact: true})).toHaveAttribute('src', '/api/v1/media/question-figures/new-scoped-figure');
       await expect(modal.getByText('بانتظار المراجعة', {exact: true})).toBeVisible();
     }
   });
@@ -1662,3 +1705,125 @@ test(`written check blocks uncertain media metadata ${status} instead of creatin
   expect(writes).toBe(0);
 });
 }
+
+for (const nextActor of [teacher, {...teacher,id:admin.id,email:admin.email}]) {
+  test(`staff preview and private zoom cannot survive actor scope ${nextActor.id === admin.id ? 'role change' : 'account change'}`, async ({page})=>{
+    await auth(page, admin); await mockBase(page);
+    let switched=false;
+    await page.route('**/api/v1/auth/login',r=>{switched=true;return json(r,{user:nextActor,csrfToken:'csrf-new-actor'});});
+    const imageUrl='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22red%22/%3E%3C/svg%3E';
+    await page.route('**/api/v1/questions?**',r=>json(r,{items:switched?[]:[{...summary('pending_review'),text:'private synthetic A stem',imageUrl,options:[{index:0,text:'A',assetId:''},{index:1,text:'B',assetId:''}]}],page:1,limit:50,hasMore:false}));
+    let release!:()=>void;
+    let settled!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const done=new Promise<void>(resolve=>{settled=resolve;});
+    await page.route('**/api/v1/questions/question-1/staff',async r=>{
+      await gate;
+      await json(r,{question:{...detail('pending_review'),version:{...detail().version,text:'late private synthetic A detail',imageUrl}}}).catch(()=>{});
+      settled();
+    });
+    await page.goto('/tests/e2e/fixtures/question-bank-actor-scope.html');
+    await expect(page.getByTestId('actor-scope')).toHaveText(admin.id+':admin');
+    const row=page.getByRole('row').filter({hasText:'Q-001'});
+    const requested=page.waitForRequest('**/api/v1/questions/question-1/staff');
+    await row.getByTitle('معاينة السؤال').click();
+    await requested;
+    await row.getByTitle('اضغط لتكبير صورة السؤال').click();
+    await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toBeVisible();
+    await page.getByRole('button',{name:'تبديل المستخدم التجريبي'}).click();
+    await expect(page.getByTestId('actor-scope')).toHaveText(nextActor.id+':teacher');
+    await expect(page.locator('html')).toHaveAttribute('data-private-question-dialog-after-switch','clear');
+    await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toHaveCount(0);
+    await expect(page.getByText('private synthetic A stem',{exact:true})).toHaveCount(0);
+    release();
+    await done;
+    await expect(page.getByRole('dialog',{name:'معاينة السؤال كما يراه الطالب'})).toHaveCount(0);
+    await expect(page.getByText('late private synthetic A detail',{exact:true})).toHaveCount(0);
+  });
+}
+
+test('staff preview retains legacy raw image and explicit asset with no duplicate or unsafe scheme', async ({page})=>{
+  await auth(page,admin);await mockBase(page);
+  const legacy='https://example.invalid/legacy-preview.png';
+  const canonical='https://example.invalid/canonical-preview.png';
+  const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XrXYAAAAASUVORK5CYII=','base64');
+  await page.route('https://example.invalid/*-preview.png',r=>r.fulfill({contentType:'image/png',body:image}));
+  await page.route('**/api/v1/media/assets/asset-1',r=>json(r,{asset:{id:'asset-1',publicUrl:canonical,status:'active',mimeType:'image/png'}}));
+  const cases=[
+    {id:'legacy',code:'Q-LEGACY',text:legacy,imageUrl:'',imageAssetId:'',embedded:true,expected:legacy},
+    {id:'explicit',code:'Q-EXPLICIT',text:'مقدمة نصية <img src="'+canonical+'">',imageUrl:canonical,imageAssetId:'asset-1',embedded:false,expected:canonical},
+    {id:'asset-only',code:'Q-ASSET-ONLY',text:'image:'+legacy,imageUrl:'',imageAssetId:'asset-1',embedded:true,expected:canonical},
+    {id:'markdown',code:'Q-MARKDOWN',text:'نص مع رسم ![الرسم]('+legacy+')',imageUrl:'',imageAssetId:'',embedded:false,expected:legacy},
+    {id:'unsafe',code:'Q-UNSAFE',text:'image:javascript:alert(1)',imageUrl:'',imageAssetId:'',embedded:true,expected:''},
+  ];
+  await page.route('**/api/v1/questions?**',r=>json(r,{items:cases.map(c=>({...summary('pending_review'),id:c.id,questionCode:c.code,text:c.text,imageUrl:c.imageUrl,imageAssetId:c.imageAssetId,options:detail().options})),page:1,limit:50,hasMore:false}));
+  for(const c of cases)await page.route('**/api/v1/questions/'+c.id+'/staff',r=>json(r,{question:{...detail('pending_review'),id:c.id,questionCode:c.code,version:{...detail().version,text:c.text,imageUrl:c.imageUrl,imageAssetId:c.imageAssetId,optionsEmbeddedInImage:c.embedded}}}));
+  await page.goto('/admin-dashboard/questions');
+  for(const c of cases){
+    await page.getByRole('row').filter({hasText:c.code}).getByTitle('معاينة السؤال').click();
+    const preview=page.getByRole('dialog',{name:'معاينة السؤال كما يراه الطالب'});
+    await expect(preview).toBeVisible();
+    const media=preview.locator('.learner-question-preview img');
+    if(c.expected){
+      await expect(media).toHaveCount(1);
+      await expect(media).toHaveAttribute('src',c.expected);
+    }else await expect(media).toHaveCount(0);
+    if(c.id==='explicit')await expect(preview.getByText('مقدمة نصية',{exact:true})).toBeVisible();
+    if(c.id==='markdown')await expect(preview.getByText('نص مع رسم',{exact:true})).toBeVisible();
+    await expect(preview.getByText('الإجابة الصحيحة ✓')).toHaveCount(0);
+    await preview.getByRole('button',{name:'إغلاق تفاصيل السؤال'}).click();
+  }
+});
+
+
+for(const stage of ['csrf','append'] as const){
+  test(`written update actor fence stops follow-up writes after role switch at ${stage}`,async({page})=>{
+    await auth(page,admin);await mockBase(page);
+    const items=[writtenUpdate(1,'Q-ACTOR-1',false),writtenUpdate(2,'Q-ACTOR-2',false)];
+    await mockWrittenQuestions(page,items,new Set(),new Map([[1,'draft'],[2,'draft']]));
+    await page.route('**/api/v1/auth/login',r=>json(r,{user:teacher,csrfToken:'csrf-new-actor'}));
+    let release!:()=>void,entered!:()=>void,settled!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const waiting=new Promise<void>(resolve=>{entered=resolve;});
+    const done=new Promise<void>(resolve=>{settled=resolve;});
+    let armed=false;const writes:string[]=[];
+    await page.route('**/api/v1/auth/csrf',async r=>{
+      if(stage==='csrf'&&armed){entered();await gate;await json(r,{csrfToken:'csrf-old-actor'}).catch(()=>{});settled();return;}
+      await json(r,{csrfToken:'csrf-question-bank'});
+    });
+    await page.route(/\/api\/v1\/questions\/[^/]+\/versions$/,async r=>{
+      writes.push(r.request().url());
+      if(stage==='append'){entered();await gate;}
+      await json(r,{question:{...writtenCurrent(items[0],'draft'),currentVersion:4}}).catch(()=>{});
+      if(stage==='append')settled();
+    });
+    await page.route(/\/api\/v1\/questions\/[^/]+\/workflow$/,r=>{writes.push(r.request().url());return json(r,{question:writtenCurrent(items[0],'pending_review')});});
+    await page.route('**/api/v1/media/question-figures/**',r=>{if(r.request().method()==='PUT')writes.push(r.request().url());return json(r,{message:'unexpected upload'},500);});
+    await page.goto('/tests/e2e/fixtures/question-bank-actor-scope.html');
+    await expect(page.getByTestId('actor-scope')).toHaveText(admin.id+':admin');
+    await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();await page.getByRole('button',{name:'تحديث الأسئلة'}).click();
+    const panel=page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'});
+    await panel.getByLabel('ملف تحديثات الأسئلة JSON').setInputFiles({name:'updates.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(items))});
+    await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
+    await expect(panel.getByText(/اكتمل الفحص: 2 سؤالًا مطابقًا/)).toBeVisible();
+    armed=true;await panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'}).click();await waiting;
+    await page.getByRole('button',{name:'تبديل المستخدم التجريبي'}).click();
+    await expect(page.getByTestId('actor-scope')).toHaveText(teacher.id+':teacher');
+    await expect(panel).toHaveCount(0);
+    release();await done;await page.waitForTimeout(300);
+    expect(writes).toHaveLength(stage==='append'?1:0);
+  });
+}
+
+test('admin existing invalid unchanged primary classification disables content save before POST',async({page})=>{
+  await auth(page,admin);await mockBase(page);
+  await page.route('**/api/v1/questions/question-1/staff',r=>json(r,{question:{...detail('approved'),skillLinks:[{skillId:'skill-main',relationType:'main'}]}}));
+  let writes=0;await page.route('**/api/v1/questions/question-1/versions',r=>{writes++;return json(r,{message:'unexpected'},500);});
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('row').filter({hasText:'Q-001'}).getByRole('button',{name:'فتح وتفاصيل'}).click();
+  await page.getByRole('button',{name:'تعديل نص السؤال والمعادلات والخيارات'}).click();
+  await expect(page.getByText('اختر تسلسلًا صحيحًا للمهارات قبل حفظ التصنيف.',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'حفظ التعديل كإصدار جديد'})).toBeDisabled();expect(writes).toBe(0);
+  await page.getByRole('region',{name:'تعديل تصنيف السؤال'}).getByLabel('النسب',{exact:true}).check();
+  await expect(page.getByRole('button',{name:'حفظ التعديل كإصدار جديد'})).toBeEnabled();expect(writes).toBe(0);
+});

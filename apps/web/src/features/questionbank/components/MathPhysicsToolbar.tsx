@@ -3,7 +3,6 @@ import { Eye, EyeOff, Sigma } from 'lucide-react';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import { optionLabel, showOptionLabels, showOptionText, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
-import { MathFormulaModal } from '../../classroom/components/whiteboard/MathFormulaModal';
 
 type SymbolCategory = 'qudrat' | 'tahsili_math' | 'physics' | 'chemistry';
 
@@ -99,6 +98,7 @@ const SYMBOLS: Record<SymbolCategory, SymbolItem[]> = {
 
 export interface MathPhysicsToolbarProps {
   onInsertSnippet: (snippet: string) => void;
+  onOpenFormula: ()=>void;
   previewText: string;
   previewOptions?: string[];
   previewExplanation?: string;
@@ -113,6 +113,7 @@ export interface MathPhysicsToolbarProps {
 
 export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
   onInsertSnippet,
+  onOpenFormula,
   previewText,
   previewOptions = [],
   previewExplanation = '',
@@ -125,7 +126,6 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
   previewFooter,
 }) => {
   const [category, setCategory] = useState<SymbolCategory>('qudrat');
-  const [showFormulaModal, setShowFormulaModal] = useState(false);
   const [previewToggled, setPreviewToggled] = useState(false);
   const showPreview = previewToggled || previewRequired;
   const showLabels = previewOptionsEmbedded === undefined || showOptionLabels(previewPresentation, previewOptionsEmbedded);
@@ -159,11 +159,11 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setShowFormulaModal(true)}
+            onClick={onOpenFormula}
             className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
           >
             <Sigma size={14} />
-            <span>محرر معادلات (KaTeX)</span>
+            <span>محرر المعادلات</span>
           </button>
           <button
             type="button"
@@ -244,14 +244,7 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
         </div>
       )}
 
-      <MathFormulaModal
-        isOpen={showFormulaModal}
-        onClose={() => setShowFormulaModal(false)}
-        onInsert={(latex) => {
-          onInsertSnippet(`$${latex}$`);
-          setShowFormulaModal(false);
-        }}
-      />
+
     </div>
   );
 };

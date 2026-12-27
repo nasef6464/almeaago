@@ -27,8 +27,11 @@ type ListQuery struct {
 	// TeacherPicker is the assessment-picker intent: approved questions only,
 	// within the teacher exact path/subject author scope. TeacherPickerUserID
 	// is set server-side from the actor, never from the request.
-	TeacherPicker       bool
-	TeacherPickerUserID string
+	TeacherPicker         bool
+	TeacherPickerUserID   string
+	IncludeOptions        bool
+	OptionViewerTeacherID string
+	OptionViewerMayReview bool
 }
 
 type QuestionSummary struct {
@@ -55,6 +58,7 @@ type QuestionSummary struct {
 	ImageAssetID           string
 	OptionsEmbeddedInImage bool
 	LearnerPresentation    *LearnerPresentation
+	Options                []Option // nil means not projected/authorized; empty slice is a valid empty list.
 	MainSkillID            string
 	SkillIDs               []string
 	UpdatedAt              time.Time
@@ -80,14 +84,15 @@ type SkillCoverage struct {
 }
 
 type Coverage struct {
-	QuestionsTotal    int
-	Approved          int
-	PendingReview     int
-	Unlinked          int
-	MainSkillCoverage int
-	SubSkillCoverage  int
-	Skills            []SkillCoverage
-	SkillPage         int
-	SkillLimit        int
-	SkillsHasMore     bool
+	QuestionsTotal       int
+	Approved             int
+	PendingReview        int
+	PendingReviewInScope int
+	Unlinked             int
+	MainSkillCoverage    int
+	SubSkillCoverage     int
+	Skills               []SkillCoverage
+	SkillPage            int
+	SkillLimit           int
+	SkillsHasMore        bool
 }

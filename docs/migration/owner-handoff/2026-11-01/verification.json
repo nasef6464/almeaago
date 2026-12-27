@@ -25,6 +25,13 @@
     },
     "checks": [
       {
+        "scope": "QF-EDITOR-REVIEW-20261227 actual local acceptance",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "TestPreparedQuizLiveBrowser (review queue); question-comparison-roundtrip-live.spec.ts; question-rich-authoring-live.spec.ts; npm test; typecheck; architecture guard",
+        "detail": "335 unit tests; actual comparison and three authoring widths passed, figure media rerun passed 14.3s after physical dependencies restored; admin exact queue/preview passed 12.22s; 103 isolated migrations. CI/deploy still pending."
+      },
+      {
         "command": "node scripts/engineering/agent-toolchain.mjs doctor",
         "result": "PASS",
         "evidenceType": "STATIC",

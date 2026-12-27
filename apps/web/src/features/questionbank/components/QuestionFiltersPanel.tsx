@@ -11,6 +11,7 @@ type QuestionFiltersPanelProps = {
   rowsCount: number;
   hasMore: boolean;
   filters: QuestionFilters;
+  workflowLocked?: boolean;
   setFilters: Dispatch<SetStateAction<QuestionFilters>>;
   clearLinkedSkill: () => void;
   taxonomy: TaxonomyFull;
@@ -25,6 +26,7 @@ export function QuestionFiltersPanel({
   rowsCount,
   hasMore,
   filters,
+  workflowLocked = false,
   setFilters,
   clearLinkedSkill,
   taxonomy,
@@ -100,6 +102,7 @@ export function QuestionFiltersPanel({
         </select>}
         <select
           aria-label="حالة فلتر الأسئلة"
+          disabled={workflowLocked}
           value={filters.workflowStatus || ''}
           onChange={(e) =>
             setFilters((x) => ({ ...x, workflowStatus: e.target.value as QuestionWorkflowStatus | '', page: 1 }))
@@ -342,7 +345,7 @@ export function QuestionFiltersPanel({
             onClick={() => {
               if (!tahsiliPath) return;
               clearLinkedSkill();
-              setFilters({ ...defaultQuestionFilters, pathId: tahsiliPath.id, withImage: true });
+              setFilters(prev => ({ ...defaultQuestionFilters, pathId: tahsiliPath.id, withImage: true, workflowStatus: workflowLocked ? prev.workflowStatus : defaultQuestionFilters.workflowStatus }));
             }}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-black rounded-xl bg-violet-100 text-violet-800 border border-violet-200 hover:bg-violet-200 disabled:opacity-50"
           >
@@ -354,7 +357,7 @@ export function QuestionFiltersPanel({
           type="button"
           onClick={() => {
             clearLinkedSkill();
-            setFilters(defaultQuestionFilters);
+            setFilters(prev => ({ ...defaultQuestionFilters, workflowStatus: workflowLocked ? prev.workflowStatus : defaultQuestionFilters.workflowStatus }));
           }}
           className="flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-red-600 px-3 py-1.5 rounded-lg"
         >

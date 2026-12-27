@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { replacePrimarySkillLinks, sameQuestionSkillLinks, validQuestionSkillLinks } from '../utils/questionSkillClassification';
+import { useLayoutEffect,useMemo, useRef, useState } from 'react';
 import { currentFigureAssetSha256, currentOptionAssetSha256, sha256Hex, validateFigureFile } from '../utils/writtenQuestionFigures';
 import {
   questionBankClient,
@@ -27,6 +28,7 @@ interface UpdateRow {
   message: string;
   figureSha256: string;
   optionFigureSha256: string[];
+  targetSkillLinks?: QuestionDetail['skillLinks'];
 }
 
 interface TaxonomyOption { id: string; name: string; code?: string }
@@ -61,24 +63,25 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
   const [warnings, setWarnings] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState<'check' | 'execute' | ''>('');
+  const [reclassifyExisting,setReclassifyExisting]=useState(false);
   const [createPathId, setCreatePathId] = useState('');
   const [createSubjectId, setCreateSubjectId] = useState('');
   const [createMainSkillId, setCreateMainSkillId] = useState('');
   const [createSubSkillId, setCreateSubSkillId] = useState('');
   const runRef = useRef(0);
+  useLayoutEffect(()=>()=>{runRef.current+=1;},[]);
+  const runFence=(run:number)=>()=>{if(run!==runRef.current)throw new Error('تغيّر سياق العمل. أعد الفحص قبل أي تنفيذ.');};
 
   const skillNames = useMemo(() => new Map(skills.map((skill) => [skill.id, skill.name])), [skills]);
   const createSubjects = subjects.filter((subject) => !createPathId || subject.pathId === createPathId);
   const createMainSkills = skills.filter((skill) => skill.subjectId === createSubjectId && skill.kind === 'main');
   const createSubSkills = skills.filter((skill) => skill.subjectId === createSubjectId && skill.kind === 'sub' && skill.parentSkillId === createMainSkillId);
+  const creationScopeReady=subjects.some(subject=>subject.id===createSubjectId&&subject.pathId===createPathId);
+  const selectedLinks:QuestionDetail['skillLinks']=[{skillId:createMainSkillId,relationType:'main'},...(createSubSkillId?[{skillId:createSubSkillId,relationType:'sub' as const}]:[])];
   const classificationReady = Boolean(createPathId && createSubjectId && createMainSkillId
     && subjects.some((subject) => subject.id === createSubjectId && subject.pathId === createPathId)
     && createMainSkills.some((skill) => skill.id === createMainSkillId)
     && (createSubSkills.length === 0 ? !createSubSkillId : createSubSkills.some((skill) => skill.id === createSubSkillId)));
-  const classificationLabel = classificationReady
-    ? [paths.find((path) => path.id === createPathId)?.name, subjects.find((subject) => subject.id === createSubjectId)?.name,
-      skillNames.get(createMainSkillId), createSubSkillId ? skillNames.get(createSubSkillId) : ''].filter(Boolean).join(' / ')
-    : '';
   const canExecute = rows.length > 0 && rows.every((row) => ['ready', 'create', 'already', 'saved'].includes(row.state));
   const completed = rows.filter((row) => row.state === 'done' || row.state === 'already').length;
 
@@ -92,14 +95,15 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
 
   async function check() {
     if (!jsonFile || busy) return;
-    const run = ++runRef.current;
+    const run = ++runRef.current; const assertCurrent=runFence(run);
+    const guarded=async<T,>(op:()=>Promise<T>)=>{assertCurrent();const value=await op();assertCurrent();return value;};
     setBusy('check');
     setErrors([]);
     setWarnings([]);
     setMessage('');
     setRows([]);
     try {
-      const parsed = parseWrittenQuestionUpdates(await jsonFile.text(), figureFiles.map((file) => file.name));
+      const json=await jsonFile.text(); assertCurrent(); const parsed = parseWrittenQuestionUpdates(json, figureFiles.map((file) => file.name));
       if (run !== runRef.current) return;
       setWarnings(parsed.warnings ?? []);
       if (parsed.errors.length) {
@@ -118,25 +122,26 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
           };
           if (item.figure) {
             const figureFile = figureFileOf(item.figure.file);
-            await validateFigureFile(figureFile);
-            figureSha256 = await sha256Hex(figureFile);
+            await validateFigureFile(figureFile); assertCurrent();
+            figureSha256 = await sha256Hex(figureFile); assertCurrent();
           }
           for (const option of item.options) {
             if (!option.figure) { optionFigureSha256.push(''); continue; }
             const optionFile = figureFileOf(option.figure.file);
-            await validateFigureFile(optionFile);
-            optionFigureSha256.push(await sha256Hex(optionFile));
+            await validateFigureFile(optionFile); assertCurrent();
+            optionFigureSha256.push(await sha256Hex(optionFile)); assertCurrent();
           }
           const matches = [];
           for (let pageNumber = 1; ; pageNumber += 1) {
-            const page = await questionBankClient.list({ page: pageNumber, limit: 100, search: item.existingQuestionCode });
+            assertCurrent(); const page = await questionBankClient.list({ page: pageNumber, limit: 100, search: item.existingQuestionCode }); assertCurrent();
             matches.push(...page.items.filter((row) => row.questionCode === item.existingQuestionCode));
             // question_code is unique in the database, so one exact match is decisive.
             if (matches.length >= 1 || !page.hasMore) break;
           }
           if (matches.length === 0) {
-            checked.push(classificationReady
-              ? { item, current: null, state: 'create', message: `غير موجود؛ سيُنشأ جديدًا بنفس الكود ويُحفظ للمراجعة تحت: ${classificationLabel}.`, figureSha256, optionFigureSha256 }
+            const targetSkillLinks=item.skillLinks??selectedLinks;
+            checked.push(creationScopeReady && validQuestionSkillLinks(createSubjectId,targetSkillLinks,skills)
+              ? { item, current: null, state: 'create', message: 'غير موجود؛ سيُنشأ جديدًا بنفس الكود والتصنيف المعروض للمراجعة.', targetSkillLinks, figureSha256, optionFigureSha256 }
               : { item, current: null, state: 'error', message: 'غير موجود؛ اختر مسار ومادة ومهارة رئيسية وفرعية (إن وجدت فروع) للإنشاء ثم أعد الفحص.', figureSha256, optionFigureSha256 });
             if (run !== runRef.current) return;
             setRows([...checked]);
@@ -148,25 +153,29 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
             setRows([...checked]);
             continue;
           }
-          const current = (await questionBankClient.get(matches[0].id)).question;
+          assertCurrent(); const current = (await questionBankClient.get(matches[0].id)).question; assertCurrent();
           const sourceMetaOk = current.version.sourceMeta == null || (typeof current.version.sourceMeta === 'object' && !Array.isArray(current.version.sourceMeta));
           const voiceOk = current.version.voiceExplanation == null || (typeof current.version.voiceExplanation === 'object' && !Array.isArray(current.version.voiceExplanation));
-          const mainLinks = current.skillLinks.filter((link) => link.relationType === 'main');
+          if (reclassifyExisting && !item.skillLinks && (!classificationReady||current.pathId!==createPathId||current.subjectId!==createSubjectId)) throw new Error('اختر تصنيفًا صالحًا في نفس مسار ومادة السؤال الموجود؛ لا يمكن نقله بين المواد.');
+          const requested=item.skillLinks??(reclassifyExisting?selectedLinks:undefined);
+          const targetSkillLinks=requested?replacePrimarySkillLinks(current.skillLinks,requested):undefined;
+          if(!validQuestionSkillLinks(current.subjectId,targetSkillLinks??current.skillLinks,skills))throw new Error(targetSkillLinks?'التصنيف المطلوب غير صالح لمادة السؤال أو لتسلسل المهارات.':'تصنيف السؤال الحالي غير مكتمل أو تغير؛ اختر مهارة رئيسية وفرعية صحيحتين قبل التنفيذ.');
+
           if (current.ownerType !== 'platform') {
             checked.push({ item, current, state: 'error', message: 'تحديث الملف المكتوب متاح لأسئلة المنصة فقط؛ لا يُغيّر أسئلة المدارس والمعلمين.', figureSha256, optionFigureSha256 });
           } else if (current.workflowStatus === 'archived') {
             checked.push({ item, current, state: 'error', message: 'السؤال مؤرشف ولا يقبل إصدارًا جديدًا.', figureSha256, optionFigureSha256 });
           } else if (current.version.type !== 'mcq') {
             checked.push({ item, current, state: 'error', message: 'السؤال الحالي ليس اختيارًا من متعدد، فلن يُحوّل صامتًا.', figureSha256, optionFigureSha256 });
-          } else if (!sourceMetaOk || !voiceOk || mainLinks.length !== 1) {
-            checked.push({ item, current, state: 'error', message: 'بيانات المصدر أو الصوت أو ربط المهارة الرئيسية الحالية غير صالحة للتحديث الآمن.', figureSha256, optionFigureSha256 });
-          } else if (isWrittenQuestionAlreadyUpdated(item, current, figureSha256, await currentFigureAssetSha256(current), optionFigureSha256, await currentOptionAssetSha256(current))) {
-            checked.push({ item, current, state: 'already', message: 'كل المحتوى المكتوب والرسم والحالة مطابقة للملف.', figureSha256, optionFigureSha256 });
+          } else if (!sourceMetaOk || !voiceOk) {
+            checked.push({ item, current, state: 'error', message: 'بيانات المصدر أو الصوت الحالية غير صالحة للتحديث الآمن.', figureSha256, optionFigureSha256 });
+          } else if (isWrittenQuestionAlreadyUpdated(item, current, figureSha256, await guarded(()=>currentFigureAssetSha256(current)), optionFigureSha256, await guarded(()=>currentOptionAssetSha256(current)),targetSkillLinks)) {
+            checked.push({ item, current, state: 'already', targetSkillLinks, message: 'كل المحتوى المكتوب والرسم والحالة مطابقة للملف.', figureSha256, optionFigureSha256 });
           } else if (['pending_review', 'draft', 'rejected'].includes(current.workflowStatus)
-            && isWrittenQuestionContentCurrent(item, current, figureSha256, await currentFigureAssetSha256(current), optionFigureSha256, await currentOptionAssetSha256(current))) {
-            checked.push({ item, current, state: 'saved', message: 'كل المحتوى المكتوب والرسوم محفوظة للمراجعة أصلًا؛ لن يُعتمد تلقائيًا.', figureSha256, optionFigureSha256 });
+            && isWrittenQuestionContentCurrent(item, current, figureSha256, await guarded(()=>currentFigureAssetSha256(current)), optionFigureSha256, await guarded(()=>currentOptionAssetSha256(current)),targetSkillLinks)) {
+            checked.push({ item, current, state: 'saved', targetSkillLinks, message: 'كل المحتوى المكتوب والرسوم محفوظة للمراجعة أصلًا؛ لن يُعتمد تلقائيًا.', figureSha256, optionFigureSha256 });
           } else {
-            checked.push({ item, current, state: 'ready', message: 'سيُحفظ إصدار مكتوب جديد للمراجعة فقط، بلا اعتماد تلقائي.', figureSha256, optionFigureSha256 });
+            checked.push({ item, current, state: 'ready', targetSkillLinks, message: 'سيُحفظ إصدار مكتوب جديد للمراجعة فقط، بلا اعتماد تلقائي.', figureSha256, optionFigureSha256 });
           }
         } catch (error) {
           checked.push({ item, current: null, state: 'error', message: errorMessage(error), figureSha256, optionFigureSha256 });
@@ -187,22 +196,23 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
 
   async function execute() {
     if (!canExecute || busy) return;
-    const run = ++runRef.current;
+    const run = ++runRef.current; const assertCurrent=runFence(run);
+    const guarded=async<T,>(op:()=>Promise<T>)=>{assertCurrent();const value=await op();assertCurrent();return value;};
     setBusy('execute');
     setMessage('');
     const nextRows = rows.map((row) => ({ ...row }));
     let stopped = false;
     try {
-      const csrf = await getCsrfToken();
+      const csrf = await guarded(getCsrfToken);
       // Save for review only: never approve from this tool.
       const submitForReview = async (row: UpdateRow, origin = 'تحديث مكتوب') => {
         if (!row.current) throw new Error('بيانات السؤال الحالي غير متاحة. أعد الفحص.');
         if (row.current.workflowStatus === 'draft' || row.current.workflowStatus === 'rejected') {
-          const pending = await questionBankClient.workflow(
+          assertCurrent(); const pending = await questionBankClient.workflow(
             row.current.id, row.current.currentVersion, 'pending_review',
             `إرسال ${origin} للمراجعة بعد فحص المطابقة`, csrf,
           );
-          row.current = pending.question;
+          assertCurrent(); row.current = pending.question;
         }
         if (row.current.workflowStatus !== 'pending_review') {
           throw new Error('حالة السؤال تغيرت قبل الحفظ للمراجعة. أعد الفحص.');
@@ -211,14 +221,14 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
       const uploadFigure = async (questionId: string, revision: number, fileName: string) => {
         const figureFile = figureFiles.find((file) => figureStem(file.name) === figureStem(fileName));
         if (!figureFile) throw new Error(`ملف الرسم ${fileName} غير مرفق.`);
-        const bytes = await prepareDraftStemFigure(figureFile);
-        return questionBankClient.uploadPrivateDraftFigure(questionId, revision, bytes, csrf);
+        const bytes = await guarded(()=>prepareDraftStemFigure(figureFile));
+        return guarded(()=>questionBankClient.uploadPrivateDraftFigure(questionId, revision, bytes, csrf,assertCurrent));
       };
       const uploadAllFigures = async (row: UpdateRow, questionId: string, revision: number) => {
         let imageAssetId = '';
         let figureAssetSha256 = '';
         if (row.item.figure) {
-          const asset = await uploadFigure(questionId, revision, row.item.figure.file);
+          const asset = await uploadFigure(questionId, revision, row.item.figure.file); assertCurrent();
           imageAssetId = asset.id;
           figureAssetSha256 = asset.sha256;
         }
@@ -226,7 +236,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
         const optionFigureAssetSha256: string[] = [];
         for (const option of row.item.options) {
           if (!option.figure) { optionAssetIds.push(''); optionFigureAssetSha256.push(''); continue; }
-          const asset = await uploadFigure(questionId, revision, option.figure.file);
+          const asset = await uploadFigure(questionId, revision, option.figure.file); assertCurrent();
           optionAssetIds.push(asset.id);
           optionFigureAssetSha256.push(asset.sha256);
         }
@@ -236,10 +246,10 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
         const row = nextRows[index];
         try {
           if (row.state === 'create') {
-            if (!classificationReady) throw new Error('تصنيف الإنشاء غير مكتمل. أعد الفحص.');
+            if (!creationScopeReady || !row.targetSkillLinks || !validQuestionSkillLinks(createSubjectId,row.targetSkillLinks,skills)) throw new Error('تصنيف الإنشاء غير مكتمل. أعد الفحص.');
             let appeared = false;
             for (let pageNumber = 1; ; pageNumber += 1) {
-              const page = await questionBankClient.list({ page: pageNumber, limit: 100, search: row.item.existingQuestionCode });
+              assertCurrent(); const page = await questionBankClient.list({ page: pageNumber, limit: 100, search: row.item.existingQuestionCode }); assertCurrent();
               if (page.items.some((entry) => entry.questionCode === row.item.existingQuestionCode)) { appeared = true; break; }
               if (!page.hasMore) break;
             }
@@ -247,8 +257,8 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
               throw new Error('ظهر سؤال بهذا الكود بعد الفحص. أعد الفحص قبل التنفيذ.');
             }
             const needsFigures = Boolean(row.item.figure || row.item.options.some(option => option.figure));
-            const reservation = needsFigures ? await questionBankClient.reserveQuestionCreation(row.item.existingQuestionCode, csrf) : null;
-            const uploaded = await uploadAllFigures(row, reservation?.id ?? '', 1);
+            const reservation = needsFigures ? await guarded(()=>questionBankClient.reserveQuestionCreation(row.item.existingQuestionCode, csrf)) : null;
+            const uploaded = await uploadAllFigures(row, reservation?.id ?? '', 1); assertCurrent();
             const created = await questionBankClient.create({
               ...(reservation ? { creationReservationId: reservation.id } : {}),
               questionCode: row.item.existingQuestionCode,
@@ -259,14 +269,12 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
                 pathId: createPathId,
                 subjectId: createSubjectId,
                 presentationDefault: resolveQuestionPresentationDefaults(subjects.find(subject => subject.id === createSubjectId), paths.find(path => path.id === createPathId)),
-                skillLinks: [
-                  { skillId: createMainSkillId, relationType: 'main' },
-                  ...(createSubSkillId ? [{ skillId: createSubSkillId, relationType: 'sub' as const }] : []),
-                ],
+                skillLinks: row.targetSkillLinks!,
               }, uploaded.imageAssetId, row.figureSha256, uploaded.figureAssetSha256, uploaded.optionAssetIds, row.optionFigureSha256, uploaded.optionFigureAssetSha256),
             }, csrf);
-            row.current = created.question;
-            await submitForReview(row, 'إنشاء مكتوب');
+            assertCurrent(); row.current = created.question;
+            if(row.targetSkillLinks&&!sameQuestionSkillLinks(row.current.skillLinks,row.targetSkillLinks))throw new Error('التصنيف المحفوظ لا يطابق التصنيف المطلوب.');
+            await submitForReview(row, 'إنشاء مكتوب'); assertCurrent();
             row.state = 'done';
             row.message = `أُنشئ جديدًا وحُفظ للمراجعة بالإصدار ${row.current.currentVersion}.`;
             if (run !== runRef.current) return;
@@ -274,38 +282,39 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
             continue;
           }
           if (!row.current) throw new Error('بيانات السؤال الحالي غير متاحة. أعد الفحص.');
-          const refreshed = (await questionBankClient.get(row.current.id)).question;
+          const refreshed = (await guarded(()=>questionBankClient.get(row.current!.id))).question;
           if (refreshed.currentVersion !== row.current.currentVersion
-            || refreshed.workflowStatus !== row.current.workflowStatus) {
+            || refreshed.workflowStatus !== row.current.workflowStatus || refreshed.pathId!==row.current.pathId || refreshed.subjectId!==row.current.subjectId || !sameQuestionSkillLinks(refreshed.skillLinks,row.current.skillLinks)) {
             throw new Error('تغير السؤال بعد الفحص. أعد الفحص قبل التنفيذ.');
           }
           row.current = refreshed;
           if (row.state === 'already') {
-            if (!isWrittenQuestionAlreadyUpdated(row.item, row.current, row.figureSha256, await currentFigureAssetSha256(row.current), row.optionFigureSha256, await currentOptionAssetSha256(row.current))) {
+            if (!isWrittenQuestionAlreadyUpdated(row.item, row.current, row.figureSha256, await guarded(()=>currentFigureAssetSha256(row.current!)), row.optionFigureSha256, await guarded(()=>currentOptionAssetSha256(row.current!)),row.targetSkillLinks)) {
               throw new Error('لم يعد السؤال محدثًا كما كان وقت الفحص. أعد الفحص.');
             }
           } else if (row.state === 'saved') {
-            if (!isWrittenQuestionContentCurrent(row.item, row.current, row.figureSha256, await currentFigureAssetSha256(row.current), row.optionFigureSha256, await currentOptionAssetSha256(row.current))) {
+            if (!isWrittenQuestionContentCurrent(row.item, row.current, row.figureSha256, await guarded(()=>currentFigureAssetSha256(row.current!)), row.optionFigureSha256, await guarded(()=>currentOptionAssetSha256(row.current!)),row.targetSkillLinks)) {
               throw new Error('تغير محتوى السؤال بعد الفحص. أعد الفحص.');
             }
-            await submitForReview(row);
+            await submitForReview(row); assertCurrent();
           } else {
-            const uploaded = await uploadAllFigures(row, row.current.id, row.current.currentVersion + 1);
+            const uploaded = await uploadAllFigures(row, row.current.id, row.current.currentVersion + 1); assertCurrent();
             const appended = await questionBankClient.appendVersion(
               row.current.id,
               row.current.currentVersion,
-              buildWrittenQuestionVersion(row.item, row.current, uploaded.imageAssetId, row.figureSha256, uploaded.figureAssetSha256, uploaded.optionAssetIds, row.optionFigureSha256, uploaded.optionFigureAssetSha256),
+              buildWrittenQuestionVersion(row.item, row.current, uploaded.imageAssetId, row.figureSha256, uploaded.figureAssetSha256, uploaded.optionAssetIds, row.optionFigureSha256, uploaded.optionFigureAssetSha256,row.targetSkillLinks),
               csrf,
             );
-            row.current = appended.question;
-            await submitForReview(row);
+            assertCurrent(); row.current = appended.question;
+            if(row.targetSkillLinks&&!sameQuestionSkillLinks(row.current.skillLinks,row.targetSkillLinks))throw new Error('لم يطابق تصنيف الإصدار المحفوظ التصنيف الذي تمت مراجعته. أعد الفحص.');
+            await submitForReview(row); assertCurrent();
           }
           if (row.state !== 'already') {
             row.state = 'done';
             row.message = `حُفظ الإصدار ${row.current.currentVersion} للمراجعة فقط.`;
           }
         } catch (error) {
-          row.state = 'failed';
+          if(run!==runRef.current)return; row.state = 'failed';
           row.message = errorMessage(error);
           for (let rest = index + 1; rest < nextRows.length; rest += 1) {
             if (['ready', 'create', 'saved', 'already'].includes(nextRows[rest].state)) {
@@ -319,7 +328,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
         setRows([...nextRows]);
         if (stopped) break;
       }
-      const done = nextRows.filter((row) => row.state === 'done' || row.state === 'already').length;
+      assertCurrent(); const done = nextRows.filter((row) => row.state === 'done' || row.state === 'already').length;
       setMessage(stopped
         ? `توقف التنفيذ عند أول فشل. اكتمل أو كان محدثًا ${done} من ${nextRows.length}، وبقية الأسئلة موضحة في الجدول.`
         : `اكتمل تحديث الأسئلة: ${done} من ${nextRows.length}.`);
@@ -370,6 +379,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
         </label>
       </div>
 
+      <label className="mt-4 flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={reclassifyExisting} disabled={Boolean(busy)} onChange={event=>{setReclassifyExisting(event.target.checked);resetCheck();}}/> تطبيق التصنيف المحدد على الأسئلة الموجودة (داخل نفس المسار والمادة). التصنيف الصريح skillLinks في JSON له الأولوية.</label>
       <div className="mt-4 grid gap-3 md:grid-cols-4">
         <label className="block rounded-xl border border-emerald-200 bg-white p-3 text-sm font-black text-slate-800">
           مسار الأسئلة الجديدة
@@ -455,7 +465,8 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
                     {row.current ? `v${row.current.currentVersion} · ${questionStatusLabel[row.current.workflowStatus]}` : 'غير موجود'}
                   </td>
                   <td className="p-3 font-semibold">
-                    {row.current?.skillLinks.map((link) => skillNames.get(link.skillId) ?? link.skillId).join('، ') || (row.state === 'create' || row.state === 'done' ? classificationLabel : '') || row.item.tagArabic || '—'}
+                    {row.current?.skillLinks.map((link) => skillNames.get(link.skillId) ?? link.skillId).join('، ') || '—'}
+                    {row.targetSkillLinks?<span className="block text-emerald-800">التصنيف المطلوب: {row.targetSkillLinks.map(link=>skillNames.get(link.skillId)??link.skillId).join('، ')}</span>:null}
                   </td>
                   <td className="max-w-xs p-3 font-semibold leading-6">
                     <QuestionRichContent value={row.current?.version.text || '—'} mathDirection={row.current?.learnerPresentation?.mathDirection} />

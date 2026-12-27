@@ -1,4 +1,6 @@
-import type { Dispatch, SetStateAction } from 'react';
+import type { FormulaControls } from '../hooks/useRichQuestionFields';
+import type { QuestionFormulaField } from '../utils/questionFormulaComposer';
+import type { ClipboardEvent, FocusEvent, Dispatch, SetStateAction } from 'react';
 import type { QuestionCreateState } from '../questionCreate';
 
 type Props = { create: QuestionCreateState; setCreate: Dispatch<SetStateAction<QuestionCreateState>> };
@@ -17,10 +19,10 @@ export function QuestionDifficultyField({ create, setCreate }: Props) {
   );
 }
 
-export function QuestionHintField({ create, setCreate }: Props) {
+export function QuestionHintField({ create, setCreate, formula, registerFocus, handleRichPaste }: Props & {formula:FormulaControls<QuestionFormulaField>;registerFocus:(field:QuestionFormulaField)=>(event:FocusEvent<HTMLTextAreaElement>)=>void;handleRichPaste:(field:QuestionFormulaField)=>(event:ClipboardEvent<HTMLTextAreaElement>)=>void}) {
   return (
     <label className="block text-xs font-bold text-slate-700">تلميح السؤال (اختياري)
-    <textarea aria-label="تلميح السؤال الجديد" dir="auto" value={create.hint} onChange={(e) => setCreate({ ...create, hint: e.target.value })} placeholder="تلميح قصير يساعد الطالب دون كشف الإجابة..." className="mt-1 min-h-12 w-full rounded-xl border p-2.5" />
+    <textarea ref={formula.registerField('hint')} onFocus={registerFocus('hint')} onPaste={handleRichPaste('hint')} aria-label="تلميح السؤال الجديد" dir="auto" value={create.hint} onChange={(e) => setCreate({ ...create, hint: e.target.value })} placeholder="تلميح قصير يساعد الطالب دون كشف الإجابة..." className="mt-1 min-h-12 w-full rounded-xl border p-2.5" />
     </label>
   );
 }

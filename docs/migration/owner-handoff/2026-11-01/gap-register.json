@@ -9,6 +9,19 @@
     "inFlightOpenPrs": [],
     "items": [
       {
+        "id": "QF-EDITOR-REVIEW-20261227",
+        "priority": "P1",
+        "owner": "Dot",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL_AND_STATIC",
+        "baseSha": "7c976669065b11966dfbb9ad7cabe4bcbe953f2c",
+        "scope": "Comparison roundtrip, status-neutral queue and exact learner preview, visual math composer and independent choices; explicit existing-question taxonomy revisions (file, individual, selected), continuous admin and assigned-trainer review, scoped option projection, truthful partial bulk operations.",
+        "ownedFiles": [
+          "docs/migration/evidence/factory-editor-20261227/README_AR.md"
+        ],
+        "next": "Exact #682 head must pass independent integrated review and PR/main CI before coordinated deployment. No production question/grade changes."
+      },
+      {
         "id": "GOV-DOCS-20261220",
         "priority": "P0",
         "owner": "governance",

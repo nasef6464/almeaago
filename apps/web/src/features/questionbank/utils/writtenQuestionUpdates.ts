@@ -1,4 +1,5 @@
 import type { QuestionDetail, QuestionVersionWrite } from '../api/questionbank-client';
+import { parseExplicitSkillLinks,replacePrimarySkillLinks,sameQuestionSkillLinks } from './questionSkillClassification.ts';
 import type { QuestionPresentationPreset } from './questionPresentationDefaults';
 
 export const MAX_WRITTEN_QUESTION_UPDATES = 100;
@@ -28,6 +29,7 @@ export interface WrittenQuestionUpdate {
   year?: number | null;
   page: number;
   tagArabic: string;
+  skillLinks?: QuestionDetail['skillLinks'];
   text: string;
   options: WrittenQuestionOption[];
   mathDirection?: 'ltr' | 'rtl';
@@ -91,6 +93,8 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
       errors.push(`${label}: الصيغة غير صحيحة.`);
       return;
     }
+    const explicitLinks = row.skillLinks === undefined ? undefined : parseExplicitSkillLinks(row.skillLinks);
+    if (explicitLinks === null) errors.push(`${label}: skillLinks يجب أن يحتوي مهارة رئيسية واحدة ومعرفات مهارات صحيحة غير مكررة.`);
     const code = stringValue(row.existingQuestionCode);
     if (!code) errors.push(`${label}: كود السؤال الموجود مفقود.`);
     if (code && seenCodes.has(code)) errors.push(`${label}: كود السؤال مكرر (${code}).`);
@@ -225,6 +229,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
       year,
       page,
       tagArabic,
+      ...(explicitLinks ? {skillLinks:explicitLinks}:{}),
       text,
       options,
       mathDirection,
@@ -243,6 +248,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
 }
 
 type CurrentQuestionShape = Pick<QuestionDetail, 'workflowStatus' | 'options'> & {
+  skillLinks?: QuestionDetail['skillLinks'];
   version: Pick<QuestionDetail['version'], 'type' | 'text' | 'correctOptionIndex' | 'explanation' | 'hint' | 'solvingStrategy' | 'optionsEmbeddedInImage' | 'imageAssetId' | 'imageAlt' | 'aiContext' | 'difficulty' | 'year' | 'sourceMeta' | 'revisionNote'>;
 };
 
@@ -258,9 +264,11 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-export function isWrittenQuestionContentCurrent(item: WrittenQuestionUpdate, current: CurrentQuestionShape, figureSha256 = '', figureAssetSha256 = '', optionFigureSha256: string[] = [], optionFigureAssetSha256: string[] = []): boolean {
+export function isWrittenQuestionContentCurrent(item: WrittenQuestionUpdate, current: CurrentQuestionShape, figureSha256 = '', figureAssetSha256 = '', optionFigureSha256: string[] = [], optionFigureAssetSha256: string[] = [], desiredSkillLinks?: QuestionDetail['skillLinks']): boolean {
   const sourceMeta = objectValue(current.version.sourceMeta);
   const writtenUpdate = objectValue(sourceMeta?.writtenUpdate);
+  const desired = desiredSkillLinks ?? (item.skillLinks && current.skillLinks ? replacePrimarySkillLinks(current.skillLinks,item.skillLinks) : undefined);
+  if ((item.skillLinks || desired) && (!current.skillLinks || !desired || !sameQuestionSkillLinks(current.skillLinks,desired))) return false;
   return current.version.type === 'mcq'
     && current.version.text === item.text
     && current.version.correctOptionIndex === item.correctIndex
@@ -301,9 +309,9 @@ export function isWrittenQuestionContentCurrent(item: WrittenQuestionUpdate, cur
         : !option.assetId));
 }
 
-export function isWrittenQuestionAlreadyUpdated(item: WrittenQuestionUpdate, current: CurrentQuestionShape, figureSha256 = '', figureAssetSha256 = '', optionFigureSha256: string[] = [], optionFigureAssetSha256: string[] = []): boolean {
+export function isWrittenQuestionAlreadyUpdated(item: WrittenQuestionUpdate, current: CurrentQuestionShape, figureSha256 = '', figureAssetSha256 = '', optionFigureSha256: string[] = [], optionFigureAssetSha256: string[] = [], desiredSkillLinks?: QuestionDetail['skillLinks']): boolean {
   return current.workflowStatus === 'approved'
-    && isWrittenQuestionContentCurrent(item, current, figureSha256, figureAssetSha256, optionFigureSha256, optionFigureAssetSha256);
+    && isWrittenQuestionContentCurrent(item, current, figureSha256, figureAssetSha256, optionFigureSha256, optionFigureAssetSha256,desiredSkillLinks);
 }
 
 type CurrentVersionSource = Pick<QuestionDetail, 'pathId' | 'subjectId' | 'skillLinks'> & {
@@ -339,6 +347,7 @@ export function buildWrittenQuestionVersion(
   optionAssetIds: string[] = [],
   optionFigureSha256: string[] = [],
   optionFigureAssetSha256: string[] = [],
+  desiredSkillLinks?: QuestionDetail['skillLinks'],
 ): QuestionVersionWrite {
   const currentSourceMeta = objectValue(current.version.sourceMeta) ?? {};
   const voiceExplanation = objectValue(current.version.voiceExplanation) ?? {};
@@ -390,7 +399,7 @@ export function buildWrittenQuestionVersion(
       ? `تحديث مكتوب للسؤال ${item.number}. ${item.correctionNote}`
       : `تحديث مكتوب للسؤال ${item.number} من ملف تحديثات الأسئلة.`,
     options: item.options.map((rawOption, index) => { const option = normalizeWrittenOption(rawOption); return { text: option.text, assetId: option.figure ? (optionAssetIds[index] ?? '') : '' }; }),
-    skillLinks: current.skillLinks,
+    skillLinks: desiredSkillLinks ?? (item.skillLinks ? replacePrimarySkillLinks(current.skillLinks,item.skillLinks) : current.skillLinks),
   };
 }
 
@@ -409,7 +418,7 @@ export function buildWrittenQuestionCreateVersion(
     subjectId: classification.subjectId,
     skillLinks: classification.skillLinks,
     version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: item.year ?? null },
-  }, imageAssetId, figureSha256, figureAssetSha256, optionAssetIds, optionFigureSha256, optionFigureAssetSha256);
+  }, imageAssetId, figureSha256, figureAssetSha256, optionAssetIds, optionFigureSha256, optionFigureAssetSha256,classification.skillLinks);
   return {
     ...created,
     sourceMeta: {

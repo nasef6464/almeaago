@@ -1,9 +1,14 @@
+import { QuestionSkillClassificationFields } from './QuestionSkillClassificationFields';
+import { validQuestionSkillLinks } from '../utils/questionSkillClassification';
+import type { TaxonomySkill } from '../../content/api/content-types';
+import { QuestionFormulaButton, QuestionFormulaComposer } from './QuestionFormulaComposer';
 import { useEffect, useRef, useState } from 'react';
 import { QuestionBankRequestError, questionBankClient, type QuestionDetail } from '../api/questionbank-client';
 import { QuestionAIContextFields, legacyQuestionAIContextText, readQuestionAIContext } from './QuestionAIContextFields';
 import { useRichQuestionFields } from '../hooks/useRichQuestionFields';
 import { MathPhysicsToolbar } from './MathPhysicsToolbar';
 import { optionLabel } from '../../../shared/questionPresentation';
+import { editableQuestionSource } from '../../../lib/questionMath';
 import { userFacingError } from '../../../shared/api/http';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { prepareDraftStemFigure } from '../utils/prepareDraftStemFigure';
@@ -12,26 +17,29 @@ import { checkQuestionAuthoringSave } from '../utils/questionAuthoringSaveCheck'
 interface QuestionContentEditorProps {
   question: QuestionDetail;
   isAdmin: boolean;
+  skills: TaxonomySkill[];
   getCsrf: () => Promise<string>;
   onUpdated: (question: QuestionDetail, warning?: string) => void;
 }
 
 type EditField = 'text' | 'explanation' | 'hint' | 'solvingStrategy' | `option-${number}`;
 
-export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }: QuestionContentEditorProps) {
+export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUpdated }: QuestionContentEditorProps) {
   const v = question.version;
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState(v.text || '');
+  const [skillLinks,setSkillLinks]=useState(question.skillLinks);
+  const originalText = editableQuestionSource(v.text);
+  const [text, setText] = useState(originalText);
   const originalOptions = question.options || [];
-  const [options, setOptions] = useState<string[]>(() => originalOptions.length ? originalOptions.map((option) => option.text) : ['', '', '', '']);
+  const [options, setOptions] = useState<string[]>(() => originalOptions.length ? originalOptions.map((option) => editableQuestionSource(option.text)) : ['', '', '', '']);
   const [optionAssetIds, setOptionAssetIds] = useState(() => (originalOptions.length ? originalOptions.map(option => option.assetId) : ['', '', '', '']));
   const [removeStem, setRemoveStem] = useState(false);
   const [optionUploading, setOptionUploading] = useState(false);
   const [failedOption, setFailedOption] = useState<number | null>(null);
   const [correctIndex, setCorrectIndex] = useState<number | null>(v.correctOptionIndex ?? null);
-  const [explanation, setExplanation] = useState(v.explanation || '');
-  const [hint, setHint] = useState(v.hint || '');
-  const [solvingStrategy, setSolvingStrategy] = useState(v.solvingStrategy || '');
+  const [explanation, setExplanation] = useState(editableQuestionSource(v.explanation));
+  const [hint, setHint] = useState(editableQuestionSource(v.hint));
+  const [solvingStrategy, setSolvingStrategy] = useState(editableQuestionSource(v.solvingStrategy));
   const legacyAIText = legacyQuestionAIContextText(v.aiContext);
   const [acceptedLegacyText, setAcceptedLegacyText] = useState<string | undefined>();
   const initialAIContext = legacyAIText !== undefined && acceptedLegacyText === legacyAIText
@@ -48,14 +56,14 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
   const [previewConfirmed, setPreviewConfirmed] = useState(false);
   const saving = useRef(false);
   const active = useRef(true);
-  const draftSignature = JSON.stringify([text, options, optionAssetIds, correctIndex, explanation, hint, solvingStrategy, aiEdits, acceptedLegacyText, removeStem]);
+  const draftSignature = JSON.stringify([text, options, optionAssetIds, correctIndex, explanation, hint, solvingStrategy, aiEdits, acceptedLegacyText, removeStem,skillLinks]);
   const latestDraft = useRef({ draftSignature, candidate, open });
   latestDraft.current = { draftSignature, candidate, open };
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const canReplaceStem = isAdmin && question.ownerType === 'platform' &&
     ['approved', 'pending_review', 'rejected', 'draft'].includes(question.workflowStatus);
   const saveBlocked = !initialAIContext || busy || preparing || optionUploading || failedOption !== null || versionConflict || Boolean(fileError) ||
-    Boolean(candidate && (!previewConfirmed || !previewUrl || previewUrl !== loadedPreviewUrl));
+    Boolean(candidate && (!previewConfirmed || !previewUrl || previewUrl !== loadedPreviewUrl)) || (isAdmin&&question.ownerType==='platform'&&!validQuestionSkillLinks(question.subjectId,skillLinks,skills));
 
   useEffect(() => {
     if (!candidate) return;
@@ -105,8 +113,10 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
     }
   }
 
-  const { registerFocus, insertAtCursor, handleRichPaste } = useRichQuestionFields<EditField>({
+  const { registerFocus, insertAtCursor, handleRichPaste, formula, formulaTarget, formulaError, confirmFormula, cancelFormula } = useRichQuestionFields<EditField>({
     defaultField: 'text',
+    contextKey: JSON.stringify([question.id,question.currentVersion,question.learnerPresentation?.mathDirection]),
+    disabled: !open || busy || preparing || optionUploading || versionConflict || saving.current,
     getValue: (field) => {
       if (field === 'text') return text;
       if (field === 'explanation') return explanation;
@@ -163,7 +173,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
       const isCurrent = () => active.current && latestDraft.current.open && latestDraft.current.draftSignature === draftSignature && latestDraft.current.candidate === candidate;
       const check = await checkQuestionAuthoringSave({
         version: {pathId:question.pathId, subjectId:question.subjectId, text, explanation, hint, solvingStrategy, sourceMeta:v.sourceMeta, options:nextOptions},
-        csrf, excludeQuestionId:question.id, checkStem:text.trim() !== (v.text || '').trim(), isCurrent,
+        csrf, excludeQuestionId:question.id, checkStem:text.trim() !== originalText.trim(), isCurrent,
         lookup:(items,token,signal)=>questionBankClient.duplicateStemPreflight(items,token,signal), confirm:message=>window.confirm(message),
       });
       if (!check.accepted) { if (active.current) setMessage(check.notice); return; }
@@ -196,7 +206,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
           year: v.year,
           revisionNote: candidate ? 'استبدال صورة السؤال من محرر المحتوى' : 'تعديل محتوى السؤال أو التلميح أو سياق الذكاء الاصطناعي',
           options: nextOptions,
-          skillLinks: question.skillLinks,
+          skillLinks,
         },
         csrf,
       );
@@ -276,6 +286,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
             </div>
           ) : null}
           <MathPhysicsToolbar
+            onOpenFormula={()=>formula.openFormula()}
             onInsertSnippet={(snippet) => { if (!saving.current) insertAtCursor(snippet); }}
             previewText={text}
             previewOptions={v.type === 'essay' ? [] : options}
@@ -314,7 +325,9 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
           />
 
           <fieldset disabled={busy || preparing || optionUploading} className="min-w-0 space-y-3" onChangeCapture={() => setPreviewConfirmed(false)}>
-            <textarea
+            {isAdmin&&question.ownerType==='platform'?<QuestionSkillClassificationFields subjectId={question.subjectId} skills={skills} value={skillLinks} original={question.skillLinks} onChange={setSkillLinks}/>:null}
+            <QuestionFormulaButton field="text" formula={formula}/>
+            <textarea ref={formula.registerField('text')}
               aria-label="تعديل نص السؤال"
               dir="auto"
               value={text}
@@ -332,7 +345,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
                   <div key={idx} className="space-y-1"><div className="flex items-center gap-2">
                     <span className="text-xs font-black text-slate-600">{optionLabel(idx, question.learnerPresentation)}</span>
                     <input
-                      aria-label={`تعديل الخيار ${idx + 1}`}
+                      aria-label={`تعديل الخيار ${idx + 1}`} ref={formula.registerField(`option-${idx}`)}
                       dir="auto"
                       value={opt}
                       onFocus={registerFocus(`option-${idx}`)}
@@ -351,6 +364,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
                       className="accent-emerald-600"
                     />
                   </div>
+                  <QuestionFormulaButton field={`option-${idx}`} formula={formula}/>
                   {canReplaceStem && !v.optionsEmbeddedInImage ? (
                     <div className="space-y-1">
                       {optionAssetIds[idx] ? <QuestionAssetImage assetId={optionAssetIds[idx]} alt={`صورة الخيار ${idx + 1}`} className="max-h-24 max-w-full object-contain" /> : null}
@@ -368,7 +382,8 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
               </div>
             ) : null}
 
-            <textarea
+            <QuestionFormulaButton field="explanation" formula={formula}/>
+            <textarea ref={formula.registerField('explanation')}
               aria-label="تعديل شرح السؤال"
               dir="auto"
               value={explanation}
@@ -380,10 +395,11 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
               placeholder="الشرح وتوضيح الإجابة..."
             />
 
+          <QuestionFormulaButton field="hint" formula={formula}/>
           <label className="block space-y-1 text-sm font-semibold">
             <span>التلميح</span>
             <textarea
-              aria-label="تعديل تلميح السؤال"
+              aria-label="تعديل تلميح السؤال" ref={formula.registerField('hint')}
               dir="auto"
               value={hint}
               onFocus={registerFocus('hint')}
@@ -394,7 +410,8 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
             />
           </label>
 
-          <textarea
+          <QuestionFormulaButton field="solvingStrategy" formula={formula}/>
+          <textarea ref={formula.registerField('solvingStrategy')}
             aria-label="تعديل استراتيجية الحل"
             dir="auto"
             value={solvingStrategy}
@@ -445,6 +462,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
           </button>
         </div>
       ) : null}
+      {formulaTarget?<QuestionFormulaComposer field={formulaTarget.field} range={formulaTarget.range} mathDirection={question.learnerPresentation?.mathDirection} error={formulaError} onConfirm={confirmFormula} onCancel={cancelFormula}/>:formulaError?<p role="alert">{formulaError}</p>:null}
     </section>
   );
 }

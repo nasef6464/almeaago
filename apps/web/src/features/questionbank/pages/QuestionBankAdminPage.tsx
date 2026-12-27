@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import { useAuth } from '../../auth/state/AuthProvider';
+import type { AuthUser } from '../../auth/api/auth-types';
 import { MatchingCollectionMembers } from '../components/MatchingCollectionMembers';
 import { QuestionAuthoringPanel } from '../components/QuestionAuthoringPanel';
 import {
@@ -9,7 +10,7 @@ import {
   QuestionBankHeader,
   QuestionBankMetricsGrid,
 } from '../components/QuestionBankChrome';
-import { QuestionBankTable } from '../components/QuestionBankTable';
+import { QuestionBankReviewView } from '../components/QuestionBankReviewView';
 import { QuestionBulkActions } from '../components/QuestionBulkActions';
 import { CollectionsManager } from '../components/QuestionCollections';
 import { QuestionFiltersPanel } from '../components/QuestionFiltersPanel';
@@ -28,7 +29,6 @@ import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
 import { StudentQuestionNotesPanel } from '../components/StudentQuestionNotesPanel';
 import { QuestionReviewDetailModal } from '../components/QuestionReviewDetailModal';
 import { WrittenQuestionUpdatePanel } from '../components/WrittenQuestionUpdatePanel';
-import type { QuestionFilters } from '../api/questionbank-client';
 import type { BookImportHandoff } from '../utils/questionBookHandoff';
 import { useQuestionBankList } from '../hooks/useQuestionBankList';
 import { useQuestionBankMutations } from '../hooks/useQuestionBankMutations';
@@ -44,12 +44,31 @@ export function QuestionBankAdminPage() {
     user?.role === 'teacher' || user?.roles?.includes('teacher') || isAdmin,
   );
 
+  if (authLoading) return <main className="p-10 text-center font-black">جاري التحقق من الصلاحيات...</main>;
+  if (!user) return <QuestionBankAuthGuard variant="unauthenticated" />;
+  if (!isAdmin && !isTeacher) return <QuestionBankAuthGuard variant="forbidden" email={user.email} />;
+  // An identity or role change must remove the previous actor's entire private
+  // workspace in the same render, even before effects cancel pending requests.
+  const actorScope = JSON.stringify([user.id, user.role, [...(user.roles || [])].sort(), user.status]);
+  return <QuestionBankWorkspace key={actorScope} user={user} isAdmin={isAdmin} isTeacher={isTeacher} getCsrfToken={getCsrfToken} />;
+}
+
+function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
+  user: AuthUser;
+  isAdmin: boolean;
+  isTeacher: boolean;
+  getCsrfToken: () => Promise<string>;
+}) {
+  const [workspaceTab, setWorkspaceTab] = useState<QuestionFactoryWorkspaceTab>('bank');
+  const [continuousReview,setContinuousReview] = useState(false);
   const clearSelectionRef = useRef<() => void>(() => {});
   const list = useQuestionBankList({
-    authLoading,
-    userId: user?.id,
+    authLoading: false,
+    userId: user.id,
     isAdmin,
     isTeacher,
+    reviewOnly: workspaceTab === 'review',
+    continuousReview,
     onRequestFailed: () => clearSelectionRef.current(),
   });
 
@@ -59,8 +78,7 @@ export function QuestionBankAdminPage() {
     taxonomy: list.taxonomy,
     rows: list.rows,
     setRows: list.setRows,
-    setCoverage: list.setCoverage,
-    filterScopeKey: list.filterScopeKey,
+    filterScopeKey: JSON.stringify([list.filterScopeKey,list.effectiveFilters.page]),
     hasCurrentResults: list.hasCurrentResults,
     collectionsVersion: list.collectionsVersion,
     bulkBankId: list.bulkBankId,
@@ -76,22 +94,12 @@ export function QuestionBankAdminPage() {
     clearSelectionRef.current = () => setSelectedQuestionIds(new Set());
   }, [setSelectedQuestionIds]);
 
-  const [workspaceTab, setWorkspaceTab] = useState<QuestionFactoryWorkspaceTab>('bank');
   const [factoryOperation, setFactoryOperation] = useState<QuestionFactoryOperation>('create');
   const bookScope = JSON.stringify([user?.id, list.filters.pathId, list.filters.subjectId, list.filters.collectionId]);
   const [bookHandoff, setBookHandoff] = useState<{ scope: string; book: BookImportHandoff } | null>(null);
   useEffect(() => {
     setBookHandoff(null);
   }, [bookScope]);
-  const reviewReturnWorkflowStatusRef = useRef<QuestionFilters['workflowStatus']>('');
-
-  if (authLoading) {
-    return <main className="p-10 text-center font-black">جاري التحقق من الصلاحيات...</main>;
-  }
-  if (!user) return <QuestionBankAuthGuard variant="unauthenticated" />;
-  if (!isAdmin && !isTeacher) {
-    return <QuestionBankAuthGuard variant="forbidden" email={user.email} />;
-  }
 
   const authoringBusy = list.pending === 'media' || list.pending === 'create';
   const authoringActionBlocked = () => authoringBusy || mutations.isOptionUploading();
@@ -146,13 +154,8 @@ export function QuestionBankAdminPage() {
     if ((next === 'collections' || next === 'student-notes') && !isAdmin) return;
     if (next === 'collections' && !list.showCollectionManager) list.setShowCollectionManager(true);
     if (next === 'factory' && factoryOperation === 'create' && !mutations.showCreate) openFactoryCreate();
-    if (next === 'review' && workspaceTab !== 'review') {
-      reviewReturnWorkflowStatusRef.current = list.filters.workflowStatus || '';
-      if (list.filters.workflowStatus !== 'pending_review') {
-        list.setFilters((prev) => ({ ...prev, page: 1, workflowStatus: 'pending_review' }));
-      }
-    } else if (workspaceTab === 'review' && next !== 'review') {
-      list.setFilters((prev) => ({ ...prev, page: 1, workflowStatus: reviewReturnWorkflowStatusRef.current }));
+    if ((next === 'review') !== (workspaceTab === 'review')) {
+      list.setFilters((prev) => ({ ...prev, page: 1 }));
     }
     setWorkspaceTab(next);
   }
@@ -213,12 +216,14 @@ export function QuestionBankAdminPage() {
       <QuestionBankMetricsGrid
         hasCurrentResults={list.hasCurrentResults}
         coverage={list.coverage}
+        pendingReviewInScope={list.pendingReviewInScope}
       />
 
       <QuestionFiltersPanel
-        rowsCount={list.rows.length}
-        hasMore={list.hasMore}
-        filters={list.filters}
+        rowsCount={list.hasCurrentResults ? list.rows.length : 0}
+        hasMore={list.hasCurrentResults && list.hasMore}
+        filters={workspaceTab === 'review' ? list.effectiveFilters : list.filters}
+        workflowLocked={workspaceTab === 'review'}
         setFilters={list.setFilters}
         clearLinkedSkill={list.clearLinkedSkill}
         taxonomy={list.taxonomy}
@@ -233,7 +238,7 @@ export function QuestionBankAdminPage() {
         disabled={authoringBusy}
         activeTab={workspaceTab}
         isAdmin={isAdmin}
-        pendingReview={list.hasCurrentResults ? list.coverage.pendingReview : null}
+        pendingReview={list.hasCurrentResults ? list.pendingReviewInScope : null}
         onChange={selectWorkspaceTab}
       />
 
@@ -381,7 +386,7 @@ export function QuestionBankAdminPage() {
         banks={list.filterCollections.items}
         bulkBankId={list.bulkBankId}
         setBulkBankId={list.setBulkBankId}
-        pending={list.pending}
+        pending={mutations.bulkPending ? "bulk-workflow" : list.pending}
         onApproveSelected={mutations.bulkApproveSelected}
         onRejectSelected={mutations.bulkRejectSelected}
         onDeleteSelected={mutations.bulkDeleteSelected}
@@ -390,21 +395,19 @@ export function QuestionBankAdminPage() {
         onClearSelection={() => mutations.setSelectedQuestionIds(new Set())}
       />
 
-      <QuestionBankTable
-        rows={list.rows}
-        taxonomy={list.taxonomy}
+      <QuestionBankReviewView
+        continuous={continuousReview} setContinuous={setContinuousReview}
+        rows={list.rows} taxonomy={list.taxonomy}
         hasCurrentResults={list.hasCurrentResults}
         currentRequestFailed={list.currentRequestFailed}
         allVisibleSelected={mutations.allVisibleSelected}
         selectedQuestionIds={mutations.selectedQuestionIds}
-        filters={list.filters}
-        setFilters={list.setFilters}
+        filters={list.filters} setFilters={list.setFilters}
         hasMore={list.hasMore}
-        isAdmin={isAdmin}
+        isAdmin={isAdmin} getCsrf={getCsrfToken} pending={mutations.bulkPending ? "bulk-workflow" : list.pending}
         setZoomImageUrl={mutations.setZoomImageUrl}
         setReload={list.setReload}
-        toggleSelectAll={mutations.toggleSelectAll}
-        toggleSelectQuestion={mutations.toggleSelectQuestion}
+        toggleSelectAll={mutations.toggleSelectAll} toggleSelectQuestion={mutations.toggleSelectQuestion}
         openQuestion={mutations.openQuestion}
         openRejectionDialog={mutations.openRejectionDialog}
         workflow={mutations.workflow}
@@ -427,6 +430,7 @@ export function QuestionBankAdminPage() {
       {mutations.detail ? (
         <QuestionReviewDetailModal
           detail={mutations.detail}
+          previewOnly={mutations.previewOnly}
           isAdmin={isAdmin}
           user={user}
           getCsrfToken={getCsrfToken}

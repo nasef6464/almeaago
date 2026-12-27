@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import {
   questionBankClient,
   QuestionBankRequestError,
@@ -14,7 +14,7 @@ interface UseQuestionWorkflowActionsOptions {
   detail: QuestionDetail | null;
   setDetail: Dispatch<SetStateAction<QuestionDetail | null>>;
   getCsrfToken: () => Promise<string>;
-  setPending: (value: string) => void;
+  setPending: Dispatch<SetStateAction<string>>;
   setError: (value: string) => void;
   setNotice: (value: string) => void;
   setReload: Dispatch<SetStateAction<number>>;
@@ -36,21 +36,24 @@ export function useQuestionWorkflowActions({
   const [rejectionTarget, setRejectionTarget] = useState<{ ids: string[]; label: string } | null>(null);
   const [rejectionNotes, setRejectionNotes] = useState('');
   const [rejectionSubmitting, setRejectionSubmitting] = useState(false);
+  const operationId = useRef(0);
 
   async function workflow(
     nextStatus: QuestionWorkflowStatus,
     targetId?: string,
     reviewerNotes = '',
-    options?: { suppressNotice?: boolean },
+    options?: { suppressNotice?: boolean; isCurrent?: ()=>boolean },
   ): Promise<{ authorNotified: boolean } | null> {
     const qId = targetId || detail?.id;
     if (!qId) return null;
     const targetRow = targetId ? rows.find((r) => r.id === targetId) : detail;
     const version = targetRow ? targetRow.currentVersion : 1;
-    setPending('workflow-' + qId);
+    const ownTag = (options?.isCurrent ? 'bulk-workflow-' : 'workflow-') + qId + '-' + (++operationId.current);
+    setPending(ownTag);
     setError('');
     try {
       const csrf = await getCsrfToken();
+      if (options?.isCurrent && !options.isCurrent()) return null;
       let curVer = version;
       if (
         nextStatus === 'approved' &&
@@ -66,7 +69,9 @@ export function useQuestionWorkflowActions({
         );
         curVer = pr.question.currentVersion;
       }
+      if (options?.isCurrent && !options.isCurrent()) return null;
       const res = await questionBankClient.workflow(qId, curVer, nextStatus, reviewerNotes.trim(), csrf);
+      if (options?.isCurrent && !options.isCurrent()) return null;
       if (detail && detail.id === qId) setDetail(res.question);
       setRows((prev) =>
         prev.map((r) =>
@@ -87,6 +92,7 @@ export function useQuestionWorkflowActions({
       setReload((x) => x + 1);
       return { authorNotified: Boolean(res.authorNotified) };
     } catch (e) {
+      if (options?.isCurrent && !options.isCurrent()) return null;
       if (nextStatus === 'rejected' && e instanceof QuestionBankRequestError && e.status === 502) {
         const saved = (e.body as { question?: QuestionDetail } | null)?.question;
         if (saved) {
@@ -104,7 +110,7 @@ export function useQuestionWorkflowActions({
       setError(e instanceof Error ? e.message : 'حدث خطأ غير متوقع');
       return null;
     } finally {
-      setPending('');
+      setPending(value => value === ownTag ? '' : value);
     }
   }
 

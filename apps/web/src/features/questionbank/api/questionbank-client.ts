@@ -38,6 +38,7 @@ export interface QuestionCoverage{
   questionsTotal:number;
   approved:number;
   pendingReview:number;
+  pendingReviewInScope?:number;
   unlinked:number;
   mainSkillCoverage:number;
   subSkillCoverage:number;
@@ -336,8 +337,8 @@ export const questionBankClient={
       {signal,cache:'no-store',...(commit?{method:'POST',headers:csrfHeaders(commit.csrf),body:JSON.stringify({token:commit.token})}:{})},
     );
   },
-  list(filters:QuestionFilters,signal?:AbortSignal){
-    return request<QuestionPage>(`/api/v1/questions?${qs(filters)}`,{signal});
+  list(filters:QuestionFilters,signal?:AbortSignal,includeOptions=false){
+    return request<QuestionPage>(`/api/v1/questions?${qs(filters)}${includeOptions?"&includeOptions=true":""}`,{signal,cache:"no-store"});
   },
   coverage(filters:QuestionFilters,signal?:AbortSignal){
     const query=qs(filters);
@@ -374,9 +375,10 @@ export const questionBankClient={
     }
     return reservation;
   },
-  async uploadPrivateDraftFigure(id: string, revision: number, figure: Blob, csrf: string) {
+  async uploadPrivateDraftFigure(id: string, revision: number, figure: Blob, csrf: string, assertCurrent?:()=>void) {
     const digest = await crypto.subtle.digest('SHA-256', await figure.arrayBuffer());
     const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    assertCurrent?.(); // Hashing above is asynchronous; never dispatch after the authoring workspace changes.
     const { asset } = await request<{ asset: MediaAsset }>(
       `/api/v1/media/question-figures/${encodeURIComponent(id)}/${revision}`,
       {

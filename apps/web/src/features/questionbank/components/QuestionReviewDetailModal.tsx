@@ -14,9 +14,11 @@ import { QuestionCodeDisclosure } from './QuestionCodeDisclosure';
 import { QuestionContentEditor } from './QuestionContentEditor';
 import { QuestionPresentationEditor } from './QuestionPresentationEditor';
 import { QuestionSectionEditor } from './QuestionSectionEditor';
+import { resolveQuestionPreviewMedia } from '../utils/questionMedia';
 
 type QuestionReviewDetailModalProps = {
   detail: QuestionDetail;
+  previewOnly?: boolean;
   isAdmin: boolean;
   user?: { id?: string } | null;
   getCsrfToken: () => Promise<string>;
@@ -36,6 +38,7 @@ type QuestionReviewDetailModalProps = {
 
 export function QuestionReviewDetailModal({
   detail,
+  previewOnly = false,
   isAdmin,
   user,
   getCsrfToken,
@@ -51,30 +54,34 @@ export function QuestionReviewDetailModal({
   const detailPath = taxonomy.paths.find((path) => path.id === detail.pathId);
   const presentation = pathPresentation(detail.learnerPresentation, `${detailPath?.code ?? ''} ${detailPath?.name ?? ''}`);
   const mathDirection = presentation?.mathDirection;
-  const [previewWidth, setPreviewWidth] = useState<'phone' | 'wide'>('wide');
+  const [previewWidth, setPreviewWidth] = useState<'phone' | 'tablet' | 'wide'>('wide');
   const embedded = detail.version.optionsEmbeddedInImage;
+  const media = resolveQuestionPreviewMedia(detail.version.text, detail.version.imageUrl, detail.version.imageAssetId);
+  const hasStemFigure = Boolean(media.resolvedImage || detail.version.imageAssetId);
   const hasChoiceImages = !embedded && detail.options.some((opt) => Boolean(opt.assetId));
   const showsOptionText = !embedded && showOptionText(presentation, false);
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <article className="w-full max-w-4xl rounded-3xl bg-white shadow-2xl p-6 max-h-[92vh] overflow-y-auto space-y-4">
+      <article role="dialog" aria-modal="true" aria-label={previewOnly ? 'معاينة السؤال كما يراه الطالب' : 'مراجعة وتعديل عرض السؤال'} className="w-full max-w-6xl rounded-3xl bg-white shadow-2xl p-6 max-h-[92vh] overflow-y-auto space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-gray-100">
           <div>
             <div className="flex items-center gap-2 text-xs font-bold text-violet-700">
               <span>النسخة {detail.currentVersion}</span>
               <QuestionCodeDisclosure key={detail.id} code={detail.questionCode} />
             </div>
-            <h2 className="text-lg font-black text-gray-900">مراجعة وتعديل عرض السؤال</h2>
+            <h2 className="text-lg font-black text-gray-900">{previewOnly ? 'معاينة السؤال كما يراه الطالب' : 'مراجعة وتعديل عرض السؤال'}</h2>
           </div>
           <button
             type="button"
             onClick={() => setDetail(null)}
+            aria-label="إغلاق تفاصيل السؤال"
             className="p-2 rounded-xl text-gray-600 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
           >
             <X size={20} />
           </button>
         </div>
 
+        {!previewOnly && <>
         {isAdmin && <QuestionSectionEditor key={`${user?.id}:${detail.id}:${detail.subjectId}`} questionId={detail.id} subjectId={detail.subjectId} sections={taxonomy.sections||[]} getCsrfToken={getCsrfToken} />}
         {isAdmin && detail.pathId && detail.subjectId && <EditQuestionCollections key={detail.id}
           questionId={detail.id} pathId={detail.pathId} subjectId={detail.subjectId} scopeVersion={collectionsVersion}
@@ -92,6 +99,7 @@ export function QuestionReviewDetailModal({
         <QuestionContentEditor
           key={`content:${detail.id}:${detail.currentVersion}`}
           question={detail}
+          skills={taxonomy.skills}
           isAdmin={isAdmin}
           getCsrf={getCsrfToken}
           onUpdated={(updated, notice) => {
@@ -100,6 +108,8 @@ export function QuestionReviewDetailModal({
             setReload((value) => value + 1);
           }}
         />
+
+        </>}
 
         {/* معاينة كما يراها الطالب: نفس شبكة الاختيارات وتخطيط رسمة الرأس،
             والإجابة الصحيحة علامة مراجع أسفل الاختيار لا تغيّر العرض. */}
@@ -110,6 +120,8 @@ export function QuestionReviewDetailModal({
               <div role="group" aria-label="عرض المعاينة" className="flex overflow-hidden rounded-lg border border-gray-200 bg-white text-[11px] font-black">
                 <button type="button" aria-pressed={previewWidth === 'phone'} onClick={() => setPreviewWidth('phone')}
                   className={`px-2.5 py-1 cursor-pointer ${previewWidth === 'phone' ? 'bg-violet-700 text-white' : 'text-gray-600'}`}>جوال</button>
+                <button type="button" aria-pressed={previewWidth === 'tablet'} onClick={() => setPreviewWidth('tablet')}
+                  className={`px-2.5 py-1 cursor-pointer ${previewWidth === 'tablet' ? 'bg-violet-700 text-white' : 'text-gray-600'}`}>تابلت</button>
                 <button type="button" aria-pressed={previewWidth === 'wide'} onClick={() => setPreviewWidth('wide')}
                   className={`px-2.5 py-1 cursor-pointer ${previewWidth === 'wide' ? 'bg-violet-700 text-white' : 'text-gray-600'}`}>كمبيوتر</button>
               </div>
@@ -119,28 +131,28 @@ export function QuestionReviewDetailModal({
               <span className="rounded-full bg-white px-2 py-0.5 text-xs font-black shadow-xs">{statusLabel[detail.workflowStatus]}</span>
             </div>
           </div>
-          {(detail.version.imageUrl || detail.version.imageAssetId) ? (
+          {hasStemFigure ? (
             <p className="mt-2 text-xs font-black text-violet-800">
               {detail.workflowStatus === 'approved' ? 'صورة السؤال المعتمدة:'
                 : detail.workflowStatus === 'archived' ? 'صورة النسخة المؤرشفة:' : 'صورة النسخة الحالية (غير معتمدة):'}
             </p>
           ) : null}
           <div data-preview-width={previewWidth}
-            className={`learner-question-preview mx-auto mt-3 rounded-2xl border border-gray-100 bg-white ${previewWidth === 'phone' ? 'learner-preview-phone max-w-[390px] p-3.5' : 'max-w-none p-3.5 sm:p-5'}`}>
+            className={`learner-question-preview mx-auto mt-3 rounded-2xl border border-gray-100 bg-white ${previewWidth === 'phone' ? 'learner-preview-phone max-w-[390px] p-3.5' : previewWidth === 'tablet' ? 'max-w-[820px] p-3.5 sm:p-5' : 'max-w-none p-3.5 sm:p-5'}`}>
             <QuestionStemLayout
-              text={!embedded ? (
+              text={!embedded && (media.displayText || !hasStemFigure) ? (
                 <h3 className="text-base font-black leading-relaxed">
-                  <QuestionRichContent value={detail.version.text || 'سؤال بصري / صورة'} mathDirection={mathDirection} />
+                  <QuestionRichContent value={media.displayText || 'سؤال بصري / صورة'} mathDirection={mathDirection} />
                 </h3>
               ) : null}
-              figure={detail.version.imageUrl || detail.version.imageAssetId ? (
+              figure={hasStemFigure ? (
                 <div className="overflow-hidden rounded-2xl border border-gray-100 bg-slate-50 p-2 text-center">
-                  {detail.version.imageUrl ? (
-                    <img loading="lazy" decoding="async" src={detail.version.imageUrl} alt={detail.questionCode}
+                  {media.resolvedImage ? (
+                    <img loading="lazy" decoding="async" src={media.resolvedImage} alt={detail.version.imageAlt?.trim() || detail.questionCode}
                       className="mx-auto w-full rounded-xl object-contain cursor-zoom-in"
-                      onClick={() => setZoomImageUrl(detail.version.imageUrl || null)} />
+                      onClick={() => setZoomImageUrl(media.resolvedImage || null)} />
                   ) : (
-                    <QuestionAssetImage assetId={detail.version.imageAssetId} alt={detail.questionCode}
+                    <QuestionAssetImage assetId={detail.version.imageAssetId} alt={detail.version.imageAlt?.trim() || detail.questionCode}
                       onZoom={(url) => setZoomImageUrl(url)} />
                   )}
                 </div>
@@ -148,10 +160,10 @@ export function QuestionReviewDetailModal({
             />
             {detail.options.length > 0 ? (
               <AutomaticChoiceGrid className="mt-4 gap-2" count={detail.options.length} hasImages={hasChoiceImages}
-                separatesStemArtwork={hasChoiceImages && Boolean(detail.version.imageUrl || detail.version.imageAssetId)}
+                separatesStemArtwork={hasChoiceImages && hasStemFigure}
                 changeKey={JSON.stringify([detail.id, detail.currentVersion, previewWidth, detail.options])}>
                 {detail.options.map((opt, i) => {
-                  const isCorrect = i === detail.version.correctOptionIndex;
+                  const isCorrect = !previewOnly && i === detail.version.correctOptionIndex;
                   const label = optionLabel(i, presentation);
                   const visibleText = stripDuplicateOptionLabel(opt.text, label, Boolean(opt.assetId), showOptionLabels(presentation, embedded));
                   return (
@@ -178,6 +190,7 @@ export function QuestionReviewDetailModal({
           </div>
         </div>
 
+        {!previewOnly && <>
         {/* فيديو شرح السؤال */}
         {detail.version.videoUrl ? (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 p-3 text-xs font-bold text-blue-900">
@@ -255,6 +268,7 @@ export function QuestionReviewDetailModal({
             </button>
           ) : null}
         </div>
+        </>}
       </article>
     </div>
   );

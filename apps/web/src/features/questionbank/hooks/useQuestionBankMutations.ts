@@ -18,22 +18,12 @@ import { useQuestionMediaUpload } from './useQuestionMediaUpload';
 import { useQuestionWorkflowActions } from './useQuestionWorkflowActions';
 import { checkQuestionAuthoringSave } from '../utils/questionAuthoringSaveCheck';
 
-interface CoverageState {
-  questionsTotal: number;
-  approved: number;
-  pendingReview: number;
-  unlinked: number;
-  mainSkillCoverage: number;
-  subSkillCoverage: number;
-}
-
 interface UseQuestionBankMutationsOptions {
   userId: string;
   isAdmin: boolean;
   taxonomy: TaxonomyFull;
   rows: QuestionSummary[];
   setRows: Dispatch<SetStateAction<QuestionSummary[]>>;
-  setCoverage: Dispatch<SetStateAction<CoverageState>>;
   filterScopeKey: string;
   hasCurrentResults: boolean;
   collectionsVersion: number;
@@ -52,7 +42,6 @@ export function useQuestionBankMutations({
   taxonomy,
   rows,
   setRows,
-  setCoverage,
   filterScopeKey,
   hasCurrentResults,
   collectionsVersion,
@@ -65,13 +54,24 @@ export function useQuestionBankMutations({
   getCsrfToken,
 }: UseQuestionBankMutationsOptions) {
   const [detail, setDetail] = useState<QuestionDetail | null>(null);
+  const [previewOnly, setPreviewOnly] = useState(false);
+  const latestDetailRequest = useRef<AbortController | null>(null);
+  const detailUserRef = useRef(userId);
+  detailUserRef.current = userId;
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [create, setCreate] = useState<QuestionCreateState>(createEmptyQuestionState);
   const active = useRef(true);
   const latestCreate = useRef({ create, showCreate });
   latestCreate.current = { create, showCreate };
-  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  useEffect(() => { active.current = true; return () => { active.current = false; latestDetailRequest.current?.abort(); }; }, []);
+  useEffect(() => {
+    latestDetailRequest.current?.abort();
+    setDetail(null);
+    setPreviewOnly(false);
+    setZoomImageUrl(null);
+    setPending(value => value.startsWith('detail-') ? '' : value);
+  }, [userId, setPending]);
   const createCollections = useQuestionCollections(
     isAdmin ? create.pathId : '',
     create.subjectId,
@@ -129,19 +129,21 @@ export function useQuestionBankMutations({
     tag: string,
     action: (csrf: string) => Promise<T>,
     success?: string,
+    isCurrent?:()=>boolean,
   ): Promise<T | null> {
     setPending(tag);
     setError('');
     try {
       const csrf = await getCsrfToken();
+      if (isCurrent && !isCurrent()) return null;
       const result = await action(csrf);
-      if (success) setNotice(success);
+      if ((!isCurrent || isCurrent()) && success) setNotice(success);
       return result;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'حدث خطأ غير متوقع');
+      if (!isCurrent || isCurrent()) setError(e instanceof Error ? e.message : 'حدث خطأ غير متوقع');
       return null;
     } finally {
-      setPending('');
+      setPending(value=>value===tag?'':value);
     }
   }
 
@@ -152,6 +154,7 @@ export function useQuestionBankMutations({
     hasCurrentResults,
     bulkBankId,
     setNotice,
+    setPending,
     setReload,
     run,
     workflow: workflowActions.workflow,
@@ -167,15 +170,25 @@ export function useQuestionBankMutations({
   const updateOption = (index: number, value: string) =>
     setCreate((x) => ({ ...x, options: x.options.map((v, i) => (i === index ? value : v)) }));
 
-  async function openQuestion(id: string) {
+  async function openQuestion(id: string, asLearner = false) {
+    latestDetailRequest.current?.abort();
+    const controller = new AbortController();
+    latestDetailRequest.current = controller;
+    const current = () => active.current && !controller.signal.aborted &&
+      latestDetailRequest.current === controller && detailUserRef.current === userId;
     setPending('detail-' + id);
     setError('');
+    setDetail(null);
     try {
-      setDetail((await questionBankClient.get(id)).question);
+      const response = await questionBankClient.get(id, controller.signal);
+      if (!current()) return;
+      if (response.question.id !== id) throw new Error('تعذر تأكيد هوية السؤال');
+      setPreviewOnly(asLearner);
+      setDetail(response.question);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذر تحميل تفاصيل السؤال');
+      if (current()) setError(e instanceof Error ? e.message : 'تعذر تحميل تفاصيل السؤال');
     } finally {
-      setPending('');
+      if (current()) setPending(value => value === 'detail-' + id ? '' : value);
     }
   }
 
@@ -198,38 +211,9 @@ export function useQuestionBankMutations({
   async function duplicateQuestion(row: QuestionSummary) {
     await run('duplicate-' + row.id, async (csrf) => {
       const full = await questionBankClient.get(row.id);
-      const { payload, links } = buildDuplicateQuestionPayload(full.question, row, taxonomy);
+      const { payload } = buildDuplicateQuestionPayload(full.question, row, taxonomy);
       const res = await questionBankClient.create(payload, csrf);
-      const mainLink = links.find((l) => l.relationType === 'main');
-      const v = res.question.version;
-      const newSummary: QuestionSummary = {
-        id: res.question.id,
-        questionCode: res.question.questionCode,
-        currentVersion: res.question.currentVersion,
-        workflowStatus: res.question.workflowStatus,
-        ownerType: res.question.ownerType,
-        ownerId: res.question.ownerId,
-        pathId: res.question.pathId,
-        subjectId: res.question.subjectId,
-        assignedTeacherId: res.question.assignedTeacherId,
-        type: v.type,
-        difficulty: v.difficulty,
-        examType: v.examType,
-        source: v.source,
-        year: v.year,
-        hasImage: Boolean(v.imageAssetId || v.imageUrl),
-        hasVideo: Boolean(v.videoUrl),
-        hasExplanation: Boolean(v.explanation),
-        text: v.text,
-        imageUrl: v.imageUrl,
-        imageAssetId: v.imageAssetId,
-        optionsEmbeddedInImage: v.optionsEmbeddedInImage,
-        mainSkillId: mainLink ? mainLink.skillId : '',
-        skillIds: links.map((l) => l.skillId),
-        updatedAt: new Date().toISOString(),
-      };
-      setRows((prev) => [newSummary, ...prev]);
-      setCoverage((prev) => ({ ...prev, questionsTotal: prev.questionsTotal + 1 }));
+      setReload(value => value + 1);
       setNotice(`تم نسخ السؤال بنجاح بالكود الجديد: ${res.question.questionCode}`);
     });
   }
@@ -258,7 +242,7 @@ export function useQuestionBankMutations({
       try {
         await questionBankClient.deleteQuestion(rowId, csrf);
         removeRowFromState(rowId);
-        setCoverage((prev) => ({ ...prev, questionsTotal: Math.max(0, prev.questionsTotal - 1) }));
+        setReload(value => value + 1);
         setNotice(`تم حذف السؤال ${code} نهائيًا بنجاح`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : '';
@@ -274,6 +258,7 @@ export function useQuestionBankMutations({
             csrf,
           );
           removeRowFromState(rowId);
+          setReload(value => value + 1);
           setNotice(`تمت أرشفة السؤال ${code} بنجاح`);
           return;
         }
@@ -323,7 +308,7 @@ export function useQuestionBankMutations({
   }
 
   return {
-    detail, setDetail, zoomImageUrl, setZoomImageUrl,
+    detail, setDetail, previewOnly, zoomImageUrl, setZoomImageUrl,
     showCreate, setShowCreate, create, setCreate,
     createCollections, createSubjects, createMainSkills, createSubSkills,
     autoGenerateCode, updateOption, openQuestion, cloneToBuilder,

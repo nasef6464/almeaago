@@ -116,17 +116,92 @@ function escapeMathChar(char: string): string {
  * Protects LaTeX text from the HTML parser before DOMPurify. Angle brackets and
  * free ampersands inside math delimiters become entities, so `$a<b$`, matrices
  * and plain comparisons survive as text. Already-escaped ampersands, angle
- * brackets, and apostrophes round-trip through the HTML parser without double
- * escaping. Everything outside math is untouched so DOMPurify still strips
- * real markup.
+ * brackets, and quotes round-trip without double escaping. Incomplete
+ * one-letter comparisons are protected outside math; real markup remains
+ * under the existing DOMPurify boundary.
  */
 export function protectLatexForHtmlSanitizer(value: string): string {
   if (!value) return '';
-  return splitMathSegments(value)
+  return protectPlainQuestionComparisons(splitMathSegments(value)
     .map((segment) =>
       segment.kind === 'math'
-        ? segment.raw.replace(/[<>]/g, escapeMathChar).replace(/&(?!amp;|lt;|gt;|apos;|#0*39;|#[xX]0*27;)/g, '&amp;')
+        ? segment.raw.replace(/[<>]/g, escapeMathChar).replace(/&(?!amp;|lt;|gt;|apos;|quot;|QUOT;|#0*39;|#[xX]0*27;|#0*34;|#[xX]0*22;)/g, '&amp;')
         : segment.value,
     )
-    .join('');
+    .join(''));
+}
+
+// Keep genuine tags (including quoted attributes) at the existing DOMPurify
+// boundary. Only protect an incomplete one-letter tag-shaped comparison.
+// Ambiguous HTML-shaped expressions (a<b > c) require explicit math delimiters.
+function completeQuestionTagEnd(value: string, start: number): number {
+  if (!/[A-Za-z/!?]/.test(value[start + 1] ?? '')) return -1;
+  if (value.startsWith('<!--', start)) {
+    const end = value.indexOf('-->', start + 4);
+    return end < 0 ? -1 : end + 3;
+  }
+  if (/[A-Za-z]/.test(value[start + 1]) && /[,.;'"\)\]\}+-]/.test(value[start + 2] ?? '')) return -1;
+  let quote = '';
+  for (let i = start + 2; i < value.length; i += 1) {
+    const ch = value[i];
+    if (quote) { if (ch === quote) quote = ''; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === '<') return -1;
+    if (ch === '>') return i + 1;
+  }
+  return quote ? value.length : -1;
+}
+
+// Walk backwards by Unicode codepoint, including mathematical italic letters,
+// and skip whitespace immediately before an otherwise incomplete comparison.
+function previousNonSpaceCodepoint(value: string, end: number): string {
+  while (end > 0) {
+    const last = value.charCodeAt(end - 1);
+    const start = last >= 0xdc00 && last <= 0xdfff && end > 1 &&
+      value.charCodeAt(end - 2) >= 0xd800 && value.charCodeAt(end - 2) <= 0xdbff ? end - 2 : end - 1;
+    const codepoint = value.slice(start, end);
+    if (!/\p{White_Space}/u.test(codepoint)) return codepoint;
+    end = start;
+  }
+  return '';
+}
+
+function protectPlainQuestionComparisons(value: string): string {
+  let out = '';
+  for (let i = 0; i < value.length;) {
+    if (value[i] !== '<') { out += value[i++]; continue; }
+    const end = completeQuestionTagEnd(value, i);
+    if (end >= 0) { out += value.slice(i, end); i = end; continue; }
+    const next = value.codePointAt(i + 2);
+    const after = next === undefined ? '' : String.fromCodePoint(next);
+    const modifier = /[⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉⁺⁻⁼⁽⁾₊₋₌₍₎′″‴⁗]/u.test(after);
+    if (/[\p{L}\p{N})\]}]/u.test(previousNonSpaceCodepoint(value, i)) &&
+        /[A-Za-z]/.test(value[i + 1] ?? '') &&
+        (modifier || !/[\p{L}\p{N}\p{M}_]/u.test(after))) {
+      out += '&lt;'; i += 1; continue;
+    }
+    out += value[i++];
+  }
+  return out;
+}
+
+
+// Authoring fields can display ordinary human-readable comparisons and quotes
+// without converting arbitrary stored HTML back into executable markup.
+// Existing rich HTML and escaped tag-shaped literals remain source text.
+export function editableQuestionSource(value?: string | null): string {
+  if (!value) return '';
+  if (/<[A-Za-z/!?]/.test(value)) return value;
+  const simpleEntities = /&(?:lt|gt|apos|quot|QUOT|#0*39|#[xX]0*27|#0*34|#[xX]0*22);/g;
+  const decode = (text: string) => text.replace(simpleEntities, entity => {
+    if (entity === '&lt;') return '<';
+    if (entity === '&gt;') return '>';
+    if (entity === '&apos;' || /^&#(?:0*39|[xX]0*27);$/.test(entity)) return "'";
+    return '"';
+  });
+  return splitMathSegments(value).map(segment => {
+    if (segment.kind === 'math') return decode(segment.raw).replace(/&amp;(?!#(?:[xX][0-9a-fA-F]+|[0-9]+);|[A-Za-z]+;)/g, '&');
+    const decoded = decode(segment.value);
+    return /<[A-Za-z/!?]/.test(protectPlainQuestionComparisons(decoded)) ? segment.value : decoded;
+  }).join('');
 }

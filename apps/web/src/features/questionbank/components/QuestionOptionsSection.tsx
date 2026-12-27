@@ -1,15 +1,18 @@
+import { QuestionFormulaButton } from './QuestionFormulaComposer';
+import type { FormulaControls } from '../hooks/useRichQuestionFields';
+import type { QuestionFormulaField } from '../utils/questionFormulaComposer';
 import type { ClipboardEvent, Dispatch, FocusEvent, SetStateAction } from 'react';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import type { QuestionCreateState } from '../questionCreate';
 
-type TargetField = 'text' | 'passage' | 'explanation' | 'solvingStrategy' | `option-${number}`;
+type TargetField = QuestionFormulaField;
 type RichFocus = (field: TargetField) => (event: FocusEvent<HTMLTextAreaElement | HTMLInputElement>) => void;
 type RichPaste = (field: TargetField) => (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => void;
 type CommonProps = { create: QuestionCreateState; setCreate: Dispatch<SetStateAction<QuestionCreateState>> };
 
-type Props = CommonProps & { allowArtwork: boolean; pending: string; failedOptionUpload: number | null; cancelFailedOptionUpload: () => void; uploadOptionImage: (index: number, file: File) => Promise<void>; updateOption: (index: number, value: string) => void; registerFocus: RichFocus; handleRichPaste: RichPaste };
+type Props = CommonProps & { formula: FormulaControls<TargetField>; allowArtwork: boolean; pending: string; failedOptionUpload: number | null; cancelFailedOptionUpload: () => void; uploadOptionImage: (index: number, file: File) => Promise<void>; updateOption: (index: number, value: string) => void; registerFocus: RichFocus; handleRichPaste: RichPaste };
 
-export function QuestionOptionsSection({ create, setCreate, updateOption, registerFocus, handleRichPaste, allowArtwork, pending, uploadOptionImage, failedOptionUpload, cancelFailedOptionUpload }: Props) {
+export function QuestionOptionsSection({ create, setCreate, formula, updateOption, registerFocus, handleRichPaste, allowArtwork, pending, uploadOptionImage, failedOptionUpload, cancelFailedOptionUpload }: Props) {
   return (
     <>
           <h3 id="qf-editor-options" className="mt-4 scroll-mt-24 text-sm font-black text-amber-900">الاختيارات والإجابة</h3>
@@ -40,7 +43,7 @@ export function QuestionOptionsSection({ create, setCreate, updateOption, regist
                       className="w-16 rounded-xl border p-2 text-center text-xs"
                     />
                     <input
-                      aria-label={`نص الخيار ${i + 1}`}
+                      aria-label={`نص الخيار ${i + 1}`} ref={formula.registerField(`option-${i}`)}
                       dir="auto"
                       value={v}
                       onFocus={registerFocus(`option-${i}`)}
@@ -62,6 +65,7 @@ export function QuestionOptionsSection({ create, setCreate, updateOption, regist
                       className="accent-emerald-600"
                     />
                   </div>
+                  <QuestionFormulaButton field={`option-${i}`} formula={formula}/>
                   {allowArtwork && !create.optionsEmbeddedInImage ? (
                     <div className="mt-2 space-y-1">
                       {create.optionAssetIds[i] ? <QuestionAssetImage assetId={create.optionAssetIds[i]} alt={`صورة الخيار ${i + 1}`} className="max-h-24 max-w-full object-contain" /> : null}

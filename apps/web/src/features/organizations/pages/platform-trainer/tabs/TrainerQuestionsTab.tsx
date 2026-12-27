@@ -1,9 +1,12 @@
+import { useState } from 'react';
+import { TrainerQuestionReview } from './TrainerQuestionReview';
 import { Copy, Eye, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
 import { QuestionRichContent } from '../../../../../shared/components/QuestionRichContent';
 
 export function TrainerQuestionsTab() {
-  const { user, showToast, showError, trainerScope, questions, questionsLoading, reviewNotesById, setReviewNotesById, setShowCreateQuestionModal, handleReviewerDecision, toggleQuestionStatus, handleOpenQuestionPreview, handleDeleteQuestion } = useTrainerDashboard();
+  const [continuous, setContinuous] = useState(false);
+  const { user, showToast, showError, trainerScope, questions, questionsLoading, reviewNotesById, setReviewNotesById, setShowCreateQuestionModal, handleReviewerDecision, toggleQuestionStatus, handleOpenQuestionPreview, handleDeleteQuestion, loadQuestions } = useTrainerDashboard();
 
   return (
     <div className="mt-6 space-y-6">
@@ -14,14 +17,18 @@ export function TrainerQuestionsTab() {
         </div>
         <button
           type="button"
-          onClick={() => setShowCreateQuestionModal(true)}
+          onClick={() => { setContinuous(false); setShowCreateQuestionModal(true); }}
           className="flex items-center gap-1.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2.5 text-xs font-black text-white shadow-sm"
         >
           <Plus size={16} /> إضافة سؤال جديد
         </button>
       </div>
 
-      {questionsLoading ? (
+      <div role="group" aria-label="طريقة عرض بنك الأسئلة" className="flex flex-wrap gap-2 rounded-xl border bg-white p-3">
+        <button type="button" aria-pressed={!continuous} className="rounded-lg border px-3 py-2 text-sm font-bold" onClick={()=>{ if(continuous) loadQuestions(); setContinuous(false); }}>عرض القائمة</button>
+        <button type="button" aria-pressed={continuous} className="rounded-lg border px-3 py-2 text-sm font-bold" onClick={()=>setContinuous(true)}>عرض المراجعة المتتابعة</button>
+      </div>
+      {continuous ? <TrainerQuestionReview key={user?.id}/> : questionsLoading ? (
         <div className="flex items-center justify-center p-10 text-slate-500 text-xs font-bold gap-2">
           <Loader2 size={16} className="animate-spin" /> جارٍ تحميل الأسئلة...
         </div>
