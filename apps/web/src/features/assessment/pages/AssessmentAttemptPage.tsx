@@ -20,6 +20,7 @@ export function AssessmentAttemptPage() {
     loading,
     returnTo,
     returnLabel,
+    retryResultPath,
     attempt,
     result,
     finishedReplay,
@@ -67,7 +68,7 @@ export function AssessmentAttemptPage() {
     return <main className="p-10 text-center font-black">جاري فتح الاختبار...</main>;
   }
   if (error && !attempt) {
-    return <main dir="rtl" className="p-10 text-center font-black text-rose-700">{displayAttemptError(error)}</main>;
+    return <main dir="rtl" className="p-10 text-center font-black text-rose-700"><p role="alert">{displayAttemptError(error)}</p>{retryResultPath && <Link className="mt-4 inline-block underline" to={retryResultPath}>العودة إلى النتيجة وتحديث الخيارات</Link>}</main>;
   }
   if (result) {
     return (

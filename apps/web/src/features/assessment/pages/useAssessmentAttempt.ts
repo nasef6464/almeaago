@@ -16,14 +16,19 @@ export function useAssessmentAttempt() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnTo = safeReturnPath(searchParams.get('returnTo'));
+  const expectedParam = searchParams.get('expectedAssessmentVersion');
+  const expectedVersion = expectedParam === null ? undefined : Number(expectedParam);
+  const retryFrom = searchParams.get('retryFrom') || '';
+  const retryResultPath = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(retryFrom)
+    ? `/assessment-results/${retryFrom}${returnTo ? `?${new URLSearchParams({ returnTo })}` : ''}` : '';
   const returnLabel = returnPathLabel(returnTo);
   const { user, loading, getCsrfToken } = useAuth();
 
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const finishRef = useRef<(completedAttempt: Attempt, completedResult: Result) => void>(() => {});
-  const startKey = useAttemptStartKey(user?.id || '', assessmentId, `${user?.id || ''}:${assessmentId}:${attemptId}:${returnTo}`, (completedAttempt, completedResult) =>
-    finishRef.current(completedAttempt, completedResult));
+  const startKey = useAttemptStartKey(user?.id || '', assessmentId, `${user?.id || ''}:${assessmentId}:${attemptId}:${returnTo}:${expectedParam}`, (completedAttempt, completedResult) =>
+    finishRef.current(completedAttempt, completedResult), expectedVersion);
   // Only the direct start route may spend this tab's assessment-start key.
   const finishAttempt = finishAttemptHandler({ navigate, setResult, returnTo,
     clearStartKey: (finishedAssessmentId) => { if (!attemptId) startKey.clear(finishedAssessmentId); } });
@@ -40,7 +45,7 @@ export function useAssessmentAttempt() {
 
   const actionRef = useRef('');
   const autoFinishedAttemptRef = useRef('');
-  const scopeKey = `${user?.id || ''}:${assessmentId}:${attemptId}`;
+  const scopeKey = `${user?.id || ''}:${assessmentId}:${attemptId}:${expectedParam}`;
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;
   const getCsrfRef = useRef(getCsrfToken);
@@ -94,12 +99,17 @@ export function useAssessmentAttempt() {
             }
           }
         } else if (assessmentId) {
+          if ((retryFrom && expectedParam === null) ||
+              (expectedVersion !== undefined && (!/^\d{1,10}$/.test(expectedParam || '') || !Number.isInteger(expectedVersion) || expectedVersion < 1 || expectedVersion > 2147483647))) {
+            throw new Error('Assessment revision changed');
+          }
           const csrf = await getCsrfRef.current();
           if (!active) return;
           const response = await attemptClient.start(
             assessmentId,
             startKey.key(),
             csrf,
+            expectedVersion,
           );
           if (!active) return;
           // A start that still resolves to a finished attempt must not open the runner.
@@ -117,7 +127,7 @@ export function useAssessmentAttempt() {
     return () => {
       active = false;
     };
-  }, [assessmentId, attemptId, loading, returnTo, user?.id, startKey.restartToken]);
+  }, [assessmentId, attemptId, loading, returnTo, user?.id, startKey.restartToken, expectedParam, retryFrom]);
 
   const { secondsLeft, sectionSecondsLeft, elapsedSeconds } = useAttemptTimers({
     attempt, result, busy, actionRef, draftChoice, setDraftChoice, submit,
@@ -448,6 +458,7 @@ export function useAssessmentAttempt() {
     loading,
     returnTo,
     returnLabel,
+    retryResultPath,
     attempt,
     result,
     finishedReplay: startKey.finishedReplay, startNewAttempt: startKey.restart,

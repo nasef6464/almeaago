@@ -67,12 +67,12 @@ export function ReviewQuestionCard({
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <button
         type="button"
-        disabled={saved || saving}
+        disabled={saved || saving || question.canSaveForReview === false}
         onClick={() => onSave(question.questionId)}
         className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-800 disabled:opacity-60"
       >
         <Bookmark size={14} />
-        {saved ? 'تم الحفظ' : saving ? 'جاري الحفظ...' : 'حفظ للمراجعة'}
+        {saved ? 'تم الحفظ' : question.canSaveForReview === false ? 'الحفظ غير متاح لهذا السؤال' : saving ? 'جاري الحفظ...' : 'حفظ للمراجعة'}
       </button>
       <QuestionNoteForm attemptId={detail.result.attemptId} questionId={question.questionId} />
     </div>

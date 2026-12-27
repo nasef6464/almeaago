@@ -7,6 +7,7 @@ export function displayAttemptError(message: string): string {
     'Authentication required': 'سجّل الدخول للمتابعة.',
     'Invalid CSRF token': 'انتهت جلسة الحماية؛ حدّث الصفحة وحاول مرة أخرى.',
     'Attempt expired': 'انتهى وقت الاختبار، وسيتم تسليم الإجابات المحفوظة.',
+    'Assessment revision changed': 'تغيّرت النسخة المنشورة من الاختبار. ارجع إلى النتيجة لتحديث الخيارات؛ لم تبدأ محاولة جديدة.',
     'Attempt budget exhausted': 'استُنفدت محاولاتك في هذا الاختبار. تواصل مع الإدارة إن كنت تحتاج محاولة إضافية.',
     'Attempt already submitted': 'تم تسليم هذا الاختبار من قبل.',
     'Attempt not found': 'الاختبار أو المحاولة غير متاحة حاليًا؛ قد يكون الاختبار مخفيًا أو أُزيل أو لم يعد منشورًا.',

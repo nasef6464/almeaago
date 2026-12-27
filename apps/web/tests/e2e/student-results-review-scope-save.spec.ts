@@ -5,7 +5,7 @@ const result = (attemptId: string) => ({
   attemptId, assessmentId: 'assessment-1', assessmentVersion: 1, title: attemptId,
   attemptNumber: 1, score: 50, totalQuestions: 1, correctAnswers: 0,
   wrongAnswers: 1, unanswered: 0, passed: false, timeSpentSeconds: 30,
-  finalizedAt: '2026-10-29T10:00:00Z', showResultsReport: true,
+  finalizedAt: '2026-10-29T10:00:00Z', showResultsReport: true, allowQuestionReview: true,
 });
 const question = {
   questionId: 'shared-question', questionVersion: 1, sectionId: '', sortOrder: 0,
@@ -19,27 +19,30 @@ const question = {
 function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 }
-async function setup(page: Page) {
+async function setup(page: Page, policy = { report: true, review: true, canSave: true }) {
+  const state = { saved: false };
   await page.route('**/api/v1/auth/me', route => json(route, { user: student }));
   await page.route('**/api/v1/auth/csrf', route => json(route, { csrfToken: 'csrf' }));
   await page.route('**/api/v1/assessment-attempts/results?**', route => json(route, {
-    items: [result('attempt-1'), result('attempt-2')], page: 1, limit: 20, hasMore: false,
+    items: ['attempt-1', 'attempt-2'].map(id => ({ ...result(id), showResultsReport: policy.report, allowQuestionReview: policy.review })), page: 1, limit: 20, hasMore: false,
   }));
   await page.route('**/api/v1/assessment-attempts/attempt-*/review', route => {
     const id = new URL(route.request().url()).pathname.split('/').at(-2) || '';
     return json(route, { detail: {
       result: result(id), assessmentId: 'assessment-1', assessmentVersion: 1,
-      title: id, attemptNumber: 1, allowQuestionReview: true, showAnswers: false,
-      showExplanations: false, showResultsReport: true, questions: [question],
+      title: id, attemptNumber: 1, allowQuestionReview: policy.review, showAnswers: false,
+      showExplanations: false, showResultsReport: policy.report, questions: policy.review ? [{ ...question, savedForReview: state.saved, canSaveForReview: policy.canSave }] : [],
     } });
   });
+  return state;
 }
 
 test('failed save preserves the review and supports retry and reload', async ({ page }) => {
-  await setup(page);
+  const state = await setup(page);
   let writes = 0;
   await page.route('**/api/v1/review/questions/shared-question/saved', route => {
     writes += 1;
+    if (writes > 1) state.saved = true;
     return json(route, writes === 1 ? { message: 'تعذر الحفظ مؤقتًا' } : { success: true }, writes === 1 ? 503 : 200);
   });
   await page.goto('/assessment-results/attempt-1');
@@ -54,11 +57,12 @@ test('failed save preserves the review and supports retry and reload', async ({ 
   expect(writes).toBe(2);
   await page.reload();
   await expect(page.getByText(question.text)).toBeVisible();
+  await expect(page.getByRole("button", { name: "تم الحفظ" })).toBeDisabled();
 });
 
 test('saved question remains globally saved across two attempts for the same learner', async ({ page }) => {
-  await setup(page);
-  await page.route('**/api/v1/review/questions/shared-question/saved', route => json(route, { success: true }));
+  const state = await setup(page);
+  await page.route('**/api/v1/review/questions/shared-question/saved', route => { state.saved = true; return json(route, { success: true }); });
   await page.goto('/assessment-results');
   await page.getByRole('link', { name: 'عرض النتيجة' }).first().click();
   await expect(page.getByRole('heading', { name: 'attempt-1' })).toBeVisible();
@@ -133,4 +137,27 @@ test('late failed save from a previous result cannot replace the next result', a
   release();
   await expect(page.getByText('خطأ الحفظ للمحاولة السابقة')).toHaveCount(0);
   await expect(page.getByText(question.text)).toBeVisible();
+});
+
+test('hidden report review exits rather than revealing summary', async ({page}) => {
+  await setup(page,{report:false,review:true,canSave:true});
+  await page.goto('/assessment-results/attempt-1?view=review');
+  await expect(page.getByText('تقرير الدرجات التفصيلي غير معروض',{exact:false})).toBeVisible();
+  await page.getByRole('button',{name:'إنهاء المراجعة',exact:true}).click();
+  await expect(page).toHaveURL(/\/assessment-results$/);
+});
+test('history honors no-review policy', async ({page}) => {
+  await setup(page,{report:true,review:false,canSave:false});
+  await page.goto('/assessment-results/attempt-1?view=history');
+  await page.getByRole('button',{name:/attempt-1/}).click();
+  await expect(page.getByRole('link',{name:'تحليل',exact:true})).toHaveCount(2);
+  await expect(page.getByRole('link',{name:'مراجعة',exact:true})).toHaveCount(0);
+});
+test('missing historical card is explicitly unavailable and cannot send a write',async({page})=>{
+  await setup(page,{report:true,review:true,canSave:false});
+  let writes=0;
+  await page.route('**/api/v1/review/questions/shared-question/saved',route=>{writes++;return json(route,{message:'Not found'},404)});
+  await page.goto('/assessment-results/attempt-1?view=review');
+  await expect(page.getByRole('button',{name:'الحفظ غير متاح لهذا السؤال'})).toBeDisabled();
+  expect(writes).toBe(0);
 });

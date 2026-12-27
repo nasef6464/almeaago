@@ -613,6 +613,7 @@ paths:
       description: >
         Student-only bounded submitted-result history. Defaults to 20 rows and caps at 100.
         Uses hasMore and does not hydrate question review or require an exact-count query.
+        allowQuestionReview reflects the pinned attempt policy (true for self quizzes).
         assessmentKind (normal, mock, self) identifies the pinned result family. Mock
         scores are platform simulation points, not an official Qiyas scaled score or percentile.
       parameters:
@@ -815,12 +816,56 @@ paths:
         "404": { description: No active reports for this question version }
         "409": { description: Stale revision }
 
+  /api/v1/assessment-attempts/self:
+    post:
+      operationId: startSelfQuizAttempt
+      description: "Generate or replay a learner-owned self quiz. Exact remediation never broadens selected skills; shortage (including zero matches) returns 409 without creating an attempt. General requests retain existing selection behavior."
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startKey, questionCount, timeLimitMinutes]
+              properties:
+                startKey: {type: string, minLength: 1, maxLength: 160}
+                pathId: {type: string}
+                subjectId: {type: string}
+                sectionId: {type: string}
+                skillIds: {type: array, items: {type: string, format: uuid}}
+                collectionId: {type: string}
+                collectionSurface: {type: string, enum: [training, skills]}
+                questionCount: {type: integer, minimum: 1, maximum: 60}
+                timeLimitMinutes: {type: integer, minimum: 5, maximum: 180}
+                questionType: {type: string, enum: [all, mcq, true_false]}
+                difficulty: {type: string, enum: [easy, medium, hard]}
+                evidenceType: {type: string, enum: [assessment, remediation, recheck, mastery_review]}
+                requireExactCount: {type: boolean, default: false, description: "May be true only for remediation."}
+      responses:
+        "200": {description: "Owned generated or replayed attempt"}
+        "400": {description: "Invalid request or skill scope"}
+        "401": {description: "Authentication required"}
+        "403": {description: "Student role required or invalid CSRF token"}
+        "404": {description: "No eligible questions for ordinary request"}
+        "409": {description: "Start-key conflict or insufficient matching questions (code self_quiz_insufficient_questions)"}
+        "500": {description: "Internal server error"}
+        "503": {description: "Self quiz unavailable"}
+
   /api/v1/assessment-attempts/{id}/review:
     get:
       operationId: assessmentLearnerResultReview
       description: >
         Student-owned submitted-result detail from the exact Assessment version.
+        canRetryDirect is true only when the original direct attempt pins the
+        still-current accessible revision and the direct budget has space.
+        The result retry supplies expectedAssessmentVersion; starting repeats
+        access, revision and budget checks. Other scopes cannot use direct retry.
         Each question may include pathCode from the same pinned scope as its attempt.
+        savedForReview and canSaveForReview are the current learner’s canonical review-card state;
+        missing historical cards are not created or inferred by this read.
         If allowQuestionReview=false no question rows are returned. correctOptionIndex is
         omitted when showAnswers=false; explanation/hint/solvingStrategy are omitted when
         showExplanations=false.
@@ -9215,6 +9260,7 @@ paths:
               type: object
               properties:
                 startKey: {"type": "string", "maxLength": 160, "minLength": 1}
+                expectedAssessmentVersion: {type: integer, minimum: 1, description: "Optional result retry pin checked under the assessment lock before allocation. Omit for ordinary starts."}
               required: ["startKey"]
               additionalProperties: false
       responses:
@@ -9238,7 +9284,7 @@ paths:
                   message: {type: string}
                   code:
                     type: string
-                    enum: [assessment_attempt_budget_exhausted, assessment_attempt_expired, assessment_attempt_submitted, assessment_attempt_result_unavailable, assessment_attempt_selection_required]
+                    enum: [assessment_attempt_budget_exhausted, assessment_attempt_revision_changed, assessment_attempt_expired, assessment_attempt_submitted, assessment_attempt_result_unavailable, assessment_attempt_selection_required]
         "500": { description: "Internal server error" }
         "503": { description: "Service unavailable" }
 

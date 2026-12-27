@@ -92,6 +92,9 @@ func (s *selfQuizSnapshotStep) validateSelection() error {
 	if len(s.selected) == 0 {
 		return assessment.ErrNoSelfQuizQuestions
 	}
+	if s.in.RequireExactCount && len(s.selected) < s.in.QuestionCount {
+		return assessment.ErrSelfQuizInsufficientQuestions
+	}
 	if len(s.selected) > s.in.QuestionCount || (s.in.CollectionID != "" && len(s.selected) != s.in.QuestionCount) {
 		return assessment.ErrInvalidSelfQuizInput
 	}

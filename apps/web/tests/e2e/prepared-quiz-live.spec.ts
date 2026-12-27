@@ -2094,3 +2094,252 @@ test('prepared quiz resume actual budget and live attempt', async ({ page }) => 
   await expect(page.getByText('سؤال تجريبي', { exact: true })).toBeVisible();
   console.log('genuine prepared quiz budget: real admin and learner login, remaining budget, live attempt resume');
 });
+
+async function resultAuditLogin(page:Page,email:string){
+  await page.goto('/login');
+  await page.locator('#smart-login-input').fill(email);
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const auth=page.waitForResponse(r=>r.url().endsWith('/auth/login')&&r.request().method()==='POST');
+  await page.locator('#smart-login-submit').click();
+  const response=await auth;expect(response.status()).toBe(200);return (await response.json()).user.id as string;
+}
+async function resultAuditComplete(page:Page,answers:RegExp[]){
+  for(let i=0;i<answers.length;i++){
+    await page.getByRole('button',{name:answers[i]}).click();
+    if(i+1<answers.length)await page.getByRole('button',{name:'التالي',exact:true}).click();
+  }
+  await page.getByRole('button',{name:'إنهاء الاختبار'}).click();
+  await page.getByRole('button',{name:'نعم، قم بالتسليم'}).click();
+  await expect(page.getByRole('heading',{name:'نتيجة الاختبار',exact:true})).toBeVisible();
+}
+test('result action audit assignment, placed training and strict remedial sample',async({page})=>{
+  test.skip(process.env.PREPARED_RESULT_ACTION_AUDIT !== '1','isolated result action fixture only');
+  test.setTimeout(180000);
+  await resultAuditLogin(page,process.env.PREPARED_OWNER_EMAIL!);
+  await page.goto('/dashboard?tab=school-tests');
+  const start=page.waitForResponse(r=>r.url().includes('/assessment-assignments/')&&r.url().endsWith('/start')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'ابدأ التكليف'}).click();
+  const started=await start;expect(started.status()).toBe(201);const original=(await started.json()).attempt.id;
+  await resultAuditComplete(page,[/لا$/,/لا$/,/لا$/]);
+  await page.goto('/dashboard?tab=quizzes');
+  await page.locator(`a[href="/assessment-results/${original}"]`).first().click();
+  await expect(page.getByRole('button',{name:'إعادة الاختبار غير متاحة من هنا'})).toBeDisabled();
+  await page.getByRole('link',{name:'تدريبات الموضوع',exact:true}).click();
+  const placement=page.waitForResponse(r=>r.url().includes('/assessment-placements/')&&r.url().endsWith('/start')&&r.request().method()==='POST');
+  await page.getByTestId('foundation-topic-dialog').getByRole('button',{name:'بدء التدريب: تدريب الموضوع التجريبي'}).click();
+  const placed=await placement;expect(placed.status()).toBe(201);const placedID=(await placed.json()).attempt.id;
+  await resultAuditComplete(page,[/نعم$/]);
+  await expect(page.getByRole('link',{name:'العودة لموضوع التأسيس'})).toBeVisible();
+  await page.goto('/assessment-results/'+placedID);
+  await expect(page.getByRole('button',{name:'إعادة الاختبار غير متاحة من هنا'})).toBeDisabled();
+  await page.goto('/assessment-results/'+original);
+  await page.getByRole('link',{name:'اختبار تدريبي إضافي',exact:true}).click();
+  await expect(page.getByLabel('المسار')).toHaveValue('00000000-0000-4000-8000-000000000003');
+  await expect(page.getByLabel('المادة')).toHaveValue('00000000-0000-4000-8000-000000000004');
+  await expect(page.getByRole('checkbox',{name:'مهارة فرعية تجريبية'})).toBeChecked();
+  const self=page.waitForResponse(r=>r.url().endsWith('/assessment-attempts/self')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'ابدأ الاختبار الذاتي الآن'}).click();
+  const response=await self;expect(response.status(),await response.text()).toBe(409);expect((await response.json()).code).toBe('self_quiz_insufficient_questions');
+  await expect(page.getByRole('alert')).toContainText('اختر عدداً أقل دون تغيير المهارة');
+  const zero=await page.request.post('/api/v1/assessment-attempts/self',{headers:{'X-CSRF-Token':response.request().headers()['x-csrf-token']},data:{...response.request().postDataJSON(),skillIds:['00000000-0000-4000-8000-000000000206'],questionCount:1,startKey:'exact-zero-fixture'}});
+  expect(zero.status(),await zero.text()).toBe(409);expect((await zero.json()).code).toBe('self_quiz_insufficient_questions');
+  expect((await page.request.get('/api/v1/assessment-attempts/self/current')).status()).toBe(404);
+  await page.getByLabel('عدد الأسئلة').fill('3');
+  const reduced=page.waitForResponse(r=>r.url().endsWith('/assessment-attempts/self')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'ابدأ الاختبار الذاتي الآن'}).click();
+  const ok=await reduced;expect(ok.status(),await ok.text()).toBe(200);const generated=(await ok.json()).attempt;
+  expect(ok.request().postDataJSON().evidenceType).toBe('remediation');
+  expect(generated.questions).toHaveLength(3);expect(generated.questions.map((q:{id:string})=>q.id)).not.toContain('00000000-0000-4000-8000-000000000205');
+  await expect(page).toHaveURL(new RegExp('/assessment-attempts/'+generated.id));
+});
+test('result action audit direct and mock stale published revision',async({page,browser,baseURL})=>{
+  test.skip(process.env.PREPARED_RESULT_ACTION_AUDIT !== '1','isolated result action fixture only');test.setTimeout(180000);
+  await resultAuditLogin(page,process.env.PREPARED_OWNER_EMAIL!);
+  const id=process.env.PREPARED_ASSESSMENT_ID!;
+  const firstResponse=page.waitForResponse(r=>r.url().endsWith('/assessments/'+id+'/attempts')&&r.request().method()==='POST');
+  await page.goto('/assessments/'+id+'/start');const first=(await(await firstResponse).json()).attempt.id;
+  await resultAuditComplete(page,[/نعم$/,/نعم$/,/نعم$/]);
+  const retry=page.waitForResponse(r=>r.url().endsWith('/assessments/'+id+'/attempts')&&r.request().method()==='POST');
+  await page.getByRole('link',{name:'إعادة الاختبار',exact:true}).click();
+  const secondResponse=await retry;expect(secondResponse.status()).toBe(201);expect(secondResponse.request().postDataJSON().expectedAssessmentVersion).toBe(1);
+  const second=(await secondResponse.json()).attempt;expect(second.id).not.toBe(first);expect(second.attemptNumber).toBe(2);
+  await resultAuditComplete(page,[/نعم$/,/نعم$/,/نعم$/]);
+  await expect(page.getByRole('button',{name:'إعادة الاختبار غير متاحة من هنا'})).toBeDisabled();
+  await page.goto('/assessment-results/'+first);await expect(page.getByRole('button',{name:'إعادة الاختبار غير متاحة من هنا'})).toBeDisabled();
+  const mock=process.env.PREPARED_MOCK_ID!;
+  await page.goto('/assessments/'+mock+'/start');await resultAuditComplete(page,[/نعم$/,/صحيح$/]);
+  await page.getByRole('button',{name:/مراجعة الأسئلة/}).click();
+  await expect(page.getByRole('heading',{name:'مراجعة الحلول والأسئلة'})).toBeVisible();
+  await page.getByRole('button',{name:'العودة للملخص',exact:true}).click();
+  const oldResult=page.url();await expect(page.getByRole('link',{name:'إعادة الاختبار',exact:true})).toBeVisible();
+  const administrator=await browser.newContext({baseURL});
+  try{
+    expect((await administrator.request.post('/api/v1/auth/login',{data:{email:process.env.PREPARED_ADMIN_EMAIL,password:process.env.PREPARED_PASSWORD}})).status()).toBe(200);
+    const headers={'X-CSRF-Token':(await (await administrator.request.get('/api/v1/auth/csrf')).json()).csrfToken},mockPath='/api/v1/assessments/'+mock;
+    let definition=(await(await administrator.request.get(mockPath)).json()).assessment;
+    const draft=await administrator.request.post(mockPath+'/workflow',{headers,data:{expectedRevision:definition.revision,status:'draft',reviewerNotes:''}});expect(draft.status(),await draft.text()).toBe(200);definition=(await draft.json()).assessment;
+    const edit=await administrator.request.patch(mockPath,{headers,data:{expectedRevision:definition.revision,code:definition.code,ownerType:definition.ownerType,ownerUserId:definition.ownerUserId,ownerSchoolId:definition.ownerSchoolId,assignedTeacherId:definition.assignedTeacherId,isVisible:definition.isVisible,version:{...definition.version,title:definition.version.title+' - النسخة الثانية'},sections:definition.sections,questions:definition.questions}});
+    expect(edit.status(),await edit.text()).toBe(200);definition=(await edit.json()).assessment;expect(definition.currentVersion).toBe(2);
+    for(const status of ['pending_review','approved']){
+      const wf=await administrator.request.post(mockPath+'/workflow',{headers,data:{expectedRevision:definition.revision,status,reviewerNotes:''}});expect(wf.status(),await wf.text()).toBe(200);definition=(await wf.json()).assessment;
+    }
+    const published=await administrator.request.post(mockPath+'/publication',{headers,data:{expectedRevision:definition.revision,published:true}});expect(published.status(),await published.text()).toBe(200);
+  }finally{await administrator.close();}
+  const stale=page.waitForResponse(r=>r.url().endsWith('/assessments/'+mock+'/attempts')&&r.request().method()==='POST');
+  await page.getByRole('link',{name:'إعادة الاختبار',exact:true}).click();
+  const refused=await stale;expect(refused.status(),await refused.text()).toBe(409);expect((await refused.json()).code).toBe('assessment_attempt_revision_changed');
+  await expect(page.getByRole('alert')).toContainText('لم تبدأ محاولة جديدة');
+  await page.getByRole('link',{name:'العودة إلى النتيجة وتحديث الخيارات'}).click();
+  await expect(page).toHaveURL(oldResult);await expect(page.getByRole('button',{name:'إعادة الاختبار غير متاحة من هنا'})).toBeDisabled();
+  console.log('AUDIT stale published revision prevented');
+});
+test('result action audit uncertain self starts A-B-A-reload and late actor switch',async({page})=>{
+  test.skip(process.env.PREPARED_RESULT_ACTION_AUDIT !== '1','isolated result action fixture only');test.setTimeout(180000);
+  const other=await resultAuditLogin(page,process.env.PREPARED_OTHER_EMAIL!);
+  const url='/quiz?'+new URLSearchParams({mode:'self',evidenceType:'remediation',exactCount:'1',pathId:'00000000-0000-4000-8000-000000000003',subjectId:'00000000-0000-4000-8000-000000000004',skillIds:'00000000-0000-0000-0000-000000000021',questionCount:'1'});
+  const keys:string[]=[],ids:string[]=[];
+  let release:()=>void=()=>{};const held=new Promise<void>(r=>{release=r;});
+  let settled:()=>void=()=>{};const finish=new Promise<void>(r=>{settled=r;});
+  await page.route('**/api/v1/assessment-attempts/self',async route=>{
+    const req=route.request().postDataJSON(),res=await route.fetch();expect(res.status(),await res.text()).toBe(200);
+    keys.push(req.startKey);ids.push((await res.json()).attempt.id);
+    if(keys.length<4)await route.abort('failed');
+    else if(keys.length===5){await held;try{await route.fulfill({response:res});}catch{/* old document canceled request */}finally{settled();}}
+    else await route.fulfill({response:res});
+  });
+  await page.goto(url);const start=page.getByRole('button',{name:'ابدأ الاختبار الذاتي الآن'}),error=page.getByRole('alert').filter({hasText:'تعذر بدء الاختبار'});
+  await start.click();await expect(error).toBeVisible();
+  await page.getByLabel('عدد الأسئلة').fill('2');await start.click();await expect(error).toBeVisible();
+  await page.getByLabel('عدد الأسئلة').fill('1');await start.click();await expect(error).toBeVisible();
+  await page.reload();await start.click();await expect(page).toHaveURL(/assessment-attempts\//);
+  expect(keys[0]).not.toBe(keys[1]);expect(keys[2]).toBe(keys[0]);expect(keys[3]).toBe(keys[0]);expect(ids[0]).not.toBe(ids[1]);expect(ids[2]).toBe(ids[0]);expect(ids[3]).toBe(ids[0]);
+  await page.goto(url);await page.getByLabel('عدد الأسئلة').fill('2');await start.click();
+  await expect.poll(()=>keys.length).toBe(5);expect(keys[4]).toBe(keys[1]);expect(ids[4]).toBe(ids[1]);
+  await page.context().clearCookies();const owner=await resultAuditLogin(page,process.env.PREPARED_OWNER_EMAIL!);expect(owner).not.toBe(other);
+  release();await finish;await page.goto(url);await expect(start).toBeVisible();await expect(page).toHaveURL(/\/quiz\?/);
+  expect(await page.evaluate(a=>sessionStorage.getItem('self-quiz-start:'+a)||'',other)).toContain(keys[1]);
+  expect(await page.evaluate(a=>sessionStorage.getItem('self-quiz-start:'+a)||'',owner)).not.toContain(keys[1]);
+  console.log('AUDIT self committed responses lost; scoped keys and stale actor navigation safe');
+});
+
+test('Result review actual persisted save state on real Go and PostgreSQL', async ({ page, browser, baseURL }) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_SKILL_FOLLOWUP !== '1', 'requires isolated three-answer learner evidence fixture');
+  test.setTimeout(120_000);
+  await page.goto('/login');
+  await page.locator('#smart-login-input').fill(process.env.PREPARED_OWNER_EMAIL!);
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const login=page.waitForResponse(r=>r.url().endsWith('/auth/login')&&r.request().method()==='POST');
+  await page.locator('#smart-login-submit').click();
+  expect((await login).status()).toBe(200);
+  await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+  const assessmentId=process.env.PREPARED_ASSESSMENT_ID!;
+  const complete = async () => {
+    const start=page.waitForResponse(r=>r.url().endsWith('/assessments/'+assessmentId+'/attempts')&&r.request().method()==='POST');
+    await page.goto('/assessments/'+assessmentId+'/start');
+    const {attempt}=await (await start).json();
+    await expect(page.getByText('سؤال تجريبي',{exact:true})).toBeVisible();
+    for(const [i,choice] of ['نعم','لا'].entries()){
+      const answer=page.waitForResponse(r=>r.url().includes('/answers/')&&r.request().method()==='PUT');
+      await page.getByRole('button',{name:new RegExp(choice+'$')}).click();
+      expect((await answer).status()).toBe(200);
+      if(i===0)await page.getByRole('button',{name:'التالي',exact:true}).click();
+    }
+    await page.getByRole('button',{name:'إنهاء الاختبار'}).click();
+    const submitted=page.waitForResponse(r=>r.url().endsWith('/'+attempt.id+'/submit')&&r.request().method()==='POST');
+    await page.getByRole('button',{name:'نعم، قم بالتسليم'}).click();
+    const result=await submitted; expect(result.status()).toBe(200);
+    expect((await result.json()).result).toMatchObject({correctAnswers:1,wrongAnswers:1,unanswered:1});
+    return attempt.id as string;
+  };
+  const first=await complete();
+  const second=await complete();
+  const url=(id:string)=>'/assessment-results/'+id;
+  const questionId='00000000-0000-0000-0000-000000000005';
+  await page.goto(url(second));
+  for(const width of [390,820,1440]){
+    await page.setViewportSize({width,height:915});
+    await page.getByRole('button',{name:'تفاصيل أكثر'}).click();
+    await expect(page.getByRole('dialog',{name:'تحليل المهارات'})).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.keyboard.press('Escape');
+  }
+  await page.getByRole('button',{name:/^مراجعة الأسئلة/}).click();
+  const save=page.waitForResponse(r=>r.url().endsWith('/review/questions/'+questionId+'/saved')&&r.request().method()==='PUT');
+  await page.getByRole('button',{name:'حفظ للمراجعة'}).click(); expect((await save).status()).toBe(200);
+  await expect(page.getByRole('button',{name:'تم الحفظ'})).toBeDisabled();
+  await page.reload();
+  await expect(page.getByRole('button',{name:'تم الحفظ'})).toBeDisabled();
+  await page.goto(url(first)+'?view=review');
+  await expect(page.getByRole('button',{name:'تم الحفظ'})).toBeDisabled();
+  const csrf=await page.request.get('/api/v1/auth/csrf');
+  const removed=await page.request.delete('/api/v1/review/questions/'+questionId+'/saved',{headers:{'X-CSRF-Token':(await csrf.json()).csrfToken}});
+  expect(removed.status()).toBe(200);
+  await page.reload();await expect(page.getByRole('button',{name:'حفظ للمراجعة'})).toBeEnabled();
+  const history=await page.request.get('/api/v1/assessment-attempts/results?page=1&limit=20');
+  expect((await history.json()).items).toEqual(expect.arrayContaining([expect.objectContaining({attemptId:first,allowQuestionReview:true}),expect.objectContaining({attemptId:second,allowQuestionReview:true})]));
+  const other=await browser.newContext({baseURL});
+  try{
+    const auth=await other.request.post('/api/v1/auth/login',{data:{email:process.env.PREPARED_OTHER_EMAIL,password:process.env.PREPARED_PASSWORD}});
+    expect(auth.status()).toBe(200);
+    const foreign=await other.request.get('/api/v1/assessment-attempts/'+second+'/review');
+    expect([403,404]).toContain(foreign.status());
+  }finally{await other.close();}
+  console.log('genuine result review controls: mixed answers, details, persisted save and unsave, foreign attempt denied');
+});
+
+test('Result review policy actual navigation', async ({page}) => {
+  const policy=process.env.PREPARED_RESULT_REVIEW_POLICY;
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || !['hidden','no-review','missing-card'].includes(policy || ''), 'requires an isolated result policy fixture');
+  test.setTimeout(120_000);
+  await page.goto('/login');
+  await page.locator('#smart-login-input').fill(process.env.PREPARED_OWNER_EMAIL!);
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const login=page.waitForResponse(r=>r.url().endsWith('/auth/login')&&r.request().method()==='POST');
+  await page.locator('#smart-login-submit').click();
+  expect((await login).status()).toBe(200);
+  await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+  const assessmentId=process.env.PREPARED_ASSESSMENT_ID!;
+  const start=page.waitForResponse(r=>r.url().endsWith('/assessments/'+assessmentId+'/attempts')&&r.request().method()==='POST');
+  await page.goto('/assessments/'+assessmentId+'/start');
+  const {attempt}=await (await start).json();
+  await expect(page.getByText('سؤال تجريبي',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:/نعم$/}).click();
+  await page.getByRole('button',{name:'إنهاء الاختبار'}).click();
+  const submitted=page.waitForResponse(r=>r.url().endsWith('/'+attempt.id+'/submit')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'نعم، قم بالتسليم'}).click();
+  expect((await submitted).status()).toBe(200);
+  const result='/assessment-results/'+attempt.id;
+  const response=await page.request.get('/api/v1/assessment-attempts/'+attempt.id+'/review');
+  expect(response.status()).toBe(200);
+  const {detail}=await response.json();
+  if(policy==='hidden'){
+    expect(detail).toMatchObject({showResultsReport:false,allowQuestionReview:true});
+    await page.getByRole('link',{name:'عرض النتيجة والمراجعة'}).click();
+    await expect(page.getByText(/تقرير الدرجات التفصيلي غير معروض/)).toBeVisible();
+    await page.getByRole('button',{name:'إنهاء المراجعة',exact:true}).click();
+    await expect(page).toHaveURL(/\/assessment-results$/);
+    await page.goto(result+'?view=review&returnTo=%2Fdashboard');
+    await page.setViewportSize({width:1440,height:915});
+    await page.getByRole('button',{name:'إنهاء المراجعة والعودة',exact:true}).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    console.log('genuine hidden-report review exits to history and safe return path');
+  }else if(policy==='no-review'){
+    expect(detail.allowQuestionReview).toBe(false);
+    expect(detail.questions || []).toHaveLength(0);
+    const history=await page.request.get('/api/v1/assessment-attempts/results?page=1&limit=20');
+    expect((await history.json()).items).toEqual([expect.objectContaining({attemptId:attempt.id,allowQuestionReview:false})]);
+    await page.goto(result+'?view=history');
+    await page.getByRole('button',{name:/اختبار تجريبي جاهز/}).click();
+    await expect(page.getByRole('link',{name:'تحليل',exact:true})).toHaveCount(1);
+    await expect(page.getByRole('link',{name:'مراجعة',exact:true})).toHaveCount(0);
+    console.log('genuine no-review result exposes history analysis but no forbidden review link');
+  }else {
+    expect(detail.questions).toEqual([expect.objectContaining({canSaveForReview:false,savedForReview:false})]);
+    await page.goto(result+'?view=review');
+    await expect(page.getByRole('button',{name:'الحفظ غير متاح لهذا السؤال'})).toBeDisabled();
+    const csrf=await page.request.get('/api/v1/auth/csrf');
+    const rejected=await page.request.put('/api/v1/review/questions/'+detail.questions[0].questionId+'/saved',{headers:{'X-CSRF-Token':(await csrf.json()).csrfToken}});
+    expect(rejected.status()).toBe(404);
+    console.log('genuine historical result with no review card exposes unavailable save, no unauthorized creation');
+  }
+});

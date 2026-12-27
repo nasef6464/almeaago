@@ -6,21 +6,22 @@ import (
 )
 
 type ResultListItem struct {
-	AttemptID         string    `json:"attemptId"`
-	AssessmentID      string    `json:"assessmentId"`
-	AssessmentVersion int       `json:"assessmentVersion"`
-	AssessmentKind    string    `json:"assessmentKind"`
-	Title             string    `json:"title"`
-	AttemptNumber     int       `json:"attemptNumber"`
-	Score             float64   `json:"score"`
-	TotalQuestions    int       `json:"totalQuestions"`
-	CorrectAnswers    int       `json:"correctAnswers"`
-	WrongAnswers      int       `json:"wrongAnswers"`
-	Unanswered        int       `json:"unanswered"`
-	Passed            bool      `json:"passed"`
-	TimeSpentSeconds  int       `json:"timeSpentSeconds"`
-	FinalizedAt       time.Time `json:"finalizedAt"`
-	ShowResultsReport bool      `json:"showResultsReport"`
+	AttemptID           string    `json:"attemptId"`
+	AssessmentID        string    `json:"assessmentId"`
+	AssessmentVersion   int       `json:"assessmentVersion"`
+	AssessmentKind      string    `json:"assessmentKind"`
+	Title               string    `json:"title"`
+	AttemptNumber       int       `json:"attemptNumber"`
+	Score               float64   `json:"score"`
+	TotalQuestions      int       `json:"totalQuestions"`
+	CorrectAnswers      int       `json:"correctAnswers"`
+	WrongAnswers        int       `json:"wrongAnswers"`
+	Unanswered          int       `json:"unanswered"`
+	Passed              bool      `json:"passed"`
+	TimeSpentSeconds    int       `json:"timeSpentSeconds"`
+	FinalizedAt         time.Time `json:"finalizedAt"`
+	ShowResultsReport   bool      `json:"showResultsReport"`
+	AllowQuestionReview bool      `json:"allowQuestionReview"`
 }
 
 // ResultPage is a bounded learner-owned history page.
@@ -53,6 +54,8 @@ type ReviewQuestion struct {
 	CorrectOptionIndex     *int                          `json:"correctOptionIndex,omitempty"`
 	Answered               bool                          `json:"answered"`
 	Correct                bool                          `json:"correct"`
+	SavedForReview         bool                          `json:"savedForReview"`
+	CanSaveForReview       bool                          `json:"canSaveForReview"`
 	MarkedForReview        bool                          `json:"markedForReview"`
 	TimeSpentSeconds       int                           `json:"timeSpentSeconds"`
 	Explanation            string                        `json:"explanation,omitempty"`
@@ -70,6 +73,7 @@ type ResultDetail struct {
 	AllowQuestionReview bool                 `json:"allowQuestionReview"`
 	ShowAnswers         bool                 `json:"showAnswers"`
 	ShowExplanations    bool                 `json:"showExplanations"`
+	CanRetryDirect      bool                 `json:"canRetryDirect"`
 	ShowResultsReport   bool                 `json:"showResultsReport"`
 	AnalysisMode        string               `json:"analysisMode,omitempty"`
 	SkillAnalysis       *ResultSkillAnalysis `json:"skillAnalysis,omitempty"`

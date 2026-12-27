@@ -307,6 +307,23 @@ jobs:
           grep -q 'genuine prepared quiz budget: real admin and learner login, remaining budget, live attempt resume' /tmp/prepared-budget-browser.log
           grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/prepared-budget-browser.log
 
+      - name: Verify result retry provenance and exact remedial practice through real browser
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_SKILL_FOLLOWUP: "1"
+          PREPARED_SCHOOL_ASSIGNMENT: "1"
+          PREPARED_MOCK_FLEXIBLE: "1"
+          PREPARED_RESULT_ACTION_AUDIT: "1"
+          PREPARED_QUIZ_TEST_FILTER: "result action audit"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/result-action-browser.log
+          grep -q 'genuine result action persistence: one exact remedial attempt' /tmp/result-action-browser.log
+          grep -q 'AUDIT stale published revision prevented' /tmp/result-action-browser.log
+          grep -q 'AUDIT self committed responses lost' /tmp/result-action-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/result-action-browser.log
+
       - name: Verify practice feedback through real browser and PostgreSQL
         env:
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -448,6 +465,33 @@ jobs:
           go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/student-reports-controls.log
           grep -q 'genuine student reports: three wrong answers correctly measured, custom dates, empty foreign subject, scope persistence and exact foundation practice' /tmp/student-reports-controls.log
           grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/student-reports-controls.log
+
+      - name: Verify result review actions and persisted save state
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_SKILL_FOLLOWUP: "1"
+          PREPARED_QUIZ_TEST_FILTER: "Result review actual persisted save state"
+        run: |
+          set -euo pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/result-review-controls.log
+          grep -q 'genuine result review controls: mixed answers, details, persisted save and unsave, foreign attempt denied' /tmp/result-review-controls.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/result-review-controls.log
+
+      - name: Verify hidden, forbidden and historical review controls
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_QUIZ_TEST_FILTER: "Result review policy actual navigation"
+        run: |
+          set -euo pipefail
+          for policy in hidden no-review missing-card; do
+            PREPARED_RESULT_REVIEW_POLICY="$policy" go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee "/tmp/result-review-$policy.log"
+            grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' "/tmp/result-review-$policy.log"
+          done
+          grep -q 'genuine hidden-report review exits to history and safe return path' /tmp/result-review-hidden.log
+          grep -q 'genuine no-review result exposes history analysis but no forbidden review link' /tmp/result-review-no-review.log
+          grep -q 'genuine historical result with no review card exposes unavailable save, no unauthorized creation' /tmp/result-review-missing-card.log
 
       - name: Verify published assessment question taxonomy through submission and reports
         env:

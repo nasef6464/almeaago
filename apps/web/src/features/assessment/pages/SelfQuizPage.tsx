@@ -4,7 +4,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyFull } from '../../content/api/content-types';
-import { attemptClient } from '../api/attempt-client';
+import { AttemptHttpError, attemptClient } from '../api/attempt-client';
+import { reserveSelfQuizKey, retireSelfQuizKey } from '../selfQuizStartKeys';
 import { PreparedQuizList } from '../components/PreparedQuizList';
 import { preparedQuizzesVisibleFor } from '../preparedQuizCard';
 import { SelfQuizSkillPicker } from '../components/SelfQuizSkillPicker';
@@ -24,24 +25,32 @@ export function SelfQuizPage() {
   const [subject, setSubject] = useState(params.get('subjectId') || '');
   const [section, setSection] = useState(params.get('sectionId') || '');
   const [skills, setSkills] = useState<string[]>(() => (params.get('skillIds') || '').split(',').map(x => x.trim()).filter(Boolean));
+  const evidence = ['remediation', 'recheck', 'mastery_review'].includes(params.get('evidenceType') || '') ? params.get('evidenceType')! : 'assessment';
+  const exactCount = evidence === 'remediation' && params.get('exactCount') === '1';
   const [bankChoice,setBankChoice]=useState({scope:`${params.get('pathId')||''}:${params.get('subjectId')||''}`,id:params.get('collectionId')||''});
   const bankScope=`${path}:${subject}`;
-  const bankID=bankChoice.scope===bankScope?bankChoice.id:'';
+  const bankID=!exactCount&&bankChoice.scope===bankScope?bankChoice.id:'';
   const bankSurface=skills.length?'skills':'training';
   const bankCatalog = useBankCatalogState(path, subject, bankSurface);
   const bankUnavailable = Boolean(bankID && !bankCatalog.loading && !bankCatalog.error && !bankCatalog.items.some(bank => bank.id === bankID));
   const bankBlocked = Boolean(bankID && (bankCatalog.loading || bankCatalog.error || bankUnavailable));
 
-  const [count, setCount] = useState(Math.min(60, Math.max(params.has('collectionId')?1:5, Number(params.get('questionCount')) || 15)));
+  const [count, setCount] = useState(Math.min(60, Math.max(params.has('collectionId') || exactCount ? 1 : 5, Number(params.get('questionCount')) || 15)));
   const [minutes, setMinutes] = useState(Math.min(180, Math.max(5, Number(params.get('timeLimit')) || 20)));
   const [difficulty, setDifficulty] = useState(['easy', 'medium', 'hard'].includes(requestedDifficulty) ? requestedDifficulty : 'medium');
   const [questionType, setQuestionType] = useState('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [resumeId, setResumeId] = useState('');
-  const startRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const actorId = user?.id || '';
+  const actorRef = useRef(actorId);
+  actorRef.current = actorId;
+  const operationRef = useRef<symbol | null>(null);
+  useEffect(() => {
+    setBusy(false); setError('');
+    return () => { operationRef.current = null; };
+  }, [actorId]);
   const autoStartRef = useRef(false);
-  const evidence = ['remediation', 'recheck', 'mastery_review'].includes(params.get('evidenceType') || '') ? params.get('evidenceType')! : 'assessment';
   const scopedSkills = useMemo(() => taxonomy.skills.filter(s => (!section || s.sectionId === section) && (!subject || s.subjectId === subject) && (!path || taxonomy.subjects.some(x => x.id === s.subjectId && x.pathId === path))), [taxonomy, subject, path, section]);
   const subjects = useMemo(() => taxonomy.subjects.filter(s => !path || s.pathId === path), [taxonomy.subjects, path]);
 
@@ -75,7 +84,7 @@ export function SelfQuizPage() {
     autoStartRef.current = true; // Explicit selection or cancellation must not trigger a deferred automatic start.
     setBankChoice({ scope: bankScope, id });
     setError('');
-    if (!id) setCount(value => Math.max(5, value));
+    if (!id && !exactCount) setCount(value => Math.max(5, value));
   }
 
   useEffect(() => {
@@ -83,29 +92,44 @@ export function SelfQuizPage() {
   }, [loading, preparedVisible, mode]);
 
   const start = async () => {
-    if (!user || busy || bankBlocked) return;
+    if (!user || busy || operationRef.current || bankBlocked) return;
     if (evidence !== 'assessment' && skills.length === 0) { setError('اختر مهارة واحدة على الأقل للاختبار الموجّه.'); return; }
-    const settings = { ...(bankID?{collectionId:bankID,collectionSurface:bankSurface}:{}), pathId: path, subjectId: subject, sectionId: section, skillIds: skills, difficulty, questionType, evidenceType: evidence, questionCount: count, timeLimitMinutes: minutes };
-    const fingerprint = JSON.stringify([user.id, settings]);
-    const storageKey = `self-quiz-start:${user.id}`;
-    if (startRef.current?.fingerprint !== fingerprint) {
-      try {
-        const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null') as { fingerprint?: string; key?: string } | null;
-        startRef.current = saved?.fingerprint === fingerprint && saved.key ? { fingerprint, key: saved.key } : { fingerprint, key: crypto.randomUUID() };
-        sessionStorage.setItem(storageKey, JSON.stringify(startRef.current));
-      } catch { startRef.current = { fingerprint, key: crypto.randomUUID() }; }
-    }
+    const settings = { ...(bankID?{collectionId:bankID,collectionSurface:bankSurface}:{}), pathId: path, subjectId: subject, sectionId: section, skillIds: skills, difficulty, questionType, evidenceType: evidence, ...(exactCount ? { requireExactCount: true } : {}), questionCount: count, timeLimitMinutes: minutes };
+    const actor = user.id;
+    const fingerprint = JSON.stringify([actor, settings]);
+    const operation = Symbol();
+    operationRef.current = operation;
+    const active = () => actorRef.current === actor && operationRef.current === operation;
     setBusy(true); setError('');
     try {
-      const csrf = await getCsrfToken();
-      const response = await attemptClient.startSelf({ ...settings, startKey: startRef.current.key }, csrf);
-      try { sessionStorage.removeItem(storageKey); } catch { /* storage may be disabled */ }
-      try { localStorage.setItem(`self-quiz-resume:${user.id}`, response.attempt.id); } catch { /* attempt URL remains usable */ }
-      navigate(`/assessment-attempts/${encodeURIComponent(response.attempt.id)}`);
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : '';
-      setError(message === 'No eligible questions' ? (bankID ? 'الأسئلة المتاحة في البنك أقل من المطلوب، أو البنك غير متاح لهذا الاختيار.' : 'لا توجد أسئلة متاحة لهذا الاختيار حاليًا.') : 'تعذر بدء الاختبار. تحقق من الاختيارات وحاول مرة أخرى.');
-    } finally { setBusy(false); }
+      let key: string;
+      try {
+        key = reserveSelfQuizKey(sessionStorage, actor, fingerprint, () => crypto.randomUUID());
+      } catch {
+        if (active()) setError('تعذر حفظ مفتاح المحاولة بأمان. استكمل المحاولات المعلقة أو تحقق من تخزين المتصفح ثم حاول مجددًا.');
+        return;
+      }
+      const retire = () => { try { retireSelfQuizKey(sessionStorage, actor, fingerprint, key); } catch { /* keep uncertain key */ } };
+      try {
+        const csrf = await getCsrfToken();
+        if (!active()) return;
+        const response = await attemptClient.startSelf({ ...settings, startKey: key }, csrf);
+        if (!active()) return;
+        if (!response.attempt?.id) throw new Error('Missing attempt identity');
+        try { localStorage.setItem(`self-quiz-resume:${actor}`, response.attempt.id); } catch { /* attempt URL remains usable */ }
+        retire();
+        navigate(`/assessment-attempts/${encodeURIComponent(response.attempt.id)}`);
+      } catch (cause) {
+        if (!active()) return;
+        const message = cause instanceof Error ? cause.message : '';
+        if (cause instanceof AttemptHttpError &&
+          (cause.status === 409 && cause.code === 'self_quiz_insufficient_questions' ||
+           cause.status === 404 && message === 'No eligible questions')) retire();
+        setError(message === 'Insufficient matching questions' ? 'الأسئلة المطابقة لهذه المهارة أقل من العدد المطلوب. اختر عدداً أقل دون تغيير المهارة.' : message === 'No eligible questions' ? (bankID ? 'الأسئلة المتاحة في البنك أقل من المطلوب، أو البنك غير متاح لهذا الاختيار.' : 'لا توجد أسئلة متاحة لهذا الاختيار حاليًا.') : 'تعذر بدء الاختبار. تحقق من الاختيارات وحاول مرة أخرى.');
+      }
+    } finally {
+      if (active()) { operationRef.current = null; setBusy(false); }
+    }
   };
 
   useEffect(() => {
@@ -131,21 +155,21 @@ export function SelfQuizPage() {
         <div className="grid md:grid-cols-2 gap-4">
           <label className="text-xs font-bold text-gray-700">المسار<select value={path} onChange={e => { setPath(e.target.value); setSubject(''); setSection(''); setSkills([]); chooseBank(''); }} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="">كل المسارات</option>{taxonomy.paths.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           <label className="text-xs font-bold text-gray-700">المادة<select value={subject} onChange={e => { setSubject(e.target.value); setSection(''); setSkills([]); chooseBank(''); }} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="">كل المواد</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          <label className="text-xs font-bold text-gray-700">عدد الأسئلة<input type="number" min={bankID ? 1 : 5} max={60} value={count} onChange={e => setCount(Math.max(bankID ? 1 : 5, Math.min(60, Number(e.target.value) || (bankID ? 1 : 5))))} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg" /></label>
+          <label className="text-xs font-bold text-gray-700">عدد الأسئلة<input type="number" min={bankID || exactCount ? 1 : 5} max={60} value={count} onChange={e => setCount(Math.max(bankID || exactCount ? 1 : 5, Math.min(60, Number(e.target.value) || (bankID || exactCount ? 1 : 5))))} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg" /></label>
           <label className="text-xs font-bold text-gray-700">الوقت (بالدقائق)<input type="number" min={5} max={180} value={minutes} onChange={e => setMinutes(Math.max(5, Math.min(180, Number(e.target.value) || 5)))} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg" /></label>
           <label className="text-xs font-bold text-gray-700">نوع الأسئلة<select value={questionType} onChange={e => setQuestionType(e.target.value)} className="mt-2 min-h-[42px] w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="all">الكل</option><option value="mcq">اختيار من متعدد</option><option value="true_false">صح / خطأ</option></select></label>
         </div>
         <SelfQuizSkillPicker skills={scopedSkills} sections={taxonomy.sections || []} selected={skills} onChange={setSkills} />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">{([['easy','سهل'],['medium','متوسط'],['hard','صعب']] as const).map(([value,label]) => <button key={value} type="button" onClick={() => setDifficulty(value)} className={`p-4 rounded-xl border-2 font-bold ${difficulty === value ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-700'}`}>{label}</button>)}</div>
-        {bankCatalog.loading && <p role="status" className="text-sm text-slate-600">جارٍ تحميل بنوك التدريب…</p>}
-        {bankCatalog.error && <div role="alert" className="rounded-xl border border-amber-200 p-3 text-sm">
+        {!exactCount && bankCatalog.loading && <p role="status" className="text-sm text-slate-600">جارٍ تحميل بنوك التدريب…</p>}
+        {!exactCount && bankCatalog.error && <div role="alert" className="rounded-xl border border-amber-200 p-3 text-sm">
           تعذر تحميل البنوك. <button type="button" className="font-bold underline" onClick={bankCatalog.retry}>إعادة المحاولة</button>
         </div>}
         {bankUnavailable && <div role="alert" className="rounded-xl border border-amber-200 p-3 text-sm">
           البنك المحدد غير متاح لنطاق المهارات الحالي. اختر بنكًا متاحًا أو ألغِ اختياره.
         </div>}
         {bankBlocked && <button type="button" className="rounded-lg border px-4 py-2 text-sm font-bold" onClick={() => chooseBank('')}>إلغاء اختيار البنك</button>}
-        <BankFilters banks={bankCatalog.items} value={bankID} onChange={chooseBank} label="اختر بنك التدريب"/>
+        {!exactCount && <BankFilters banks={bankCatalog.items} value={bankID} onChange={chooseBank} label="اختر بنك التدريب"/>}
         {!loading && !user ? <Link to="/login" className="block rounded-xl bg-indigo-600 px-4 py-4 text-center text-lg font-bold text-white">سجل الدخول لبدء الاختبار</Link> : <button type="button" disabled={loading || busy || bankBlocked} onClick={() => void start()} className="w-full rounded-xl bg-indigo-600 px-4 py-4 text-lg font-bold text-white disabled:opacity-50">{busy ? 'جارٍ إعداد الاختبار...' : 'ابدأ الاختبار الذاتي الآن'}</button>}
       </div>}
     </div>

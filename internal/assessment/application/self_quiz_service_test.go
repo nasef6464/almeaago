@@ -49,6 +49,11 @@ func TestSelfQuizStartAuthenticatesSamplesAndRetries(t *testing.T) {
 	if _, err := s.Start(ctx, identity.User{}, input); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("guest: %v", err)
 	}
+	exact := input
+	exact.RequireExactCount = true
+	if _, err := s.Start(ctx, student("student"), exact); !errors.Is(err, assessment.ErrSelfQuizInsufficientQuestions) || len(r.selected) != 0 {
+		t.Fatalf("short exact remediation must not persist: %+v %v", r.selected, err)
+	}
 	got, err := s.Start(ctx, student("student"), input)
 	if err != nil || got.ID != "new-attempt" || len(r.selected) != 1 || r.selected[0].ID != "q1" {
 		t.Fatalf("scoped sample: %+v %+v %v", got, r.selected, err)

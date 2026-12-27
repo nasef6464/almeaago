@@ -12,13 +12,14 @@ export function useAttemptStartKey(
   assessmentId: string,
   routeScope: string,
   onFinished: (attempt: Attempt, result: Result) => void,
+  expectedVersion?: number,
 ) {
   const [finishedReplay, setFinishedReplay] = useState<Attempt | null>(null);
   const [expired, setExpired] = useState<Attempt | null>(null);
   const [recovering, setRecovering] = useState(false);
   const [recoveryError, setRecoveryError] = useState('');
   const [restartToken, setRestartToken] = useState(0);
-  const scope = `${userId}:${assessmentId}`;
+  const scope = `${userId}:${assessmentId}${expectedVersion ? `:retry:${expectedVersion}` : ""}`;
   const routeRef = useRef(routeScope);
   routeRef.current = routeScope;
   const generation = useRef(0);

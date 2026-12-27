@@ -16,8 +16,6 @@ import {
 import { formatResultPercent, skillDiagnosticAccuracy, skillEvidenceText, skillNeedsFollowUp } from '../resultSkillEvidence';
 import { safeReturnPath } from '../navigation/returnPath';
 
-const learnerSavedReviewQuestions = new Map<string, Set<string>>();
-
 export function useAssessmentResults(resultAttemptId?: string) {
   const { attemptId: routeAttemptId = '' } = useParams();
   const attemptId = resultAttemptId || routeAttemptId;
@@ -40,9 +38,7 @@ export function useAssessmentResults(resultAttemptId?: string) {
   const [error, setError] = useState('');
   const [saveError, setSaveError] = useState('');
   const [detailContext, setDetailContext] = useState('');
-  const [savedQuestions, setSavedQuestions] = useState<Set<string>>(
-    () => new Set(learnerSavedReviewQuestions.get(user?.id || '') || []),
-  );
+  const [savedQuestions, setSavedQuestions] = useState<Set<string>>(() => new Set());
   const [savingQuestion, setSavingQuestion] = useState('');
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [activeSmartTeacherQuestion, setActiveSmartTeacherQuestion] =
@@ -58,6 +54,7 @@ export function useAssessmentResults(resultAttemptId?: string) {
   useEffect(() => {
     setSaveError('');
     setSavingQuestion('');
+    setSavedQuestions(new Set());
     setFilter('all');
     setSelectedQuestionId('');
     setReviewBoardOpen(false);
@@ -66,11 +63,6 @@ export function useAssessmentResults(resultAttemptId?: string) {
     setActiveSmartTeacherQuestion(null);
     setActiveStepSolverQuestion(null);
   }, [activeContext]);
-
-  useEffect(() => {
-    const id = user?.id || '';
-    setSavedQuestions(new Set(learnerSavedReviewQuestions.get(id) || []));
-  }, [user?.id]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -87,6 +79,7 @@ export function useAssessmentResults(resultAttemptId?: string) {
       ? attemptClient.review(attemptId).then((response) => {
           if (active) {
             setDetail(response.detail);
+            setSavedQuestions(new Set((response.detail.questions || []).filter(q => q.savedForReview).map(q => q.questionId)));
             setDetailContext(activeContext);
           }
         })
@@ -125,22 +118,18 @@ export function useAssessmentResults(resultAttemptId?: string) {
   }
 
   async function saveForReview(questionId: string) {
-    if (savedQuestions.has(questionId) || savingQuestion) return;
+    if (detailContext !== activeContext || savedQuestions.has(questionId) || savingQuestion) return;
+    const question = detail?.questions?.find(q => q.questionId === questionId);
+    if (!question || question.canSaveForReview === false) return;
     const requestContext = activeContextRef.current;
     setSavingQuestion(questionId);
     setSaveError('');
     try {
       const csrf = await getCsrfToken();
+      if (activeContextRef.current !== requestContext) return;
       await learningClient.saveReview(questionId, csrf);
       if (activeContextRef.current !== requestContext) return;
-      const id = user?.id || '';
-      let set = learnerSavedReviewQuestions.get(id);
-      if (!set) {
-        set = new Set<string>();
-        learnerSavedReviewQuestions.set(id, set);
-      }
-      set.add(questionId);
-      setSavedQuestions(new Set(set));
+      setSavedQuestions(current => new Set([...current, questionId]));
     } catch (cause) {
       if (activeContextRef.current === requestContext) {
         setSaveError(userFacingError(cause, 'تعذر حفظ السؤال للمراجعة'));
@@ -191,6 +180,8 @@ export function useAssessmentResults(resultAttemptId?: string) {
   const practiceURL = weakestSkill
     ? `/quiz?${new URLSearchParams({
         mode: 'self',
+        evidenceType: 'remediation',
+        exactCount: '1',
         pathId: weakestSkill.pathId,
         subjectId: weakestSkill.subjectId,
         skillIds: weakestSkill.skillId,

@@ -65,8 +65,8 @@ function AttemptGroup({ title, attempts }: { title: string; attempts: ResultList
               </div>
             </div>
             <div className="flex gap-1.5">
-              <Link to={url} className="rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-black text-white">تحليل</Link>
-              {attempt.showResultsReport && <Link to={`${url}?view=review`} className="rounded-lg border border-emerald-100 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-black text-emerald-700">مراجعة</Link>}
+              <Link to={url} className="rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-black text-white">{attempt.showResultsReport ? 'تحليل' : 'عرض الإكمال'}</Link>
+              {attempt.allowQuestionReview === true && <Link to={`${url}?view=review`} className="rounded-lg border border-emerald-100 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-black text-emerald-700">مراجعة</Link>}
             </div>
           </div>;
         })}

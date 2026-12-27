@@ -70,14 +70,20 @@ func lockStudentStart(ctx context.Context, tx pgx.Tx, scope, target, student str
 }
 
 func (r *Repository) Start(ctx context.Context, student, assessmentID, startKey string) (assessment.Attempt, error) {
-	return r.startDirect(ctx, student, assessmentID, startKey, false)
+	return r.startDirect(ctx, student, assessmentID, startKey, false, 0)
 }
 
 func (r *Repository) StartIndividuallyGrantedPreparedQuiz(ctx context.Context, student, assessmentID, startKey string) (assessment.Attempt, error) {
-	return r.startDirect(ctx, student, assessmentID, startKey, true)
+	return r.startDirect(ctx, student, assessmentID, startKey, true, 0)
 }
 
-func (r *Repository) startDirect(ctx context.Context, student, assessmentID, startKey string, requiresIndividualGrant bool) (assessment.Attempt, error) {
+func (r *Repository) StartAtVersion(ctx context.Context, student, assessmentID, startKey string, expectedVersion int, requiresIndividualGrant bool) (assessment.Attempt, error) {
+	if expectedVersion < 1 {
+		return assessment.Attempt{}, assessment.ErrInvalidInput
+	}
+	return r.startDirect(ctx, student, assessmentID, startKey, requiresIndividualGrant, expectedVersion)
+}
+func (r *Repository) startDirect(ctx context.Context, student, assessmentID, startKey string, requiresIndividualGrant bool, expectedVersion int) (assessment.Attempt, error) {
 	tx, e := r.db.Begin(ctx)
 	if e != nil {
 		return assessment.Attempt{}, e
@@ -87,10 +93,14 @@ func (r *Repository) startDirect(ctx context.Context, student, assessmentID, sta
 		return assessment.Attempt{}, err
 	}
 	var existingID, existingStudent, existingAssessment, existingAssignment, existingSession, existingPlacement string
-	e = tx.QueryRow(ctx, `SELECT id::text,student_id::text,assessment_id::text,COALESCE(assignment_id::text,''),COALESCE(session_id::text,''),COALESCE(placement_id::text,'') FROM assessment_attempts WHERE start_key=$1`, startKey).Scan(&existingID, &existingStudent, &existingAssessment, &existingAssignment, &existingSession, &existingPlacement)
+	var existingVersion *int
+	e = tx.QueryRow(ctx, `SELECT id::text,student_id::text,assessment_id::text,COALESCE(assignment_id::text,''),COALESCE(session_id::text,''),COALESCE(placement_id::text,''),assessment_version FROM assessment_attempts WHERE start_key=$1`, startKey).Scan(&existingID, &existingStudent, &existingAssessment, &existingAssignment, &existingSession, &existingPlacement, &existingVersion)
 	if e == nil {
 		if existingStudent != student || existingAssessment != assessmentID || existingAssignment != "" || existingSession != "" || existingPlacement != "" {
 			return assessment.Attempt{}, assessment.ErrConflict
+		}
+		if expectedVersion > 0 && (existingVersion == nil || *existingVersion != expectedVersion) {
+			return assessment.Attempt{}, assessment.ErrAttemptRevisionChanged
 		}
 		if e = tx.Commit(ctx); e != nil {
 			return assessment.Attempt{}, e
@@ -100,11 +110,25 @@ func (r *Repository) startDirect(ctx context.Context, student, assessmentID, sta
 	if !errors.Is(e, pgx.ErrNoRows) {
 		return assessment.Attempt{}, e
 	}
+	// Lock the publication row before checking the expected revision.
+	if expectedVersion > 0 {
+		var current int
+		e = tx.QueryRow(ctx, `SELECT published_version FROM assessments WHERE id=$1::uuid AND workflow_status='approved' AND is_published AND is_visible FOR SHARE`, assessmentID).Scan(&current)
+		if e != nil {
+			return assessment.Attempt{}, mapError(e)
+		}
+		if current != expectedVersion {
+			return assessment.Attempt{}, assessment.ErrAttemptRevisionChanged
+		}
+	}
 	var version, maxAttempts int
 	var limit *int
 	e = tx.QueryRow(ctx, `SELECT a.published_version,v.max_attempts,v.time_limit_seconds FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version WHERE a.id=$1::uuid AND a.workflow_status='approved' AND a.is_published AND a.is_visible FOR SHARE OF a`, assessmentID).Scan(&version, &maxAttempts, &limit)
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
+	}
+	if expectedVersion > 0 && expectedVersion != version {
+		return assessment.Attempt{}, assessment.ErrAttemptRevisionChanged
 	}
 	if requiresIndividualGrant {
 		// Check after locking the published assessment, which serializes with

@@ -85,6 +85,7 @@ export interface ResultListItem extends Result {
   title: string;
   attemptNumber: number;
   showResultsReport: boolean;
+  allowQuestionReview?: boolean;
 }
 
 export interface ResultPage {
@@ -117,6 +118,8 @@ export interface ReviewQuestion {
   answered: boolean;
   correct: boolean;
   markedForReview: boolean;
+  savedForReview?: boolean;
+  canSaveForReview?: boolean;
   timeSpentSeconds: number;
   explanation?: string;
   hint?: string;
@@ -154,6 +157,7 @@ export interface ResultDetail {
   showAnswers: boolean;
   showExplanations: boolean;
   showResultsReport: boolean;
+  canRetryDirect?: boolean;
   subjectResults?: ResultSubjectItem[];
   sectionResults?: ResultSectionItem[];
   analysisMode?: 'bank';
@@ -219,17 +223,17 @@ async function req<T>(path: string, init: RequestInit = {}) {
 export const attemptClient = {
   availablePrepared: (signal?: AbortSignal) => req<{ quizzes: Array<{ id: string; title: string; mode: 'saher' | 'central'; subjectName: string; questionCount: number; dueExclusive?: string; attemptCount: number; maxAttempts: number; canStart: boolean; inProgressAttemptId?: string }> }>('/api/v1/assessments/prepared-available', { signal }),
   currentSelf: () => req<{ attempt: Attempt }>('/api/v1/assessment-attempts/self/current'),
-  startSelf: (input: { collectionId?:string;collectionSurface?:string;pathId: string; subjectId: string; sectionId: string; skillIds: string[]; difficulty: string; questionType: string; evidenceType: string; questionCount: number; timeLimitMinutes: number; startKey: string }, csrf: string) =>
+  startSelf: (input: { collectionId?:string;collectionSurface?:string;pathId: string; subjectId: string; sectionId: string; skillIds: string[]; difficulty: string; questionType: string; evidenceType: string; requireExactCount?: boolean; questionCount: number; timeLimitMinutes: number; startKey: string }, csrf: string) =>
     req<{ attempt: Attempt }>('/api/v1/assessment-attempts/self', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(input),
     }),
   previewAccess: (assessmentId: string, signal?: AbortSignal) =>
     req<{ allowed: boolean; reason: string }>(`/api/v1/assessments/${encodeURIComponent(assessmentId)}/access`, { signal }),
-  start: (assessmentId: string, startKey: string, csrf: string) =>
+  start: (assessmentId: string, startKey: string, csrf: string, expectedAssessmentVersion?: number) =>
     req<{ attempt: Attempt }>(`/api/v1/assessments/${assessmentId}/attempts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-      body: JSON.stringify({ startKey }),
+      body: JSON.stringify({ startKey, ...(expectedAssessmentVersion === undefined ? {} : { expectedAssessmentVersion }) }),
     }),
 
   get: (id: string, signal?: AbortSignal) =>
