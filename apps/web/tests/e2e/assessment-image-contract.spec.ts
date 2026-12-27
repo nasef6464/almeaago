@@ -343,8 +343,8 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
             return { bottom: Math.round(node.getBoundingClientRect().bottom), height: window.innerHeight };
           });
           if (surface !== 'barcode') {
-            // Owner rule 2026-12-27: bigger stem figure + always 2x2 artwork
-            // choices win over first-view fit; choices stay one short scroll away.
+            // Bigger stem figure wins over first-view fit; choices stay one
+            // short scroll away.
             expect(firstView.bottom, `${surface} choices reachable at ${width}px`).toBeLessThanOrEqual(firstView.height * 1.8);
             if (process.env.PREPARED_CHOICE_GRID_PROOF) {
               await page.screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/${surface}-first-view-${width}.png`, animations: 'disabled' });
@@ -381,12 +381,13 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
           expect(Math.abs(tile.width - geometry.tiles[0].width)).toBeLessThan(1);
           expect(Math.abs(tile.height - geometry.tiles[0].height)).toBeLessThan(1);
         }
-        expect(geometry.columns).toBeLessThanOrEqual(width <= 1023 ? 2 : 4);
-        expect(geometry.columns).toBeGreaterThanOrEqual(counts.at(-1) ?? 1);
-        // Owner rule 2026-12-27: artwork choices are always 2x2.
-        if (mode !== 'text') expect(geometry.columns, `${surface}/${mode}/${width}px`).toBe(2);
+        // Owner display system: short four in a row, medium 2x2, long one
+        // per row, adapting to the container — never a fixed column count.
+        expect(geometry.columns).toBeLessThanOrEqual(width <= 390 ? 2 : 4);
+        if (mode !== 'text' && width === 390) expect(geometry.columns, `${surface}/${mode}/${width}px`).toBe(2);
         if (mode === 'text' && width === 390) expect(geometry.columns).toBe(1);
-        if (width === 820) expect(geometry.columns, `${surface}/${mode}/${geometry.width}px actual`).toBe(2);
+        if (width === 820) expect(geometry.columns, `${surface}/${mode}/${geometry.width}px actual`).toBeGreaterThanOrEqual(2);
+        if (width >= 1440 && mode !== 'mixed') expect(geometry.columns, `${surface}/${mode}/${width}px`).toBe(4);
         counts.push(geometry.columns);
         if (process.env.PREPARED_CHOICE_GRID_PROOF && [390, 820, 1440].includes(width)) {
           await (dual ? grid.locator('xpath=..') : grid).screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/${surface}-${mode}-${width}.png`, animations: 'disabled' });

@@ -71,7 +71,7 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
       // (about 150px) plus any text beside it; a table needs its own width
       // plus tile padding. Short text stays short so four can share a row.
       const preferred = hasImages
-        ? Math.max(150 + widestArtworkText, Math.min(chrome + widestText, 150 + widestArtworkText + 40))
+        ? (widestArtworkText <= 80 ? 160 : 150 + widestArtworkText)
         : hasTables
           ? 150
           : Math.max(72, chrome + widestText);
