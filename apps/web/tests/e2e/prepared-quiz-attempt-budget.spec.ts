@@ -37,3 +37,59 @@ test('non-student never loads the prepared quiz list',async({page})=>{
   await expect(page.getByText('اختبار ذاتي بمواصفاتك')).toBeVisible();
   expect(prepared).toBe(0);
 });
+test('a budget race 409 is reported as exhausted and refreshes the card',async({page})=>{
+  await page.route('**/api/v1/auth/me',r=>json(r,{user:student}));
+  await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf'}));
+  let prepared=0;
+  let spent=false;
+  await page.route('**/api/v1/assessments/prepared-available',r=>{prepared++;return json(r,{quizzes:[spent
+    ? {id:'quiz-1',title:'اختبار جاهز',mode:'saher',subjectName:'فيزياء',questionCount:5,attemptCount:1,maxAttempts:1,canStart:false}
+    : {id:'quiz-1',title:'اختبار جاهز',mode:'saher',subjectName:'فيزياء',questionCount:5,attemptCount:0,maxAttempts:1,canStart:true}]})});
+  await page.route('**/api/v1/assessments/*/attempts',r=>{spent=true;return json(r,{code:'assessment_attempt_budget_exhausted',message:'Attempt budget exhausted'},409)});
+  await page.goto('/quiz?mode=prepared');
+  await page.getByRole('button',{name:'ابدأ الاختبار'}).click();
+  await expect(page.getByRole('alert')).toContainText('استُنفدت محاولاتك');
+  await expect(page.getByRole('button',{name:'استُنفدت المحاولات',exact:true})).toBeDisabled();
+  expect(prepared).toBeGreaterThanOrEqual(2);
+});
+test('a stale start key 409 asks for a fresh attempt instead of replaying the key',async({page})=>{
+  const keys:string[]=[];
+  await page.route('**/api/v1/auth/me',r=>json(r,{user:student}));
+  await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf'}));
+  await page.route('**/api/v1/assessments/prepared-available',r=>json(r,{quizzes:[
+    {id:'quiz-1',title:'اختبار جاهز',mode:'saher',subjectName:'فيزياء',questionCount:5,attemptCount:0,maxAttempts:2,canStart:true}
+  ]}));
+  await page.route('**/api/v1/assessments/*/attempts',r=>{
+    keys.push(JSON.parse(r.request().postData()||'{}').startKey);
+    if(keys.length===1)return json(r,{message:'Attempt already submitted'},409);
+    return json(r,{attempt:{id:'fresh-attempt',status:'in_progress'}},201);
+  });
+  await page.goto('/quiz?mode=prepared');
+  await page.getByRole('button',{name:'ابدأ الاختبار'}).click();
+  await expect(page.getByRole('alert')).toContainText('أعد المحاولة لبدء محاولة جديدة');
+  await expect(page.getByRole('alert')).not.toContainText('استُنفدت محاولاتك');
+  await page.getByRole('button',{name:'ابدأ الاختبار'}).click();
+  await expect(page).toHaveURL(/assessment-attempts\/fresh-attempt/);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).not.toBe(keys[1]);
+});
+test('an ambiguous start failure retries with the same key so no second attempt is created',async({page})=>{
+  const keys:string[]=[];
+  await page.route('**/api/v1/auth/me',r=>json(r,{user:student}));
+  await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf'}));
+  await page.route('**/api/v1/assessments/prepared-available',r=>json(r,{quizzes:[
+    {id:'quiz-1',title:'اختبار جاهز',mode:'saher',subjectName:'فيزياء',questionCount:5,attemptCount:0,maxAttempts:2,canStart:true}
+  ]}));
+  await page.route('**/api/v1/assessments/*/attempts',r=>{
+    keys.push(JSON.parse(r.request().postData()||'{}').startKey);
+    if(keys.length===1)return json(r,{message:'Internal server error'},500);
+    return json(r,{attempt:{id:'replayed-attempt',status:'in_progress'}},201);
+  });
+  await page.goto('/quiz?mode=prepared');
+  await page.getByRole('button',{name:'ابدأ الاختبار'}).click();
+  await expect(page.getByRole('alert')).toContainText('تعذر بدء الاختبار');
+  await page.getByRole('button',{name:'ابدأ الاختبار'}).click();
+  await expect(page).toHaveURL(/assessment-attempts\/replayed-attempt/);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+});

@@ -9,9 +9,11 @@ export type PreparedQuizStartFailureKind = 'exhausted' | 'stale' | 'generic';
 export interface PreparedQuizStartFailure {
   kind: PreparedQuizStartFailureKind;
   message: string;
-  // The tab's start key is single-use per attempt state: an exhausted budget
-  // needs a fresh card, and any other 409 means the key resolved to an
-  // expired or submitted attempt, so replaying it would fail the same way.
+  // Keep the tab's start key unless the server proved it dead. A stale-key
+  // 409 means the key resolves to an expired or submitted attempt, so it must
+  // never be replayed. An ambiguous failure (network drop, 5xx) may have
+  // committed the attempt already, so replaying the same key is what keeps the
+  // retry on that attempt instead of starting a second one and burning budget.
   clearStartKey: boolean;
   refresh: boolean;
 }
@@ -29,12 +31,12 @@ export function preparedQuizStartFailure(cause: PreparedQuizStartError | null | 
   const status = cause?.status ?? 0;
   const code = cause?.code ?? '';
   if (status === 409 && code === ATTEMPT_BUDGET_EXHAUSTED_CODE) {
-    return { kind: 'exhausted', message: PREPARED_QUIZ_EXHAUSTED_MESSAGE, clearStartKey: true, refresh: true };
+    return { kind: 'exhausted', message: PREPARED_QUIZ_EXHAUSTED_MESSAGE, clearStartKey: false, refresh: true };
   }
   if (status === 409) {
     // The card's own data is unchanged (it is still startable), so a reload
     // would only wipe the explanation: keep it and let the retry run fresh.
     return { kind: 'stale', message: PREPARED_QUIZ_STALE_MESSAGE, clearStartKey: true, refresh: false };
   }
-  return { kind: 'generic', message: PREPARED_QUIZ_GENERIC_MESSAGE, clearStartKey: true, refresh: false };
+  return { kind: 'generic', message: PREPARED_QUIZ_GENERIC_MESSAGE, clearStartKey: false, refresh: false };
 }
