@@ -922,7 +922,7 @@
         "status": "LOCAL_VERIFIED",
         "pr": 672,
         "branch": "dot/g1-shadow-coverage-recovery-20261227",
-        "scope": "Recover deferred #346/#458 coverage engine and gated learner views. Diagnostic, linked lesson, practice and independent recheck proven against isolated PG/Go/Redis/Chromium.",
+        "scope": "Recover deferred #346/#458 coverage engine and gated learner views. Diagnostic, linked lesson, practice and independent recheck proven against isolated PG/Go/Redis/Chromium. Smart-path synthetic topic buttons now resolve exact visible canonical skill links, preserving only unlinked legacy code fallback.",
         "ownedFiles": [
           "internal/learning/domain/goal_readiness.go",
           "internal/learning/repository/postgres/student_goal_coverage.go",

@@ -77,6 +77,10 @@ await mkdir(output, { recursive: true });
   await submit(true,1);
   await check(1);
   await page.goto('/dashboard?tab=smart-path');await expect(card()).toContainText('اكتملت تغطية مهارات الهدف',{timeout:15000});
+  const dashboardExplanation=page.getByRole('link',{name:'شرح التأسيس',exact:true});
+  const dashboardPractice=page.getByRole('link',{name:'تدريب المهارة',exact:true});
+  await expect(dashboardExplanation).toHaveAttribute('href',/topic=00000000-0000-4000-8700-000000000030.*content=lessons/);
+  await expect(dashboardPractice).toHaveAttribute('href',/topic=00000000-0000-4000-8700-000000000030.*content=quizzes/);
   for(const [w,h] of [[390,844],[820,1180],[1440,900]]){await page.setViewportSize({width:w,height:h});await expect(card()).toBeVisible();await page.screenshot({path:path.join(output,'coverage-'+w+'.png')});}
   console.log('actual student diagnostic-practice-recheck passed');
  }catch(e){console.error('browser state',new URL(page.url()).pathname);throw e;}finally{await browser.close();}

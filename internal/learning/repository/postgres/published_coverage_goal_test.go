@@ -324,6 +324,41 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 		t.Fatalf("an additional independent reviewed family should affect only goal coverage: %+v %v", distinctFamilies, err)
 	}
 
+	// The smart path must use the canonical linked topic, not an unrelated
+	// name-derived guess. Preserve the historical unlinked code fallback only
+	// while neither a skill nor its candidate topic has an explicit mapping.
+	const legacyTopic = "00000000-0000-4000-8000-000000000081"
+	const linkedParent = "00000000-0000-4000-8000-000000000082"
+	const linkedTopic = "00000000-0000-4000-8000-000000000083"
+	exec("INSERT INTO skill_progress(student_id,path_id,subject_id,skill_id,mastery,evidence_count,last_evidence_at) VALUES ($1,$2,$3,$4,0,3,$5)", student, path, subject, familySkill, at)
+	exec("INSERT INTO foundation_topics(id,path_id,subject_id,code,title) VALUES ($1,$3,$4,'top_goal-family-skill','Legacy topic'),($2,$3,$4,'linked-parent','Parent')", legacyTopic, linkedParent, path, subject)
+	exec("INSERT INTO foundation_topics(id,path_id,subject_id,parent_topic_id,code,title,is_visible) VALUES ($1,$2,$3,$4,'linked-topic','Canonical linked topic',true)", linkedTopic, path, subject, linkedParent)
+	assertTopic := func(want string) {
+		t.Helper()
+		page, err := listSkillProgress(ctx, tx, student, path, subject, 1, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range page.Items {
+			if row.SkillID == familySkill {
+				if row.TopicID != want {
+					t.Fatalf("skill topic = %q, want %q", row.TopicID, want)
+				}
+				return
+			}
+		}
+		t.Fatal("fixture progress missing")
+	}
+	assertTopic(legacyTopic)
+	exec("INSERT INTO topic_skill_links(topic_id,skill_id,relation_type) VALUES ($1,$2,'primary')", linkedTopic, familySkill)
+	assertTopic(linkedTopic)
+	exec("UPDATE foundation_topics SET is_visible=false WHERE id=$1", linkedParent)
+	assertTopic("")
+	exec("UPDATE foundation_topics SET is_visible=true WHERE id=$1", linkedParent)
+	assertTopic(linkedTopic)
+	exec("UPDATE foundation_topics SET is_visible=false WHERE id=$1", linkedTopic)
+	assertTopic("")
+
 	// A populated goal must not be destroyed by rolling the migration back.
 	down, err := os.ReadFile("../../../../migrations/000105_published_coverage_goals.down.sql")
 	if err != nil {
