@@ -1,7 +1,7 @@
 import { Archive, ExternalLink, Play, X } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel } from '../../../shared/questionPresentation';
+import { optionLabel, pathPresentation } from '../../../shared/questionPresentation';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import type { QuestionDetail, QuestionWorkflowStatus } from '../api/questionbank-client';
@@ -44,7 +44,9 @@ export function QuestionReviewDetailModal({
   workflow,
   openRejectionDialog,
 }: QuestionReviewDetailModalProps) {
-  const mathDirection = detail.learnerPresentation?.mathDirection;
+  const detailPath = taxonomy.paths.find((path) => path.id === detail.pathId);
+  const presentation = pathPresentation(detail.learnerPresentation, `${detailPath?.code ?? ''} ${detailPath?.name ?? ''}`);
+  const mathDirection = presentation?.mathDirection;
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
       <article className="w-full max-w-4xl rounded-3xl bg-white shadow-2xl p-6 max-h-[92vh] overflow-y-auto space-y-4">
@@ -187,7 +189,7 @@ export function QuestionReviewDetailModal({
                           isCorrect ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600'
                         }`}
                       >
-                        {optionLabel(i, detail.learnerPresentation)}
+                        {optionLabel(i, presentation)}
                       </span>
                       <QuestionRichContent value={opt.text || `خيار ${i + 1}`} mathDirection={mathDirection} />
                       {opt.assetId ? <QuestionAssetImage assetId={opt.assetId} alt={`صورة الخيار ${i + 1}`} className="max-h-32 max-w-full rounded-lg object-contain" /> : null}

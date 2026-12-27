@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { optionLabel, resolveOptionLabelIndex } from './questionPresentation.ts';
+import { assessmentOptionLabel, optionLabel, resolveOptionLabelIndex } from './questionPresentation.ts';
 
 test('resolveOptionLabelIndex uses display order for default labels and original index for custom labels', () => {
   assert.equal(resolveOptionLabelIndex(undefined, 2, 0), 0);
@@ -22,4 +22,10 @@ test('custom option labels render by original index for the [2,0,1] shuffled ord
     optionLabel(resolveOptionLabelIndex({ optionLabelStyle: 'latin' as const }, originalIndex, displayIndex), { optionLabelStyle: 'latin' as const }),
   );
   assert.deepEqual(defaultLabels, ['A', 'B', 'C']);
+});
+
+test('path convention overrides a stored wrong label style', () => {
+  const options = [{ index: 0, text: 'x' }, { index: 1, text: 'y' }];
+  assert.equal(assessmentOptionLabel(undefined, { pathCode: 'tahsili', learnerPresentation: { optionLabelStyle: 'arabic' }, optionsEmbeddedInImage: false, options }, options[1], 1), 'B');
+  assert.equal(assessmentOptionLabel(undefined, { pathCode: 'qudurat', learnerPresentation: { optionLabelStyle: 'latin' }, optionsEmbeddedInImage: false, options }, options[1], 1), 'ب');
 });
