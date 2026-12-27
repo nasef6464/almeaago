@@ -118,3 +118,23 @@ test('a legacy backend answer stays neutral and never claims a reason',async({pa
   await expect(page).toHaveURL(/assessment-attempts\/legacy-attempt/);
   expect(keys[1]).toBe(keys[0]);
 });
+test('a legacy stale 409 retries with a new key instead of replaying the dead one',async({page})=>{
+  const keys:string[]=[];
+  await page.route('**/api/v1/auth/me',r=>json(r,{user:student}));
+  await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf'}));
+  await page.route('**/api/v1/assessments/prepared-available',r=>json(r,{quizzes:[
+    {id:'quiz-1',title:'اختبار جاهز',mode:'saher',subjectName:'فيزياء',questionCount:5}
+  ]}));
+  await page.route('**/api/v1/assessments/*/attempts',r=>{
+    keys.push(JSON.parse(r.request().postData()||'{}').startKey);
+    if(keys.length===1)return json(r,{message:'Attempt already submitted'},409);
+    return json(r,{attempt:{id:'after-legacy-stale',status:'in_progress'}},201);
+  });
+  await page.goto('/quiz?mode=prepared');
+  await page.getByRole('button',{name:'ابدأ الاختبار'}).click();
+  await expect(page.getByRole('alert')).toContainText('لم يعد هذا البدء صالحًا');
+  await page.getByRole('button',{name:'ابدأ الاختبار'}).click();
+  await expect(page).toHaveURL(/assessment-attempts\/after-legacy-stale/);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).not.toBe(keys[0]);
+});

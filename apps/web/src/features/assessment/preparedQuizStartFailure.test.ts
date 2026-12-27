@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   ATTEMPT_BUDGET_EXHAUSTED_CODE,
   ATTEMPT_STALE_CODES,
+  LEGACY_STALE_MESSAGES,
   PREPARED_QUIZ_EXHAUSTED_MESSAGE,
   PREPARED_QUIZ_GENERIC_MESSAGE,
   PREPARED_QUIZ_NEUTRAL_MESSAGE,
@@ -28,9 +29,26 @@ test('the server stale codes name the reason and retire the key', () => {
   }
 });
 
-test('an unknown or missing 409 code stays neutral: no reason claimed, card refreshed, key kept', () => {
-  for (const code of ['', 'assessment_attempt_selection_required', 'anything-else']) {
-    const neutral = preparedQuizStartFailure({ status: 409, code });
+test('an older backend stale 409 is recognised by its message and also retires the key', () => {
+  for (const message of LEGACY_STALE_MESSAGES) {
+    const stale = preparedQuizStartFailure({ status: 409, message });
+    assert.equal(stale.kind, 'stale');
+    assert.equal(stale.clearStartKey, true);
+    assert.equal(stale.refresh, false);
+    // Casing or padding must not change the reading.
+    assert.equal(preparedQuizStartFailure({ status: 409, message: ` ${message.toLowerCase()} ` }).kind, 'stale');
+  }
+});
+
+test('an unknown or missing 409 stays neutral: no reason claimed, card refreshed, key kept', () => {
+  for (const cause of [
+    { status: 409 },
+    { status: 409, code: '', message: '' },
+    { status: 409, message: 'Attempt conflicts with assessment state' },
+    { status: 409, code: 'assessment_attempt_selection_required', message: 'Multiple attempts are in progress. Submit from the attempt you want to finish.' },
+    { status: 409, code: 'anything-else', message: 'something new' },
+  ]) {
+    const neutral = preparedQuizStartFailure(cause);
     assert.equal(neutral.kind, 'neutral');
     assert.equal(neutral.message, PREPARED_QUIZ_NEUTRAL_MESSAGE);
     assert.equal(neutral.clearStartKey, false);

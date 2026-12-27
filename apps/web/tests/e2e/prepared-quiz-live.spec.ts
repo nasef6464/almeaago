@@ -1882,3 +1882,64 @@ test('course bank actual canonical Blue assessment reuse', async ({page,browser}
     console.log('genuine course bank browser: existing Blue canonical question v1 in published course placement, submitted and returned to original lesson');
   } finally { await adminContext.close(); }
 });
+
+test('prepared quiz resume actual budget and live attempt', async ({ page }) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1', 'requires isolated Go and PostgreSQL');
+  test.setTimeout(600_000);
+  page.setDefaultTimeout(60_000);
+  page.setDefaultNavigationTimeout(120_000);
+  const password = process.env.PREPARED_PASSWORD!;
+  const login = async (email: string) => {
+    const response = await page.request.post('/api/v1/auth/login', { data: { email, password } });
+    expect(response.status()).toBe(200);
+  };
+  await login(process.env.PREPARED_ADMIN_EMAIL!);
+  await page.goto('/tests/e2e/fixtures/assessment-save-workflow.html?live=1', { waitUntil: 'domcontentloaded' });
+  await page.getByPlaceholder('مثال: EXAM-TAH-PHYS-01 أو MOCK-QUD-01').fill('LIVE-RESUME');
+  await page.getByPlaceholder('مثال: الاختبار المحاكي الشامل للقدرات العامة — النموذج التجريبي 1').fill('اختبار الاستكمال الجاهز');
+  await page.getByRole('navigation', { name: 'أقسام منشئ الاختبارات' }).getByRole('button', { name: 'الأسئلة', exact: true }).click();
+  await page.getByRole('button', { name: 'إضافة السؤال LIVE-Q' }).click();
+  await page.getByRole('navigation', { name: 'أقسام منشئ الاختبارات' }).getByRole('button', { name: 'الإعدادات', exact: true }).click();
+  await page.locator('label').filter({ hasText: 'الحد الأقصى للمحاولات' }).locator('..').locator('input').fill('2');
+  const published = page.waitForResponse(response => response.url().includes('/publication') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'حفظ ونشر الاختبار الآن' }).click();
+  const publication = await published;
+  expect(publication.status()).toBe(200);
+  const id = (await publication.json()).assessment.id;
+  await page.goto(`/tests/e2e/fixtures/prepared-admin-live.html?assessmentId=${id}`, { waitUntil: 'domcontentloaded' });
+  await page.getByLabel('الجمهور').selectOption('targeted');
+  await page.getByPlaceholder('ابحث باسم الطالب أو بريده').fill('prepared-owner');
+  await page.getByRole('button', { name: 'بحث', exact: true }).click();
+  await page.getByLabel(/prepared-owner@example.invalid/).check();
+  await page.getByRole('button', { name: 'حفظ الإعدادات' }).click();
+  await expect(page.getByText('حُفظت إعدادات الاختبار الجاهز.')).toBeVisible();
+  await page.getByRole('button', { name: 'إتاحة الاختبار' }).click();
+  await expect(page.getByText('الحالة: متاح')).toBeVisible();
+
+  await login(process.env.PREPARED_OWNER_EMAIL!);
+  const [firstList] = await Promise.all([
+    page.waitForResponse(response => response.url().includes('/api/v1/assessments/prepared-available') && response.status() === 200, { timeout: 120_000 }),
+    page.goto('/quiz?mode=prepared', { waitUntil: 'domcontentloaded' }),
+  ]);
+  const fresh = (await firstList.json()).quizzes.find((quiz: { id: string }) => quiz.id === id);
+  expect(fresh?.maxAttempts).toBe(2);
+  expect(fresh?.attemptCount).toBe(0);
+  expect(fresh?.canStart).toBe(true);
+  await expect(page.getByText('المحاولات 0 من 2', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'ابدأ الاختبار', exact: true }).click();
+  await expect(page.getByText('سؤال تجريبي', { exact: true })).toBeVisible();
+
+  const [liveList] = await Promise.all([
+    page.waitForResponse(response => response.url().includes('/api/v1/assessments/prepared-available') && response.status() === 200, { timeout: 120_000 }),
+    page.goto('/quiz?mode=prepared', { waitUntil: 'domcontentloaded' }),
+  ]);
+  const live = (await liveList.json()).quizzes.find((quiz: { id: string }) => quiz.id === id);
+  expect(live?.attemptCount).toBe(1);
+  expect(typeof live?.inProgressAttemptId).toBe('string');
+  expect(live.inProgressAttemptId.length).toBeGreaterThan(0);
+  await expect(page.getByText('المحاولات 1 من 2', { exact: true })).toBeVisible();
+  await expect(page.getByText('لديك محاولة قيد الحل')).toBeVisible();
+  await page.getByRole('link', { name: 'استكمال المحاولة' }).click();
+  await expect(page).toHaveURL(new RegExp(`/assessment-attempts/${live.inProgressAttemptId}`));
+  await expect(page.getByText('سؤال تجريبي', { exact: true })).toBeVisible();
+});

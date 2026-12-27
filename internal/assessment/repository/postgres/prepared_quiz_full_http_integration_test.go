@@ -322,6 +322,7 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 			return assessmenthttp.NewSessions(sessions, selfQuizTestAuth{user: u})
 		}, "/" + liveID + "/start"},
 	}
+	var directAttemptID string
 	for _, tc := range startRoutes {
 		key := "prepared-" + tc.name + "-owner"
 		body := fmt.Sprintf(`{"startKey":%q}`, key)
@@ -337,6 +338,9 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 		}
 		if json.Unmarshal(first.Body.Bytes(), &a) != nil || json.Unmarshal(retry.Body.Bytes(), &b) != nil || a.Attempt.ID == "" || a.Attempt.ID != b.Attempt.ID {
 			t.Fatalf("%s retry returned different attempt", tc.name)
+		}
+		if tc.name == "direct" {
+			directAttemptID = a.Attempt.ID
 		}
 		assert(tc.name+" other", call(tc.makeHandler(other), tc.path, fmt.Sprintf(`{"startKey":%q}`, "prepared-"+tc.name+"-other"), "test-csrf"), 403)
 	}
@@ -354,7 +358,7 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 	listed := httptest.NewRecorder()
 	budgetHandler.ServeHTTP(listed, httptest.NewRequest(http.MethodGet, "/prepared-available", nil))
 	assert("prepared budget list", listed, 200)
-	for _, want := range []string{`"attemptCount":1`, `"maxAttempts":1`, `"canStart":false`} {
+	for _, want := range []string{`"attemptCount":1`, `"maxAttempts":1`, `"canStart":false`, `"inProgressAttemptId":"` + directAttemptID + `"`} {
 		if !strings.Contains(listed.Body.String(), want) {
 			t.Fatalf("prepared budget list %s missing %s", listed.Body.String(), want)
 		}

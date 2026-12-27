@@ -46,6 +46,8 @@ export function PreparedQuizList() {
       navigate(`/assessment-attempts/${encodeURIComponent(result.attempt.id)}`);
     } catch (cause) {
       const failure = preparedQuizStartFailure(cause instanceof AttemptHttpError ? cause : null);
+      // AttemptHttpError carries status, code and the server message, which the
+      // classifier needs to recognise an older backend's stale 409.
       // The tab's start key is single-use per attempt state: drop it so a retry
       // asks the server for a fresh attempt instead of replaying a key that
       // resolved to a spent budget, an expired attempt or a submitted one.
