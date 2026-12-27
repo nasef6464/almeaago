@@ -151,7 +151,7 @@ export function useQuizGeneration() {
     setGenerating(true);
     try {
       const csrf = await getCsrfToken();
-      const res = await aiClient.generateAssessment({ promptText: fullPrompt, pathId: scope.pathId, subjectId: scope.subjectId, file: file || undefined }, csrf);
+      const res = await aiClient.generateAssessment({ actorId: user?.id, promptText: fullPrompt, pathId: scope.pathId, subjectId: scope.subjectId, file: file || undefined }, csrf);
       setBatch({
         scope,
         questions: res.questions || [],

@@ -1141,7 +1141,7 @@ paths:
         The optional normalMode (practice or exam) is read from the pinned published Assessment version.
         No broad Assessment or Content inventory is loaded.
       parameters:
-        - { in: query, name: collectionId, schema: { type: string, format: uuid }, description: Filter table before pagination; only visible bank labels qualify. }
+        - { in: query, name: collectionId, schema: { type: string, format: uuid }, description: Filter table before pagination for training/tests/foundation; only explicit published bank labels qualify. Foundation requires showSkills and exact subject/topic. Course slot does not support collectionId. }
         - { in: query, name: slot, required: true, schema: { type: string, enum: [training, tests, foundation, course] } }
         - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
@@ -2960,6 +2960,59 @@ paths:
         "400": { description: Invalid JSON, unknown tool/field, or oversized request }
         "401": { description: Authentication required }
         "403": { description: Platform admin and valid CSRF required }
+
+  /api/v1/ai/generate-assessment/access:
+    get:
+      operationId: aiAssessmentGeneratorAccess
+      description: Reports whether the authenticated platform admin or active platform trainer may use generation.
+      responses:
+        "200": { description: Generation access boolean }
+        "401": { description: Authentication required }
+
+  /api/v1/ai/generate-assessment:
+    post:
+      operationId: aiGenerateAssessment
+      description: >
+        Admin or platform trainer in assigned path/subject scope plus CSRF.
+        Existing global and user daily budgets are reserved before provider dispatch.
+        Reuse the requestId for uncertain delivery; a changed payload with the same
+        requestId conflicts. Legacy callers without requestId deduplicate by actor,
+        scope and content. Completed results may be replayed for 24 hours and
+        ambiguous dispatch outcomes never automatically redispatch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestId: { type: string, maxLength: 64, pattern: '^[A-Za-z0-9_-]{1,64}$' }
+                pathId: { type: string }
+                subjectId: { type: string }
+                promptText: { type: string }
+                media:
+                  type: object
+                  properties:
+                    data: { type: string, contentEncoding: base64 }
+                    mimeType: { type: string }
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                requestId: { type: string, maxLength: 64, pattern: '^[A-Za-z0-9_-]{1,64}$' }
+                pathId: { type: string }
+                subjectId: { type: string }
+                prompt: { type: string }
+                file: { type: string, format: binary }
+      responses:
+        "200": { description: Generated candidate questions with validated answer indices; not published }
+        "400": { description: Invalid request body or scope }
+        "401": { description: Authentication required }
+        "403": { description: Platform role or trainer scope and valid CSRF required }
+        "409": { description: Conflicting identity, pending, expired or uncertain dispatch }
+        "422": { description: Invalid provider output; no guessed answers or partial result }
+        "429": { description: Generation budget exhausted before provider dispatch }
+        "503": { description: Provider unavailable }
 
   /api/v1/ai/question-assistant:
     post:

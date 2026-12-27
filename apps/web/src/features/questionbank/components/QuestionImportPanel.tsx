@@ -26,6 +26,7 @@ import {
   buildFactoryTaxonomySnapshotId,
   formatFactoryIssues,
 } from '../utils/factoryContract';
+import type { BookImportHandoff } from '../utils/questionBookHandoff';
 import { questionCodePrefix } from '../utils/questionFactoryKit';
 
 const LazyQuestionPageCropper = lazy(() =>
@@ -33,6 +34,8 @@ const LazyQuestionPageCropper = lazy(() =>
 );
 
 export interface QuestionImportPanelProps {
+  bookHandoff?: BookImportHandoff;
+  onCancelBookHandoff?: () => void;
   getCsrfToken: () => Promise<string>;
   collectionId?: string;
   defaultPathId?: string;
@@ -77,6 +80,8 @@ export function QuestionImportPanel(props: QuestionImportPanelProps) {
 
 function QuestionImportPanelInner({
   draftStorageKey,
+  bookHandoff,
+  onCancelBookHandoff,
   isAdmin,
   getCsrfToken,
   onImported,
@@ -119,6 +124,10 @@ function QuestionImportPanelInner({
     onResumed: () => clearReportRef.current(),
     onSetUploadStatus: (updater) => setUploadStatusRef.current(updater),
   });
+
+  const bookConflictsWithResume = Boolean(bookHandoff && draft.pendingResumePdf && bookHandoff.sha256 !== draft.pendingResumePdf.sha256);
+  const waitingBookHandoff = Boolean(bookHandoff && (draft.savedDraft || bookConflictsWithResume));
+  const activeBookHandoff = waitingBookHandoff ? undefined : bookHandoff;
 
   const batch = useQuestionImportBatch({
     isAdmin,
@@ -283,8 +292,16 @@ function QuestionImportPanelInner({
         onBatchImageUpload={(files) => void upload.handleBatchImageUpload(files)}
       />
 
+      {waitingBookHandoff ? (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold text-amber-950">
+          <p>{bookConflictsWithResume ? 'الكتاب المختار مختلف عن ملف المسودة المستأنفة. لن يُستبدل الأصل.' : 'يوجد مشروع محفوظ. اختر استئنافه أو مسحه قبل فتح الكتاب المحلل.'}</p>
+          <button type="button" onClick={onCancelBookHandoff} className="rounded-lg border bg-white px-3 py-2">إلغاء نقل الكتاب</button>
+        </div>
+      ) : null}
+
       <QuestionImportDraftBanners
         savedDraft={draft.savedDraft}
+        canDiscardEmptyPdfProject={draft.text.trim() === '[]' && !draft.batchId.trim() && draft.sourceArchiveCacheRef.current.size === 0}
         pendingResumePdf={draft.pendingResumePdf}
         cropper={
           <RouteErrorBoundary
@@ -304,7 +321,15 @@ function QuestionImportPanelInner({
             >
               <LazyQuestionPageCropper
                 key={draftStorageKey}
-                disabled={pending !== null}
+                disabled={pending !== null || waitingBookHandoff}
+                bookHandoff={activeBookHandoff}
+                onPdfClosed={() => {
+                  // Closing the view must not release a source fence, even if
+                  // the matching PDF was still loading or the draft has items.
+                  if (draft.activePdfMeta) draft.setPendingResumePdf(draft.activePdfMeta);
+                  draft.setActivePdfMeta(null);
+                  onCancelBookHandoff?.();
+                }}
                 initialQuestionNumber={draft.startQuestionNum}
                 initialPdfPage={draft.pdfPage}
                 expectedResumePdfSha256={draft.pendingResumePdf?.sha256 || ''}
@@ -313,7 +338,7 @@ function QuestionImportPanelInner({
                 onPdfLoaded={(meta) => {
                   draft.setActivePdfMeta(meta);
                   draft.setPendingResumePdf(null);
-                  upload.setUploadStatus(`تم التحقق من ملف PDF (${meta.name}) وجاهز للقص من صفحة ${draft.pdfPage}.`);
+                  upload.setUploadStatus(`تم التحقق من ملف PDF (${meta.name}) وجاهز للقص.`);
                 }}
                 onCropReady={({ file, sourceFile, questionNumber, extraSourceMeta }) =>
                   upload.uploadFilesToBatch([file], questionNumber, extraSourceMeta, sourceFile)

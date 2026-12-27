@@ -1,5 +1,5 @@
 import type { QuestionFactoryKit } from './questionFactoryKit';
-import { FACTORY_PACKAGE_SCHEMA_TEXT, FACTORY_PACKAGE_VALIDATOR_SOURCE } from './factoryPackageDocuments';
+import { FACTORY_LOCAL_AGENT_SOURCE, FACTORY_PACKAGE_SCHEMA_TEXT, FACTORY_PACKAGE_VALIDATOR_SOURCE } from './factoryPackageDocuments';
 import { buildStoredZip, downloadZip } from './factoryExportZip';
 
 export interface FactoryExportBundleFile {
@@ -94,6 +94,7 @@ function buildReadme(kit: QuestionFactoryKit): string {
     '- examples.json — أمثلة اصطناعية صالحة للتحقق فقط.',
     '- rendering-rules.json — قواعد العرض والاتجاه والاختيارات.',
     '- validate-package.mjs — المدقق المحلي (Node.js) مع CLI.',
+    '- local-agent.mjs — مشغّل تأليف محلي اختياري، لا يتصل بالمنصة.',
     '- question-factory-kit.json — عقد التأليف الداخلي v2 الذي بُني منه التصدير.',
     '',
     '## الخطوات',
@@ -101,6 +102,16 @@ function buildReadme(kit: QuestionFactoryKit): string {
     '2. أنشئ ملف JSON واحدًا وفق questions.schema.json؛ أو استخدم questions.template.json كنقطة انطلاق.',
     '3. شغّل: node validate-package.mjs package.json ثم أصلح كل الأخطاء.',
     '4. أعد الملف الناتج إلى المشغّل؛ سيتحقق منه adapter المنصة ويحوّله إلى manifest الاستيراد.',
+    '',
+    '## تأليف محلي اختياري على جهازك',
+    'يتطلب Node.js ونموذج Ollama محليًا مثبتًا ومحمّلًا مسبقًا. لا يثبت أو ينزّل نموذجًا، ولا يتصل بالمنصة أو بمزود سحابي. افصل الإنترنت عن جهاز النموذج قبل تشغيله؛ العلامة --offline تؤكد ذلك ولا تستطيع فرضه على برنامج Ollama نفسه.',
+    'شغّل فقط local-agent.mjs من ZIP الرسمي الذي نزّلته الآن من المنصة، وليس سكربتًا أرسله طرف آخر. افتح المجلد بعد فك ZIP، واختر اسم النموذج الذي لديك بالضبط ورمز مهارة من skills-guide.json. مثال (عدّل النموذج والمهارة إن لزم):',
+    'node local-agent.mjs http://127.0.0.1:11434 qwen2.5:7b ' + (kit.skills[0]?.code || 'SKILL_CODE') + ' 3 RUN001 --offline',
+    'يدعم 1–5 أسئلة أصلية في كل تشغيل. استخدم معرّف تشغيل جديدًا، بحروف لاتينية كبيرة وأرقام. لا يُقبل النموذج السحابي أو غير المحمّل.',
+    'ستجد questions.json وprovenance.json داخل local-output-RUN001. احتفظ بملف المصدر والتدقيق، واستورد questions.json يدويًا عبر مصنع الأسئلة ثم الفحص والحفظ للمراجعة. لا تُرفع أو تُعتمد الأسئلة تلقائيًا؛ افحص الإجابة والأصالة والترخيص والتصنيف بشريًا.',
+    'للمراجعة النصية من PDF (تجريبي): نزّل حزمة مرشح من مصنع الكتب وضع ملف book-candidate-…json في هذا المجلد. استخدم الأمر: node local-agent.mjs extract http://127.0.0.1:11434 qwen2.5:7b book-candidate-…json RUN002 --offline',
+    'استبدل اسم الملف والنموذج بالقيم الفعلية. أعد ملف suggestions.json الناتج إلى مساعد مراجعة النص في مصنع الكتب وأنت على نفس المرشح. هو اقتراح مراجع فقط، لا يغيّر النص أو الإجابة أو القص أو يرفع المحتوى.',
+    'AI-LOCAL رمز عمل اصطناعي مرتبط بالنطاق ومعرّف التشغيل، وليس كتابًا أو اختبارًا حقيقيًا. أرقام P001/Qnn الناتجة عند الاستيراد مجرد ترتيب اصطناعي.',
     '',
     'لا تضف owner أو workflowStatus أو reviewerId أو asset IDs أو imageHash/pdfPageIndex للنص. clientKey محلي فقط. لا تفترض أن كل الدفعات معاملة واحدة.',
     '',
@@ -161,6 +172,7 @@ export function buildQuestionFactoryExportBundle(kit: QuestionFactoryKit): Facto
     { path: 'examples.json', description: 'Synthetic valid package examples for validation only', content: json({ examples: [{ id: 'example-1', synthetic: true, package: examplePackage }] }) },
     { path: 'rendering-rules.json', description: 'Presentation and answer-safety rules', content: json(renderingRules) },
     { path: 'validate-package.mjs', description: 'Standalone local validator with CLI', content: FACTORY_PACKAGE_VALIDATOR_SOURCE },
+    { path: 'local-agent.mjs', description: 'Optional local-only original MCQ executor; no import or publish', content: FACTORY_LOCAL_AGENT_SOURCE },
     { path: 'question-factory-kit.json', description: 'Internal authoring kit v2 used for this export', content: json(kit) },
   ];
   const manifest = {

@@ -12,16 +12,30 @@ export function BankFilters({banks,value,onChange,label='فلترة حسب بن�
     className={`rounded-full border px-3 py-2 text-sm font-bold ${value===b.id?'bg-indigo-700 text-white':'bg-white text-slate-800'}`}>{b.name}</button>)}
  </div>;
 }
-export function useBankCatalog(path:string,subject:string,surface:'training'|'tests'|'skills'|'mocks'|'library'){
- const key=JSON.stringify([path,subject,surface]);
- const [data,set]=useState<{key:string;items:CollectionLabel[]}>({key:'',items:[]});
- useEffect(()=>{
-  if(!path||(surface!=='mocks'&&!subject))return;
-  const ctrl=new AbortController();
-  questionBankClient.collectionCatalog(path,subject,surface,ctrl.signal).then(
-   r=>{if(!ctrl.signal.aborted)set({key,items:r.items})},
-   ()=>{if(!ctrl.signal.aborted)set({key,items:[]})});
-  return()=>ctrl.abort();
- },[key,path,subject,surface]);
- return data.key===key?data.items:[];
+type BankSurface = 'training' | 'tests' | 'skills' | 'mocks' | 'library';
+
+export function useBankCatalogState(path: string, subject: string, surface: BankSurface) {
+  const [revision, setRevision] = useState(0);
+  const key = JSON.stringify([path, subject, surface, revision]);
+  const enabled = Boolean(path && (surface === 'mocks' || subject));
+  const [data, set] = useState<{ key: string; items: CollectionLabel[]; error: boolean }>({ key: '', items: [], error: false });
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    questionBankClient.collectionCatalog(path, subject, surface, controller.signal).then(
+      result => { if (!controller.signal.aborted) set({ key, items: result.items, error: false }); },
+      () => { if (!controller.signal.aborted) set({ key, items: [], error: true }); },
+    );
+    return () => controller.abort();
+  }, [key, enabled, path, subject, surface]);
+  return {
+    items: enabled && data.key === key ? data.items : [],
+    loading: enabled && data.key !== key,
+    error: enabled && data.key === key && data.error,
+    retry: () => setRevision(value => value + 1),
+  };
+}
+
+export function useBankCatalog(path: string, subject: string, surface: BankSurface) {
+  return useBankCatalogState(path, subject, surface).items;
 }

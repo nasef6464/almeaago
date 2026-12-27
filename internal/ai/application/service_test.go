@@ -19,6 +19,7 @@ import (
 )
 
 type repoStub struct {
+	generationRecords    map[string]ai.GenerationRecord
 	settings             []ai.ProviderSetting
 	cache                map[string]ai.CacheEntry
 	interactions         []ai.Interaction

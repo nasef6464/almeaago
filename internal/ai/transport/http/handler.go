@@ -562,6 +562,7 @@ func (h *Handler) generateAssessmentAccess(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *Handler) generateAssessment(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	auth, ok := h.authn(w, r, true)
 	if !ok {
 		return
@@ -581,10 +582,13 @@ func (h *Handler) generateAssessment(w http.ResponseWriter, r *http.Request) {
 
 	contentType := r.Header.Get("Content-Type")
 	if strings.HasPrefix(contentType, "multipart/form-data") {
+		r.Body = http.MaxBytesReader(w, r.Body, 11<<20)
 		if err := r.ParseMultipartForm(10 << 20); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Failed to parse form or file exceeds 10MB limit"})
 			return
 		}
+		defer r.MultipartForm.RemoveAll()
+		input.RequestID = r.FormValue("requestId")
 		input.PromptText = r.FormValue("prompt")
 		input.SchoolID = r.FormValue("schoolId")
 		input.PathID = r.FormValue("pathId")
@@ -609,6 +613,7 @@ func (h *Handler) generateAssessment(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var payload struct {
+			RequestID  string            `json:"requestId"`
 			PathID     string            `json:"pathId"`
 			SubjectID  string            `json:"subjectId"`
 			PromptText string            `json:"promptText"`
@@ -619,6 +624,7 @@ func (h *Handler) generateAssessment(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid request body"})
 			return
 		}
+		input.RequestID = payload.RequestID
 		input.PromptText = payload.PromptText
 		input.SchoolID = payload.SchoolID
 		input.PathID = payload.PathID
@@ -654,6 +660,18 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Forbidden"})
 	case errors.Is(err, aiapp.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"message": "AI context not found"})
+	case errors.Is(err, aiapp.ErrGenerationBudget):
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"message": "تم الوصول إلى الحد اليومي لتوليد الأسئلة. حاول لاحقًا دون تكرار الطلب الحالي."})
+	case errors.Is(err, aiapp.ErrGenerationPending):
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "طلب التوليد نفسه قيد المعالجة. أعد المحاولة بنفس الطلب لاحقًا؛ لن يُعاد إرساله للمزود."})
+	case errors.Is(err, aiapp.ErrGenerationUncertain):
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "تعذر تأكيد نتيجة هذا الطلب. لن يُعاد إرساله تلقائيًا تجنبًا للتكلفة المكررة."})
+	case errors.Is(err, aiapp.ErrGenerationBusy):
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "generation_not_dispatched", "message": "المزود مشغول ولم يُرسل إليه الطلب. يمكنك المحاولة يدويًا لاحقًا."})
+	case errors.Is(err, aiapp.ErrGenerationAttachment):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"message": "المزود المحدد لا يدعم قراءة الملف المرفق. استخدم مصنع الكتب والاستيراد المحلي أو أدخل نصًا واضحًا؛ لم يُرسل الملف للمزود."})
+	case errors.Is(err, aiapp.ErrGenerationOutput):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"message": "لم يعطِ المزود أسئلة بإجابات محددة وصحيحة البنية. راجع أو عدّل المصدر قبل توليد جديد؛ لم تُنشأ أسئلة."})
 	case errors.Is(err, aiapp.ErrConflict):
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "AI state conflict"})
 	case errors.Is(err, aiapp.ErrUnavailable):

@@ -26,6 +26,12 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U almeaa -d almeaa"
           --health-interval 10s --health-timeout 5s --health-retries 5
+      redis:
+        image: mirror.gcr.io/library/redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s --health-timeout 5s --health-retries 5
     env: { PGPASSWORD: almeaa }
     steps:
       - uses: actions/checkout@v7
@@ -191,6 +197,65 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           bash "$GITHUB_WORKSPACE/.github/scripts/drop-broken-microsoft-apt.sh" && npx playwright install --with-deps chromium
+      - name: Verify book factory handoff and source resume in real browser
+        env:
+          DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/qf_factory_isolated?sslmode=disable
+          REDIS_URL: redis://127.0.0.1:6379/1
+          APP_ENV: development
+          ALLOW_SEED: "true"
+          WEB_ORIGIN: http://127.0.0.1:5192
+          HTTP_ADDR: 127.0.0.1:18092
+          CLASSROOM_PIN_SECRET: qf-isolated-classroom-secret
+          AUTH_OTP_PEPPER: qf-isolated-otp-pepper
+          COOKIE_SECURE: "false"
+          MEDIA_STORAGE_PROVIDER: r2
+          R2_ENDPOINT: http://127.0.0.1:19092
+          R2_ACCOUNT_ID: local
+          R2_BUCKET: public
+          R2_PRIVATE_BUCKET: private
+          R2_PUBLIC_BASE_URL: http://127.0.0.1:19092/public
+          R2_ACCESS_KEY_ID: test
+          R2_SECRET_ACCESS_KEY: test
+          QF9_LOCAL_MEDIA: "1"
+          QF9_LOCAL_MEDIA_PORT: "19092"
+          QF9_LOCAL_MEDIA_URL: http://127.0.0.1:19092
+          QF7_LIVE: "1"
+          QF7_ADMIN_EMAIL: admin@almeaa.com
+          E2E_API_TARGET: http://127.0.0.1:18092
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:5192
+          PLAYWRIGHT_VITE_PORT: "5192"
+        run: |
+          set -euo pipefail
+          # Separate synthetic DB, loopback-only API/Redis, no hosted R2 or AI credentials.
+          createdb -h 127.0.0.1 -U almeaa qf_factory_isolated
+          go run ./cmd/migrate up
+          go run ./cmd/seed
+          export QF7_PASSWORD=$(sed -n 's/^[[:space:]]*defaultPassword := "\([^"]*\)"$/\1/p' cmd/seed/main.go)
+          test -n "$QF7_PASSWORD"
+          echo "::add-mask::$QF7_PASSWORD"
+          go build -o "$RUNNER_TEMP/qf-factory-api" ./cmd/api
+          api_pid=0
+          node apps/web/tests/e2e/question-book-media-stub.mjs > "$RUNNER_TEMP/qf-factory-media.log" 2>&1 &
+          media_pid=$!
+          trap 'if [ "$api_pid" != 0 ]; then kill "$api_pid" 2>/dev/null || true; fi; kill "$media_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null
+          "$RUNNER_TEMP/qf-factory-api" > "$RUNNER_TEMP/qf-factory-api.log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18092/health/ready >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18092/health/ready >/dev/null
+          cd apps/web
+          npx playwright test tests/e2e/question-book-factory-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-book-browser.log
+          grep -q '3 passed' /tmp/factory-book-browser.log
+          npx playwright test tests/e2e/question-book-crop-media-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-book-media.log
+          grep -q '1 passed' /tmp/factory-book-media.log
+
       - name: Verify practice answer integrity and disabled-assignment start guards
         env:
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -212,6 +277,59 @@ jobs:
           go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/assessment-practice-browser.log
           grep -q 'genuine practice browser: first wrong, locked/reload, second correct, one correct of two after submit' /tmp/assessment-practice-browser.log
           grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/assessment-practice-browser.log
+
+      - name: Verify canonical bank membership and unique assessment generation against PostgreSQL
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          set -o pipefail
+          go test ./internal/questionbank/repository/postgres -run '^Test(QuestionCollectionPostgresRoundTrip|QuestionMediaFilterComposesWithBankAndPagination)$' -count=1 -v | tee /tmp/question-bank-pg.log
+          grep -q '^--- PASS: TestQuestionCollectionPostgresRoundTrip ' /tmp/question-bank-pg.log
+          grep -q '^--- PASS: TestQuestionMediaFilterComposesWithBankAndPagination ' /tmp/question-bank-pg.log
+          go test ./internal/assessment/repository/postgres -run '^TestSelfQuizSchemaPreservesAttemptOwnershipAndMembership$' -count=1 -v | tee /tmp/bank-mix-pg.log
+          grep -q '^--- PASS: TestSelfQuizSchemaPreservesAttemptOwnershipAndMembership ' /tmp/bank-mix-pg.log
+          grep -q 'PASS: TestSelfQuizSchemaPreservesAttemptOwnershipAndMembership/bank_mix_needs_a_unique_allocation ' /tmp/bank-mix-pg.log
+
+      - name: Verify bank surfaces and canonical assessment membership through real browser
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_BANK_FILTERS: "1"
+          PREPARED_QUIZ_TEST_FILTER: "bank surface actual selection rejects a stale hidden bank and preserves canonical membership"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/assessment-bank-browser.log
+          grep -q 'genuine bank HTTP: red and blue same canonical question, idempotent membership, cross-subject denied, training/tests/mocks/skills independent' /tmp/assessment-bank-browser.log
+          grep -q 'genuine bank browser: stale training bank cleared explicitly, exact skills-visible blue bank actual question opened' /tmp/assessment-bank-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/assessment-bank-browser.log
+
+      - name: Verify foundation bank filters, entitlement, and migration roundtrip
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_FOUNDATION_BANK_FILTERS: "1"
+          PREPARED_QUIZ_TEST_FILTER: "foundation bank actual filters scope entitlement and historical attempt"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/foundation-bank-browser.log
+          grep -q 'genuine foundation bank browser: exact topic and bank' /tmp/foundation-bank-browser.log
+          grep -q 'genuine archived bank browser: training/tests explicit filters empty' /tmp/foundation-bank-browser.log
+          grep -q 'foundation bank migration down/up restores projection' /tmp/foundation-bank-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/foundation-bank-browser.log
+
+      - name: Verify course reuses canonical bank assessment through real browser and PostgreSQL
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_COURSE_PROGRESS: "1"
+          PREPARED_COURSE_BANK_REUSE: "1"
+          PREPARED_QUIZ_TEST_FILTER: "course bank actual canonical Blue assessment reuse"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/course-bank-browser.log
+          grep -q 'genuine course bank browser: existing Blue canonical question v1' /tmp/course-bank-browser.log
+          grep -q 'course bank PostgreSQL: unchanged canonical question count' /tmp/course-bank-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/course-bank-browser.log
 
       - name: Verify trainer authoring and administrator review through real browser
         env:
@@ -599,6 +717,8 @@ jobs:
           set -o pipefail
           go test ./internal/ai/repository/postgres -run '^TestProviderCredentialIdempotencyAndFencingPostgres$' -count=1 -v | tee /tmp/qf11-credential-postgres.log
           grep -q '^--- PASS: TestProviderCredentialIdempotencyAndFencingPostgres ' /tmp/qf11-credential-postgres.log
+          go test ./internal/ai/repository/postgres -run '^TestAssessmentGenerationDurableReservationPostgres$' -count=1 -v | tee /tmp/ai-generation-postgres.log
+          grep -q '^--- PASS: TestAssessmentGenerationDurableReservationPostgres ' /tmp/ai-generation-postgres.log
           go test ./internal/operations/transport/http -run '^TestObservabilityHTTPPostgresIntegration$' -count=1 -v
 
       - name: Verify Spec 35 shared collections, PDF media upload, ordering, and library entitlement against PostgreSQL

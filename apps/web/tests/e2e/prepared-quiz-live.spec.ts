@@ -1657,3 +1657,228 @@ test('subject scoped trainer explicitly selects only assigned path and subject, 
   expect(final.questions).toHaveLength(1);
   console.log('genuine subject-only trainer browser: exact eligible scope, mock disabled, draft reopened and submitted');
 });
+
+test('bank surface actual selection rejects a stale hidden bank and preserves canonical membership', async ({ page, browser }) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_BANK_FILTERS !== '1', 'isolated bank visibility fixture only');
+  const path = '00000000-0000-4000-8000-000000000003';
+  const subject = '00000000-0000-4000-8000-000000000004';
+  const otherSubject = '00000000-0000-0000-0000-000000000007';
+  const question = '00000000-0000-0000-0000-000000000005';
+  const otherQuestion = '00000000-0000-0000-0000-000000000008';
+  const adminContext = await browser.newContext();
+  try {
+    const admin = await adminContext.newPage();
+    await admin.goto('/login', { waitUntil: 'domcontentloaded' });
+    await admin.locator('#smart-login-input').fill(process.env.PREPARED_ADMIN_EMAIL!);
+    await admin.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+    const logged = admin.waitForResponse(r => r.url().endsWith('/auth/login') && r.request().method() === 'POST');
+    await admin.locator('#smart-login-submit').click();
+    expect((await logged).status()).toBe(200);
+    const csrf = (await (await admin.request.get('/api/v1/auth/csrf')).json()).csrfToken;
+    const headers = { 'X-CSRF-Token': csrf };
+    const red = { pathId: path, subjectId: subject, name: 'الأقسام الحمراء التجريبية', color: 'red', showPractice: true, showSkills: false, showExams: false, showMocks: false };
+    const blue = { ...red, name: 'الأقسام الزرقاء التجريبية', color: 'blue', showExams: true, showMocks: true };
+    const tahsili = { ...red, subjectId: otherSubject, name: 'تجميعات تحصيلي 26 التجريبية', color: 'green', showPractice: false, showMocks: true };
+    async function createBank(data: typeof red) {
+      const r = await admin.request.post('/api/v1/questions/collections', { data, headers });
+      expect(r.status(), await r.text()).toBe(200);
+      return (await r.json()).item.id as string;
+    }
+    const redId = await createBank(red);
+    const blueId = await createBank(blue);
+    const tahsiliId = await createBank(tahsili);
+    for (const [bankId, questionId] of [[redId, question], [blueId, question], [tahsiliId, otherQuestion]]) {
+      const r = await admin.request.post('/api/v1/questions/collections/' + bankId + '/members', { headers, data: { questionIds: [questionId], operation: 'add' } });
+      expect(r.status(), await r.text()).toBe(200);
+      expect((await r.json()).changed).toBe(1);
+      const again = await admin.request.post('/api/v1/questions/collections/' + bankId + '/members', { headers, data: { questionIds: [questionId], operation: 'add' } });
+      expect(again.status()).toBe(200);
+      expect((await again.json()).changed).toBe(0);
+    }
+    const cross = await admin.request.post('/api/v1/questions/collections/' + redId + '/members', { headers, data: { questionIds: [otherQuestion], operation: 'add' } });
+    expect(cross.status()).toBe(409);
+    const stored = await admin.request.get('/api/v1/questions/' + question + '/collections');
+    expect(stored.status(), await stored.text()).toBe(200);
+    expect((await stored.json()).collectionIds.sort()).toEqual([redId, blueId].sort());
+
+    async function publish(code: string, title: string, mode: string, bankIds: string[]) {
+      const isMock = mode === 'mock';
+      const first = crypto.randomUUID(), second = crypto.randomUUID();
+      const payload = {
+        code, ownerType:'platform', isVisible:true,
+        version:{title,pathId:path,subjectId:isMock?'':subject,accessType:'free',kind:isMock?'mock':'normal',normalMode:isMock?'':mode,
+          optionLayout:'auto', passingScore:50,maxAttempts:5,showResultsReport:true,showAnswers:true,showExplanations:true,allowQuestionReview:true,
+          presentation:{questionBankCollectionIds:bankIds},
+          ...(isMock?{mockCategory:'qudrat',mockPresentationMode:'flexible',mockStrictSectionLock:false,mockTargetScore:80}:{})},
+        sections:isMock?[{id:first,title:'قسم أ',subjectId:subject,domain:'quantitative',sortOrder:1},{id:second,title:'قسم ب',subjectId:otherSubject,domain:'verbal',sortOrder:2}]:[],
+        questions:isMock?[{questionId:question,questionVersion:1,sectionId:first,sortOrder:1,points:1},{questionId:otherQuestion,questionVersion:1,sectionId:second,sortOrder:2,points:1}]:[{questionId:question,questionVersion:1,sortOrder:1,points:1}],
+      };
+      const created = await admin.request.post('/api/v1/assessments',{headers,data:payload});
+      expect(created.status(),await created.text()).toBe(201);
+      let assessment=(await created.json()).assessment;
+      for (const status of ['pending_review','approved']) {
+        const r=await admin.request.post('/api/v1/assessments/'+assessment.id+'/workflow',{headers,data:{expectedRevision:assessment.revision,status,reviewerNotes:''}});
+        expect(r.status(),await r.text()).toBe(200); assessment=(await r.json()).assessment;
+      }
+      const pub=await admin.request.post('/api/v1/assessments/'+assessment.id+'/publication',{headers,data:{expectedRevision:assessment.revision,published:true}});
+      expect(pub.status(),await pub.text()).toBe(200);
+      return assessment.id as string;
+    }
+    const practiceId = await publish('BANK-PRACTICE','تدريب أحمر تجريبي','practice',[redId]);
+    const examId = await publish('BANK-EXAM','اختبار أزرق تجريبي','exam',[blueId]);
+    const mockId = await publish('BANK-MOCK','محاكي مجموعتين تجريبي','mock',[blueId,tahsiliId]);
+    for (const [assessmentId,slot] of [[practiceId,'training'],[examId,'tests']]) {
+      const r=await admin.request.post('/api/v1/assessments/'+assessmentId+'/placements',{headers,data:{pathId:path,subjectId:subject,slot,accessType:'free',isVisible:true}});
+      expect(r.status(),await r.text()).toBe(201);
+    }
+
+    await learnerGridLogin(page);
+    async function catalog(surface: string, subjectId = subject) {
+      const r = await page.request.get('/api/v1/questions/collection-catalog?' + new URLSearchParams({pathId:path,subjectId,surface}));
+      expect(r.status(), await r.text()).toBe(200);
+      return (await r.json()).items.map((b: {id: string})=>b.id).sort();
+    }
+    expect(await catalog('training')).toEqual([blueId, redId].sort());
+    expect(await catalog('skills')).toEqual([]);
+    expect(await catalog('tests')).toEqual([blueId]);
+    expect(await catalog('mocks', '')).toEqual([blueId,tahsiliId].sort());
+    expect(await catalog('training',otherSubject)).toEqual([]);
+    async function placements(slot: string,bank: string) {
+      const r=await page.request.get('/api/v1/assessment-placements/available?'+new URLSearchParams({pathId:path,subjectId:subject,slot,collectionId:bank}));
+      expect(r.status(),await r.text()).toBe(200);
+      return (await r.json()).items.map((x:{assessmentId:string})=>x.assessmentId);
+    }
+    expect(await placements('training',redId)).toEqual([practiceId]);
+    expect(await placements('training',blueId)).toEqual([]);
+    expect(await placements('tests',blueId)).toEqual([examId]);
+    expect(await placements('tests',redId)).toEqual([]);
+    const foundation = await page.request.get('/api/v1/assessment-placements/available?'+new URLSearchParams({pathId:path,subjectId:subject,slot:'foundation',topicId:'00000000-0000-0000-0000-000000000022',collectionId:blueId}));
+    expect(foundation.status()).toBe(200);
+    expect((await foundation.json()).items).toEqual([]);
+    const publicMocks = await page.request.get('/api/v1/public/mock-exams');
+    expect(publicMocks.status(),await publicMocks.text()).toBe(200);
+    const taggedMock=(await publicMocks.json()).mocks.find((m:{id:string})=>m.id===mockId);
+    expect(taggedMock.banks.map((b:{id:string})=>b.id).sort()).toEqual([blueId,tahsiliId].sort());
+
+    await page.goto('/learning?'+new URLSearchParams({pathId:path,subjectId:subject,tab:'questions'}),{waitUntil:'domcontentloaded'});
+    await page.getByRole('button',{name:red.name,exact:true}).click();
+    await expect(page.getByRole('heading',{name:/تدريب أحمر تجريبي/})).toBeVisible();
+    await page.getByRole('button',{name:blue.name,exact:true}).click();
+    await expect(page.getByRole('heading',{name:/تدريب أحمر تجريبي/})).toHaveCount(0);
+    await page.goto('/learning?'+new URLSearchParams({pathId:path,subjectId:subject,tab:'exams'}),{waitUntil:'domcontentloaded'});
+    await page.getByRole('button',{name:blue.name,exact:true}).click();
+    await expect(page.getByRole('heading',{name:/اختبار أزرق تجريبي/})).toBeVisible();
+    await expect(page.getByRole('button',{name:red.name,exact:true})).toHaveCount(0);
+    await page.goto('/category/'+path+'?tab=mock-exams',{waitUntil:'domcontentloaded'});
+    await page.getByRole('button',{name:tahsili.name,exact:true}).click();
+    await expect(page.getByRole('heading',{name:/محاكي مجموعتين تجريبي/})).toBeVisible();
+    await expect(page.getByRole('heading',{name:/محاكي قسمين/})).toHaveCount(0);
+    console.log('genuine bank placement browser: independent training and exam filters; mock with two named banks; foundation bank filter does not implicitly classify legacy placement');
+    console.log('genuine bank HTTP: red and blue same canonical question, idempotent membership, cross-subject denied, training/tests/mocks/skills independent');
+
+    const url = '/quiz?' + new URLSearchParams({mode:'self',pathId:path,subjectId:subject});
+    await page.goto(url, {waitUntil:'domcontentloaded'});
+    await page.getByRole('button',{name:red.name,exact:true}).click();
+    await page.getByRole('spinbutton',{name:'عدد الأسئلة'}).fill('1');
+    const skillsCatalog = page.waitForResponse(r => r.url().includes('/collection-catalog') && r.url().includes('surface=skills'));
+    await page.getByLabel('مهارة فرعية تجريبية', {exact:true}).check();
+    expect((await skillsCatalog).status()).toBe(200);
+    await expect(page.getByRole('button',{name:red.name,exact:true})).toHaveCount(0);
+    const start = page.getByRole('button',{name:'ابدأ الاختبار الذاتي الآن',exact:true});
+    const clear = page.getByRole('button',{name:'إلغاء اختيار البنك',exact:true});
+    if (!(await clear.isVisible())) {
+      const request = page.waitForResponse(r => r.url().endsWith('/assessment-attempts/self') && r.request().method() === 'POST');
+      await start.click();
+      const response = await request;
+      const payload = response.request().postDataJSON();
+      throw new Error('RED actual hidden bank request: status=' + response.status() + ' collection retained=' + (payload.collectionId===redId) + ' surface=' + payload.collectionSurface);
+    }
+    await expect(start).toBeDisabled();
+    await clear.click();
+    await expect(start).toBeEnabled();
+    await expect(page.getByRole('spinbutton',{name:'عدد الأسئلة'})).toHaveValue('5');
+
+    const toggled = await admin.request.put('/api/v1/questions/collections/' + blueId, {headers, data:{...blue,showSkills:true}});
+    expect(toggled.status(), await toggled.text()).toBe(200);
+    expect(await catalog('skills')).toEqual([blueId]);
+    expect(await catalog('training')).toEqual([blueId,redId].sort());
+    expect(await catalog('tests')).toEqual([blueId]);
+    await page.goto(url, {waitUntil:'domcontentloaded'});
+    await page.getByLabel('مهارة فرعية تجريبية',{exact:true}).check();
+    await page.getByRole('button',{name:blue.name,exact:true}).click();
+    await page.getByRole('spinbutton',{name:'عدد الأسئلة'}).fill('1');
+    const started = page.waitForResponse(r => r.url().endsWith('/assessment-attempts/self') && r.request().method() === 'POST');
+    await start.click();
+    const response = await started;
+    expect(response.status(),await response.text()).toBe(200);
+    expect(response.request().postDataJSON()).toMatchObject({collectionId:blueId,collectionSurface:'skills',questionCount:1});
+    await expect(page.getByText('سؤال تجريبي',{exact:true})).toBeVisible();
+    console.log('genuine bank browser: stale training bank cleared explicitly, exact skills-visible blue bank actual question opened');
+  } finally {
+    await adminContext.close();
+  }
+});
+
+test('course bank actual canonical Blue assessment reuse', async ({page,browser}) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_COURSE_PROGRESS !== '1' || process.env.PREPARED_COURSE_BANK_REUSE !== '1','isolated course bank fixture only');
+  const pathId='00000000-0000-4000-8000-000000000003',subjectId='00000000-0000-4000-8000-000000000004';
+  const questionId='00000000-0000-0000-0000-000000000005',courseId='00000000-0000-0000-0000-000000000031',lessonId='00000000-0000-0000-0000-000000000033';
+  const destination='/learning/courses/'+courseId+'?lesson='+lessonId;
+  const title='اختبار الدورة من البنك الأزرق';
+  const adminContext=await browser.newContext();
+  try {
+    const admin=await adminContext.newPage();
+    await admin.goto('/login',{waitUntil:'domcontentloaded'});
+    await admin.locator('#smart-login-input').fill(process.env.PREPARED_ADMIN_EMAIL!);
+    await admin.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+    const logged=admin.waitForResponse(r=>r.url().endsWith('/auth/login')&&r.request().method()==='POST');
+    await admin.locator('#smart-login-submit').click();
+    expect((await logged).status()).toBe(200);
+    const headers={'X-CSRF-Token':(await (await admin.request.get('/api/v1/auth/csrf')).json()).csrfToken};
+    const bank=await admin.request.post('/api/v1/questions/collections',{headers,data:{pathId,subjectId,name:'البنك الأزرق للدورة التجريبية',color:'blue',showPractice:true,showSkills:true,showExams:true,showMocks:false}});
+    expect(bank.status(),await bank.text()).toBe(200);
+    const bankId=(await bank.json()).item.id;
+    const membership=await admin.request.post('/api/v1/questions/collections/'+bankId+'/members',{headers,data:{questionIds:[questionId],operation:'add'}});
+    expect(membership.status(),await membership.text()).toBe(200);
+    expect((await membership.json()).changed).toBe(1);
+    const created=await admin.request.post('/api/v1/assessments',{headers,data:{code:'LIVE-COURSE-BLUE-BANK',ownerType:'platform',isVisible:true,version:{title,pathId,subjectId,kind:'normal',normalMode:'exam',accessType:'free',optionLayout:'auto',passingScore:50,maxAttempts:5,showResultsReport:true,showAnswers:true,allowQuestionReview:true,presentation:{questionBankCollectionIds:[bankId]}},questions:[{questionId,questionVersion:1,sortOrder:1,points:1}]}});
+    expect(created.status(),await created.text()).toBe(201);
+    let assessment=(await created.json()).assessment;
+    for(const status of ['pending_review','approved']){
+      const wf=await admin.request.post('/api/v1/assessments/'+assessment.id+'/workflow',{headers,data:{expectedRevision:assessment.revision,status,reviewerNotes:''}});
+      expect(wf.status(),await wf.text()).toBe(200);
+      assessment=(await wf.json()).assessment;
+    }
+    const publication=await admin.request.post('/api/v1/assessments/'+assessment.id+'/publication',{headers,data:{expectedRevision:assessment.revision,published:true}});
+    expect(publication.status(),await publication.text()).toBe(200);
+    const published=(await publication.json()).assessment;
+    expect(published.publishedVersion).toBe(1);
+    const placement=await admin.request.post('/api/v1/assessments/'+assessment.id+'/placements',{headers,data:{expectedPublishedVersion:published.publishedVersion,pathId,subjectId,slot:'course',courseId,lessonId,accessType:'free',isVisible:true}});
+    expect(placement.status(),await placement.text()).toBe(201);
+    const placementId=(await placement.json()).placement.id;
+    await learnerGridLogin(page);
+    await page.goto(destination,{waitUntil:'domcontentloaded'});
+    await expect(page.getByText('محتوى الدرس الأول')).toBeVisible();
+    const card=page.getByRole('article').filter({has:page.getByRole('heading',{name:title,exact:true})});
+    await expect(card).toBeVisible();
+    const started=page.waitForResponse(r=>r.url().endsWith('/assessment-placements/'+placementId+'/start')&&r.request().method()==='POST');
+    await card.getByRole('button',{name:'بدء الاختبار',exact:true}).click();
+    const response=await started;
+    expect([200,201]).toContain(response.status());
+    const attempt=(await response.json()).attempt;
+    expect(attempt.assessmentId).toBe(assessment.id);
+    expect(attempt.questions).toEqual([expect.objectContaining({id:questionId,version:1})]);
+    await expect(page.getByRole('heading',{name:'سؤال تجريبي'})).toBeVisible();
+    await expect(page.getByRole('link',{name:'العودة إلى الدرس'})).toHaveAttribute('href',destination);
+    await page.getByRole('button',{name:'أ نعم',exact:true}).click();
+    await page.getByRole('button',{name:'إنهاء الاختبار',exact:true}).click();
+    await page.getByRole('button',{name:'نعم، قم بالتسليم'}).click();
+    await expect(page.getByRole('heading',{name:'نتيجة الاختبار',exact:true})).toBeVisible();
+    await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();
+    await expect(page.getByRole('link',{name:'العودة إلى الدرس'})).toHaveAttribute('href',destination);
+    await page.getByRole('link',{name:'العودة إلى الدرس'}).click();
+    await expect(page.getByText('محتوى الدرس الأول')).toBeVisible();
+    await expect(card).toBeVisible();
+    console.log('genuine course bank browser: existing Blue canonical question v1 in published course placement, submitted and returned to original lesson');
+  } finally { await adminContext.close(); }
+});

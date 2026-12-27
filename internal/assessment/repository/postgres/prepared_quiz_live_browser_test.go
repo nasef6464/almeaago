@@ -544,7 +544,7 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	}
 	router.Mount("/api/v1/questions", questionhttp.New(questionService, auth))
 	router.Mount("/api/v1/public-assessments", assessmenthttp.NewPublicSessions(sessions))
-	if os.Getenv("PREPARED_FULL_MOCK_PROFILE") == "1" {
+	if os.Getenv("PREPARED_FULL_MOCK_PROFILE") == "1" || os.Getenv("PREPARED_BANK_FILTERS") == "1" || os.Getenv("PREPARED_FOUNDATION_BANK_FILTERS") == "1" {
 		router.Handle("/api/v1/public/mock-exams", assessmentcatalog.NewHandler(assessmentcatalog.NewService(assessmentcatalog.NewPostgres(db))))
 	}
 	router.Mount("/api/v1/taxonomy", taxonomyhttp.New(taxonomyapp.NewService(taxonomypg.New(db)), auth))
@@ -556,10 +556,23 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 		router.Mount("/api/v1/content", contenthttp.NewManagement(contentService, auth, contentapp.NewFontService(contentRepo)))
 	}
 	placementService := assessmentapp.NewPlacementService(repo, defs, contentRepo).WithCoursePlacementAuthority(contentService)
-	if os.Getenv("PREPARED_MODE_GUARD") == "1" {
+	if os.Getenv("PREPARED_MODE_GUARD") == "1" || os.Getenv("PREPARED_FOUNDATION_BANK_FILTERS") == "1" {
 		commerceRepo := commercepg.New(db, operationspg.NewAuditWriter())
 		commerceService := commerceapp.NewService(commerceRepo, contentRepo, taxonomypg.New(db), nil)
 		placementService = assessmentapp.NewPlacementServiceWithCommerce(repo, defs, contentRepo, commerceService).WithCoursePlacementAuthority(contentService)
+		if os.Getenv("PREPARED_FOUNDATION_BANK_FILTERS") == "1" {
+			var otherID string
+			if e := db.QueryRow(ctx, "SELECT id::text FROM users WHERE email='prepared-other@example.invalid'").Scan(&otherID); e != nil {
+				t.Fatal(e)
+			}
+			product, e := commerceService.CreateProduct(ctx, adminUser, commerce.ProductWrite{Code: "LIVE-FOUNDATION-BANK-PACKAGE", ProductType: commerce.ProductPackage, Name: "باقة تأسيس اختبارية", Status: commerce.ProductActive, AccessMode: commerce.AccessPaid, PriceMinor: 1000, Currency: "SAR", IsVisible: true, Package: &commerce.PackageWrite{PackageKind: commerce.PackageBundle, Items: []commerce.PackageItem{{ScopeType: commerce.ScopeSubject, SubjectID: "00000000-0000-4000-8000-000000000004", ContentType: commerce.ContentFoundation}}}})
+			if e != nil {
+				t.Fatal(e)
+			}
+			if _, e = commerceService.GrantManual(ctx, adminUser, commerce.EntitlementGrant{SubjectType: commerce.SubjectUser, UserID: otherID, ProductID: product.ID, IdempotencyKey: "foundation-bank-isolated-grant"}); e != nil {
+				t.Fatal(e)
+			}
+		}
 	}
 	packageID := ""
 	if os.Getenv("PREPARED_COURSE_PURCHASE") == "1" {
@@ -644,7 +657,11 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 			}
 		}
 	}
-	args := []string{"node_modules/@playwright/test/cli.js", "test", "prepared-quiz-live.spec.ts", "--config=tests/e2e/prepared-quiz-live.config.ts", "--project=chromium", "--workers=1"}
+	spec := "prepared-quiz-live.spec.ts"
+	if os.Getenv("PREPARED_FOUNDATION_BANK_FILTERS") == "1" {
+		spec = "foundation-bank-live.spec.ts"
+	}
+	args := []string{"node_modules/@playwright/test/cli.js", "test", spec, "--config=tests/e2e/prepared-quiz-live.config.ts", "--project=chromium", "--workers=1"}
 	if filter := os.Getenv("PREPARED_QUIZ_TEST_FILTER"); filter != "" {
 		args = append(args, "--grep", filter)
 	}
@@ -655,11 +672,23 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 		webPort = "4268"
 	}
 	command.Env = append(os.Environ(), "CI=1", "PREPARED_QUIZ_LIVE=1", "E2E_WEB_PORT="+webPort, "E2E_API_TARGET="+server.URL, "PREPARED_ASSESSMENT_ID="+created.ID, "PREPARED_PACKAGE_ID="+packageID, "PREPARED_MOCK_ID="+mock.ID, "PREPARED_PUBLIC_CODE="+publicCode, "PREPARED_PASSWORD="+password, "PREPARED_ADMIN_EMAIL=prepared-admin@example.invalid", "PREPARED_OWNER_EMAIL=prepared-owner@example.invalid", "PREPARED_OTHER_EMAIL=prepared-other@example.invalid")
+	var courseBankQuestionCount int
+	if os.Getenv("PREPARED_COURSE_BANK_REUSE") == "1" {
+		if e := db.QueryRow(ctx, "SELECT count(*)::int FROM questions").Scan(&courseBankQuestionCount); e != nil {
+			t.Fatal(e)
+		}
+	}
 	output, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("prepared live browser: %v\n%s", err, output)
 	}
 	t.Logf("prepared live browser: %s", output)
+	if os.Getenv("PREPARED_COURSE_BANK_REUSE") == "1" {
+		verifyCourseBankReuse(t, ctx, db, courseBankQuestionCount)
+	}
+	if os.Getenv("PREPARED_FOUNDATION_BANK_FILTERS") == "1" {
+		verifyFoundationBankMigrationRoundTrip(t, ctx, db)
+	}
 	if os.Getenv("PREPARED_QUESTION_NOTES") == "1" && os.Getenv("PREPARED_QUESTION_NOTES_BASELINE") != "1" {
 		const qid = "00000000-0000-0000-0000-000000000005"
 		var count, version, unchangedScores int

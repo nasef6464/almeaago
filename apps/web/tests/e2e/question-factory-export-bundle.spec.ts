@@ -77,7 +77,7 @@ test('admin downloads a complete AI export ZIP with real taxonomy, schema and a 
   expect([...entries.keys()].every((name)=>name.startsWith('almeaa-question-factory-tah-mth/'))).toBe(true);
   expect([...entries.keys()].some((name)=>name.includes('..'))).toBe(false);
   const paths=[...entries.keys()].map((name)=>name.split('/').slice(1).join('/'));
-  expect(paths).toEqual(expect.arrayContaining(['manifest.json','AGENTS.md','README_AR.md','taxonomy.json','skills-guide.json','questions.schema.json','questions.template.json','examples.json','rendering-rules.json','validate-package.mjs','question-factory-kit.json']));
+  expect(paths).toEqual(expect.arrayContaining(['manifest.json','AGENTS.md','README_AR.md','taxonomy.json','skills-guide.json','questions.schema.json','questions.template.json','examples.json','rendering-rules.json','validate-package.mjs','local-agent.mjs','question-factory-kit.json']));
   const text=(path:string)=>entries.get('almeaa-question-factory-tah-mth/'+path)!.toString('utf8');
   const manifest=JSON.parse(text('manifest.json')) as {bundleFormat:string;rootDirectory:string;taxonomySnapshot:string;files:Array<{path:string;bytes:number}>;limits:{maxItemsPerPackage:number}};
   expect(manifest.bundleFormat).toBe('almeaa-question-factory-export-bundle/v1');
@@ -101,6 +101,9 @@ test('admin downloads a complete AI export ZIP with real taxonomy, schema and a 
   expect(examples.examples[0].package.items).toHaveLength(2);
   expect(JSON.parse(text('rendering-rules.json')).forbiddenItemKeys).toEqual(expect.arrayContaining(['imageHash','pdfPageIndex','owner','workflowStatus']));
   expect(text('validate-package.mjs')).toContain('export function validatePackage');
+  expect(text('local-agent.mjs')).toContain('export function validatePackage');
+  expect(text('README_AR.md')).toContain('--offline');
+  await expect(page.getByText('التأليف المحلي بدون اشتراك إضافي (اختياري)')).toBeVisible();
   expect(JSON.parse(text('question-factory-kit.json')).schemaVersion).toBe('almeaa-question-factory-kit/v2');
 
   const dir=await mkdtemp(join(tmpdir(),'almeaa-export-'));

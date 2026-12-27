@@ -37,7 +37,10 @@ export function readSavedImportDraft(
     const raw = storage.getItem(draftStorageKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SavedImportDraft;
-    if (parsed && typeof parsed.text === 'string' && (parsed.text.trim() !== '[]' || parsed.batchId)) {
+    const hasPdfResume = /^[a-f0-9]{64}$/i.test(parsed?.sourcePdfSha256 || '')
+      && Number.isInteger(parsed?.pdfPageCount) && (parsed.pdfPageCount ?? 0) >= 1 && (parsed.pdfPageCount ?? 0) <= 200
+      && Number.isInteger(parsed.pdfPage) && parsed.pdfPage >= 1 && parsed.pdfPage <= (parsed.pdfPageCount ?? 0);
+    if (parsed && typeof parsed.text === 'string' && (parsed.text.trim() !== '[]' || parsed.batchId || hasPdfResume)) {
       return parsed;
     }
     return null;

@@ -81,7 +81,7 @@ export function QuestionFactoryExportPanel({
           تصدير حزمة المصنع
         </h2>
         <p className="mt-2 text-sm leading-7 text-slate-600">
-          نزّل الحزمة الكاملة للاستخدام مع وكيل تأليف خارجي. الحزمة لا تنشر شيئًا، وأي أسئلة تعود تمر عبر التحقق ثم pending_review واعتماد بشري.
+          نزّل الحزمة الكاملة للتأليف الخارجي أو المحلي الاختياري على جهازك. الحزمة لا تنشر شيئًا، وأي أسئلة تعود تمر عبر التحقق ثم pending_review واعتماد بشري.
         </p>
       </header>
 
@@ -101,7 +101,9 @@ export function QuestionFactoryExportPanel({
       </dl>
 
       <div className="mt-3 rounded-2xl border border-emerald-100 bg-white p-3 text-xs leading-6 text-slate-600">
-        <p className="font-black text-slate-800">ZIP يتضمّن: manifest.json، AGENTS.md، README_AR.md، taxonomy.json، skills-guide.json، questions.schema.json، questions.template.json، examples.json، rendering-rules.json، validate-package.mjs، question-factory-kit.json.</p>
+        <p className="font-black text-slate-800">ZIP يتضمّن: manifest.json، AGENTS.md، README_AR.md، taxonomy.json، skills-guide.json، questions.schema.json، questions.template.json، examples.json، rendering-rules.json، validate-package.mjs، local-agent.mjs، question-factory-kit.json.</p>
+        <p className="mt-2 font-black text-slate-800">التأليف المحلي بدون اشتراك إضافي (اختياري)</p>
+        <p className="mt-1">إذا كان لديك Node.js ونموذج Ollama مثبت ومحمّل مسبقًا، اتبع خطوات README_AR.md داخل ZIP بعد فصل الإنترنت عن جهاز النموذج. لا ينزّل المشغّل نموذجًا ولا يرفع الأسئلة تلقائيًا. استورد الملف الناتج هنا بعد فحصه بشريًا.</p>
         <p className="mt-1">يُعاد التحقق من نطاق التصنيف المصرح عبر تصنيف الأدمن عند الضغط، ولا تُجلب بيانات إضافية عند فتح البنك.</p>
       </div>
 

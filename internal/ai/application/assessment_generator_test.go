@@ -2,7 +2,10 @@ package application
 
 import (
 	"context"
+	"github.com/nasef6464/almeaago/internal/ai/credential"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	ai "github.com/nasef6464/almeaago/internal/ai/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
@@ -138,5 +141,144 @@ func TestGenerateAssessment_TrainerOutOfScopeDenied(t *testing.T) {
 		PromptText: "x", PathID: generatorTestPathID, SubjectID: generatorTestSubjectID,
 	}); err != ErrForbidden {
 		t.Fatalf("expected ErrForbidden outside trainer scope, got %v", err)
+	}
+}
+
+func TestGenerateAssessmentRejectsInvalidAnswerInsteadOfGuessing(t *testing.T) {
+	for _, raw := range []string{
+		`[{"text":"q","options":["1","2","3","4"],"correctAnswer":8}]`,
+		`[{"text":"q","options":["1","2","3","4"]}]`,
+		`[{"text":"q","options":["1","2","3","4"],"correctAnswer":null}]`,
+	} {
+		repo := &repoStub{settings: []ai.ProviderSetting{{Provider: ai.ProviderGemini, Enabled: true, Model: "m"}}}
+		client := &mockMultimodalClient{result: ai.ProviderCallResult{Text: raw, Model: "m"}}
+		svc := NewService(repo, nil, nil, client, Config{})
+		result, err := svc.GenerateAssessment(context.Background(), identity.User{ID: "admin", Roles: []identity.Role{identity.RoleAdmin}}, ai.GenerateAssessmentInput{PromptText: "generate"})
+		if err == nil || len(result.Questions) != 0 {
+			t.Fatalf("invented answer from %s: %+v, %v", raw, result, err)
+		}
+	}
+}
+
+type countedGenerator struct {
+	mockMultimodalClient
+	calls atomic.Int32
+}
+
+func (p *countedGenerator) CallMultimodal(ctx context.Context, setting ai.ProviderSetting, prompt string, media *ai.ChatImageData, jsonResponse bool) (ai.ProviderCallResult, error) {
+	p.calls.Add(1)
+	return p.mockMultimodalClient.CallMultimodal(ctx, setting, prompt, media, jsonResponse)
+}
+func TestGenerateAssessmentIdenticalRetryDoesNotDispatchAgain(t *testing.T) {
+	repo := &repoStub{settings: []ai.ProviderSetting{{Provider: ai.ProviderGemini, Enabled: true, Model: "m"}}}
+	client := &countedGenerator{mockMultimodalClient: mockMultimodalClient{result: ai.ProviderCallResult{Text: `[{"text":"q","options":["1","2","3","4"],"correctAnswer":0}]`, Model: "m"}}}
+	user := identity.User{ID: "admin", Roles: []identity.Role{identity.RoleAdmin}}
+	input := ai.GenerateAssessmentInput{PromptText: "same generation"}
+	for i := 0; i < 2; i++ {
+		svc := NewService(repo, nil, nil, client, Config{})
+		out, err := svc.GenerateAssessment(context.Background(), user, input)
+		if err != nil || len(out.Questions) != 1 {
+			t.Fatalf("retry %d: %+v %v", i, out, err)
+		}
+	}
+	if n := client.calls.Load(); n != 1 {
+		t.Fatalf("expected one provider dispatch across service instances, got %d", n)
+	}
+}
+
+func TestGenerateAssessmentExhaustedBudgetDoesNotDispatch(t *testing.T) {
+	repo := &repoStub{settings: []ai.ProviderSetting{{Provider: ai.ProviderGemini, Enabled: true, Model: "m"}}, dailyGlobal: ai.DailyUsage{RequestCount: 1}}
+	client := &countedGenerator{mockMultimodalClient: mockMultimodalClient{result: ai.ProviderCallResult{Text: `[{"text":"q","options":["1","2","3","4"],"correctAnswer":0}]`, Model: "m"}}}
+	svc := NewService(repo, nil, nil, client, Config{GlobalDailyLimit: 1})
+	_, err := svc.GenerateAssessment(context.Background(), identity.User{ID: "admin", Roles: []identity.Role{identity.RoleAdmin}}, ai.GenerateAssessmentInput{PromptText: "different generation"})
+	if err == nil || client.calls.Load() != 0 {
+		t.Fatalf("budget exhausted: dispatches=%d err=%v", client.calls.Load(), err)
+	}
+}
+
+func (r *repoStub) FindGeneration(_ context.Context, req ai.GenerationRequest, _ time.Time) (ai.GenerationRecord, error) {
+	record, ok := r.generationRecords[req.ActorID+":"+req.Key]
+	if !ok {
+		return record, ai.ErrNotFound
+	}
+	return record, nil
+}
+func (r *repoStub) ReserveGeneration(_ context.Context, req ai.GenerationReservation) (bool, ai.GenerationRecord, error) {
+	if r.dailyGlobal.RequestCount >= req.GlobalLimit {
+		return false, ai.GenerationRecord{}, ai.ErrGenerationBudget
+	}
+	if r.generationRecords == nil {
+		r.generationRecords = make(map[string]ai.GenerationRecord)
+	}
+	r.dailyGlobal.RequestCount++
+	r.generationRecords[req.ActorID+":"+req.Key] = ai.GenerationRecord{Fingerprint: req.Fingerprint, Status: "dispatched"}
+	return true, ai.GenerationRecord{}, nil
+}
+func (r *repoStub) FinishGeneration(_ context.Context, finish ai.GenerationFinish) error {
+	r.generationRecords[finish.ActorID+":"+finish.Key] = ai.GenerationRecord{Fingerprint: finish.Fingerprint, Status: finish.Status, Result: finish.Result}
+	return nil
+}
+
+func TestGenerateAssessmentLocalProviderMustNotDiscardAttachment(t *testing.T) {
+	for _, provider := range []ai.Provider{ai.ProviderOllama, ai.ProviderLMStudio} {
+		repo := &repoStub{settings: []ai.ProviderSetting{{Provider: provider, Enabled: true, Model: "local"}}}
+		p := &countedGenerator{mockMultimodalClient: mockMultimodalClient{result: ai.ProviderCallResult{Text: `[{"text":"q","options":["1","2","3","4"],"correctAnswer":2}]`, Model: "local"}}}
+		svc := NewService(repo, nil, nil, p, Config{})
+		actor := identity.User{ID: "admin", Roles: []identity.Role{identity.RoleAdmin}}
+		_, err := svc.GenerateAssessment(context.Background(), actor, ai.GenerateAssessmentInput{PromptText: "Extract actual PDF", Media: &ai.ChatImageData{Data: "YWJj", MimeType: "application/pdf"}})
+		if err != ErrGenerationAttachment || p.calls.Load() != 0 || repo.dailyGlobal.RequestCount != 0 {
+			t.Fatalf("%s discarded attachment: calls=%d reservations=%d err=%v", provider, p.calls.Load(), repo.dailyGlobal.RequestCount, err)
+		}
+		if _, err = svc.GenerateAssessment(context.Background(), actor, ai.GenerateAssessmentInput{PromptText: "Text only"}); err != nil || p.calls.Load() != 1 {
+			t.Fatalf("%s text-only regression: %v", provider, err)
+		}
+	}
+}
+
+func TestGenerationFingerprintUsesExactAttachmentBytesAndScope(t *testing.T) {
+	input := ai.GenerateAssessmentInput{RequestID: "media", PathID: "P", SubjectID: "S", Media: &ai.ChatImageData{Data: "YWJj", MimeType: "application/pdf"}}
+	original, err := assessmentGenerationIdentity("a", input, "prompt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := input
+	same.Media = &ai.ChatImageData{Data: "YWJj\n", MimeType: "application/pdf"}
+	retry, err := assessmentGenerationIdentity("a", same, "prompt")
+	if err != nil || retry.Fingerprint != original.Fingerprint {
+		t.Fatalf("same media bytes: %+v %v", retry, err)
+	}
+	changed := input
+	changed.Media = &ai.ChatImageData{Data: "YWJk", MimeType: "application/pdf"}
+	different, err := assessmentGenerationIdentity("a", changed, "prompt")
+	if err != nil || different.Fingerprint == original.Fingerprint {
+		t.Fatalf("changed media: %+v %v", different, err)
+	}
+	changed = input
+	changed.SubjectID = "other"
+	different, err = assessmentGenerationIdentity("a", changed, "prompt")
+	if err != nil || different.Fingerprint == original.Fingerprint {
+		t.Fatalf("changed scope: %+v %v", different, err)
+	}
+}
+
+func TestGenerateAssessmentBusyCredentialNeverDispatches(t *testing.T) {
+	repo := &repoStub{settings: []ai.ProviderSetting{{Provider: ai.ProviderGemini, Enabled: true, Model: "m"}}}
+	p := &countedGenerator{mockMultimodalClient: mockMultimodalClient{result: ai.ProviderCallResult{Text: `[{"text":"q","options":["1","2","3","4"],"correctAnswer":2}]`, Model: "m"}}}
+	cred := &credStoreStub{rows: []ai.ProviderCredential{{ID: "busy", Provider: ai.ProviderGemini, Enabled: true}}, active: map[string]bool{"busy": true}}
+	box, err := credential.NewBox("ZWNkY2I2N2U5ODM2ODc1NWJiNGQwNzllYTQxN2RjMDY=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(repo, nil, nil, p, Config{})
+	svc.WithProviderCredentials(cred, box)
+	actor := identity.User{ID: "admin", Roles: []identity.Role{identity.RoleAdmin}}
+	input := ai.GenerateAssessmentInput{RequestID: "busy-intent", PromptText: "busy"}
+	for i := 0; i < 2; i++ {
+		if _, err = svc.GenerateAssessment(context.Background(), actor, input); err != ErrGenerationBusy {
+			t.Fatalf("busy claim classification: %v", err)
+		}
+	}
+	if p.calls.Load() != 0 {
+		t.Fatal("busy credential dispatched")
 	}
 }
