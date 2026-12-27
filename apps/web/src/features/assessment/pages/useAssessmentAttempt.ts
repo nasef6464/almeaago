@@ -7,6 +7,9 @@ import { returnPathLabel, safeReturnPath } from '../navigation/returnPath';
 import { readSavedAttempts, removeAttemptBookmark, saveAttemptBookmark } from '../navigation/savedAttempts';
 import { useQuestionActiveTime } from '../useQuestionActiveTime';
 import { attemptStorageKey, recoverLockedPracticeAttempt, resolveQuestionImageUrl } from './attemptHelpers';
+import { useAttemptStartKey } from './useAttemptStartKey';
+import { finishAttemptHandler } from './attemptCompletion';
+import { attemptProgress } from './attemptProgress';
 
 export function useAssessmentAttempt() {
   const { assessmentId = '', attemptId = '' } = useParams();
@@ -18,6 +21,14 @@ export function useAssessmentAttempt() {
 
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const finishRef = useRef<(completedAttempt: Attempt, completedResult: Result) => void>(() => {});
+  const startKey = useAttemptStartKey(user?.id || '', assessmentId, (completedAttempt, completedResult) =>
+    finishRef.current(completedAttempt, completedResult));
+  // Only the direct start route may spend this tab's assessment-start key.
+  const finishAttempt = finishAttemptHandler({ navigate, setResult, returnTo,
+    clearStartKey: (finishedAssessmentId) => { if (!attemptId) startKey.clear(finishedAssessmentId); } });
+  finishRef.current = finishAttempt;
+  const finalizeExpired = async () => { if (startKey.expired && !busy) await startKey.recoverExpired(startKey.expired, await getCsrfToken()); };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [index, setIndex] = useState(0);
@@ -47,6 +58,7 @@ export function useAssessmentAttempt() {
     let active = true;
     setAttempt(null);
     setResult(null);
+    startKey.reset();
     setIndex(0);
     setDraftChoice(null);
     setShowConfirmSection(false);
@@ -93,10 +105,14 @@ export function useAssessmentAttempt() {
           if (!active) return;
           const response = await attemptClient.start(
             assessmentId,
-            attemptStorageKey('assessment-start', `${user.id}:${assessmentId}`),
+            startKey.key(),
             csrf,
           );
-          if (active) setAttempt(response.attempt);
+          if (!active) return;
+          // A start that still resolves to a finished attempt must not open the runner.
+          const resolution = startKey.settle(response.attempt);
+          if (resolution === 'live') setAttempt(response.attempt);
+          else if (resolution === 'expired') await startKey.recoverExpired(response.attempt, csrf);
         }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'تعذر فتح الاختبار');
@@ -108,7 +124,7 @@ export function useAssessmentAttempt() {
     return () => {
       active = false;
     };
-  }, [assessmentId, attemptId, loading, returnTo, user?.id]);
+  }, [assessmentId, attemptId, loading, returnTo, user?.id, startKey.restartToken]);
 
   const { secondsLeft, sectionSecondsLeft, elapsedSeconds } = useAttemptTimers({
     attempt, result, busy, actionRef, draftChoice, setDraftChoice, submit,
@@ -139,15 +155,7 @@ export function useAssessmentAttempt() {
   const hasImage = Boolean(resolvedImageUrl || question?.imageAssetId);
   const imageEmbeddedOptions = question?.optionsEmbeddedInImage === true; // only legacy clipped questions hide written content
 
-  const answeredCount = Array.from(answers.values()).filter(
-    (a) => a.selectedOptionIndex != null || Boolean(a.textAnswer?.trim()),
-  ).length;
-  const totalQuestions = attempt?.totalQuestions ?? attempt?.questions?.length ?? 0;
-  const unansweredCount = Math.max(0, totalQuestions - answeredCount);
-  const markedForReviewCount = useMemo(
-    () => Array.from(answers.values()).filter((a) => a.markedForReview).length,
-    [answers],
-  );
+  const { answeredCount, unansweredCount, markedForReviewCount } = attemptProgress(attempt, answers);
 
   const isSaving = savingAnswer || busy || draftChoice?.attemptId === attempt?.id;
 
@@ -342,17 +350,6 @@ export function useAssessmentAttempt() {
     }
   }
 
-  function finishAttempt(completedAttempt: Attempt, completedResult: Result) {
-    if (completedAttempt.showResultsReport === true) {
-      const resultPath = `/assessment-results/${encodeURIComponent(completedResult.attemptId)}`;
-      navigate(returnTo ? `${resultPath}?${new URLSearchParams({ returnTo })}` : resultPath, { replace: true });
-    } else if (completedAttempt.showResultsReport === false && returnTo) {
-      navigate(returnTo, { replace: true });
-    } else {
-      setResult(completedResult);
-    }
-  }
-
   async function submit() {
     if (!attempt || busy || actionRef.current || draftChoice?.attemptId === attempt.id) return;
     const actionScope = scopeKey;
@@ -461,6 +458,8 @@ export function useAssessmentAttempt() {
     returnLabel,
     attempt,
     result,
+    finishedReplay: startKey.finishedReplay, startNewAttempt: startKey.restart,
+    expiredReplay: startKey.expired, expiredBusy: startKey.recovering, expiredError: startKey.recoveryError, finalizeExpired,
     busy,
     error,
     index,
