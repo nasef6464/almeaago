@@ -35,13 +35,21 @@ type PreparedQuizGroupMember struct {
 	Email string `json:"email"`
 }
 
+// PreparedQuizCard is the learner-facing card for an eligible prepared quiz.
+// AttemptCount/MaxAttempts/CanStart mirror the direct-start guard so the list
+// never offers a Start that the start endpoint would answer with 409, and
+// InProgressAttemptID lets the learner resume instead of starting again.
 type PreparedQuizCard struct {
-	ID            string     `json:"id"`
-	Title         string     `json:"title"`
-	SubjectName   string     `json:"subjectName"`
-	Mode          string     `json:"mode"`
-	QuestionCount int        `json:"questionCount"`
-	DueExclusive  *time.Time `json:"dueExclusive,omitempty"`
+	ID                  string     `json:"id"`
+	Title               string     `json:"title"`
+	SubjectName         string     `json:"subjectName"`
+	Mode                string     `json:"mode"`
+	QuestionCount       int        `json:"questionCount"`
+	DueExclusive        *time.Time `json:"dueExclusive,omitempty"`
+	AttemptCount        int        `json:"attemptCount"`
+	MaxAttempts         int        `json:"maxAttempts"`
+	CanStart            bool       `json:"canStart"`
+	InProgressAttemptID string     `json:"inProgressAttemptId,omitempty"`
 }
 
 // PreparedQuizDeadline converts the legacy date-only due date into the first

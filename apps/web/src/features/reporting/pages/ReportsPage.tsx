@@ -1,5 +1,5 @@
 import{ArrowRight,BarChart3,CalendarDays,CheckCircle2,Compass,Download,Eye,FileText,Loader2,Map as MapIcon,RefreshCcw,Sparkles,Target,Users,X}from'lucide-react';
-import{useEffect,useMemo,useState}from'react';
+import{useEffect,useMemo,useRef,useState}from'react';
 import{Link,useSearchParams}from'react-router-dom';
 
 import{useAuth}from'../../auth/state/AuthProvider';
@@ -14,6 +14,7 @@ import{ReportPrintPreviewModal}from'../components/ReportPrintPreviewModal';
 import{StudentSelectedSkillPanel}from'../student/StudentSelectedSkillPanel';
 import type{StudentAggregatedSkill}from'../student/studentReportTypes';
 
+const EMPTY_SKILL_ROWS:SkillProgress[]=[];
 function score(value:number){return `${Math.round(value)}%`}
 function download(blob:Blob,name:string){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)}
 
@@ -30,20 +31,21 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
  const[classId,setClassId]=useState('');
  const[dateFrom,setDateFrom]=useState('');
  const[dateTo,setDateTo]=useState('');
- const[overview,setOverview]=useState<ReportingOverview|null>(null);
- const[results,setResults]=useState<ReportingResultPage|null>(null);
- const[busy,setBusy]=useState(true);
+ const[customPeriod,setCustomPeriod]=useState(false);
+ const dateFromRef=useRef<HTMLInputElement>(null);
+ const[reportRead,setReportRead]=useState<{key:string;overview:ReportingOverview|null;results:ReportingResultPage|null;busy:boolean;error:string}>({key:'',overview:null,results:null,busy:false,error:''});
  const[exporting,setExporting]=useState(false);
  const[error,setError]=useState('');
  const[reload,setReload]=useState(0);
  const[taxonomy,setTaxonomy]=useState<TaxonomyCore>({paths:[],subjects:[]});
- const[pathId,setPathId]=useState(()=>searchParams.get('pathId')||'');
- const[subjectId,setSubjectId]=useState(()=>searchParams.get('subjectId')||'');
- const[selectedSkillId,setSelectedSkillId]=useState(()=>searchParams.get('skillId')||'');
- const[taxonomyLoaded,setTaxonomyLoaded]=useState(false);
- const[skillProgressRows,setSkillProgressRows]=useState<SkillProgress[]>([]);
- const[readiness,setReadiness]=useState<MasteryReadiness|null>(null);
- const[goals,setGoals]=useState<MasteryGoal[]>([]);
+ const pathId=searchParams.get('pathId')||'';
+ const subjectId=searchParams.get('subjectId')||'';
+ const selectedSkillId=searchParams.get('skillId')||'';
+ const[taxonomyActor,setTaxonomyActor]=useState('');
+ const[taxonomyError,setTaxonomyError]=useState('');
+ const[taxonomyReload,setTaxonomyReload]=useState(0);
+ const[scopeNotice,setScopeNotice]=useState('');
+ const[evidence,setEvidence]=useState<{key:string;rows:SkillProgress[];readiness:MasteryReadiness|null;goals:MasteryGoal[];error:boolean}>({key:'',rows:[],readiness:null,goals:[],error:false});
  const[skillMapOpen,setSkillMapOpen]=useState(false);
  const[printPreviewOpen,setPrintPreviewOpen]=useState(false);
 
@@ -53,18 +55,35 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
  const supported=Boolean(user&&(isAdmin||isStudent||hasSchoolRole));
  const needsSchool=Boolean(user&&!isAdmin&&!isStudent);
 
+ const taxonomyLoaded=Boolean(user?.id&&taxonomyActor===user.id);
+ const validPath=!pathId||(taxonomyLoaded&&taxonomy.paths.some(row=>row.id===pathId));
+ const validSubject=!subjectId||(taxonomyLoaded&&Boolean(pathId)&&taxonomy.subjects.some(row=>row.id===subjectId&&row.pathId===pathId));
+ const studentScopeReady=validPath&&validSubject;
+ const evidenceKey=isStudent&&studentScopeReady&&taxonomyLoaded&&pathId?JSON.stringify([user?.id,pathId,subjectId]):'';
+ const skillProgressRows=evidence.key===evidenceKey?evidence.rows:EMPTY_SKILL_ROWS;
+ const readiness=evidence.key===evidenceKey?evidence.readiness:null;
+ const goals=evidence.key===evidenceKey?evidence.goals:[];
+ const evidenceError=Boolean(evidenceKey&&evidence.key===evidenceKey&&evidence.error);
+
  const studentSubjects=useMemo(()=>taxonomy.subjects.filter(row=>!pathId||row.pathId===pathId),[pathId,taxonomy.subjects]);
 
  useEffect(()=>{
   if(authLoading||!user||!isStudent)return;
   const controller=new AbortController();
-  contentClient.taxonomyCore(controller.signal).then(data=>{setTaxonomy(data);setTaxonomyLoaded(true)}).catch(()=>{});
+  setTaxonomyError('');
+  contentClient.taxonomyCore(controller.signal).then(data=>{if(!controller.signal.aborted){setTaxonomy(data);setTaxonomyActor(user.id)}}).catch(()=>{if(!controller.signal.aborted)setTaxonomyError('تعذر تحميل المسارات والمواد. استخدم تحديث لإعادة المحاولة.')});
   return()=>controller.abort();
- },[authLoading,isStudent,user]);
+ },[authLoading,isStudent,user,taxonomyReload]);
 
  useEffect(()=>{
-  if(taxonomyLoaded&&subjectId&&!studentSubjects.some(row=>row.id===subjectId))setSubjectId('');
- },[studentSubjects,subjectId,taxonomyLoaded]);
+  if(!isStudent||!taxonomyLoaded||studentScopeReady)return;
+  const next=new URLSearchParams(searchParams);
+  if(!validPath)next.delete('pathId');
+  if(!validPath||!validSubject)next.delete('subjectId');
+  next.delete('skillId');
+  setScopeNotice('المسار أو المادة المطلوبة غير متاحة. تم إلغاء التحديد غير الصالح؛ اختر نطاق التقرير المطلوب.');
+  setSearchParams(next,{replace:true});
+ },[isStudent,searchParams,setSearchParams,studentScopeReady,taxonomyLoaded,validPath,validSubject]);
 
  useEffect(()=>{
   if(authLoading||!user||!needsSchool)return;
@@ -105,49 +124,51 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
  },[classId,dateFrom,dateTo,isAdmin,isStudent,pathId,schoolId,selectedSkillId,subjectId]);
 
  useEffect(()=>{
-  const paramSkill=searchParams.get('skillId')||'';
-  if(paramSkill!==selectedSkillId)setSelectedSkillId(paramSkill);
- },[searchParams,selectedSkillId]);
-
- useEffect(()=>{
-  if(authLoading||!user||!isStudent){
-   setSkillProgressRows([]);setReadiness(null);setGoals([]);
+  if(authLoading||!user||!isStudent||!evidenceKey){
+   setEvidence({key:'',rows:[],readiness:null,goals:[],error:false});
    return;
   }
   const controller=new AbortController();
-  const targetPath=pathId||taxonomy.paths[0]?.id||'';
-  if(!targetPath){
-   setSkillProgressRows([]);setReadiness(null);setGoals([]);
-   return;
-  }
+  setEvidence({key:'',rows:[],readiness:null,goals:[],error:false});
   Promise.allSettled([
-   learningClient.progress(targetPath,subjectId,1,50,controller.signal),
-   learningClient.readiness(targetPath,subjectId,controller.signal),
-   learningClient.goals(targetPath,subjectId,'active',1,20,controller.signal),
+   learningClient.progress(pathId,subjectId,1,50,controller.signal),
+   learningClient.readiness(pathId,subjectId,controller.signal),
+   learningClient.goals(pathId,subjectId,'active',1,20,controller.signal),
   ]).then(([progRes,readRes,goalsRes])=>{
    if(controller.signal.aborted)return;
-   setSkillProgressRows(progRes.status==='fulfilled'?progRes.value.items:[]);
-   setReadiness(readRes.status==='fulfilled'?readRes.value.readiness:null);
-   setGoals(goalsRes.status==='fulfilled'?goalsRes.value.items:[]);
+   setEvidence({key:evidenceKey,
+    rows:progRes.status==='fulfilled'?(progRes.value.items??[]):[],
+    readiness:readRes.status==='fulfilled'?readRes.value.readiness:null,
+    goals:goalsRes.status==='fulfilled'?(goalsRes.value.items??[]):[],
+    error:[progRes,readRes,goalsRes].some(result=>result.status==='rejected'),
+   });
   });
   return()=>controller.abort();
- },[authLoading,isStudent,pathId,reload,subjectId,taxonomy.paths,user]);
+ },[authLoading,evidenceKey,isStudent,pathId,reload,subjectId,user]);
+
+ const canReadReport=Boolean(!authLoading&&user&&supported&&(!needsSchool||schoolId)&&(!isStudent||studentScopeReady));
+ const reportKey=canReadReport?JSON.stringify([user?.id,isStudent,isAdmin,query,reload]):'';
+ const activeReport=reportRead.key===reportKey&&reportKey?reportRead:null;
+ const overview=activeReport?.overview??null;
+ const results=activeReport?.results??null;
+ const busy=Boolean((canReadReport&&(!activeReport||activeReport.busy))||(isStudent&&!studentScopeReady&&!taxonomyError));
+ const reportError=activeReport?.error||'';
+ const visibleError=error||reportError||(isStudent?taxonomyError:'');
 
  useEffect(()=>{
-  if(authLoading||!user||!supported||(needsSchool&&!schoolId)){
-   setOverview(null);setResults(null);setBusy(false);
-   return;
-  }
-  const controller=new AbortController();setBusy(true);setError('');
-  // Never show a previous path/subject/period (or school) as the current report
-  // while the next HTTP reads are pending or if either read fails.
-  setOverview(null);setResults(null);
+  if(!canReadReport||!reportKey)return;
+  const controller=new AbortController();
+  setError('');
+  setReportRead({key:reportKey,overview:null,results:null,busy:true,error:''});
   Promise.all([reportingClient.overview(query,controller.signal),reportingClient.results(query,1,20,controller.signal)])
-   .then(([o,r])=>{setOverview(o);setResults(r)})
-   .catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل التقارير')})
-   .finally(()=>{if(!controller.signal.aborted)setBusy(false)});
+   .then(([o,r])=>{if(!controller.signal.aborted)setReportRead({key:reportKey,overview:o,results:r,busy:false,error:''})})
+   .catch(e=>{if(!controller.signal.aborted)setReportRead({key:reportKey,overview:null,results:null,busy:false,error:e instanceof Error?e.message:'تعذر تحميل التقارير'})});
   return()=>controller.abort();
- },[authLoading,needsSchool,query,reload,schoolId,supported,user]);
+ },[canReadReport,query,reportKey]);
+ function refreshReport(){
+  if(isStudent&&taxonomyError)setTaxonomyReload(x=>x+1);
+  setReload(x=>x+1);
+ }
 
  async function exportCsv(){
   setExporting(true);setError('');
@@ -178,7 +199,9 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
     attempts: fromProgress.attempts,
     correctAttempts: Math.round((fromProgress.attempts * fromProgress.mastery) / 100),
     totalEvidence: fromProgress.evidenceCount,
-    isReliable: fromProgress.evidenceCount >= 5,
+    isReliable: fromProgress.evidenceCount >= 3,
+    topicId: fromProgress.topicId,
+    topicTitle: fromProgress.topicTitle,
     status: mappedStatus,
     pathId: fromProgress.pathId,
     subjectId: fromProgress.subjectId,
@@ -193,7 +216,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
     attempts: fromWeak.evidenceCount,
     correctAttempts: Math.round((fromWeak.evidenceCount * fromWeak.mastery) / 100),
     totalEvidence: fromWeak.evidenceCount,
-    isReliable: fromWeak.evidenceCount >= 5,
+    isReliable: fromWeak.evidenceCount >= 3,
     status: fromWeak.mastery >= 80 ? 'strong' : fromWeak.mastery >= 60 ? 'average' : 'weak',
     pathId: pathId || undefined,
     subjectId: subjectId || undefined,
@@ -208,11 +231,12 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
 
  if(isStudent){
   const now=new Date();
-  const toKey=(value:Date)=>value.toISOString().slice(0,10);
+  const toKey=(value:Date)=>`${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,'0')}-${String(value.getDate()).padStart(2,'0')}`;
   const monthStart=new Date(now.getFullYear(),now.getMonth(),1);
   const quarterStart=new Date(now.getFullYear(),now.getMonth()-2,1);
-  const activePreset=!dateFrom&&!dateTo?'all':dateFrom===toKey(monthStart)&&dateTo===toKey(now)?'month':dateFrom===toKey(quarterStart)&&dateTo===toKey(now)?'quarter':'custom';
+  const activePreset=customPeriod?'custom':!dateFrom&&!dateTo?'all':dateFrom===toKey(monthStart)&&dateTo===toKey(now)?'month':dateFrom===toKey(quarterStart)&&dateTo===toKey(now)?'quarter':'custom';
   const applyPreset=(preset:'month'|'quarter'|'all')=>{
+   setCustomPeriod(false);
    if(preset==='all'){setDateFrom('');setDateTo('');return}
    setDateFrom(toKey(preset==='month'?monthStart:quarterStart));
    setDateTo(toKey(now));
@@ -224,15 +248,22 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
     :{label:'مطمئنة',wrap:'border-emerald-100 bg-emerald-50',text:'text-emerald-700',bar:'bg-emerald-500'};
 
   const selectSkill = (nextSkillId: string) => {
-   setSelectedSkillId(nextSkillId);
    const next = new URLSearchParams(searchParams);
    if (nextSkillId) next.set('skillId', nextSkillId);
    else next.delete('skillId');
    setSearchParams(next, { replace: true });
   };
 
-  const ContainerTag = embedded ? 'div' : 'main';
+  const changeReportScope = (nextPathId: string, nextSubjectId: string) => {
+   setScopeNotice('');
+   const next = new URLSearchParams(searchParams);
+   if(nextPathId)next.set('pathId',nextPathId);else next.delete('pathId');
+   if(nextSubjectId)next.set('subjectId',nextSubjectId);else next.delete('subjectId');
+   next.delete('skillId');
+   setSearchParams(next,{replace:true});
+  };
 
+  const ContainerTag = embedded ? 'div' : 'main';
   return <ContainerTag id="reports-print-area" dir="rtl" className={`mx-auto max-w-6xl space-y-6 ${embedded ? 'p-0 w-full' : 'px-3 pb-20 pt-5 sm:px-6'}`}>
    <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
     <div className="flex items-center gap-3 sm:gap-4">
@@ -242,7 +273,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
      <div><h1 className="text-xl font-bold leading-tight text-gray-800 dark:text-white sm:text-2xl">تقارير الأداء</h1><p className="text-sm text-gray-500 dark:text-slate-400">تحليل مبسط لمستواك من نتائجك وأدلة الإتقان التي يسمح بها الخادم.</p></div>
     </div>
     <div className="flex flex-wrap gap-2 print:hidden">
-     <button type="button" onClick={()=>setReload(x=>x+1)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-slate-700 dark:text-slate-200 shadow-sm"><RefreshCcw size={15}/>تحديث</button>
+     <button type="button" onClick={refreshReport} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-slate-700 dark:text-slate-200 shadow-sm"><RefreshCcw size={15}/>تحديث</button>
      {overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-indigo-700 dark:text-indigo-300 shadow-sm"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}
      {overview?.scope.canExport?<button type="button" onClick={()=>void exportCsv()} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-100 dark:border-emerald-800 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-emerald-700 dark:text-emerald-300 shadow-sm disabled:opacity-50">{exporting?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}
     </div>
@@ -258,13 +289,13 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
       </div>
      </div>
      <div className="grid gap-2 sm:grid-cols-2 lg:min-w-[440px]">
-      <select aria-label="مسار التقرير" value={pathId} onChange={e=>{setPathId(e.target.value);setSubjectId('')}} className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm font-black text-gray-700 dark:text-slate-100"><option value="">كل المسارات</option>{taxonomy.paths.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select>
-      <select aria-label="مادة التقرير" value={subjectId} disabled={!pathId} onChange={e=>setSubjectId(e.target.value)} className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm font-black text-gray-700 dark:text-slate-100 disabled:bg-gray-50 dark:disabled:bg-slate-900/50"><option value="">كل مواد المسار</option>{studentSubjects.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select>
+      <select aria-label="مسار التقرير" disabled={!taxonomyLoaded} value={pathId} onChange={e=>changeReportScope(e.target.value,'')} className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm font-black text-gray-700 dark:text-slate-100"><option value="">كل المسارات</option>{taxonomy.paths.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select>
+      <select aria-label="مادة التقرير" value={subjectId} disabled={!taxonomyLoaded||!pathId} onChange={e=>changeReportScope(pathId,e.target.value)} className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm font-black text-gray-700 dark:text-slate-100 disabled:bg-gray-50 dark:disabled:bg-slate-900/50"><option value="">كل مواد المسار</option>{studentSubjects.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select>
      </div>
     </div>
    </section>
 
-   <GoalCoverageCard pathId={taxonomy.paths.some(path => path.id === pathId) ? pathId : undefined} learnerId={user?.id} refresh={reload} />
+   <GoalCoverageCard pathId={taxonomyLoaded&&taxonomy.paths.some(path => path.id === pathId) ? pathId : undefined} learnerId={user?.id} refresh={reload} />
 
    <section className="rounded-2xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm sm:p-5">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -273,17 +304,18 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
       <button type="button" onClick={()=>applyPreset('month')} className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${activePreset==='month'?'bg-indigo-600 text-white shadow-sm':'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>هذا الشهر</button>
       <button type="button" onClick={()=>applyPreset('quarter')} className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${activePreset==='quarter'?'bg-indigo-600 text-white shadow-sm':'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>آخر 3 أشهر</button>
       <button type="button" onClick={()=>applyPreset('all')} className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${activePreset==='all'?'bg-indigo-600 text-white shadow-sm':'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>كل الفترات</button>
-      <button type="button" onClick={()=>{}} className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${activePreset==='custom'?'bg-indigo-600 text-white shadow-sm':'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>فترة مخصصة</button>
+      <button type="button" aria-pressed={activePreset==='custom'} onClick={()=>{setCustomPeriod(true);dateFromRef.current?.focus()}} className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${activePreset==='custom'?'bg-indigo-600 text-white shadow-sm':'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>فترة مخصصة</button>
      </div>
     </div>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">
-     <label className="text-xs font-black text-gray-600 dark:text-slate-400">من<input aria-label="بداية فترة التقرير" type="date" value={dateFrom} max={dateTo||undefined} onChange={e=>setDateFrom(e.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 font-bold text-gray-800 dark:text-slate-200"/></label>
-     <label className="text-xs font-black text-gray-600 dark:text-slate-400">إلى<input aria-label="نهاية فترة التقرير" type="date" value={dateTo} min={dateFrom||undefined} onChange={e=>setDateTo(e.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 font-bold text-gray-800 dark:text-slate-200"/></label>
+     <label className="text-xs font-black text-gray-600 dark:text-slate-400">من<input ref={dateFromRef} aria-label="بداية فترة التقرير" type="date" value={dateFrom} max={dateTo||undefined} onChange={e=>{setDateFrom(e.target.value);setCustomPeriod(true)}} className="mt-1 w-full rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 font-bold text-gray-800 dark:text-slate-200"/></label>
+     <label className="text-xs font-black text-gray-600 dark:text-slate-400">إلى<input aria-label="نهاية فترة التقرير" type="date" value={dateTo} min={dateFrom||undefined} onChange={e=>{setDateTo(e.target.value);setCustomPeriod(true)}} className="mt-1 w-full rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 font-bold text-gray-800 dark:text-slate-200"/></label>
     </div>
-    {dateFrom||dateTo?<div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 px-3 py-2 text-xs font-bold text-indigo-800 dark:text-indigo-200"><span>الفترة المطبقة: {dateFrom||'البداية'} — {dateTo||'اليوم'}</span><button type="button" onClick={()=>{setDateFrom('');setDateTo('')}} className="rounded-lg bg-white dark:bg-slate-800 px-2.5 py-1 font-black">مسح الفترة</button></div>:null}
+    {dateFrom||dateTo?<div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 px-3 py-2 text-xs font-bold text-indigo-800 dark:text-indigo-200"><span>الفترة المطبقة: {dateFrom||'البداية'} — {dateTo||'اليوم'}</span><button type="button" onClick={()=>applyPreset('all')} className="rounded-lg bg-white dark:bg-slate-800 px-2.5 py-1 font-black">مسح الفترة</button></div>:null}
    </section>
 
-   {error?<div role="alert" className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/50 p-4 font-bold text-rose-700 dark:text-rose-300">{error}</div>:null}
+   {scopeNotice?<p role="status" className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900">{scopeNotice}</p>:null}
+   {visibleError?<div role="alert" className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/50 p-4 font-bold text-rose-700 dark:text-rose-300">{visibleError}</div>:null}
    {busy?<div className="flex items-center justify-center gap-2 rounded-3xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 font-bold text-gray-500 dark:text-slate-400"><Loader2 size={18} className="animate-spin"/>جاري تحميل التقرير...</div>:overview?<>
     <div className="rounded-2xl border border-indigo-100 dark:border-indigo-900/60 bg-indigo-50/80 dark:bg-indigo-950/40 p-4">
      <div className="text-xs font-black text-indigo-700 dark:text-indigo-300">قراءة سريعة للتقرير</div>
@@ -305,9 +337,11 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
        <div>
         <div className="mb-2 inline-flex rounded-full bg-slate-50 dark:bg-slate-800 px-3 py-1 text-xs font-black text-slate-500 dark:text-slate-400">حالة إتقان المهارات الحالية</div>
         <h2 className="text-xl font-black text-gray-900 dark:text-white">المهارات التي تبدأ بها</h2>
+        {evidenceError?<p role="status" className="mt-1 text-xs font-bold text-amber-700">تعذر تحميل بعض تفاصيل الإتقان الحالية. استخدم تحديث لإعادة المحاولة.</p>:null}
+        {!pathId?<p className="mt-1 text-xs font-bold text-gray-500">حدد مسارًا لعرض تفاصيل الإتقان والجاهزية الحالية.</p>:null}
         {readiness && (
          <p className="mt-1 text-xs font-bold text-indigo-700 dark:text-indigo-300">
-          الجاهزية الحالية: {readiness.reliableSkills} متقنة من {readiness.totalSkills} مهارة
+          مهارات بأدلة كافية للقياس: {readiness.reliableSkills} من {readiness.totalSkills} مهارة
           {goals.length > 0 ? ` · ${goals.length} أهداف نشطة` : ''}
          </p>
         )}
@@ -412,7 +446,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
 
  return <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-gray-50 px-3 py-5 sm:px-6"><div className="mx-auto max-w-7xl space-y-5">
   <header className="rounded-3xl bg-gradient-to-br from-indigo-700 to-slate-950 p-5 text-white shadow-lg sm:p-7">
-   <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="text-xs font-black text-indigo-200">REPORTING</div><h1 className="mt-2 text-2xl font-black sm:text-3xl">{isStudent?'تقريري':'التقارير والتحليلات'}</h1><p className="mt-2 max-w-3xl text-sm leading-7 text-indigo-100">قراءات bounded من الحقائق المملوكة للدومينات. الأرقام المعروضة لا تنشئ حالة تعليمية جديدة ولا تغيّر نتيجة أو إتقان.</p></div><div className="flex flex-wrap gap-2 print:hidden"><button type="button" onClick={()=>setReload(x=>x+1)} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-black"><RefreshCcw size={15}/>تحديث</button>{overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-sm font-black text-white hover:bg-white/20"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}{overview?.scope.canExport?<button type="button" onClick={()=>void exportCsv()} disabled={exporting} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-black text-slate-900 disabled:opacity-50">{exporting?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}</div></div>
+   <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="text-xs font-black text-indigo-200">REPORTING</div><h1 className="mt-2 text-2xl font-black sm:text-3xl">{isStudent?'تقريري':'التقارير والتحليلات'}</h1><p className="mt-2 max-w-3xl text-sm leading-7 text-indigo-100">قراءات bounded من الحقائق المملوكة للدومينات. الأرقام المعروضة لا تنشئ حالة تعليمية جديدة ولا تغيّر نتيجة أو إتقان.</p></div><div className="flex flex-wrap gap-2 print:hidden"><button type="button" onClick={refreshReport} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-black"><RefreshCcw size={15}/>تحديث</button>{overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-sm font-black text-white hover:bg-white/20"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}{overview?.scope.canExport?<button type="button" onClick={()=>void exportCsv()} disabled={exporting} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-black text-slate-900 disabled:opacity-50">{exporting?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}</div></div>
   </header>
 
   {needsSchool?<section className="grid gap-3 rounded-2xl border bg-white p-4 shadow-sm md:grid-cols-2"><label className="min-w-0 text-sm font-black text-gray-700">المدرسة<select aria-label="مدرسة التقرير" value={schoolId} onChange={e=>{setSchoolId(e.target.value);setClassId('');setError('')}} className="mt-2 w-full rounded-xl border p-2.5 font-bold"><option value="">اختر مدرسة</option>{contexts.map(row=><option key={row.schoolId} value={row.schoolId}>{row.schoolName}</option>)}</select></label><label className="min-w-0 text-sm font-black text-gray-700">الفصل<select aria-label="فصل التقرير" value={classId} disabled={!schoolId} onChange={e=>setClassId(e.target.value)} className="mt-2 w-full rounded-xl border p-2.5 font-bold disabled:bg-gray-50"><option value="">كل النطاق المسموح</option>{classes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label></section>:null}
@@ -426,8 +460,8 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
    {dateFrom||dateTo?<div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-800"><span>الفترة المطبقة: {dateFrom||'البداية'} — {dateTo||'اليوم'}</span><button type="button" onClick={()=>{setDateFrom('');setDateTo('')}} className="rounded-lg bg-white px-2.5 py-1 font-black">مسح الفترة</button></div>:null}
   </section>
 
-  {error||classesError?<div role="alert" className="rounded-2xl bg-rose-50 p-4 font-bold text-rose-700">{error||classesError}</div>:null}
-  {!busy&&!error&&needsSchool&&contextsLoaded&&!contexts.length?<div className="rounded-2xl border bg-white p-5 text-sm font-bold text-gray-600">لا توجد مدرسة أو فصول مسندة لهذا الحساب حاليًا.</div>:null}
+  {visibleError||classesError?<div role="alert" className="rounded-2xl bg-rose-50 p-4 font-bold text-rose-700">{visibleError||classesError}</div>:null}
+  {!busy&&!visibleError&&needsSchool&&contextsLoaded&&!contexts.length?<div className="rounded-2xl border bg-white p-5 text-sm font-bold text-gray-600">لا توجد مدرسة أو فصول مسندة لهذا الحساب حاليًا.</div>:null}
   {busy?<div className="flex items-center justify-center gap-2 rounded-3xl border bg-white p-12 font-bold text-gray-500"><Loader2 size={18} className="animate-spin"/>جاري تحميل التقرير...</div>:overview?<>
    <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
     <Metric icon={Users} label="الطلاب في النطاق" value={String(overview.scope.studentCount)} note={overview.scope.isTruncated?`العينة الحالية ${overview.scope.sampledStudentCount}`:'النطاق ضمن الحد'}/>

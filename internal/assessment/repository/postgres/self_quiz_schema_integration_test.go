@@ -755,6 +755,16 @@ COMMIT;`)
 	if err != nil || len(detail.Questions) != 1 || detail.Questions[0].QuestionVersion != 1 || !detail.Questions[0].Correct || detail.Questions[0].CorrectOptionIndex == nil || len(detail.Questions[0].Options) != 2 {
 		t.Fatalf("self result review: %+v %v", detail, err)
 	}
+	if err = learningpg.New(db).SetSavedReview(ctx, "00000000-0000-0000-0000-000000000001", detail.Questions[0].QuestionID, true); err != nil {
+		t.Fatal(err)
+	}
+	savedDetail, err := snapshotRepo.GetResultDetail(ctx, "00000000-0000-0000-0000-000000000001", snapshotID)
+	if err != nil || len(savedDetail.Questions) != 1 || !savedDetail.Questions[0].CanSaveForReview || !savedDetail.Questions[0].SavedForReview || savedDetail.Questions[0].QuestionVersion != 1 || savedDetail.Result.Score != 100 {
+		t.Fatalf("self review persisted state: %+v %v", savedDetail, err)
+	}
+	if err = learningpg.New(db).SetSavedReview(ctx, "00000000-0000-0000-0000-000000000001", detail.Questions[0].QuestionID, false); err != nil {
+		t.Fatal(err)
+	}
 	if subjects := detail.SubjectResults; len(subjects) != 1 || subjects[0].Total != 1 || subjects[0].Correct != 1 || subjects[0].Score != 100 {
 		t.Fatalf("self subject breakdown must count a multi-skill question once: %+v", subjects)
 	}
@@ -768,6 +778,9 @@ COMMIT;`)
 	foundSelf := false
 	for _, item := range page.Items {
 		if item.AttemptID == snapshotID {
+			if !item.AllowQuestionReview {
+				t.Fatal("self history hides review")
+			}
 			foundSelf = true
 		}
 	}

@@ -7,8 +7,9 @@ import (
 )
 
 var (
-	ErrInvalidSelfQuizInput  = errors.New("invalid self quiz input")
-	ErrSelfQuizScopeMismatch = errors.New("self quiz skill scope mismatch")
+	ErrInvalidSelfQuizInput          = errors.New("invalid self quiz input")
+	ErrSelfQuizInsufficientQuestions = errors.New("insufficient matching self quiz questions")
+	ErrSelfQuizScopeMismatch         = errors.New("self quiz skill scope mismatch")
 )
 
 // SelfQuizInput is a request contract only; it does not authorize access to
@@ -24,6 +25,7 @@ type SelfQuizInput struct {
 	Difficulty        string   `json:"difficulty,omitempty"`
 	QuestionType      string   `json:"questionType"`
 	EvidenceType      string   `json:"evidenceType"`
+	RequireExactCount bool     `json:"requireExactCount,omitempty"`
 	QuestionCount     int      `json:"questionCount"`
 	TimeLimitMinutes  int      `json:"timeLimitMinutes"`
 	StartKey          string   `json:"startKey"`
@@ -83,6 +85,9 @@ func NormalizeSelfQuizInput(input SelfQuizInput) (SelfQuizInput, error) {
 		out.EvidenceType = "assessment"
 	}
 	if out.EvidenceType != "assessment" && out.EvidenceType != "remediation" && out.EvidenceType != "recheck" && out.EvidenceType != "mastery_review" {
+		return SelfQuizInput{}, ErrInvalidSelfQuizInput
+	}
+	if out.RequireExactCount && out.EvidenceType != "remediation" {
 		return SelfQuizInput{}, ErrInvalidSelfQuizInput
 	}
 	out.SkillIDs = make([]string, 0, len(input.SkillIDs))

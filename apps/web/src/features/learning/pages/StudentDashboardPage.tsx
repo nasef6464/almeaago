@@ -8,7 +8,6 @@ import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath } from '../../content/api/content-types';
 import { lessonProgressSummaryClient } from '../api/learning-client';
 import { QiyasCalculatorModal } from '../components/QiyasCalculatorModal';
-import { ProgressBar } from '../components/ProgressBar';
 import { StudentNextActionStrip } from '../components/StudentNextActionStrip';
 import { useStudentExperience } from '../navigation';
 import { PathsTab } from './dashboard/PathsTab';
@@ -19,7 +18,6 @@ import { MockExamsTab } from './dashboard/MockExamsTab';
 import { FlashcardsTab } from './dashboard/FlashcardsTab';
 import { QATab } from './dashboard/QATab';
 import { MyRequestsTab } from './dashboard/MyRequestsTab';
-import { resolvePathProgress, type DashboardPath } from './dashboard/pathProgressProjection';
 import { StudyPlanPage } from './StudyPlanPage';
 import { ReviewLibraryPage } from './ReviewLibraryPage';
 import { AssessmentAssignmentsPage } from '../../assessment/pages/AssessmentAssignmentsPage';
@@ -306,8 +304,6 @@ export function StudentDashboardPage() {
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {overviewPaths.length > 0 ? (
                   overviewPaths.map((path) => {
-                    const pathStats = resolvePathProgress(path as DashboardPath, [], [], []);
-                    const progress = pathStats.progress;
                     return (
                       <div
                         key={path.id}
@@ -319,12 +315,10 @@ export function StudentDashboardPage() {
                             <span className="rounded-lg bg-indigo-100/70 px-2 py-0.5 text-xs font-black text-indigo-800">
                               {path.code || path.name}
                             </span>
-                            <span className="text-xs font-black text-indigo-600">{progress}%</span>
+                            <span className="text-xs font-bold text-gray-500">الإنجاز غير متاح</span>
                           </div>
                           <h4 className="text-sm font-black text-gray-900">{path.name}</h4>
-                          <div className="mt-2.5">
-                            <ProgressBar percentage={progress} color="primary" showPercentage={false} />
-                          </div>
+                          <p className="mt-2.5 text-xs text-gray-500">راجع تقدم الدورات ونتائج الاختبارات في صفحاتها.</p>
                         </div>
                         <Link
                           to={`/category/${path.id}`}

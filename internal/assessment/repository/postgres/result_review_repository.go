@@ -26,7 +26,8 @@ func (r *Repository) ListResults(ctx context.Context, student string, page, limi
 			z.passed,
 			z.time_spent_seconds,
 			z.finalized_at,
-			COALESCE(v.show_results_report,true)
+			COALESCE(v.show_results_report,true),
+			CASE WHEN x.assessment_id IS NULL THEN true ELSE COALESCE(v.allow_question_review,false) END
 		FROM assessment_results z
 		JOIN assessment_attempts x ON x.id=z.attempt_id
 		LEFT JOIN assessment_versions v
@@ -60,6 +61,7 @@ func (r *Repository) ListResults(ctx context.Context, student string, page, limi
 			&x.TimeSpentSeconds,
 			&x.FinalizedAt,
 			&x.ShowResultsReport,
+			&x.AllowQuestionReview,
 		); err != nil {
 			return out, err
 		}
@@ -105,7 +107,7 @@ func (r *Repository) GetResultDetail(ctx context.Context, student, attemptID str
 		return header.Detail, nil
 	}
 
-	questionIndex, err := r.loadResultReviewQuestions(ctx, attemptID, &header)
+	questionIndex, err := r.loadResultReviewQuestions(ctx, student, attemptID, &header)
 	if err != nil {
 		return header.Detail, err
 	}
@@ -203,7 +205,7 @@ func (r *Repository) loadResultAnalytics(ctx context.Context, student, attemptID
 	return nil
 }
 
-func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID string, header *resultDetailHeader) (map[string]int, error) {
+func (r *Repository) loadResultReviewQuestions(ctx context.Context, student, attemptID string, header *resultDetailHeader) (map[string]int, error) {
 	out := &header.Detail
 	rows, err := r.db.Query(ctx, `
 		SELECT
@@ -231,7 +233,9 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 			qv.explanation,
 			qv.hint,
 			qv.solving_strategy,
-			COALESCE(path.code,'')
+			COALESCE(path.code,''),
+			COALESCE(rc.saved_for_review,false),
+			rc.id IS NOT NULL
 		FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq
  JOIN questions q ON q.id=aq.question_id
 		JOIN assessment_versions v
@@ -244,6 +248,7 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 		LEFT JOIN assets a
 		  ON a.id=qv.image_asset_id
 		LEFT JOIN paths path ON path.id=v.path_id
+		LEFT JOIN review_cards rc ON rc.student_id=$5::uuid AND rc.question_id=aq.question_id
 		LEFT JOIN assessment_answers aa
 		  ON aa.attempt_id=$3::uuid
 		 AND aa.question_id=aq.question_id
@@ -256,7 +261,7 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 				ELSE lpad(aq.sort_order::text,12,'0')
 			END,
 			aq.question_id
-	`, out.AssessmentID, out.AssessmentVersion, attemptID, header.RandomizeQuestions)
+	`, out.AssessmentID, out.AssessmentVersion, attemptID, header.RandomizeQuestions, student)
 	if err != nil {
 		return nil, err
 	}
@@ -312,6 +317,8 @@ func scanReviewQuestion(rows pgx.Rows, showAnswers, showExplanations bool) (asse
 		&hint,
 		&solvingStrategy,
 		&q.PathCode,
+		&q.SavedForReview,
+		&q.CanSaveForReview,
 	); err != nil {
 		return assessment.ReviewQuestion{}, err
 	}

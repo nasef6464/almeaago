@@ -138,6 +138,9 @@ func TestBatchStartConcurrencyPostgres(t *testing.T) {
 			for range 4 {
 				got := <-out
 				if errors.Is(got.err, assessment.ErrConflict) {
+					if errors.Is(got.err, assessment.ErrAttemptBudgetExhausted) != (tc.name == "direct") {
+						t.Fatalf("wrong conflict classification for %s: %v", tc.name, got.err)
+					}
 					conflicts++
 					continue
 				}
@@ -165,10 +168,12 @@ func TestBatchStartConcurrencyPostgres(t *testing.T) {
 				}
 			} else if !errors.Is(err, assessment.ErrConflict) {
 				t.Fatalf("attempt cap: got %v", err)
+			} else if errors.Is(err, assessment.ErrAttemptBudgetExhausted) != (tc.name == "direct") {
+				t.Fatalf("wrong conflict classification for %s: %v", tc.name, err)
 			}
 		})
 	}
-	if _, found, err := repo.FindDirectStart(ctx, pupilA, exam, "batch:assigned:"+pupilA); found || !errors.Is(err, assessment.ErrConflict) {
+	if _, found, err := repo.FindDirectStart(ctx, pupilA, exam, "batch:assigned:"+pupilA); found || !errors.Is(err, assessment.ErrConflict) || errors.Is(err, assessment.ErrAttemptBudgetExhausted) {
 		t.Fatalf("assigned key reused on direct route: found=%v err=%v", found, err)
 	}
 }

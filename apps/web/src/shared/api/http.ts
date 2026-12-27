@@ -64,6 +64,13 @@ export function apiErrorText(body: unknown): string | undefined {
   return undefined;
 }
 
+/** Extract the machine-readable error code from the common API error envelopes. */
+export function apiErrorCode(body: unknown): string {
+  if (body === null || typeof body !== 'object') return '';
+  const envelope = body as { code?: unknown };
+  return typeof envelope.code === 'string' ? envelope.code.trim() : '';
+}
+
 /**
  * Convert raw API/server error text to a user-facing Arabic message.
  * Known transport messages are translated explicitly; unknown English text

@@ -54,7 +54,7 @@ CREATE TABLE foundation_topics(id uuid,path_id uuid,subject_id uuid,title text,i
 CREATE TABLE topic_skill_links(topic_id uuid,skill_id uuid);
 CREATE TABLE library_items(id uuid,path_id uuid,subject_id uuid,workflow_status text,is_visible bool);
 CREATE TABLE topic_library_items(topic_id uuid,library_item_id uuid);
-CREATE TABLE lessons(id uuid,path_id uuid,subject_id uuid,workflow_status text,is_visible bool,lesson_type text,video_url text,video_source text DEFAULT 'youtube');
+CREATE TABLE lessons(id uuid,path_id uuid,subject_id uuid,workflow_status text,is_visible bool,lesson_type text,video_url text,video_source text DEFAULT 'youtube',is_locked bool NOT NULL DEFAULT false);
 CREATE TABLE lesson_assets(lesson_id uuid,asset_id uuid,purpose text);
 CREATE TABLE assets(id uuid,object_key text,public_url text,mime_type text,status text);
 CREATE TABLE topic_lessons(topic_id uuid,lesson_id uuid,sort_order int);
@@ -197,6 +197,25 @@ INSERT INTO topic_skill_links VALUES ('00000000-0000-0000-0000-000000000046','00
 	if !a.FoundationTopics[0].HasLesson || a.FoundationTopics[1].HasLesson || a.FoundationTopics[2].HasLesson ||
 		!a.FoundationTopics[0].HasPractice || a.FoundationTopics[1].HasPractice || a.FoundationTopics[2].HasPractice {
 		t.Fatalf("expected only approved lessons and visible practice placements in the same topic scope: %+v", a.FoundationTopics)
+	}
+	// A visible but locked lesson still belongs in the topic's navigation list,
+	// not in a direct play shortcut which may be forbidden to this learner.
+	if _, err = db.Exec(ctx, `UPDATE lessons SET is_locked=true WHERE id='00000000-0000-0000-0000-000000000081'`); err != nil {
+		t.Fatal(err)
+	}
+	lockedFirst, err := repo.GetResultDetail(ctx, student, attempt)
+	if err != nil || lockedFirst.SkillAnalysis.Items[0].FoundationTopics[0].VideoLessonID != "00000000-0000-0000-0000-000000000084" {
+		t.Fatalf("choose the later unlocked video: %+v %v", lockedFirst.SkillAnalysis, err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE lessons SET is_locked=true WHERE id='00000000-0000-0000-0000-000000000084'`); err != nil {
+		t.Fatal(err)
+	}
+	lockedOnly, err := repo.GetResultDetail(ctx, student, attempt)
+	if err != nil || lockedOnly.SkillAnalysis.Items[0].FoundationTopics[0].VideoLessonID != "" || !lockedOnly.SkillAnalysis.Items[0].FoundationTopics[0].HasLesson {
+		t.Fatalf("locked videos retain navigation only: %+v %v", lockedOnly.SkillAnalysis, err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE lessons SET is_locked=false WHERE id IN ('00000000-0000-0000-0000-000000000081','00000000-0000-0000-0000-000000000084')`); err != nil {
+		t.Fatal(err)
 	}
 	// The second unanswered question remains in the denominator. Skill links
 	// added after the attempt are deliberately irrelevant to this projection.

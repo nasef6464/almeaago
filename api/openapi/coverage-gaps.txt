@@ -7,7 +7,6 @@ GET /api/v1/assessment-attempts/self/current
 GET /api/v1/questions/{id}/section
 POST /api/school-access/director/schools/{schoolId}/academic/assessments
 POST /api/v1/ai/chat
-POST /api/v1/assessment-attempts/self
 POST /api/v1/assessments/bulk-delete
 POST /api/v1/questions/bulk-delete
 PUT /api/v1/questions/{id}/section

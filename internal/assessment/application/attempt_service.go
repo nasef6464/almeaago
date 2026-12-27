@@ -128,7 +128,23 @@ func key(v string) string {
 	return v
 }
 
+type pinnedDirectStarter interface {
+	StartAtVersion(context.Context, string, string, string, int, bool) (assessment.Attempt, error)
+}
+
 func (s *AttemptService) Start(ctx context.Context, a identity.User, assessmentID, startKey string) (assessment.Attempt, error) {
+	return s.startDirect(ctx, a, assessmentID, startKey, 0)
+}
+func (s *AttemptService) StartPinned(ctx context.Context, a identity.User, assessmentID, startKey string, expectedVersion int) (assessment.Attempt, error) {
+	if requireStudent(a) != nil {
+		return assessment.Attempt{}, ErrForbidden
+	}
+	if expectedVersion < 1 {
+		return assessment.Attempt{}, ErrInvalidInput
+	}
+	return s.startDirect(ctx, a, assessmentID, startKey, expectedVersion)
+}
+func (s *AttemptService) startDirect(ctx context.Context, a identity.User, assessmentID, startKey string, expectedVersion int) (assessment.Attempt, error) {
 	if requireStudent(a) != nil {
 		return assessment.Attempt{}, ErrForbidden
 	}
@@ -145,6 +161,9 @@ func (s *AttemptService) Start(ctx context.Context, a identity.User, assessmentI
 		if existing.StudentID != a.ID || existing.AssessmentID != assessmentID {
 			return assessment.Attempt{}, ErrForbidden
 		}
+		if expectedVersion > 0 && existing.AssessmentVersion != expectedVersion {
+			return assessment.Attempt{}, assessment.ErrAttemptRevisionChanged
+		}
 		return existing, nil
 	}
 	scope, err := s.repo.GetPublishedAccessContext(ctx, assessmentID)
@@ -154,6 +173,19 @@ func (s *AttemptService) Start(ctx context.Context, a identity.User, assessmentI
 	allowed, _, err := s.canAccessDirectAssessment(ctx, a.ID, scope)
 	if err != nil {
 		return assessment.Attempt{}, err
+	}
+	if expectedVersion > 0 {
+		starter, ok := s.repo.(pinnedDirectStarter)
+		if !ok {
+			return assessment.Attempt{}, ErrWorkflow
+		}
+		if allowed {
+			return starter.StartAtVersion(ctx, a.ID, assessmentID, startKey, expectedVersion, false)
+		}
+		if scope.AssessmentKind == assessment.KindNormal && scope.BaseAccess == assessment.AccessPrivate {
+			return starter.StartAtVersion(ctx, a.ID, assessmentID, startKey, expectedVersion, true)
+		}
+		return assessment.Attempt{}, ErrForbidden
 	}
 	if !allowed {
 		if scope.AssessmentKind == assessment.KindNormal && scope.BaseAccess == assessment.AccessPrivate {
@@ -326,7 +358,11 @@ func (s *AttemptService) ResultDetail(ctx context.Context, a identity.User, id s
 		return assessment.ResultDetail{}, ErrInvalidInput
 	}
 	detail, err := s.repo.GetResultDetail(ctx, a.ID, id)
-	if err != nil || detail.SkillAnalysis == nil || s.access == nil {
+	if err != nil {
+		return detail, err
+	}
+	detail.CanRetryDirect = s.canRetryDirectResult(ctx, a.ID, id, detail.AssessmentID)
+	if detail.SkillAnalysis == nil || s.access == nil {
 		return detail, err
 	}
 	// The stored topic flag describes package gating, not this student's

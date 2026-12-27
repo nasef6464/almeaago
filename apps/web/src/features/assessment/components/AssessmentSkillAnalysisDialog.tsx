@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import type { ResultDetail } from '../api/attempt-client';
 import { skillDiagnosticAccuracy, skillEvidenceText } from '../resultSkillEvidence';
 import { resultFoundationPath } from '../navigation/resultFoundationPath';
+import { resultFoundationResources } from '../navigation/resultFoundationResources';
 
 type Skill = NonNullable<ResultDetail['skillAnalysis']>['items'][number];
 
@@ -55,7 +56,7 @@ export function AssessmentSkillAnalysisDialog({ detail, dialogRef }: { detail: R
             {visible.map(skill => {
               const accuracy = skillDiagnosticAccuracy(skill);
               const level = skillLevel(accuracy);
-              const topic = skill.pathId && skill.subjectId ? skill.foundationTopics?.[0] : undefined;
+              const { lesson, practice } = resultFoundationResources(skill);
               return (
                 <article key={`${scopeKey(skill)}:${skill.skillId}`} className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-3 hover:border-sky-200">
                   <div className="flex items-start justify-between gap-2.5">
@@ -76,16 +77,15 @@ export function AssessmentSkillAnalysisDialog({ detail, dialogRef }: { detail: R
                     <div className={`h-full rounded-full ${level.bar}`} style={{ width: `${Math.max(0, Math.min(100, accuracy))}%` }} />
                   </div>}
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {topic ? (
-                      <>
-                        <Link to={resultFoundationPath(skill, topic.id, 'lessons')} onClick={close} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-600 hover:text-white"><Video size={13} /> فيديو{topic.isLocked ? ' 🔒' : ''}</Link>
-                        <Link to={resultFoundationPath(skill, topic.id, 'quizzes')} onClick={close} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white"><FileText size={13} /> تدريب{topic.isLocked ? ' 🔒' : ''}</Link>
-                      </>
+                    {lesson ? (
+                      <Link to={resultFoundationPath(skill, lesson.id, 'lessons')} onClick={close} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-600 hover:text-white"><Video size={13} /> {!lesson.isLocked && lesson.videoLessonId ? 'فيديو' : 'شرح'}{lesson.isLocked ? ' 🔒' : ''}</Link>
                     ) : (
-                      <>
-                        <span aria-disabled="true" className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-2.5 py-1 text-xs text-slate-400"><Video size={13} /> فيديو</span>
-                        <span aria-disabled="true" className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-2.5 py-1 text-xs text-slate-400"><FileText size={13} /> تدريب</span>
-                      </>
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-2.5 py-1 text-xs text-slate-500">لا يوجد شرح مرتبط</span>
+                    )}
+                    {practice ? (
+                      <Link to={resultFoundationPath(skill, practice.id, 'quizzes')} onClick={close} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white"><FileText size={13} /> تدريب{practice.isLocked ? ' 🔒' : ''}</Link>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-2.5 py-1 text-xs text-slate-500">لا يوجد تدريب مرتبط</span>
                     )}
                   </div>
                 </article>

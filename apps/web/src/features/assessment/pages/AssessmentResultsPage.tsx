@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import { GoalCoverageCard } from '../../learning/components/GoalCoverageCard';
 import { StepSolutionModal } from '../../classroom/components/whiteboard/StepSolutionPlayer';
@@ -32,6 +32,7 @@ export function AssessmentResultsPage({
   hideReturnLink?: boolean;
 } = {}) {
   const vm = useAssessmentResults(resultAttemptId);
+  const navigate = useNavigate();
 
   if (vm.authLoading || vm.busy || (vm.attemptId && vm.detailContext !== vm.activeContext && !vm.error)) {
     return <div className="p-10 text-center font-black">جاري تحميل النتائج...</div>;
@@ -70,11 +71,15 @@ export function AssessmentResultsPage({
   }
 
   const shouldShowReview = !vm.detail.showResultsReport || vm.reviewOpen;
+  const finishReview = () => {
+    if (vm.detail?.showResultsReport) vm.changeReviewView(false);
+    else navigate((!hideReturnLink && vm.returnTo) || '/assessment-results');
+  };
   const analysisPaths = new Set(vm.detail.skillAnalysis?.complete ? vm.detail.skillAnalysis.items.map(skill => skill.pathId) : []);
   const coveragePath = analysisPaths.size === 1 ? analysisPaths.values().next().value : undefined;
   const retryURL =
-    !vm.returnTo && vm.detail.assessmentId
-      ? `/assessments/${encodeURIComponent(vm.detail.assessmentId)}/start`
+    vm.detail.canRetryDirect === true && vm.detail.assessmentId && vm.detail.assessmentVersion > 0
+      ? `/assessments/${encodeURIComponent(vm.detail.assessmentId)}/start?${new URLSearchParams({ expectedAssessmentVersion: String(vm.detail.assessmentVersion), retryFrom: vm.detail.result.attemptId, ...(vm.returnTo ? { returnTo: vm.returnTo } : {}) })}`
       : '';
   const resultNavigation = (
     <div className="flex flex-wrap items-center gap-3 print:hidden">
@@ -196,7 +201,7 @@ export function AssessmentResultsPage({
                 onNext={() => {
                   const nextQuestion = vm.filteredQuestions[vm.selectedIndex + 1];
                   if (nextQuestion) vm.setSelectedQuestionId(nextQuestion.questionId);
-                  else vm.changeReviewView(false);
+                  else finishReview();
                 }}
                 isLast={vm.selectedIndex === vm.filteredQuestions.length - 1}
               />
@@ -271,10 +276,10 @@ export function AssessmentResultsPage({
               )}
               <button
                 type="button"
-                onClick={() => vm.changeReviewView(false)}
+                onClick={finishReview}
                 className="w-full rounded-2xl bg-slate-900 py-3 text-xs font-black text-white"
               >
-                إنهاء المراجعة والعودة للملخص
+                {vm.detail.showResultsReport ? 'إنهاء المراجعة والعودة للملخص' : 'إنهاء المراجعة والعودة'}
               </button>
             </div>
           </aside>

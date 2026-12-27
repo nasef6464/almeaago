@@ -96,7 +96,13 @@ func (s *SelfQuizService) Start(ctx context.Context, actor identity.User, input 
 		return assessment.Attempt{}, randomErr
 	}
 	if err != nil {
+		if in.RequireExactCount && errors.Is(err, assessment.ErrNoSelfQuizQuestions) {
+			return assessment.Attempt{}, assessment.ErrSelfQuizInsufficientQuestions
+		}
 		return assessment.Attempt{}, err
+	}
+	if in.RequireExactCount && len(selected) < in.QuestionCount {
+		return assessment.Attempt{}, assessment.ErrSelfQuizInsufficientQuestions
 	}
 	if in.CollectionID != "" && len(selected) < in.QuestionCount {
 		return assessment.Attempt{}, assessment.ErrNoSelfQuizQuestions

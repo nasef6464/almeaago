@@ -255,6 +255,13 @@ INSERT INTO topic_lessons(topic_id,lesson_id,sort_order) VALUES ('00000000-0000-
 	if err != nil {
 		t.Fatal(err)
 	}
+	if os.Getenv("PREPARED_EMPTY_MAPPED_TOPIC") == "1" {
+		// A mapped topic with no approved learning resource must never become a result CTA.
+		if _, err = db.Exec(ctx, `INSERT INTO foundation_topics(id,subject_id,path_id,code,title,sort_order) VALUES ('00000000-0000-0000-0000-000000000019','00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000003','LIVE-EMPTY-TOPIC','موضوع بلا موارد',0);
+INSERT INTO topic_skill_links(topic_id,skill_id,relation_type) VALUES ('00000000-0000-0000-0000-000000000019','00000000-0000-0000-0000-000000000021','primary')`); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if os.Getenv("PREPARED_COURSE_PROGRESS") == "1" {
 		_, err = db.Exec(ctx, `
 INSERT INTO courses(id,path_id,subject_id,title,workflow_status,is_published,is_visible,owner_type) VALUES ('00000000-0000-0000-0000-000000000031','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','دورة تقدم تجريبية','approved',true,true,'platform');
@@ -334,13 +341,26 @@ INSERT INTO question_skill_links(question_id,skill_id,relation_type) SELECT id,'
 		}
 		questions = append(questions, assessment.QuestionPlacement{QuestionID: "00000000-0000-4000-8000-000000000201", QuestionVersion: 1, SortOrder: 1, Points: 1}, assessment.QuestionPlacement{QuestionID: "00000000-0000-4000-8000-000000000202", QuestionVersion: 1, SortOrder: 2, Points: 1})
 	}
+	if os.Getenv("PREPARED_RESULT_ACTION_AUDIT") == "1" {
+		_, err = db.Exec(ctx, `
+INSERT INTO skills(id,subject_id,code,name,kind) VALUES ('00000000-0000-4000-8000-000000000204','00000000-0000-4000-8000-000000000004','AUDIT-OTHER','مهارة غير مطلوبة','main'),('00000000-0000-4000-8000-000000000206','00000000-0000-4000-8000-000000000004','AUDIT-EMPTY','مهارة بلا أسئلة','main');
+INSERT INTO questions(id,question_code,path_id,subject_id,workflow_status) VALUES ('00000000-0000-4000-8000-000000000205','AUDIT-OTHER-Q','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','approved');
+INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES ('00000000-0000-4000-8000-000000000205',1,'mcq','سؤال من مهارة أخرى',0);
+INSERT INTO question_options(question_id,version,option_index,option_text) VALUES ('00000000-0000-4000-8000-000000000205',1,0,'نعم'),('00000000-0000-4000-8000-000000000205',1,1,'لا');
+INSERT INTO question_skill_links(question_id,skill_id,relation_type) VALUES ('00000000-0000-4000-8000-000000000205','00000000-0000-4000-8000-000000000204','main');`)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	auth := identityapp.NewService(identityRepo)
 	adminService := identityapp.NewAdminService(identityRepo, reportingpg.NewAdminUserDirectory(db))
 	repo := New(db, operationspg.NewAuditWriter())
 	defs := assessmentapp.NewService(repo)
+	reviewPolicy := os.Getenv("PREPARED_RESULT_REVIEW_POLICY")
 	created, err := defs.Create(ctx, adminUser, assessment.Write{
 		Code: "LIVE-PREPARED", OwnerType: assessment.OwnerPlatform, IsVisible: true,
-		Version:   assessment.Version{Title: "اختبار تجريبي جاهز", PathID: "00000000-0000-4000-8000-000000000003", SubjectID: "00000000-0000-4000-8000-000000000004", Kind: assessment.KindNormal, NormalMode: assessment.ModeExam, OptionLayout: "auto", ShowResultsReport: true, ShowAnswers: true, ShowExplanations: true, AllowQuestionReview: true, MaxAttempts: 10, PassingScore: 60, Presentation: []byte(`{}`)},
+		Version:   assessment.Version{Title: "اختبار تجريبي جاهز", PathID: "00000000-0000-4000-8000-000000000003", SubjectID: "00000000-0000-4000-8000-000000000004", Kind: assessment.KindNormal, NormalMode: assessment.ModeExam, OptionLayout: "auto", ShowResultsReport: reviewPolicy != "hidden", ShowAnswers: true, ShowExplanations: true, AllowQuestionReview: reviewPolicy != "no-review", MaxAttempts: 10, PassingScore: 60, Presentation: []byte(`{}`)},
 		Questions: questions,
 	})
 	if err != nil {
@@ -356,6 +376,12 @@ INSERT INTO question_skill_links(question_id,skill_id,relation_type) SELECT id,'
 	if err != nil {
 		t.Fatalf("publish assessment: %v", err)
 	}
+	if os.Getenv("PREPARED_RESULT_ACTION_AUDIT") == "1" {
+		if _, err = db.Exec(ctx, `UPDATE assessment_versions SET max_attempts=2 WHERE assessment_id=$1::uuid AND version=1`, created.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	if os.Getenv("PREPARED_SCHOOL_ASSIGNMENT") == "1" {
 		_, err = db.Exec(ctx, `
 INSERT INTO schools(id,code,name) VALUES ('00000000-0000-4000-8000-000000000090','LIVE-SCHOOL','مدرسة تجريبية');
@@ -458,6 +484,10 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 		t.Fatalf("publish mock: %v", err)
 	}
 	attempts := assessmentapp.NewAttemptServiceWithLearning(repo, learningapp.NewService(learningpg.New(db), nil))
+	if reviewPolicy == "missing-card" {
+		// Model a historical attempt completed before review-card projection.
+		attempts = assessmentapp.NewAttemptService(repo)
+	}
 	sessions := assessmentapp.NewSessionService(repo, defs)
 	var publicCode string
 	if os.Getenv("PREPARED_IMAGE_QUIZ") == "1" {
@@ -683,6 +713,26 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 		t.Fatalf("prepared live browser: %v\n%s", err, output)
 	}
 	t.Logf("prepared live browser: %s", output)
+	if os.Getenv("PREPARED_RESULT_ACTION_AUDIT") == "1" {
+		var selfCount, selected, requested, unrelated, direct, assigned, placed, stale, other int
+		err = db.QueryRow(ctx, `
+WITH learner AS (SELECT id FROM users WHERE email='prepared-owner@example.invalid')
+SELECT
+ (SELECT count(*) FROM assessment_attempts a,learner l WHERE a.student_id=l.id AND a.attempt_kind='self'),
+ (SELECT count(*) FROM self_quiz_questions q JOIN assessment_attempts a ON a.id=q.attempt_id JOIN learner l ON l.id=a.student_id),
+ (SELECT COALESCE(sum(s.question_count),0) FROM self_quiz_settings s JOIN assessment_attempts a ON a.id=s.attempt_id JOIN learner l ON l.id=a.student_id),
+ (SELECT count(*) FROM self_quiz_questions WHERE question_id='00000000-0000-4000-8000-000000000205'),
+ (SELECT count(*) FROM assessment_attempts a,learner l WHERE a.student_id=l.id AND a.assessment_id=$1::uuid AND a.assignment_id IS NULL AND a.session_id IS NULL AND a.placement_id IS NULL),
+ (SELECT count(*) FROM assessment_attempts a,learner l WHERE a.student_id=l.id AND a.assessment_id=$1::uuid AND a.assignment_id IS NOT NULL),
+ (SELECT count(*) FROM assessment_attempts a,learner l WHERE a.student_id=l.id AND a.assessment_id='00000000-0000-0000-0000-000000000026' AND a.placement_id IS NOT NULL),
+ (SELECT count(*) FROM assessment_attempts a WHERE a.assessment_id=$2::uuid AND a.assessment_version=2),
+ (SELECT count(*) FROM assessment_attempts a JOIN users u ON a.student_id=u.id WHERE u.email='prepared-other@example.invalid' AND a.attempt_kind='self')`, created.ID, mock.ID).Scan(&selfCount, &selected, &requested, &unrelated, &direct, &assigned, &placed, &stale, &other)
+		if err != nil || selfCount != 1 || selected != 3 || requested != 3 || unrelated != 0 || direct != 2 || assigned != 1 || placed != 1 || stale != 0 || other != 2 {
+			t.Fatalf("result persistence: %d/%d/%d/%d/%d/%d/%d/%d/%d %v", selfCount, selected, requested, unrelated, direct, assigned, placed, stale, other, err)
+		}
+		t.Log("genuine result action persistence: one exact remedial attempt, separate scopes, no stale new version and two uncertain sample identities")
+	}
+
 	if os.Getenv("PREPARED_COURSE_BANK_REUSE") == "1" {
 		verifyCourseBankReuse(t, ctx, db, courseBankQuestionCount)
 	}

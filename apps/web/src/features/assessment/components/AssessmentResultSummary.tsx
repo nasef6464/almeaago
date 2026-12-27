@@ -113,7 +113,7 @@ export function AssessmentResultSummary({ detail, navigation, full, onToggleFull
               <Eye size={17} /> {reviewCount ? `مراجعة الأسئلة (${reviewCount})` : 'المراجعة غير متاحة'}
             </button>
             {practiceURL && <Link to={practiceURL} className={`${actionClass} border-indigo-600 bg-indigo-600 text-white`}><PlusCircle size={17} /> اختبار تدريبي إضافي</Link>}
-            {retryURL && <Link to={retryURL} className={`${actionClass} border-slate-200 bg-white text-slate-700`}><RefreshCw size={16} /> إعادة الاختبار</Link>}
+            {retryURL ? <Link to={retryURL} className={`${actionClass} border-slate-200 bg-white text-slate-700`}><RefreshCw size={16} /> إعادة الاختبار</Link> : detail.assessmentId && <button type="button" disabled className={`${actionClass} border-gray-200 bg-gray-100 text-gray-500`}>إعادة الاختبار غير متاحة من هنا</button>}
             <button type="button" onClick={onMoreDetails} className={`${actionClass} border-indigo-200 bg-indigo-50 text-indigo-700`}><BarChart3 size={16} /> تفاصيل أكثر</button>
             <button type="button" onClick={onHistory} className={`${actionClass} border-slate-200 bg-white text-slate-700`}><History size={16} /> المحاولات السابقة</button>
           </div>

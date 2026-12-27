@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
+	learningpg "github.com/nasef6464/almeaago/internal/learning/repository/postgres"
 	operationspg "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
 )
 
@@ -118,6 +119,42 @@ func testPublishedPreparedAssessmentQuestionSnapshot(t *testing.T) {
 	}
 	oldCompleted := start(false, "already-completed")
 	complete(oldCompleted, 1, 0, "original explanation", "original answer")
+	// A completed historical attempt can lack a card. A card from another learner
+	// must not grant availability; only the current learner's canonical card does.
+	otherStudent := "00000000-0000-0000-0000-000000000099"
+	exec(`INSERT INTO users(id,email,name,password_hash) VALUES($1::uuid,'foreign-snapshot@example.invalid','Other','test')`, otherStudent)
+	exec(`INSERT INTO review_cards(student_id,question_id,question_version,path_id,subject_id,saved_for_review) VALUES($1::uuid,$2::uuid,1,$3::uuid,$4::uuid,true)`, otherStudent, question, path, subject)
+	checkCard := func(attempt string, available, saved bool) {
+		t.Helper()
+		detail, err := repo.GetResultDetail(ctx, student, attempt)
+		if err != nil || detail.Result.Score != 50 || len(detail.Questions) != 2 {
+			t.Fatalf("review projection: %+v %v", detail, err)
+		}
+		for _, q := range detail.Questions {
+			if q.QuestionID == question && (q.CanSaveForReview != available || q.SavedForReview != saved) {
+				t.Fatalf("wrong canonical saved state: %+v", q)
+			}
+			if q.QuestionID == otherQuestion && (q.CanSaveForReview || q.SavedForReview) {
+				t.Fatalf("unexpected card: %+v", q)
+			}
+		}
+	}
+	checkCard(oldCompleted.ID, false, false)
+	lr := learningpg.New(db)
+	if err := lr.SetSavedReview(ctx, student, question, true); err == nil {
+		t.Fatal("missing card was writable")
+	}
+	exec(`INSERT INTO review_cards(student_id,question_id,question_version,path_id,subject_id,has_mistake) VALUES($1::uuid,$2::uuid,1,$3::uuid,$4::uuid,true)`, student, question, path, subject)
+	checkCard(oldCompleted.ID, true, false)
+	if err := lr.SetSavedReview(ctx, student, question, true); err != nil {
+		t.Fatal(err)
+	}
+	checkCard(oldCompleted.ID, true, true)
+	list, err := repo.ListResults(ctx, student, 1, 20)
+	if err != nil || len(list.Items) != 1 || !list.Items[0].AllowQuestionReview {
+		t.Fatalf("history policy: %+v %v", list, err)
+	}
+
 	oldProgress := start(true, "same-placement-attempt")
 	item(oldProgress, 1, "original question")
 	// Model the normal question-bank append: freeze old taxonomy and keep the
@@ -167,6 +204,13 @@ func testPublishedPreparedAssessmentQuestionSnapshot(t *testing.T) {
 	}
 	complete(newPlaced, 2, 2, "revised explanation", "revised answer")
 	complete(oldProgress, 1, 0, "original explanation", "original answer")
+	checkCard(oldProgress.ID, true, true)
+	if err := lr.SetSavedReview(ctx, student, question, false); err != nil {
+		t.Fatal(err)
+	}
+	checkCard(oldCompleted.ID, true, false)
+	checkCard(oldProgress.ID, true, false)
+
 	checkPreparedReview(t, repo, student, oldCompleted.ID, question, 1, 0, "original explanation", "original answer")
 	for _, tc := range []struct {
 		a       assessment.Attempt

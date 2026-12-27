@@ -244,6 +244,8 @@ func writeAttemptError(w http.ResponseWriter, e error) {
 	switch {
 	case errors.Is(e, app.ErrInvalidInput), errors.Is(e, assessment.ErrInvalidAnswer), errors.Is(e, assessment.ErrInvalidSelfQuizInput), errors.Is(e, assessment.ErrSelfQuizScopeMismatch), errors.Is(e, assessment.ErrSelfQuizSectionUnsupported):
 		writeJSON(w, 400, map[string]string{"message": "Invalid attempt request"})
+	case errors.Is(e, assessment.ErrSelfQuizInsufficientQuestions):
+		writeJSON(w, 409, map[string]string{"code": "self_quiz_insufficient_questions", "message": "Insufficient matching questions"})
 	case errors.Is(e, assessment.ErrNoSelfQuizQuestions):
 		writeJSON(w, 404, map[string]string{"message": "No eligible questions"})
 	case errors.Is(e, app.ErrForbidden), errors.Is(e, assessment.ErrPreparedQuizAccessDenied):
@@ -251,11 +253,15 @@ func writeAttemptError(w http.ResponseWriter, e error) {
 	case errors.Is(e, assessment.ErrNotFound):
 		writeJSON(w, 404, map[string]string{"message": "Attempt not found"})
 	case errors.Is(e, assessment.ErrAttemptExpired):
-		writeJSON(w, 409, map[string]string{"message": "Attempt expired"})
+		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_expired", "message": "Attempt expired"})
 	case errors.Is(e, assessment.ErrAttemptSubmitted):
-		writeJSON(w, 409, map[string]string{"message": "Attempt already submitted"})
+		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_submitted", "message": "Attempt already submitted"})
 	case errors.Is(e, assessment.ErrResultUnavailable):
-		writeJSON(w, 409, map[string]string{"message": "Result unavailable"})
+		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_result_unavailable", "message": "Result unavailable"})
+	case errors.Is(e, assessment.ErrAttemptRevisionChanged):
+		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_revision_changed", "message": "Assessment revision changed"})
+	case errors.Is(e, assessment.ErrAttemptBudgetExhausted):
+		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_budget_exhausted", "message": "Attempt budget exhausted"})
 	case errors.Is(e, assessment.ErrAttemptSelectionRequired):
 		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_selection_required", "message": "Multiple attempts are in progress. Submit from the attempt you want to finish."})
 	case errors.Is(e, assessment.ErrConflict):

@@ -405,12 +405,19 @@ func (h *Handler) startAttempt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		StartKey string `json:"startKey"`
+		StartKey                  string `json:"startKey"`
+		ExpectedAssessmentVersion *int   `json:"expectedAssessmentVersion,omitempty"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	x, e := h.attempts.Start(r.Context(), a.User, chi.URLParam(r, "id"), in.StartKey)
+	var x assessment.Attempt
+	var e error
+	if in.ExpectedAssessmentVersion != nil {
+		x, e = h.attempts.StartPinned(r.Context(), a.User, chi.URLParam(r, "id"), in.StartKey, *in.ExpectedAssessmentVersion)
+	} else {
+		x, e = h.attempts.Start(r.Context(), a.User, chi.URLParam(r, "id"), in.StartKey)
+	}
 	if e != nil {
 		writeAttemptError(w, e)
 		return
