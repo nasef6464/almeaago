@@ -495,9 +495,11 @@ paths:
       operationId: questionBankLearnerGet
       description: >
         Last published learner-safe question revision, including while a replacement is
-        in review. A question with no published revision is unavailable. Does not expose correctOptionIndex,
-        explanation, hint, solvingStrategy, sourceMeta, full aiContext, voiceExplanation,
-        reviewer notes, or approval internals.
+        in review. A question with no published revision is unavailable. When present,
+        learnerPresentation is the typed public projection of the pinned published
+        revision's authored labels, visibility flags and math direction, not raw sourceMeta.
+        Does not expose correctOptionIndex, explanation, hint, solvingStrategy,
+        sourceMeta, full aiContext, voiceExplanation, reviewer notes, or approval internals.
       responses:
         "200": { description: Approved learner-safe question }
         "401": { description: Authentication required }
@@ -3009,7 +3011,7 @@ paths:
         "400": { description: Invalid request body or scope }
         "401": { description: Authentication required }
         "403": { description: Platform role or trainer scope and valid CSRF required }
-        "409": { description: Conflicting identity, pending, expired or uncertain dispatch }
+        "409": { description: "Conflicting identity, pending, expired or uncertain dispatch" }
         "422": { description: Invalid provider output; no guessed answers or partial result }
         "429": { description: Generation budget exhausted before provider dispatch }
         "503": { description: Provider unavailable }

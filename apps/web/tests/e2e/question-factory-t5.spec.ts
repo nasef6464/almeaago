@@ -273,7 +273,8 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-2');
   await expect(page.getByLabel('عناصر الدفعة بصيغة JSON')).toHaveValue('[]');
   await expect(factory.getByLabel('حروف اختيارات الدفعة')).toHaveValue('arabic');
-  await expect(factory.getByLabel('اتجاه رياضيات الدفعة')).toHaveValue('ltr');
+  // Qudurat verbal follows the qudurat rule: Arabic labels and RTL math.
+  await expect(factory.getByLabel('اتجاه رياضيات الدفعة')).toHaveValue('rtl');
   const storedSubj1 = await page.evaluate(() => window.localStorage.getItem('qbank_import_draft_v1:admin-t5-1:path-1:subject-1:all'));
   expect(storedSubj1).toBeTruthy();
   expect(JSON.parse(storedSubj1!).text).toContain('MATHPDF');

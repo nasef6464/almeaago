@@ -308,7 +308,7 @@ export function sanitizeSvgSource(rawSvg: string, options?: SvgSanitizeOptions):
   return { ok: true, sanitizedSvg: outputSlices.join('').trim(), width: dims.width, height: dims.height };
 }
 
-function toAsciiDigits(text: string): string {
+export function toAsciiDigits(text: string): string {
   return text.replace(/[\u0660-\u0669\u06f0-\u06f9\u066b]/g, (ch) => {
     const code = ch.codePointAt(0) ?? 0;
     if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);

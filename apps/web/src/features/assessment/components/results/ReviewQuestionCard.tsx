@@ -14,7 +14,7 @@ import { QuestionAssistantPanel } from '../../../ai/components/QuestionAssistant
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { ResultDetail, ReviewQuestion } from '../../api/attempt-client';
-import { assessmentOptionLabel, showOptionLabels, showOptionText } from '../../questionPresentation';
+import { assessmentOptionLabel, pathPresentation, showOptionLabels, showOptionText } from '../../questionPresentation';
 import { ReviewFigure } from './ReviewFigure';
 import { QuestionNoteForm } from './QuestionNoteForm';
 import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
@@ -59,7 +59,8 @@ export function ReviewQuestionCard({
   const imageEmbeddedOptions = question.optionsEmbeddedInImage;
   const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
   const dualArtwork = Boolean(resolvedImageUrl || question.imageAssetId) && hasChoiceImages;
-  const choicesShowText = showOptionText(question.learnerPresentation, false);
+  const presentation = pathPresentation(question.learnerPresentation, question.pathCode);
+  const choicesShowText = showOptionText(presentation, false);
 
   const reviewActions = (
     <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -117,7 +118,7 @@ export function ReviewQuestionCard({
             as="div"
             className="whitespace-pre-line rounded-xl border border-amber-100 bg-white/80 p-2.5 text-xs font-medium leading-relaxed text-slate-800"
             value={question.passage}
-            mathDirection={question.learnerPresentation?.mathDirection}
+            mathDirection={presentation?.mathDirection}
           />
         </div>
       ) : null}
@@ -134,13 +135,13 @@ export function ReviewQuestionCard({
 
       {!imageEmbeddedOptions && question.text ? (
         <h3 className="mt-3 whitespace-pre-wrap text-base font-black text-gray-900">
-          <QuestionRichContent value={question.text} mathDirection={question.learnerPresentation?.mathDirection} />
+          <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} />
         </h3>
       ) : !resolvedImageUrl && !question.imageAssetId ? (
         <h3 className="mt-3 text-base font-black text-gray-900">
           <QuestionRichContent
             value={question.text || 'سؤال بصري'}
-            mathDirection={question.learnerPresentation?.mathDirection}
+            mathDirection={presentation?.mathDirection}
           />
         </h3>
       ) : null}
@@ -175,13 +176,13 @@ export function ReviewQuestionCard({
             >
               <div className={hasChoiceImages ? 'choice-artwork-tile' : undefined}>
                 <div className="min-w-0">
-                  {showOptionLabels(question.learnerPresentation, imageEmbeddedOptions) ? (
+                  {showOptionLabels(presentation, imageEmbeddedOptions) ? (
                     <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">
                       {label}
                     </span>
                   ) : null}
                   {!imageEmbeddedOptions && choicesShowText ? (
-                    <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
+                    <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={presentation?.mathDirection} />
                   ) : null}
                   {dualArtwork ? feedback : null}
                 </div>
@@ -206,9 +207,9 @@ export function ReviewQuestionCard({
           </div>
           {detail.showExplanations && (question.explanation || question.hint || question.solvingStrategy) ? (
             <div className="space-y-2 text-slate-700">
-              {question.explanation && <p><strong>الشرح:</strong> <QuestionRichContent value={question.explanation} mathDirection={question.learnerPresentation?.mathDirection} /></p>}
-              {question.hint && <p><strong>تلميح:</strong> <QuestionRichContent value={question.hint} mathDirection={question.learnerPresentation?.mathDirection} /></p>}
-              {question.solvingStrategy && <p><strong>طريقة الحل:</strong> <QuestionRichContent value={question.solvingStrategy} mathDirection={question.learnerPresentation?.mathDirection} /></p>}
+              {question.explanation && <p><strong>الشرح:</strong> <QuestionRichContent value={question.explanation} mathDirection={presentation?.mathDirection} /></p>}
+              {question.hint && <p><strong>تلميح:</strong> <QuestionRichContent value={question.hint} mathDirection={presentation?.mathDirection} /></p>}
+              {question.solvingStrategy && <p><strong>طريقة الحل:</strong> <QuestionRichContent value={question.solvingStrategy} mathDirection={presentation?.mathDirection} /></p>}
             </div>
           ) : (
             <p className="text-xs font-bold text-slate-500">

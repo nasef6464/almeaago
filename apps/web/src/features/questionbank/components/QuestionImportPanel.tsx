@@ -4,7 +4,8 @@ import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundar
 import { useAuth } from '../../auth/state/AuthProvider';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { taxonomyAdminClient } from '../../taxonomy/api/taxonomy-admin-client';
-import type { QuestionCollection } from '../api/questionbank-client';
+import { questionBankClient, type QuestionCollection } from '../api/questionbank-client';
+import { useAuthoringRequestMatch } from '../hooks/useAuthoringRequestMatch';
 import { useQuestionImportBatch } from '../hooks/useQuestionImportBatch';
 import { useQuestionImportDraft } from '../hooks/useQuestionImportDraft';
 import {
@@ -103,6 +104,18 @@ function QuestionImportPanelInner({
   taxonomySnapshot?: string;
 }) {
   const [pending, setPending] = useState<ImportPendingKind>(null);
+  const authoringMatch = useAuthoringRequestMatch();
+  const importRevision=useRef(0);
+  async function loadScope() {
+    if(!defaultPathId||!defaultSubjectId)throw new Error('اختر المسار والمادة أولًا.');
+    return buildFactoryTaxonomyScope(await taxonomyAdminClient.bootstrap(),defaultPathId,defaultSubjectId);
+  }
+  async function loadMatchContext() {
+    const [scope,catalog]=await Promise.all([loadScope(),questionBankClient.collections(defaultPathId,defaultSubjectId)]);
+    const bank=catalog.items.find(c=>c.id===collectionId && c.pathId===scope.path.id && c.subjectId===scope.subject.id && !c.isArchived);
+    return {scope,bank};
+  }
+  const matchSubmitting=useRef(false);
   const [batchPresentation, setBatchPresentation] = useState<QuestionPresentationPreset>(() => ({
     ...defaultPresentation,
   }));
@@ -147,6 +160,28 @@ function QuestionImportPanelInner({
     taxonomySnapshot,
   });
 
+  const submitFingerprint=JSON.stringify([draft.text,draft.batchId,batchPresentation,batch.allowRepeatedImages,batch.assignedTeacherId,batch.assignedReviewerId,defaultPathId,defaultSubjectId,collectionId]);
+  const latestSubmit=useRef({fingerprint:submitFingerprint,revision:0,pending});
+  if(latestSubmit.current.fingerprint!==submitFingerprint)latestSubmit.current={fingerprint:submitFingerprint,revision:latestSubmit.current.revision+1,pending};
+  else latestSubmit.current.pending=pending;
+
+  async function submitWithMatch(dryRun:boolean) {
+    if(matchSubmitting.current)return;
+    if(!authoringMatch.active()){void batch.submit(dryRun);return;}
+    if(pending||(!dryRun&&!batch.canImport))return;
+    matchSubmitting.current=true;
+    const token=authoringMatch.capture(), draftRevision=latestSubmit.current.revision;
+    const current=()=>mountedRef.current&&authoringMatch.isCurrent(token)&&latestSubmit.current.revision===draftRevision;
+    try{
+      const {scope,bank}=await loadMatchContext();
+      if(!current()||latestSubmit.current.pending)return;
+      authoringMatch.verifyManifest(draft.text,scope.path.id,scope.subject.id,scope.snapshot??'',bank);
+      await batch.submit(dryRun,{snapshot:scope.snapshot??'',isCurrent:current});
+    }catch(cause){
+      if(current()){batch.clearReport();batch.setError(cause instanceof Error?cause.message:'تعذر مطابقة طلب التأليف.');}
+    }finally{matchSubmitting.current=false;}
+  }
+
   const upload = useQuestionImportUpload({
     pending,
     setPending,
@@ -188,6 +223,10 @@ function QuestionImportPanelInner({
 
   async function importJsonFile(file: File | null) {
     if (!file) return;
+    const matchToken=authoringMatch.capture();
+    const fileRevision=++importRevision.current,draftRevision=latestSubmit.current.revision;
+    const isCurrent=()=>mountedRef.current&&authoringMatch.isCurrent(matchToken)&&importRevision.current===fileRevision&&latestSubmit.current.revision===draftRevision;
+    if(authoringMatch.active())batch.clearReport();
     if (file.size > 5 * 1024 * 1024) {
       batch.setError('حجم ملف JSON يتجاوز الحد الأقصى (5 ميجابايت).');
       return;
@@ -196,14 +235,15 @@ function QuestionImportPanelInner({
     try {
       value = await file.text();
     } catch {
-      if (mountedRef.current) batch.setError('تعذر قراءة ملف JSON. اختر ملفًا نصيًا صالحًا بترميز UTF-8.');
+      if (isCurrent()) batch.setError('تعذر قراءة ملف JSON. اختر ملفًا نصيًا صالحًا بترميز UTF-8.');
       return;
     }
-    if (!mountedRef.current) return;
+    if (!isCurrent()) return;
     let parsed: unknown;
     try {
       parsed = JSON.parse(value);
     } catch {
+      if(authoringMatch.active()){batch.clearReport();batch.setError('أرفق ملف الأسئلة الناتج بصيغة JSON صالحة.');return;}
       draft.setText(value);
       batch.clearReport();
       return;
@@ -211,6 +251,7 @@ function QuestionImportPanelInner({
     const externalPackage = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) &&
       'schemaVersion' in parsed && parsed.schemaVersion === 1 && 'items' in parsed && Array.isArray(parsed.items);
     if (!externalPackage) {
+      if(authoringMatch.active()){batch.clearReport();batch.setError('أرفق حزمة الأسئلة الناتجة، وليس طلب التأليف أو قائمة manifest.');return;}
       draft.setText(value);
       batch.clearReport();
       return;
@@ -220,9 +261,9 @@ function QuestionImportPanelInner({
       return;
     }
     try {
-      const bootstrap = await taxonomyAdminClient.bootstrap();
-      if (!mountedRef.current) return;
-      const scope = buildFactoryTaxonomyScope(bootstrap, defaultPathId, defaultSubjectId);
+      const {scope,bank}=authoringMatch.active()?await loadMatchContext():{scope:await loadScope(),bank:undefined};
+      if (!isCurrent()) return;
+      try{authoringMatch.verifyPackage(parsed,scope,bank);}catch(cause){batch.clearReport();batch.setError(cause instanceof Error?cause.message:'تعذر مطابقة طلب التأليف.');return;}
       const adapted = adaptFactoryPackageToImportItems(parsed, scope, defaultPresentation);
       if (adapted.issues.length > 0) {
         batch.setError('حزمة المصنع غير صالحة: ' + formatFactoryIssues(adapted.issues));
@@ -232,7 +273,7 @@ function QuestionImportPanelInner({
       batch.clearReport();
       batch.setError('');
     } catch {
-      if (mountedRef.current) batch.setError('تعذر التحقق من نطاق التصنيف أو تحويل حزمة المصنع. حدّث الصفحة وتأكد من المسار والمادة والصلاحيات.');
+      if (isCurrent()) batch.setError('تعذر التحقق من نطاق التصنيف أو تحويل حزمة المصنع. حدّث الصفحة وتأكد من المسار والمادة والصلاحيات.');
     }
   }
 
@@ -251,13 +292,23 @@ function QuestionImportPanelInner({
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <label className="inline-flex min-h-10 cursor-pointer items-center rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-900 hover:bg-indigo-100">
-            <input type="file" accept=".json,application/json" className="sr-only" disabled={pending !== null}
+            <input type="file" accept=".json,application/json" className="sr-only" disabled={pending !== null||authoringMatch.state.kind==='loading'}
               onChange={(event) => { void importJsonFile(event.target.files?.[0] ?? null); event.currentTarget.value = ''; }} />
             استيراد ملف JSON
           </label>
           <span className="text-[11px] font-bold text-slate-500">
             استورد حزمة التصدير الخارجية أو manifest JSON بعد التحقق منها.
           </span>
+        </div>
+        <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 p-2 text-xs">
+          <label className="font-bold">إرفاق طلب التأليف (اختياري)
+            <input type="file" accept=".json,application/json" className="block w-full" disabled={pending!==null||authoringMatch.state.kind==='loading'} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f){batch.clearReport();void authoringMatch.load(f,loadMatchContext);}}}/>
+          </label>
+          <p>أرفق الطلب الأصلي للتحقق من العدد والمهارات ومعرفات المصادر والبنك المحدد قبل الفحص، ثم استورد ملف الأسئلة الناتج. بدون الطلب يبقى الاستيراد المعتاد.</p>
+          {authoringMatch.state.kind==='ready'?<p role="status">طلب مرفق: {authoringMatch.state.expected.count} سؤال. ستُعاد المطابقة قبل الفحص والحفظ.</p>:null}
+          {authoringMatch.state.kind==='loading'?<p role="status">جارٍ التحقق من الطلب…</p>:null}
+          {authoringMatch.state.kind==='invalid'?<p role="alert">{authoringMatch.state.message}</p>:null}
+          {authoringMatch.state.kind!=='none'?<button type="button" disabled={pending!==null} onClick={()=>{authoringMatch.clear();batch.clearReport();}} className="mt-1 rounded border bg-white px-2 py-1">إزالة الطلب والعودة للاستيراد المعتاد</button>:null}
         </div>
       </header>
 
@@ -369,7 +420,7 @@ function QuestionImportPanelInner({
           batch.setAllowRepeatedImages(checked);
           batch.clearReport();
         }}
-        onSubmit={(dryRun) => void batch.submit(dryRun)}
+        onSubmit={(dryRun) => void submitWithMatch(dryRun)}
         onLookupBatch={() => void batch.lookupBatch()}
         onRollbackBatch={() => void batch.rollbackBatch()}
       />

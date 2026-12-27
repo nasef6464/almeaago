@@ -413,7 +413,7 @@ for (const { name, title, learnerPresentation, expected, pathCode, subjects } of
   { name: 'Tahsili generic title', title: 'تدريب الرياضيات', learnerPresentation: { mathDirection: 'ltr' }, pathCode: 'P_TAHSILI', expected: ['C', 'A', 'D', 'B'], subjects: [subjectRow(mathSubject, 1)] },
   { name: 'Generic science authoritative path', title: 'تدريب تحصيلي', learnerPresentation: undefined, pathCode: 'science', expected: ['أ', 'ب', 'ج', 'د'], subjects: [subjectRow(physicsSubject, 1)] },
   { name: 'Generic science legacy title', title: 'اختبار الفيزياء المدرسي', learnerPresentation: undefined, pathCode: undefined, expected: ['أ', 'ب', 'ج', 'د'], subjects: [subjectRow(physicsSubject, 1)] },
-  { name: 'explicit Arabic in Tahsili', title: 'تدريب تحصيلي', learnerPresentation: { optionLabelStyle: 'arabic' }, pathCode: 'tahsili', expected: ['ج', 'أ', 'د', 'ب'], subjects: [subjectRow(physicsSubject, 1)] },
+  { name: 'explicit Arabic in Tahsili', title: 'تدريب تحصيلي', learnerPresentation: { optionLabelStyle: 'arabic' }, pathCode: 'tahsili', expected: ['C', 'A', 'D', 'B'], subjects: [subjectRow(physicsSubject, 1)] },
   { name: 'Qudurat fallback', title: 'تدريب قدرات', learnerPresentation: undefined, pathCode: 'qudrat', expected: ['أ', 'ب', 'ج', 'د'], subjects: [subjectRow(quantitativeSubject, 1)] },
 ]) {
   test(`${name} matches in attempt and review for the same shuffled question version`, async ({ page }, testInfo) => {
@@ -546,7 +546,7 @@ test('full Tahsili mock with generic title retains per-version labels across fou
     learnerPresentation: index === 1 ? { optionLabelStyle: 'arabic' } : index === 3 ? customLabelQuestion.learnerPresentation : undefined,
     text: `سؤال ${subject.subjectName}`, options: [2,0,1].map(option => ({ index: option, text: `قيمة الخيار ${option+10}`, assetId: '' })),
   }));
-  const expected = [['C','A','B'],['ج','أ','ب'],['C','A','B'],['تسمية-اثنان','تسمية-صفر','تسمية-واحد']];
+  const expected = [['C','A','B'],['C','A','B'],['C','A','B'],['C','A','B']];
   const attempt = {
     id: 'attempt-1', assessmentId: 'a1', assessmentVersion: 1, attemptNumber: 1, status: 'in_progress', title,
     kind: 'mock', mockPresentationMode: 'flexible', mockStrictSectionLock: false,

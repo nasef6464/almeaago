@@ -14,7 +14,8 @@ permissions: { contents: read }
 jobs:
   database:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Real-stack factory and assessment journeys require browser startup and isolated migrations.
+    timeout-minutes: 15
     services:
       postgres:
         # Docker Hub rate-limits unauthenticated pulls on shared runner IPs.
@@ -221,6 +222,7 @@ jobs:
           QF9_LOCAL_MEDIA_URL: http://127.0.0.1:19092
           QF7_LIVE: "1"
           QF7_ADMIN_EMAIL: admin@almeaa.com
+          QF7_STUDENT_EMAIL: student@almeaa.com
           E2E_API_TARGET: http://127.0.0.1:18092
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:5192
           PLAYWRIGHT_VITE_PORT: "5192"
@@ -255,6 +257,10 @@ jobs:
           grep -q '3 passed' /tmp/factory-book-browser.log
           npx playwright test tests/e2e/question-book-crop-media-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-book-media.log
           grep -q '1 passed' /tmp/factory-book-media.log
+          npx playwright test tests/e2e/question-rich-authoring-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-authoring.log
+          grep -q '4 passed' /tmp/factory-rich-authoring.log
+          npx playwright test tests/e2e/question-rich-package-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-package.log
+          grep -q '1 passed' /tmp/factory-rich-package.log
 
       - name: Verify practice answer integrity and disabled-assignment start guards
         env:
@@ -700,6 +706,9 @@ jobs:
           grep -q '^--- PASS: TestPrivateInitialQuestionHTTPPostgres ' /tmp/questionbank-repo-postgres.log
           grep -q '^--- PASS: TestCreationReservationContentionPostgres ' /tmp/questionbank-repo-postgres.log
           go test ./internal/questionbank/transport/http -run '^TestImportHTTPMediaEndToEndPostgres$' -count=1 -v
+          go test ./internal/questionbank/transport/http -run '^TestPublishedLearnerPresentationHTTPPostgres$' -count=1 -v | tee /tmp/published-presentation-http.log
+          grep -q '^--- PASS: TestPublishedLearnerPresentationHTTPPostgres ' /tmp/published-presentation-http.log
+          grep -q 'published learner detail HTTP: actual student/teacher login' /tmp/published-presentation-http.log
 
       - name: Verify written question pin refresh and concurrent learner/public starts against PostgreSQL
         env:

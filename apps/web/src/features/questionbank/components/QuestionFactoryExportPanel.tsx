@@ -1,8 +1,9 @@
+import { QuestionAuthoringRequestPanel } from './QuestionAuthoringRequestPanel';
 import { useState } from 'react';
 import { Download, FileArchive, ShieldCheck } from 'lucide-react';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { taxonomyAdminClient } from '../../taxonomy/api/taxonomy-admin-client';
-import type { QuestionCollection } from '../api/questionbank-client';
+import { questionBankClient, type QuestionCollection } from '../api/questionbank-client';
 import { buildFactoryTaxonomyScope, buildFactoryTaxonomySnapshotId } from '../utils/factoryContract';
 import { buildQuestionFactoryKit, downloadQuestionFactoryKit } from '../utils/questionFactoryKit';
 import { downloadQuestionFactoryBundle } from '../utils/questionFactoryExportBundle';
@@ -34,20 +35,22 @@ export function QuestionFactoryExportPanel({
   const subject = taxonomy?.subjects.find((item) => item.id === defaultSubjectId && item.pathId === defaultPathId);
   const canExport = Boolean(path && subject);
 
-  async function prepareKit() {
+  async function prepareKit(updateReport = true, requireServerSnapshot = false) {
     if (!path || !subject) {
-      setError('اختر المسار والمادة أولًا ثم أعد تجهيز حزمة التصدير.');
+      if (updateReport) setError('اختر المسار والمادة أولًا ثم أعد تجهيز حزمة التصدير.');
       return null;
     }
     const bootstrap = await taxonomyAdminClient.bootstrap();
     const scope = buildFactoryTaxonomyScope(bootstrap, path.id, subject.id);
+    if (requireServerSnapshot && !scope.snapshot) throw new Error('snapshot_required');
+    const scopedCollections = requireServerSnapshot ? (await questionBankClient.collections(path.id,subject.id)).items.filter(collection => collection.pathId === path.id && collection.subjectId === subject.id) : collections;
     const kit = buildQuestionFactoryKit({
       scope,
       taxonomySnapshot: buildFactoryTaxonomySnapshotId(scope),
-      collections,
+      collections: scopedCollections,
       presentationDefault: resolveQuestionPresentationDefaults(subject, path),
     });
-    setReport({ skills: scope.skills.length, collections: kit.collections.length, snapshot: kit.taxonomySnapshot });
+    if (updateReport) setReport({ skills: scope.skills.length, collections: kit.collections.length, snapshot: kit.taxonomySnapshot });
     return kit;
   }
 
@@ -136,6 +139,7 @@ export function QuestionFactoryExportPanel({
           <span>{busy === 'json' ? 'جارٍ تجهيز الحزمة…' : 'تنزيل حزمة التأليف (JSON)'}</span>
         </button>
       </div>
+      <QuestionAuthoringRequestPanel key={defaultPathId + ':' + defaultSubjectId} canExport={canExport} loadKit={() => prepareKit(false, true)} />
       {!canExport ? <p className="mt-2 text-xs font-bold text-amber-800">اختر المسار والمادة من شريط النطاق أولًا.</p> : null}
     </section>
   );

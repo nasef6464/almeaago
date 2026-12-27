@@ -1,3 +1,4 @@
+import type { FactoryAuthoringRequest } from './factoryAuthoringRequest';
 import type { QuestionFactoryKit } from './questionFactoryKit';
 import { FACTORY_LOCAL_AGENT_SOURCE, FACTORY_PACKAGE_SCHEMA_TEXT, FACTORY_PACKAGE_VALIDATOR_SOURCE } from './factoryPackageDocuments';
 import { buildStoredZip, downloadZip } from './factoryExportZip';
@@ -118,7 +119,8 @@ function buildReadme(kit: QuestionFactoryKit): string {
   ].join('\n');
 }
 
-export function buildQuestionFactoryExportBundle(kit: QuestionFactoryKit): FactoryExportBundle {
+export function buildQuestionFactoryExportBundle(kit: QuestionFactoryKit, request?: FactoryAuthoringRequest): FactoryExportBundle {
+  if (request && (request.taxonomySnapshot !== kit.taxonomySnapshot || request.scope.pathId !== kit.scope.pathId || request.scope.subjectId !== kit.scope.subjectId)) throw new Error('request_scope_mismatch');
   const root = 'almeaa-question-factory-' + kit.codePrefix.toLowerCase();
   const baseExample = structuredClone(kit.packageContract.example) as Record<string, unknown>;
   const exampleItems: Array<Record<string, unknown>> = [baseExample];
@@ -163,8 +165,8 @@ export function buildQuestionFactoryExportBundle(kit: QuestionFactoryKit): Facto
     ],
   };
   const coreFiles: FactoryExportBundleFile[] = [
-    { path: 'AGENTS.md', description: 'External authoring agent instructions', content: buildAgentsDocument(kit) },
-    { path: 'README_AR.md', description: 'دليل الحزمة بالعربية', content: buildReadme(kit) },
+    { path: 'AGENTS.md', description: 'External authoring agent instructions', content: buildAgentsDocument(kit) + (request ? '\nUse authoring-request.json as the exact allocation and slot instruction. Do not return that request as the package.\n' : '') },
+    { path: 'README_AR.md', description: 'دليل الحزمة بالعربية', content: buildReadme(kit) + (request ? '\n## طلب التأليف المحدد\nملف authoring-request.json يحدد العدد والمهارات ومعرفات الأسئلة الأصلية المطلوبة. أرسله للوكيل مع الحزمة. يجب أن يعيد questions.json مطابقًا للعقد، وليس ملف الطلب نفسه؛ ثم تحقق واستورد الدفعة يدويًا بعد المراجعة.\n' : '') },
     { path: 'taxonomy.json', description: 'Scoped active taxonomy and snapshot', content: json(taxonomy) },
     { path: 'skills-guide.json', description: 'Skill descriptions and parent links for authoring', content: json(skillsGuide) },
     { path: 'questions.schema.json', description: 'External package JSON Schema (v1)', content: FACTORY_PACKAGE_SCHEMA_TEXT },
@@ -175,6 +177,7 @@ export function buildQuestionFactoryExportBundle(kit: QuestionFactoryKit): Facto
     { path: 'local-agent.mjs', description: 'Optional local-only original MCQ executor; no import or publish', content: FACTORY_LOCAL_AGENT_SOURCE },
     { path: 'question-factory-kit.json', description: 'Internal authoring kit v2 used for this export', content: json(kit) },
   ];
+  if (request) coreFiles.push({ path: 'authoring-request.json', description: 'Non-importable original question authoring request and exact skill allocation', content: json(request) });
   const manifest = {
     bundleSchemaVersion: 1,
     rootDirectory: root,
@@ -194,11 +197,12 @@ export function buildQuestionFactoryExportBundle(kit: QuestionFactoryKit): Facto
     ...coreFiles,
   ];
   const zip = buildStoredZip(files.map((file) => ({ path: root + '/' + file.path, data: file.content })));
-  return { filename: questionFactoryBundleFilename(kit.scope.pathCode, kit.scope.subjectCode), root, files, zip };
+  const filename = questionFactoryBundleFilename(kit.scope.pathCode, kit.scope.subjectCode);
+  return { filename: request ? filename.replace(/\.zip$/, '-request-' + request.count + '-' + request.requestId.slice(0,8).toLowerCase() + '.zip') : filename, root, files, zip };
 }
 
-export function downloadQuestionFactoryBundle(kit: QuestionFactoryKit): FactoryExportBundle {
-  const bundle = buildQuestionFactoryExportBundle(kit);
+export function downloadQuestionFactoryBundle(kit: QuestionFactoryKit, request?: FactoryAuthoringRequest): FactoryExportBundle {
+  const bundle = buildQuestionFactoryExportBundle(kit, request);
   downloadZip(bundle.filename, bundle.zip);
   return bundle;
 }

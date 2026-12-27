@@ -6,7 +6,7 @@ import type { QuestionFilters, QuestionSummary, QuestionWorkflowStatus } from '.
 import { questionStatusLabel as statusLabel } from '../questionLabels';
 import { resolveQuestionMedia } from '../utils/questionMedia';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionText } from '../../../shared/questionPresentation';
+import { optionLabel, pathPresentation, showOptionText } from '../../../shared/questionPresentation';
 
 type QuestionBankTableProps = {
   rows: QuestionSummary[];
@@ -110,6 +110,8 @@ export function QuestionBankTable({
                 const mainSkill = taxonomy.skills.find((s) => s.id === row.mainSkillId);
                 const subSkills = taxonomy.skills.filter((s) => (row.skillIds || []).includes(s.id));
                 const { displayText, resolvedImage } = resolveQuestionMedia(row.text, row.imageUrl);
+                const rowPath = taxonomy.paths.find((path) => path.id === row.pathId);
+                const presentation = pathPresentation(row.learnerPresentation, `${rowPath?.code ?? ''} ${rowPath?.name ?? ''}`);
                 return (
                   <tr
                     key={row.id}
@@ -133,7 +135,7 @@ export function QuestionBankTable({
                             as="div"
                             className="text-sm font-semibold text-gray-800 leading-relaxed max-w-[560px]"
                             value={displayText}
-                            mathDirection={row.learnerPresentation?.mathDirection}
+                            mathDirection={presentation?.mathDirection}
                           />
                         ) : null}
 
@@ -177,8 +179,8 @@ export function QuestionBankTable({
                         {row.options && row.options.length > 0 && !row.optionsEmbeddedInImage && (
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 max-w-[560px]">
                             {row.options.map((opt) => {
-                              const letter = optionLabel(opt.index, row.learnerPresentation);
-                              const showLabels = row.learnerPresentation?.showOptionLabels !== false;
+                              const letter = optionLabel(opt.index, presentation);
+                              const showLabels = presentation?.showOptionLabels !== false;
                               return (
                                 <div
                                   key={opt.index}
@@ -187,7 +189,7 @@ export function QuestionBankTable({
                                   {showLabels ? <span className="w-5 h-5 flex items-center justify-center rounded-md bg-indigo-100 text-indigo-700 font-bold text-[11px] shrink-0">
                                     {letter}
                                   </span> : null}
-                                  {showOptionText(row.learnerPresentation, false) && opt.text.trim() ? <QuestionRichContent className="truncate font-medium" value={opt.text} mathDirection={row.learnerPresentation?.mathDirection} /> : null}
+                                  {showOptionText(presentation, false) && opt.text.trim() ? <QuestionRichContent className="truncate font-medium" value={opt.text} mathDirection={presentation?.mathDirection} /> : null}
                                   {opt.assetId ? <QuestionAssetImage assetId={opt.assetId} alt={`صورة الخيار ${letter}`} onZoom={setZoomImageUrl} className="mx-auto max-h-20 max-w-full object-contain" /> : null}
                                 </div>
                               );

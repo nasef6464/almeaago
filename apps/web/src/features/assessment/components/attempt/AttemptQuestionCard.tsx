@@ -12,6 +12,7 @@ import {
   assessmentOptionLabel,
   showOptionLabels,
   showOptionText,
+  pathPresentation,
 } from '../../questionPresentation';
 
 interface AttemptQuestionCardProps {
@@ -46,10 +47,11 @@ export function AttemptQuestionCard({
   const feedbackEnabled = attempt.practiceFeedbackMode === 'after_answer';
   const answerLocked = feedbackEnabled && saved?.answerLocked === true;
   const pendingFirstChoice = feedbackEnabled && draftChoice?.attemptId === attempt.id && draftChoice.questionId === question.id ? draftChoice.option : null;
-  const showsText = !imageEmbeddedOptions && showOptionText(question.learnerPresentation, false);
+  const presentation = pathPresentation(question.learnerPresentation, question.pathCode);
+  const showsText = !imageEmbeddedOptions && showOptionText(presentation, false);
   const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
   const dualArtwork = hasImage && hasChoiceImages;
-  const hasLongMath = showsText && question.learnerPresentation?.mathDirection !== 'rtl' &&
+  const hasLongMath = showsText && presentation?.mathDirection !== 'rtl' &&
     question.options.some(option => isLongMathChoice(option.text));
   return (
     <section
@@ -92,20 +94,20 @@ export function AttemptQuestionCard({
             as="div"
             className="whitespace-pre-line text-sm font-medium leading-relaxed"
             value={question.passage}
-            mathDirection={question.learnerPresentation?.mathDirection}
+            mathDirection={presentation?.mathDirection}
           />
         </div>
       ) : null}
 
       {!imageEmbeddedOptions && question.text ? (
         <h2 className="text-base sm:text-lg font-black leading-relaxed">
-          <QuestionRichContent value={question.text} mathDirection={question.learnerPresentation?.mathDirection} />
+          <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} />
         </h2>
       ) : !hasImage ? (
         <h2 className="text-base font-black">
           <QuestionRichContent
             value={question.text || 'سؤال بصري'}
-            mathDirection={question.learnerPresentation?.mathDirection}
+            mathDirection={presentation?.mathDirection}
           />
         </h2>
       ) : null}
@@ -195,7 +197,7 @@ export function AttemptQuestionCard({
               >
                 <div className="attempt-choice-row flex h-full items-center justify-between gap-2.5">
                   <span className="attempt-choice-body min-w-0 flex-1 text-sm font-black leading-6">
-                    {showOptionLabels(question.learnerPresentation, imageEmbeddedOptions) ? (
+                    {showOptionLabels(presentation, imageEmbeddedOptions) ? (
                       <span
                         className={`ml-2 inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs font-black ${
                           isSelected
@@ -209,7 +211,7 @@ export function AttemptQuestionCard({
                       </span>
                     ) : null}
                     {showsText ? (
-                      <QuestionRichContent className="choice-fit-text attempt-choice-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
+                      <QuestionRichContent className="choice-fit-text attempt-choice-text" value={option.text} mathDirection={presentation?.mathDirection} />
                     ) : null}
                   </span>
 

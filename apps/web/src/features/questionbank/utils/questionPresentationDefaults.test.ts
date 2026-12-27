@@ -5,12 +5,13 @@ import { applyQuestionPresentationDefaultsToImportItems, resolveQuestionPresenta
 test('subject presentation defaults match the approved subject families', () => {
   const cases: Array<[string, string, string, string, string, string]> = [
     ['QDR', 'القدرات', 'QNT', 'الكمي', 'arabic', 'rtl'],
-    ['QDR', 'القدرات', 'VRB', 'اللفظي', 'arabic', 'ltr'],
-    ['tahsili', 'مسار التحصيلي العلمي', 'BIO', 'الأحياء', 'arabic', 'ltr'],
-    ['tahsili', 'مسار التحصيلي العلمي', 'CHEM', 'الكيمياء', 'arabic', 'ltr'],
+    ['QDR', 'القدرات', 'VRB', 'اللفظي', 'arabic', 'rtl'],
+    ['tahsili', 'مسار التحصيلي العلمي', 'BIO', 'الأحياء', 'latin', 'ltr'],
+    ['tahsili', 'مسار التحصيلي العلمي', 'CHEM', 'الكيمياء', 'latin', 'ltr'],
     ['tahsili', 'مسار التحصيلي العلمي', 'MTH', 'الرياضيات', 'latin', 'ltr'],
     ['tahsili', 'مسار التحصيلي العلمي', 'PHY', 'الفيزياء', 'latin', 'ltr'],
     ['english', 'المسار الإنجليزي', 'MATH-EN', 'الرياضيات بالإنجليزية', 'latin', 'ltr'],
+    ['tahsili', 'مسار التحصيلي العلمي', 'ENG', 'الإنجليزي', 'latin', 'ltr'],
   ];
   for (const [pathCode, pathName, subjectCode, subjectName, style, direction] of cases) {
     assert.deepEqual(
