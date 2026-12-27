@@ -131,7 +131,9 @@ func (r *Repository) startDirect(ctx context.Context, student, assessmentID, sta
 		return assessment.Attempt{}, e
 	}
 	if used >= maxAttempts {
-		return assessment.Attempt{}, assessment.ErrConflict
+		// Distinct from ErrConflict: the learner's own budget is spent, not a
+		// mismatched start key. Callers surface the exhausted state from this.
+		return assessment.Attempt{}, assessment.ErrAttemptBudgetExhausted
 	}
 	var id string
 	var expires *time.Time

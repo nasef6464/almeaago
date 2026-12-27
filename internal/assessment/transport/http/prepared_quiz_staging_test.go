@@ -180,3 +180,34 @@ type preparedBudgetHTTPRepo struct {
 func (r *preparedBudgetHTTPRepo) ListPreparedQuizzes(context.Context, string) ([]assessment.PreparedQuizCard, error) {
 	return []assessment.PreparedQuizCard{{ID: "quiz-id", Title: "اختبار", Mode: "saher", QuestionCount: 3, AttemptCount: 2, MaxAttempts: 2, CanStart: false}}, nil
 }
+
+// The prepared card treats an exhausted budget as a state, not a failure, so
+// the budget answer must be distinguishable from the other 409s the attempt
+// routes return. Those keep their existing status and message.
+func TestAttemptErrorContractSeparatesBudgetExhaustion(t *testing.T) {
+	cases := []struct {
+		name    string
+		err     error
+		code    string
+		message string
+	}{
+		{"budget", assessment.ErrAttemptBudgetExhausted, "assessment_attempt_budget_exhausted", "Attempt budget exhausted"},
+		{"expired", assessment.ErrAttemptExpired, "", "Attempt expired"},
+		{"submitted", assessment.ErrAttemptSubmitted, "", "Attempt already submitted"},
+		{"conflict", assessment.ErrConflict, "", "Attempt conflicts with assessment state"},
+	}
+	for _, tc := range cases {
+		w := httptest.NewRecorder()
+		writeAttemptError(w, tc.err)
+		if w.Code != http.StatusConflict {
+			t.Fatalf("%s: status %d", tc.name, w.Code)
+		}
+		var body map[string]string
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if body["code"] != tc.code || body["message"] != tc.message {
+			t.Fatalf("%s: %+v", tc.name, body)
+		}
+	}
+}

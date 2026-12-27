@@ -3,10 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { AttemptHttpError, attemptClient } from '../api/attempt-client';
 import { preparedQuizCardView } from '../preparedQuizCard';
+import { preparedQuizStartFailure } from '../preparedQuizStartFailure';
 
 type PreparedQuiz = Awaited<ReturnType<typeof attemptClient.availablePrepared>>['quizzes'][number];
-
-const EXHAUSTED_MESSAGE = 'استُنفدت محاولاتك في هذا الاختبار. تواصل مع الإدارة إن كنت تحتاج محاولة إضافية.';
 
 export function PreparedQuizList() {
   const { user, loading, getCsrfToken } = useAuth();
@@ -19,12 +18,15 @@ export function PreparedQuizList() {
   const [error, setError] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
   const startKey = useRef<{ id: string; key: string } | null>(null);
+  // A reload caused by a failed start must not wipe the explanation it shows.
+  const preserveError = useRef(false);
 
   useEffect(() => {
     if (loading) return;
     if (!user) { setQuizzes([]); setSelected(''); setLoadedFor(''); setPending(false); return; }
     const controller = new AbortController();
-    setPending(true); setQuizzes([]); setSelected(''); setError('');
+    setPending(true); setQuizzes([]); setSelected('');
+    if (preserveError.current) preserveError.current = false; else setError('');
     attemptClient.availablePrepared(controller.signal)
       .then(data => { const cards = data.quizzes || []; setQuizzes(cards); setSelected(cards[0]?.id || ''); })
       .catch(() => { if (!controller.signal.aborted) setError('تعذر تحميل الاختبارات الجاهزة. حاول تحديث الصفحة.'); })
@@ -43,14 +45,13 @@ export function PreparedQuizList() {
       const result = await attemptClient.start(selected, startKey.current.key, await getCsrfToken());
       navigate(`/assessment-attempts/${encodeURIComponent(result.attempt.id)}`);
     } catch (cause) {
-      // A 409 means the server's budget closed between load and click; refresh
-      // the card so it shows the real state instead of a generic failure line.
-      if (cause instanceof AttemptHttpError && cause.status === 409) {
-        setError(EXHAUSTED_MESSAGE);
-        setReloadToken(token => token + 1);
-      } else {
-        setError('تعذر بدء الاختبار. تحقق من إتاحته وحاول مرة أخرى.');
-      }
+      const failure = preparedQuizStartFailure(cause instanceof AttemptHttpError ? cause : null);
+      // The tab's start key is single-use per attempt state: drop it so a retry
+      // asks the server for a fresh attempt instead of replaying a key that
+      // resolved to a spent budget, an expired attempt or a submitted one.
+      if (failure.clearStartKey) startKey.current = null;
+      setError(failure.message);
+      if (failure.refresh) { preserveError.current = true; setReloadToken(token => token + 1); }
     } finally { setBusy(false); }
   }
 
