@@ -340,6 +340,33 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 		}
 		assert(tc.name+" other", call(tc.makeHandler(other), tc.path, fmt.Sprintf(`{"startKey":%q}`, "prepared-"+tc.name+"-other"), "test-csrf"), 403)
 	}
+	// The learner card carries the same budget the direct start enforces: a
+	// spent budget is a card state plus a distinct 409 code, not the generic
+	// conflict an older API answered with.
+	var directUsed int
+	if err = db.QueryRow(ctx, `SELECT count(*)::int FROM assessment_attempts WHERE assessment_id=$1::uuid AND student_id=$2::uuid AND assignment_id IS NULL AND session_id IS NULL AND placement_id IS NULL`, assessmentID, owner.ID).Scan(&directUsed); err != nil || directUsed != 1 {
+		t.Fatalf("direct attempts before the budget check: %d %v", directUsed, err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE assessment_versions SET max_attempts=$2 WHERE assessment_id=$1::uuid AND version=1`, assessmentID, directUsed); err != nil {
+		t.Fatal(err)
+	}
+	budgetHandler := assessmenthttp.New(defs, selfQuizTestAuth{user: owner}, attempts)
+	listed := httptest.NewRecorder()
+	budgetHandler.ServeHTTP(listed, httptest.NewRequest(http.MethodGet, "/prepared-available", nil))
+	assert("prepared budget list", listed, 200)
+	for _, want := range []string{`"attemptCount":1`, `"maxAttempts":1`, `"canStart":false`} {
+		if !strings.Contains(listed.Body.String(), want) {
+			t.Fatalf("prepared budget list %s missing %s", listed.Body.String(), want)
+		}
+	}
+	spent := call(budgetHandler, "/"+assessmentID+"/attempts", `{"startKey":"prepared-direct-budget-spent"}`, "test-csrf")
+	assert("spent budget start", spent, 409)
+	if !strings.Contains(spent.Body.String(), `"code":"assessment_attempt_budget_exhausted"`) {
+		t.Fatalf("spent budget answer: %s", spent.Body.String())
+	}
+	if _, err = db.Exec(ctx, `UPDATE assessment_versions SET max_attempts=20 WHERE assessment_id=$1::uuid AND version=1`, assessmentID); err != nil {
+		t.Fatal(err)
+	}
 	otherHandler := assessmenthttp.New(defs, selfQuizTestAuth{user: other}, attempts)
 	assert("single shot other", call(otherHandler, "/"+assessmentID+"/submit", `{"answers":{},"submissionKey":"prepared-single-other"}`, "test-csrf"), 403)
 	ownerHandler := assessmenthttp.New(defs, selfQuizTestAuth{user: owner}, attempts)

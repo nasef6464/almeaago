@@ -60,7 +60,7 @@ CREATE TABLE assessments(id uuid PRIMARY KEY,current_version int NOT NULL,publis
 CREATE TABLE paths(id uuid PRIMARY KEY,parent_path_id uuid,status text NOT NULL DEFAULT 'active',presentation jsonb NOT NULL DEFAULT '{}'::jsonb);
 CREATE TABLE levels(id uuid PRIMARY KEY,path_id uuid,status text NOT NULL DEFAULT 'active',presentation jsonb NOT NULL DEFAULT '{}'::jsonb);
 CREATE TABLE subjects(id uuid PRIMARY KEY,name text NOT NULL,path_id uuid,level_id uuid,status text NOT NULL DEFAULT 'active',presentation jsonb NOT NULL DEFAULT '{}'::jsonb);
-CREATE TABLE assessment_versions(assessment_id uuid NOT NULL,version int NOT NULL,assessment_kind text NOT NULL,title text NOT NULL,version_status text NOT NULL,subject_id uuid,path_id uuid,max_attempts int NOT NULL DEFAULT 1, PRIMARY KEY(assessment_id,version));
+CREATE TABLE assessment_versions(assessment_id uuid NOT NULL,version int NOT NULL,assessment_kind text NOT NULL,title text NOT NULL,version_status text NOT NULL,subject_id uuid,path_id uuid,max_attempts int NOT NULL DEFAULT 1,time_limit_seconds int,access_type text NOT NULL DEFAULT 'free', PRIMARY KEY(assessment_id,version));
 CREATE TABLE assessment_version_questions(assessment_id uuid NOT NULL,assessment_version int NOT NULL,question_id uuid NOT NULL,question_version int NOT NULL);
 CREATE TABLE question_versions(question_id uuid NOT NULL,version int NOT NULL,PRIMARY KEY(question_id,version));
 CREATE TABLE assessment_attempts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),assessment_id uuid,assessment_version int,student_id uuid,source text,assignment_id uuid,session_id uuid,placement_id uuid,attempt_number int NOT NULL DEFAULT 1,start_key text UNIQUE,status text NOT NULL DEFAULT 'in_progress',started_at timestamptz NOT NULL DEFAULT now(),expires_at timestamptz);
@@ -153,12 +153,5 @@ INSERT INTO assessment_version_questions VALUES ('`+assessmentID+`',1,'00000000-
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/prepared-available", nil))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"attemptCount":3`) || !strings.Contains(w.Body.String(), `"maxAttempts":2`) || !strings.Contains(w.Body.String(), `"canStart":false`) || !strings.Contains(w.Body.String(), resumable) {
 		t.Fatalf("prepared list over HTTP: %d %s", w.Code, w.Body.String())
-	}
-	start := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, "/"+assessmentID+"/attempts", strings.NewReader(`{"startKey":"budget-http-key"}`))
-	request.Header.Set("X-CSRF-Token", "csrf")
-	handler.ServeHTTP(start, request)
-	if start.Code != http.StatusConflict || !strings.Contains(start.Body.String(), `"code":"assessment_attempt_budget_exhausted"`) {
-		t.Fatalf("exhausted start over HTTP: %d %s", start.Code, start.Body.String())
 	}
 }
