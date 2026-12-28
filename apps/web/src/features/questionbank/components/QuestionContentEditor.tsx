@@ -7,7 +7,8 @@ import { QuestionBankRequestError, questionBankClient, type QuestionDetail } fro
 import { QuestionAIContextFields, legacyQuestionAIContextText, readQuestionAIContext } from './QuestionAIContextFields';
 import { useRichQuestionFields } from '../hooks/useRichQuestionFields';
 import { MathPhysicsToolbar } from './MathPhysicsToolbar';
-import { optionLabel } from '../../../shared/questionPresentation';
+import { optionLabel, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+import { separateFigureSourceMeta, separateFigurePreview } from '../utils/separateFigureRevision';
 import { editableQuestionSource } from '../../../lib/questionMath';
 import { userFacingError } from '../../../shared/api/http';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
@@ -17,6 +18,7 @@ import { checkQuestionAuthoringSave } from '../utils/questionAuthoringSaveCheck'
 interface QuestionContentEditorProps {
   question: QuestionDetail;
   isAdmin: boolean;
+  presentation?: LearnerQuestionPresentation;
   skills: TaxonomySkill[];
   getCsrf: () => Promise<string>;
   onUpdated: (question: QuestionDetail, warning?: string) => void;
@@ -24,7 +26,7 @@ interface QuestionContentEditorProps {
 
 type EditField = 'text' | 'explanation' | 'hint' | 'solvingStrategy' | `option-${number}`;
 
-export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUpdated }: QuestionContentEditorProps) {
+export function QuestionContentEditor({ question, isAdmin, presentation, skills, getCsrf, onUpdated }: QuestionContentEditorProps) {
   const v = question.version;
   const [open, setOpen] = useState(false);
   const [skillLinks,setSkillLinks]=useState(question.skillLinks);
@@ -34,6 +36,8 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
   const [options, setOptions] = useState<string[]>(() => originalOptions.length ? originalOptions.map((option) => editableQuestionSource(option.text)) : ['', '', '', '']);
   const [optionAssetIds, setOptionAssetIds] = useState(() => (originalOptions.length ? originalOptions.map(option => option.assetId) : ['', '', '', '']));
   const [removeStem, setRemoveStem] = useState(false);
+  const [convertLegacy, setConvertLegacy] = useState(false);
+  const [existingFigureLoaded, setExistingFigureLoaded] = useState(false);
   const [optionUploading, setOptionUploading] = useState(false);
   const [failedOption, setFailedOption] = useState<number | null>(null);
   const [correctIndex, setCorrectIndex] = useState<number | null>(v.correctOptionIndex ?? null);
@@ -56,14 +60,23 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
   const [previewConfirmed, setPreviewConfirmed] = useState(false);
   const saving = useRef(false);
   const active = useRef(true);
-  const draftSignature = JSON.stringify([text, options, optionAssetIds, correctIndex, explanation, hint, solvingStrategy, aiEdits, acceptedLegacyText, removeStem,skillLinks]);
+  const converting = v.optionsEmbeddedInImage && (convertLegacy || Boolean(candidate));
+  const embedded = v.optionsEmbeddedInImage && !converting;
+  const nextSourceMeta = converting ? separateFigureSourceMeta(v.sourceMeta) : v.sourceMeta;
+  const previewPresentation = converting ? separateFigurePreview(presentation ?? question.learnerPresentation) : question.learnerPresentation;
+  const hasCurrentFigure = Boolean(v.imageAssetId || v.imageUrl) && !removeStem;
+  const conversionReady = !converting || (Boolean(nextSourceMeta) && Boolean(text.trim()) && (v.type === 'essay' ||
+    options.length >= 2 && options.every((option, index) => Boolean(option.trim() || optionAssetIds[index])) && correctIndex !== null && correctIndex >= 0 && correctIndex < options.length));
+  const draftSignature = JSON.stringify([text, options, optionAssetIds, correctIndex, explanation, hint, solvingStrategy, aiEdits, acceptedLegacyText, removeStem,skillLinks,converting]);
   const latestDraft = useRef({ draftSignature, candidate, open });
   latestDraft.current = { draftSignature, candidate, open };
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const canReplaceStem = isAdmin && question.ownerType === 'platform' &&
     ['approved', 'pending_review', 'rejected', 'draft'].includes(question.workflowStatus);
   const saveBlocked = !initialAIContext || busy || preparing || optionUploading || failedOption !== null || versionConflict || Boolean(fileError) ||
-    Boolean(candidate && (!previewConfirmed || !previewUrl || previewUrl !== loadedPreviewUrl)) || (isAdmin&&question.ownerType==='platform'&&!validQuestionSkillLinks(question.subjectId,skillLinks,skills));
+    Boolean(candidate && (!previewConfirmed || !previewUrl || previewUrl !== loadedPreviewUrl)) ||
+    (converting && (!conversionReady || !previewConfirmed || (!candidate && hasCurrentFigure && !existingFigureLoaded))) ||
+    (isAdmin&&question.ownerType==='platform'&&!validQuestionSkillLinks(question.subjectId,skillLinks,skills));
 
   useEffect(() => {
     if (!candidate) return;
@@ -103,6 +116,7 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
       const csrf = await getCsrf();
       const id = await questionBankClient.uploadDraftStemFigure(question.id, question.currentVersion, bytes, csrf);
       setOptionAssetIds(previous => previous.map((asset, i) => i === index ? id : asset));
+      setPreviewConfirmed(false);
       setFailedOption(previous => previous === index ? null : previous);
     } catch (error) {
       if (error instanceof QuestionBankRequestError && error.status === 409) setVersionConflict(true);
@@ -145,11 +159,11 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
     const isEssay = v.type === 'essay';
     const nextOptions = (isEssay ? [] : options.map((option, index) => ({ text: option, assetId: optionAssetIds[index] ?? '' })))
       .filter(option => originalOptions.length || option.text.trim() || option.assetId);
-    if (!v.optionsEmbeddedInImage && !(question.learnerPresentation?.showOptionLabels && question.learnerPresentation?.showOptionText === false) && nextOptions.some(option => !option.text.trim() && !option.assetId)) {
+    if (!embedded && !(previewPresentation?.showOptionLabels && previewPresentation?.showOptionText === false) && nextOptions.some(option => !option.text.trim() && !option.assetId)) {
       setMessage('أضف نصاً أو صورة لكل خيار قبل الحفظ.');
       return;
     }
-    if (removeStem && (v.optionsEmbeddedInImage || !text.trim())) {
+    if (removeStem && (embedded || !text.trim())) {
       setMessage('اكتب نص السؤال قبل إزالة الصورة. لا يمكن إزالة صورة الخيارات المضمنة.');
       return;
     }
@@ -158,7 +172,7 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
       setMessage('تعذر الحفظ لأن ترتيب الخيارات الحالي لا يمكن الاحتفاظ به.');
       return;
     }
-    if (!isEssay && !v.optionsEmbeddedInImage && nextOptions.length < 2) {
+    if (!isEssay && !embedded && nextOptions.length < 2) {
       setMessage('يلزم خياران على الأقل.');
       return;
     }
@@ -172,7 +186,7 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
       const csrf = await getCsrf();
       const isCurrent = () => active.current && latestDraft.current.open && latestDraft.current.draftSignature === draftSignature && latestDraft.current.candidate === candidate;
       const check = await checkQuestionAuthoringSave({
-        version: {pathId:question.pathId, subjectId:question.subjectId, text, explanation, hint, solvingStrategy, sourceMeta:v.sourceMeta, options:nextOptions},
+        version: {pathId:question.pathId, subjectId:question.subjectId, text, explanation, hint, solvingStrategy, sourceMeta:nextSourceMeta, options:nextOptions},
         csrf, excludeQuestionId:question.id, checkStem:text.trim() !== originalText.trim(), isCurrent,
         lookup:(items,token,signal)=>questionBankClient.duplicateStemPreflight(items,token,signal), confirm:message=>window.confirm(message),
       });
@@ -191,20 +205,20 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
           text,
           imageAssetId,
           imageAlt: removeStem ? '' : v.imageAlt,
-          optionsEmbeddedInImage: v.optionsEmbeddedInImage,
+          optionsEmbeddedInImage: embedded,
           correctOptionIndex: isEssay ? null : correctIndex,
           explanation,
           hint,
           solvingStrategy,
           videoUrl: v.videoUrl,
-          sourceMeta: v.sourceMeta,
+          sourceMeta: nextSourceMeta,
           aiContext,
           voiceExplanation: v.voiceExplanation,
           difficulty: v.difficulty,
           examType: v.examType,
           source: v.source,
           year: v.year,
-          revisionNote: candidate ? 'استبدال صورة السؤال من محرر المحتوى' : 'تعديل محتوى السؤال أو التلميح أو سياق الذكاء الاصطناعي',
+          revisionNote: converting ? 'تحويل الصورة المجمعة إلى نص وخيارات ورسمة منفصلة' : candidate ? 'استبدال صورة السؤال من محرر المحتوى' : 'تعديل محتوى السؤال أو التلميح أو سياق الذكاء الاصطناعي',
           options: nextOptions,
           skillLinks,
         },
@@ -233,6 +247,8 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
             clearCandidate();
             setFailedOption(null);
             setRemoveStem(false);
+            setConvertLegacy(false);
+            setExistingFigureLoaded(false);
             setOptionAssetIds(originalOptions.length ? originalOptions.map(option => option.assetId) : ['', '', '', '']);
             if (legacyAIText !== undefined) {
               setAcceptedLegacyText(undefined);
@@ -270,8 +286,20 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
                 }}
                 className="block max-w-full text-xs"
               />
-              {!v.optionsEmbeddedInImage && (v.imageAssetId || v.imageUrl) && !candidate ? (
-                <button type="button" disabled={busy || preparing || optionUploading} onClick={() => setRemoveStem(previous => !previous)} className="text-rose-700 font-bold underline">
+              {v.optionsEmbeddedInImage ? (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 space-y-1">
+                  <p className="font-bold text-amber-900">هذا سؤال من الصور المجمعة القديمة. لتحويله إلى النظام الجديد، يجب أن تكون الصورة رسمة فقط أو تُزال، ويُعرض النص وكل اختيار مستقلًا.</p>
+                  <label className="flex items-center gap-2 font-black">
+                    <input type="checkbox" checked={converting} disabled={busy || preparing || optionUploading || Boolean(candidate)} onChange={event => {setConvertLegacy(event.target.checked);setExistingFigureLoaded(false);setPreviewConfirmed(false);if(!event.target.checked)setRemoveStem(false);}} />
+                    عرض نص السؤال والخيارات مع الرسمة المنفصلة
+                  </label>
+                  {candidate ? <p>الصورة البديلة تُعامل كرسمة منفصلة؛ راجع المعاينة قبل الحفظ.</p> : null}
+                  {converting && !conversionReady ? <p role="status">أكمل نص السؤال والاختيارات والإجابة الصحيحة قبل التحويل.</p> : null}
+                  {converting && !nextSourceMeta ? <p role="alert">تعذر حفظ إعدادات العرض القديمة دون فقد بياناتها. لم يُسمح بالتحويل.</p> : null}
+                </div>
+              ) : null}
+              {!embedded && (v.imageAssetId || v.imageUrl) && !candidate ? (
+                <button type="button" disabled={busy || preparing || optionUploading} onClick={() => {setRemoveStem(previous => !previous);setPreviewConfirmed(false);setExistingFigureLoaded(false);}} className="text-rose-700 font-bold underline">
                   {removeStem ? 'تراجع عن إزالة صورة السؤال' : 'إزالة صورة السؤال الحالية'}
                 </button>
               ) : null}
@@ -291,11 +319,11 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
             previewText={text}
             previewOptions={v.type === 'essay' ? [] : options}
             previewExplanation={explanation}
-            previewPresentation={question.learnerPresentation}
+            previewPresentation={previewPresentation}
             previewChoiceAssetIds={optionAssetIds}
-            previewOptionsEmbedded={v.optionsEmbeddedInImage}
+            previewOptionsEmbedded={embedded}
             previewPersistedOptionCount={originalOptions.length}
-            previewRequired={Boolean(candidate)}
+            previewRequired={Boolean(candidate) || converting}
             previewStem={candidate && previewUrl ? (
               <figure className="overflow-hidden rounded-lg border border-emerald-100 bg-white p-2">
                 <figcaption className="mb-2 break-words text-xs font-bold text-emerald-900">الصورة البديلة: <bdi>{candidate.name}</bdi></figcaption>
@@ -309,17 +337,19 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
                 />
               </figure>
             ) : !candidate && !removeStem && (v.imageUrl || v.imageAssetId) ? (
-              <QuestionAssetImage assetId={v.imageUrl || v.imageAssetId} alt={v.imageAlt || 'صورة السؤال الحالية'} />
+              <div key={String(converting)} onLoadCapture={() => setExistingFigureLoaded(true)} onErrorCapture={() => {setExistingFigureLoaded(false);setPreviewConfirmed(false);}}>
+                <QuestionAssetImage assetId={v.imageUrl || v.imageAssetId} alt={v.imageAlt || 'صورة السؤال الحالية'} />
+              </div>
             ) : null}
-            previewFooter={candidate ? (
+            previewFooter={candidate || converting ? (
               <label className="flex items-center gap-2 pt-1 text-xs font-bold text-emerald-900">
                 <input
                   type="checkbox"
                   checked={previewConfirmed}
-                  disabled={busy || !previewUrl || loadedPreviewUrl !== previewUrl || Boolean(fileError)}
+                  disabled={busy || Boolean(fileError) || (candidate ? !previewUrl || loadedPreviewUrl !== previewUrl : hasCurrentFigure && !existingFigureLoaded)}
                   onChange={(event) => setPreviewConfirmed(event.target.checked)}
                 />
-                راجعت الصورة البديلة مع نص السؤال والخيارات
+                {candidate ? 'راجعت الصورة البديلة مع نص السؤال والخيارات' : 'راجعت النص والاختيارات وتأكدت أن الصورة رسمة منفصلة فقط أو تمت إزالتها'}
               </label>
             ) : null}
           />
@@ -343,7 +373,7 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
               <div className="grid gap-2 sm:grid-cols-2">
                 {options.map((opt, idx) => (
                   <div key={idx} className="space-y-1"><div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-slate-600">{optionLabel(idx, question.learnerPresentation)}</span>
+                    <span className="text-xs font-black text-slate-600">{optionLabel(idx, previewPresentation)}</span>
                     <input
                       aria-label={`تعديل الخيار ${idx + 1}`} ref={formula.registerField(`option-${idx}`)}
                       dir="auto"
@@ -365,7 +395,7 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
                     />
                   </div>
                   <QuestionFormulaButton field={`option-${idx}`} formula={formula}/>
-                  {canReplaceStem && !v.optionsEmbeddedInImage ? (
+                  {canReplaceStem && !embedded ? (
                     <div className="space-y-1">
                       {optionAssetIds[idx] ? <QuestionAssetImage assetId={optionAssetIds[idx]} alt={`صورة الخيار ${idx + 1}`} className="max-h-24 max-w-full object-contain" /> : null}
                       <input type="file" aria-label={`تعديل صورة الخيار ${idx + 1}`} accept="image/webp,image/png,image/jpeg" disabled={failedOption !== null && failedOption !== idx} onChange={event => {
@@ -374,7 +404,7 @@ export function QuestionContentEditor({ question, isAdmin, skills, getCsrf, onUp
                         if (file) void uploadOption(idx, file);
                       }} className="block max-w-full text-xs" />
                       {failedOption === idx ? <button type="button" onClick={() => { setFailedOption(null); setMessage(''); }} className="text-indigo-700 text-xs underline">إلغاء محاولة رفع صورة الخيار {idx + 1}</button> : null}
-                      {optionAssetIds[idx] ? <button type="button" onClick={() => { setOptionAssetIds(previous => previous.map((id, index) => index === idx ? '' : id)); if (failedOption === idx) { setFailedOption(null); setMessage(''); } }} className="text-rose-700 text-xs underline">إزالة صورة الخيار {idx + 1}</button> : null}
+                      {optionAssetIds[idx] ? <button type="button" onClick={() => { setPreviewConfirmed(false); setOptionAssetIds(previous => previous.map((id, index) => index === idx ? '' : id)); if (failedOption === idx) { setFailedOption(null); setMessage(''); } }} className="text-rose-700 text-xs underline">إزالة صورة الخيار {idx + 1}</button> : null}
                     </div>
                   ) : null}
                   </div>

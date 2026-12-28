@@ -21,6 +21,14 @@ type InterventionHandler struct {
 func NewInterventions(service *learningapp.InterventionService, auth Authenticator) http.Handler {
 	h := &InterventionHandler{service: service, auth: auth}
 	r := chi.NewRouter()
+	// Intervention records are learner-specific; successful and denied reads
+	// must not remain in shared or browser caches after authority changes.
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "private, no-store")
+			next.ServeHTTP(w, r)
+		})
+	})
 	r.Get("/staff", h.listStaff)
 	r.Post("/staff", h.create)
 	r.Patch("/staff/{id}", h.patch)

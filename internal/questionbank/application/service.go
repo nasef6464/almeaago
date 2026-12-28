@@ -8,10 +8,11 @@ import (
 )
 
 var (
-	ErrInvalidInput    = errors.New("invalid question input")
-	ErrForbidden       = errors.New("question operation forbidden")
-	ErrVersionConflict = errors.New("question version conflict")
-	ErrWorkflow        = errors.New("invalid question workflow transition")
+	ErrInvalidInput           = errors.New("invalid question input")
+	ErrForbidden              = errors.New("question operation forbidden")
+	ErrVersionConflict        = errors.New("question version conflict")
+	ErrWorkflow               = errors.New("invalid question workflow transition")
+	ErrSeparateFigureRequired = errors.New("new figure revisions must use separate visible content")
 	// ErrReviewNotesRequired blocks rejecting a question without telling
 	// its author what to fix, for every reviewer role.
 	ErrReviewNotesRequired = errors.New("reviewer notes are required to reject a question")

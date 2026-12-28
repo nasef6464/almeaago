@@ -2,6 +2,28 @@ package postgres
 
 import "context"
 
+// A delegated supervisor must retain active school membership, and a requested
+// class must still belong to that school and be active. A stale scope row by
+// itself must never authorize viewing or modifying a learner's intervention.
+const activeSupervisorInterventionScope = `EXISTS(
+	SELECT 1
+	FROM school_supervisor_scopes ss
+	JOIN school_memberships sm ON sm.school_id=ss.school_id
+		AND sm.user_id=ss.supervisor_user_id AND sm.role='supervisor' AND sm.status='active'
+	WHERE ss.school_id=s.id
+	  AND s.status='active'
+	  AND ss.supervisor_user_id=$1::uuid
+	  AND ss.status='active'
+	  AND (
+		(ss.scope_type='school' AND NULLIF($3,'') IS NULL)
+		OR EXISTS (
+			SELECT 1 FROM classes c
+			WHERE c.id=NULLIF($3,'')::uuid AND c.school_id=s.id AND c.status='active'
+			  AND (ss.scope_type='school' OR (ss.scope_type='class' AND ss.class_id=c.id))
+		)
+	  )
+)`
+
 func (r *Repository) CanManageLearningIntervention(ctx context.Context, actorID, schoolID, classID string) (bool, error) {
 	var allowed bool
 	err := r.db.QueryRow(ctx, `
@@ -21,17 +43,7 @@ func (r *Repository) CanManageLearningIntervention(ctx context.Context, actorID,
 					  AND sm.status='active'
 					  AND p.permission='SCHOOL_INTERVENTIONS_MANAGE'
 				)
-				OR EXISTS(
-					SELECT 1
-					FROM school_supervisor_scopes ss
-					WHERE ss.school_id=s.id
-					  AND ss.supervisor_user_id=$1::uuid
-					  AND ss.status='active'
-					  AND (
-						ss.scope_type='school'
-						OR (ss.scope_type='class' AND ss.class_id=NULLIF($3,'')::uuid)
-					  )
-				)
+				OR `+activeSupervisorInterventionScope+`
 			  )
 		)
 	`, actorID, schoolID, classID).Scan(&allowed)
@@ -57,17 +69,7 @@ func (r *Repository) CanViewLearningInterventions(ctx context.Context, actorID, 
 					  AND sm.status='active'
 					  AND p.permission IN ('SCHOOL_INTERVENTIONS_VIEW','SCHOOL_INTERVENTIONS_MANAGE')
 				)
-				OR EXISTS(
-					SELECT 1
-					FROM school_supervisor_scopes ss
-					WHERE ss.school_id=s.id
-					  AND ss.supervisor_user_id=$1::uuid
-					  AND ss.status='active'
-					  AND (
-						ss.scope_type='school'
-						OR (ss.scope_type='class' AND ss.class_id=NULLIF($3,'')::uuid)
-					  )
-				)
+				OR `+activeSupervisorInterventionScope+`
 			  )
 		)
 	`, actorID, schoolID, classID).Scan(&allowed)
