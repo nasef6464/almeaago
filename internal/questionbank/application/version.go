@@ -39,6 +39,12 @@ func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questi
 	if err != nil {
 		return question.Question{}, err
 	}
+	if current.CurrentVersion != expected {
+		return question.Question{}, ErrVersionConflict
+	}
+	if err := validateFigureRevision(current.Version, version); err != nil {
+		return question.Question{}, err
+	}
 	if err := validateVersionAssetUUIDs(version); err != nil {
 		return question.Question{}, err
 	}
@@ -55,4 +61,32 @@ func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questi
 		return question.Question{}, ErrWorkflow
 	}
 	return row, err
+}
+
+// Preserve historical combined scans when merely revising their metadata. A
+// replacement figure is new authored content, not a new combined scan; the
+// author must explicitly separate it and supply visible text and choices.
+func validateFigureRevision(current question.QuestionVersion, next question.VersionCommand) error {
+	if next.OptionsEmbeddedInImage {
+		if !current.OptionsEmbeddedInImage || current.ImageAssetID != next.ImageAssetID {
+			return ErrSeparateFigureRequired
+		}
+		return nil
+	}
+	if !current.OptionsEmbeddedInImage {
+		return nil
+	}
+	if strings.TrimSpace(next.TextContent) == "" {
+		return ErrSeparateFigureRequired
+	}
+	presentation, err := question.ParseLearnerPresentation(next.SourceMeta)
+	if err != nil || (presentation != nil && presentation.ShowOptionText != nil && !*presentation.ShowOptionText) {
+		return ErrSeparateFigureRequired
+	}
+	for _, option := range next.Options {
+		if strings.TrimSpace(option.Text) == "" && option.AssetID == "" {
+			return ErrSeparateFigureRequired
+		}
+	}
+	return nil
 }

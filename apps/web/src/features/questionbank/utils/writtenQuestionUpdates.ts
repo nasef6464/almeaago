@@ -1,6 +1,7 @@
 import type { QuestionDetail, QuestionVersionWrite } from '../api/questionbank-client';
 import { parseExplicitSkillLinks,replacePrimarySkillLinks,sameQuestionSkillLinks } from './questionSkillClassification.ts';
 import type { QuestionPresentationPreset } from './questionPresentationDefaults';
+import { separateFigureSourceMeta } from './separateFigureRevision.ts';
 
 export const MAX_WRITTEN_QUESTION_UPDATES = 100;
 
@@ -315,7 +316,7 @@ export function isWrittenQuestionAlreadyUpdated(item: WrittenQuestionUpdate, cur
 }
 
 type CurrentVersionSource = Pick<QuestionDetail, 'pathId' | 'subjectId' | 'skillLinks'> & {
-  version: Pick<QuestionDetail['version'], 'source' | 'examType' | 'videoUrl' | 'voiceExplanation' | 'sourceMeta' | 'year'>;
+  version: Pick<QuestionDetail['version'], 'source' | 'examType' | 'videoUrl' | 'voiceExplanation' | 'sourceMeta' | 'year' | 'optionsEmbeddedInImage'>;
 };
 
 export interface WrittenQuestionClassification {
@@ -349,7 +350,10 @@ export function buildWrittenQuestionVersion(
   optionFigureAssetSha256: string[] = [],
   desiredSkillLinks?: QuestionDetail['skillLinks'],
 ): QuestionVersionWrite {
-  const currentSourceMeta = objectValue(current.version.sourceMeta) ?? {};
+  const currentSourceMeta = current.version.optionsEmbeddedInImage
+    ? separateFigureSourceMeta(current.version.sourceMeta)
+    : (objectValue(current.version.sourceMeta) ?? {});
+  if (!currentSourceMeta) throw new Error('تعذر تحويل إعدادات العرض القديمة دون فقد بياناتها. راجع السؤال قبل التحديث.');
   const voiceExplanation = objectValue(current.version.voiceExplanation) ?? {};
   const currentPresentation = objectValue(currentSourceMeta.learnerPresentation);
   return {
@@ -417,7 +421,7 @@ export function buildWrittenQuestionCreateVersion(
     pathId: classification.pathId,
     subjectId: classification.subjectId,
     skillLinks: classification.skillLinks,
-    version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: item.year ?? null },
+    version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, optionsEmbeddedInImage: false, year: item.year ?? null },
   }, imageAssetId, figureSha256, figureAssetSha256, optionAssetIds, optionFigureSha256, optionFigureAssetSha256,classification.skillLinks);
   return {
     ...created,

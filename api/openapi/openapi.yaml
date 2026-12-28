@@ -688,10 +688,11 @@ paths:
         atomically returns to pending_review without hiding or replacing the last
         published learner revision. Explicit approval publishes the new revision.
         Other roles cannot revise approved questions, and archived questions
-        cannot be revised.
+        cannot be revised. Existing legacy combined scans may retain their original image;
+        a replacement or conversion must use separate visible question text and options.
       responses:
         "200": { description: New current version appended }
-        "400": { description: Invalid version payload }
+        "400": { description: Invalid version payload or incomplete separate figure conversion }
         "403": { description: Edit scope or CSRF denied }
         "409": { description: Version, taxonomy, asset, or workflow conflict }
 

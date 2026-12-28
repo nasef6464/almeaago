@@ -99,6 +99,7 @@ export function QuestionReviewDetailModal({
         <QuestionContentEditor
           key={`content:${detail.id}:${detail.currentVersion}`}
           question={detail}
+          presentation={presentation}
           skills={taxonomy.skills}
           isAdmin={isAdmin}
           getCsrf={getCsrfToken}

@@ -621,9 +621,10 @@ test('admin written update dry-run writes nothing then uploads privately, skips 
   expect(uploads).toBe(1);expect(appends).toHaveLength(2);expect(workflows).toHaveLength(0);
   expect(appends[0].body.version.imageAssetId).toBe(asset.id);
   expect(appends[0].body.version.optionsEmbeddedInImage).toBe(false);
-  expect(appends[0].body.version.sourceMeta.learnerPresentation).toBeUndefined();
+  expect(appends[0].body.version.sourceMeta.learnerPresentation).toEqual({showOptionLabels:true,showOptionText:true});
   expect(appends[0].body.version.year).toBe(2024);
   expect(appends[1].body.version.imageAssetId).toBe('');
+  expect(appends[1].body.version.sourceMeta.learnerPresentation).toEqual({showOptionLabels:true,showOptionText:true});
   expect(appends[1].body.version.year).toBeNull();
   expect(appends.every(call=>call.csrf==='csrf-question-bank')).toBe(true);
   expect(workflows.every(call=>call.body.status==='pending_review')).toBe(true);

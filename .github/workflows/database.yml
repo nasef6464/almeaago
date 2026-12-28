@@ -1,10 +1,10 @@
 name: Database CI
 on:
   pull_request:
-    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
+    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
   push:
     branches: [main]
-    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
+    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
   workflow_dispatch:
 concurrency:
   group: database-ci-${{ github.ref }}
@@ -64,12 +64,17 @@ jobs:
           go test ./internal/identity/repository/postgres -run '^TestPasswordCredentialRevocationFencePostgres$' -count=1 -v | tee /tmp/identity-password-fence-postgres.log
           grep -q '^--- PASS: TestPasswordCredentialRevocationFencePostgres ' /tmp/identity-password-fence-postgres.log
 
-      - name: Verify parent HTTP access, membership revocation and unlink protection against PostgreSQL
+      - name: Verify family link and school intervention authority against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
         run: |
           go test ./internal/parents/repository/postgres -run '^TestParent(UnlinkProtectionPostgresIntegration|RestoreRespectsCurrentSchoolMembershipPostgres)$' -count=1 -v
           go test ./cmd/api -run '^TestParentSchoolMembershipHTTPPostgres$' -count=1 -v
+          set -o pipefail
+          go test ./internal/organizations/repository/postgres -run '^TestLearningInterventionAuthorityPostgres$' -count=1 -v | tee /tmp/intervention-scope-postgres.log
+          grep -q '^--- PASS: TestLearningInterventionAuthorityPostgres ' /tmp/intervention-scope-postgres.log
+          go test ./cmd/api -run '^TestLearningInterventionRevocationHTTPPostgres$' -count=1 -v | tee /tmp/intervention-scope-http.log
+          grep -q '^--- PASS: TestLearningInterventionRevocationHTTPPostgres ' /tmp/intervention-scope-http.log
 
       - name: Verify admin re-link supersedes pending parent unlink undo
         env:
@@ -289,6 +294,20 @@ jobs:
           npx playwright test tests/e2e/question-media-authoring-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-manual-media.log
           grep -q 'MANUAL_MEDIA_REAL:' /tmp/factory-manual-media.log
           grep -q '1 passed' /tmp/factory-manual-media.log
+          # Fresh disposable object store for the legacy conversion audit.
+          kill "$media_pid" 2>/dev/null || true
+          wait "$media_pid" || true
+          QF9_LOCAL_MEDIA_MANUAL=1 node tests/e2e/question-book-media-stub.mjs > "$RUNNER_TEMP/qf-factory-conversion-media.log" 2>&1 &
+          media_pid=$!
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null
+          npx playwright test tests/e2e/question-legacy-figure-conversion-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-conversion-browser.log
+          grep -q 'ACTUAL_LEGACY_FIGURE_CONVERSION_RETAIN_AND_REPLACE' /tmp/factory-conversion-browser.log
+          grep -q 'ACTUAL_LEGACY_FIGURE_BULK_WRITTEN_CONVERSION' /tmp/factory-conversion-browser.log
+          grep -q '1 passed' /tmp/factory-conversion-browser.log
 
       - name: Verify practice answer integrity and disabled-assignment start guards
         env:
