@@ -27,11 +27,16 @@ type ListQuery struct {
 	// TeacherPicker is the assessment-picker intent: approved questions only,
 	// within the teacher exact path/subject author scope. TeacherPickerUserID
 	// is set server-side from the actor, never from the request.
-	TeacherPicker         bool
-	TeacherPickerUserID   string
-	IncludeOptions        bool
-	OptionViewerTeacherID string
-	OptionViewerMayReview bool
+	TeacherPicker bool
+	// AssessmentPickerSurface is a validated learner-facing catalog surface.
+	// AssessmentPickerVisibleOnly is set only by the service for a bounded,
+	// non-admin picker; neither grants collection administration.
+	AssessmentPickerSurface     string
+	AssessmentPickerVisibleOnly bool
+	TeacherPickerUserID         string
+	IncludeOptions              bool
+	OptionViewerTeacherID       string
+	OptionViewerMayReview       bool
 }
 
 type QuestionSummary struct {

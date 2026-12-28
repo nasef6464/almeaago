@@ -7,6 +7,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
+	identitydomain "github.com/nasef6464/almeaago/internal/identity/domain"
 	orgapp "github.com/nasef6464/almeaago/internal/organizations/application"
 	orgdomain "github.com/nasef6464/almeaago/internal/organizations/domain"
 )
@@ -182,6 +184,8 @@ func (h *LegacyHandler) directorCreateAcademicAssessment(w http.ResponseWriter, 
 		QuestionIDs           []string                                   `json:"questionIds"`
 		Settings              *orgdomain.DirectorAssessmentSettings      `json:"settings"`
 		AssessmentKind        string                                     `json:"assessmentKind"`
+		NormalMode            string                                     `json:"normalMode"`
+		PracticeFeedbackMode  string                                     `json:"practiceFeedbackMode"`
 		MockCategory          string                                     `json:"mockCategory"`
 		MockTargetScore       *float64                                   `json:"mockTargetScore"`
 		MockStrictSectionLock *bool                                      `json:"mockStrictSectionLock"`
@@ -205,6 +209,8 @@ func (h *LegacyHandler) directorCreateAcademicAssessment(w http.ResponseWriter, 
 			RequestKey:            r.Header.Get("Idempotency-Key"),
 			Settings:              payload.Settings,
 			AssessmentKind:        payload.AssessmentKind,
+			NormalMode:            payload.NormalMode,
+			PracticeFeedbackMode:  payload.PracticeFeedbackMode,
 			MockCategory:          payload.MockCategory,
 			MockTargetScore:       payload.MockTargetScore,
 			MockStrictSectionLock: payload.MockStrictSectionLock,
@@ -283,8 +289,25 @@ func (h *LegacyHandler) directorAssessmentEligibleStudents(w http.ResponseWriter
 	writeJSON(w, http.StatusOK, result)
 }
 
+// Serve the same roster transport to the two explicitly authorized audiences.
+func (h *LegacyHandler) authenticateStudentControls(w http.ResponseWriter, r *http.Request, csrf bool) (identityapp.Authenticated, bool) {
+	auth, ok := h.authenticate(w, r, csrf)
+	if !ok {
+		return auth, false
+	}
+	allowed := auth.User.HasRole(identitydomain.RoleSchoolAdmin)
+	if h.adminStudentControls {
+		allowed = auth.User.HasRole(identitydomain.RoleAdmin)
+	}
+	if !allowed {
+		writeError(w, orgapp.ErrForbidden)
+		return auth, false
+	}
+	return auth, true
+}
+
 func (h *LegacyHandler) directorStudents(w http.ResponseWriter, r *http.Request) {
-	auth, ok := h.authenticate(w, r, false)
+	auth, ok := h.authenticateStudentControls(w, r, false)
 	if !ok {
 		return
 	}
@@ -305,9 +328,10 @@ func (h *LegacyHandler) directorStudents(w http.ResponseWriter, r *http.Request)
 		auth.User,
 		chi.URLParam(r, "schoolId"),
 		orgdomain.DirectorStudentQuery{
-			Page:   pageNumber,
-			Limit:  limit,
-			Search: strings.TrimSpace(r.URL.Query().Get("search")),
+			Page:    pageNumber,
+			Limit:   limit,
+			Search:  strings.TrimSpace(r.URL.Query().Get("search")),
+			ClassID: strings.TrimSpace(r.URL.Query().Get("classId")),
 		},
 	)
 	if err != nil {
@@ -366,7 +390,7 @@ func (h *LegacyHandler) directorAddStudent(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *LegacyHandler) directorMoveStudent(w http.ResponseWriter, r *http.Request) {
-	auth, ok := h.authenticate(w, r, true)
+	auth, ok := h.authenticateStudentControls(w, r, true)
 	if !ok {
 		return
 	}
@@ -394,7 +418,7 @@ func (h *LegacyHandler) directorMoveStudent(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *LegacyHandler) directorUpdateStudentBasic(w http.ResponseWriter, r *http.Request) {
-	auth, ok := h.authenticate(w, r, true)
+	auth, ok := h.authenticateStudentControls(w, r, true)
 	if !ok {
 		return
 	}
@@ -425,7 +449,7 @@ func (h *LegacyHandler) directorUpdateStudentBasic(w http.ResponseWriter, r *htt
 }
 
 func (h *LegacyHandler) directorSetStudentActive(w http.ResponseWriter, r *http.Request) {
-	auth, ok := h.authenticate(w, r, true)
+	auth, ok := h.authenticateStudentControls(w, r, true)
 	if !ok {
 		return
 	}

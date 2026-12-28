@@ -30,6 +30,8 @@ export function useSchoolDirectorDashboard() {
   const [schoolId,setSchoolId]=useState('');
   const [classes,setClasses]=useState<SchoolClass[]>([]);
   const [students,setStudents]=useState<DirectorStudent[]>([]);
+  const [exportingStudents,setExportingStudents]=useState(false);
+  const exportingRef=useRef(false);
   const [studentTotal,setStudentTotal]=useState(0);
   const [studentPage,setStudentPage]=useState(1);
   const STUDENT_PAGE_SIZE=50;
@@ -259,7 +261,7 @@ export function useSchoolDirectorDashboard() {
     setBusy(true);setError('');
     try{
       const [classResult,studentResult,teacherResult]=await Promise.all([
-        needsClasses?organizationsClient.classes(selectedSchool.schoolId):Promise.resolve({classes:[] as SchoolClass[]}),
+        needsClasses?organizationsClient.allActiveClasses(selectedSchool.schoolId):Promise.resolve({classes:[] as SchoolClass[]}),
         has('SCHOOL_STUDENTS_VIEW')?organizationsClient.directorStudents(selectedSchool.schoolId,{search:query,page,limit:STUDENT_PAGE_SIZE}):Promise.resolve({students:[],total:0}),
         canOptional('SCHOOL_TEACHERS_ASSIGN')?organizationsClient.directorTeachers(selectedSchool.schoolId):Promise.resolve({teachers:[],assignments:[]}),
       ]);
@@ -434,11 +436,19 @@ export function useSchoolDirectorDashboard() {
     setSchoolId(nextSchoolId);
   }
 
-  // Executive CSV Export
-  const exportStudentsCSV = () => {
-    exportDirectorStudents(students, selectedSchool?.schoolName);
-    setNotice('✅ تم تصدير كشف الطلاب بصيغة CSV العربية بنجاح.');
-    setTimeout(() => setNotice(''), 4000);
+  // Full explicitly requested roster, never silently export only the visible page.
+  const exportStudentsCSV = async () => {
+    if(!selectedSchool||exportingRef.current||!has('SCHOOL_STUDENTS_VIEW')||!has('SCHOOL_REPORTS_EXPORT')||!selectedSchool.modules.includes('EXECUTIVE_ANALYTICS'))return;
+    const requestedSchool=selectedSchool.schoolId;
+    const visit=schoolVisitEpoch.current;
+    exportingRef.current=true;setExportingStudents(true);setError('');
+    try{
+      const result=await organizationsClient.allDirectorStudents(requestedSchool);
+      if(activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
+      exportDirectorStudents(result.students,selectedSchool.schoolName);
+      setNotice(`✅ تم تصدير كشف المدرسة كاملاً (${result.total} طالبًا) بصيغة CSV.`);
+    }catch(e){if(activeSchoolId.current===requestedSchool&&schoolVisitEpoch.current===visit)setError(e instanceof Error?e.message:'تعذر تصدير الكشف كاملاً.');}
+    finally{exportingRef.current=false;setExportingStudents(false);}
   };
 
   return {
@@ -459,6 +469,6 @@ export function useSchoolDirectorDashboard() {
     clearDirectorImport, handleDirectorImportFile, handleDirectorStartImport, downloadDirectorTemplate, downloadDirectorCredentials,
     refresh, addStudent, moveStudent, saveStudent, toggleStudent,
     createClass, renameClass, saveAssignment, stopAssignment, changeSchool,
-    exportStudentsCSV,
+    exportStudentsCSV, exportingStudents,
   };
 }

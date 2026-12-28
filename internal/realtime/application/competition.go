@@ -62,6 +62,13 @@ func (s *Service) Competition(
 	if err = s.canView(ctx, actor, session); err != nil {
 		return realtime.Competition{}, err
 	}
+	allowed, err := s.canViewIndividualReport(ctx, actor, session)
+	if err != nil {
+		return realtime.Competition{}, err
+	}
+	if !allowed {
+		return realtime.Competition{}, ErrForbidden
+	}
 	return s.repo.Competition(ctx, session.ID)
 }
 
@@ -75,17 +82,10 @@ func (s *Service) ChallengeState(
 		return nil, err
 	}
 	if actor.HasRole(identity.RoleStudent) {
-		participant, participantErr := s.repo.Participant(ctx, session.ID, actor.ID)
-		if participantErr != nil || participant.JoinedAt == nil {
-			return nil, ErrForbidden
+		if err = s.canStudentAccessSession(ctx, actor, session); err != nil {
+			return nil, err
 		}
-		enabled, enabledErr := s.moduleEnabled(ctx, session.SchoolID)
-		if enabledErr != nil {
-			return nil, enabledErr
-		}
-		if !enabled {
-			return nil, ErrForbidden
-		}
+
 	} else if err = s.canView(ctx, actor, session); err != nil {
 		return nil, err
 	}

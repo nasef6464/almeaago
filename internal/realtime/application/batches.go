@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 	"strings"
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
@@ -25,7 +26,7 @@ func (s *Service) AppendBatch(
 	if len(input.Label) > 160 || len(input.QuestionIDs) < 1 || len(input.QuestionIDs) > 20 {
 		return realtime.Batch{}, ErrInvalidInput
 	}
-	rows, err := s.questions.Resolve(ctx, input.QuestionIDs, session.SubjectID)
+	rows, err := s.questions.Resolve(ctx, input.QuestionIDs, session.SubjectID, question.ClassroomScope{SchoolID: session.SchoolID, TeacherID: session.TeacherID})
 	if err != nil {
 		return realtime.Batch{}, err
 	}
@@ -120,15 +121,11 @@ func (s *Service) Answer(
 	if err != nil {
 		return realtime.Response{}, err
 	}
-	enabled, err := s.moduleEnabled(ctx, session.SchoolID)
-	if err != nil {
+	if session.Status != realtime.SessionLive {
+		return realtime.Response{}, ErrConflict
+	}
+	if err := s.canStudentAccessSession(ctx, actor, session); err != nil {
 		return realtime.Response{}, err
-	}
-	if !enabled {
-		return realtime.Response{}, ErrForbidden
-	}
-	if _, err = s.repo.Participant(ctx, session.ID, actor.ID); err != nil {
-		return realtime.Response{}, ErrForbidden
 	}
 	pinned, err := s.repo.QuestionByOrdinal(ctx, session.ID, ordinal)
 	if err != nil {

@@ -640,6 +640,8 @@ func writeApplicationError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Account is disabled"})
 	case errors.Is(err, application.ErrLoginLocked):
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"message": "Too many login attempts. Try again later."})
+	case errors.Is(err, domain.ErrSchoolCapacity):
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "تم بلوغ السعة المحددة في عقد المدرسة."})
 	case errors.Is(err, application.ErrEmailExists):
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "Email already exists"})
 	case errors.Is(err, application.ErrInvalidInput):

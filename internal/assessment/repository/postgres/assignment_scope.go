@@ -2,11 +2,25 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 )
+
+// activeTeacherAssessmentAssignmentsSQL projects only current class authority.
+// Membership revocation, class archive, and inactive accounts must not leave
+// stale teaching_assignments as permission. Caller uses trusted SQL expressions.
+func activeTeacherAssessmentAssignmentsSQL(userExpr, schoolExpr string) string {
+	return fmt.Sprintf(`SELECT ta.class_id FROM teaching_assignments ta
+		JOIN school_memberships sm ON sm.school_id=ta.school_id AND sm.user_id=ta.teacher_id
+		  AND sm.role='teacher' AND sm.status='active'
+		JOIN classes c ON c.id=ta.class_id AND c.school_id=ta.school_id AND c.status='active'
+		JOIN users u ON u.id=ta.teacher_id AND u.status='active'
+		JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
+		WHERE ta.school_id=%[2]s AND ta.teacher_id=%[1]s AND ta.status='active'`, userExpr, schoolExpr)
+}
 
 func (r *Repository) canManageAssignment(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
@@ -21,6 +35,7 @@ func (r *Repository) canManageAssignment(ctx context.Context, q interface {
 			FROM assessments a
 			JOIN schools s ON s.id = NULLIF($3, '')::uuid AND s.status = 'active'
 			WHERE a.id = $1::uuid
+			  AND `+schoolAssessmentContractActiveSQL("s.id")+`
 			  AND (
 				(
 				  (
@@ -28,7 +43,7 @@ func (r *Repository) canManageAssignment(ctx context.Context, q interface {
 					OR (a.owner_type = 'school' AND a.owner_school_id = s.id AND a.assigned_teacher_id = $2::uuid)
 				  )
 				  AND (
-					EXISTS(SELECT 1 FROM teaching_assignments ta WHERE ta.school_id = s.id AND ta.teacher_id = $2::uuid AND ta.status = 'active')
+					EXISTS(`+activeTeacherAssessmentAssignmentsSQL("$2::uuid", "s.id")+`)
 					OR `+canManageSchoolScopeSQL("$2::uuid", "s.id")+`
 				  )
 				)
@@ -76,7 +91,7 @@ func (r *Repository) assignmentScopeAllows(ctx context.Context, q interface {
 		      JOIN classes c ON c.id=ss.class_id AND c.school_id=ss.school_id AND c.status='active'
 		      WHERE ss.school_id=$1::uuid AND ss.supervisor_user_id=$2::uuid AND ss.status='active' AND ss.scope_type='class'
 		      UNION
-		      SELECT ta.class_id FROM teaching_assignments ta WHERE ta.school_id=$1::uuid AND ta.teacher_id=$2::uuid AND ta.status='active'
+		      `+activeTeacherAssessmentAssignmentsSQL("$2::uuid", "$1::uuid")+`
 		    ) scope_classes WHERE class_id IS NOT NULL
 		  ), ARRAY[]::text[])
 	`, school, actor).Scan(&schoolScope, &schoolAdmin, &allowed)

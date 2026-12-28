@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
@@ -108,4 +109,77 @@ func TestSchoolWideAssignmentLearnerAudiencePostgres(t *testing.T) {
 			t.Fatalf("hidden public path broadened audience: %v", err)
 		}
 	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertAccess := func(want bool) {
+		t.Helper()
+		items, _, err := listLearnerAssignmentsFrom(ctx, tx, pupilA, 1, 10)
+		if err != nil || (len(items) == 1) != want {
+			t.Fatalf("school assignment visibility want=%v: %+v %v", want, items, err)
+		}
+		_, _, _, _, err = loadStartAssignedTarget(ctx, tx, pupilA, assignmentID)
+		if want && err != nil || !want && !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("school assignment start want=%v: %v", want, err)
+		}
+	}
+	exec(`UPDATE assessment_assignments SET targets_entire_school=false WHERE id=$1::uuid`, assignmentID)
+	exec(`INSERT INTO assessment_assignment_users(assignment_id,user_id) VALUES($1,$2)`, assignmentID, pupilA)
+	assertAccess(true)
+	exec(`UPDATE school_memberships SET status='suspended' WHERE school_id=$1 AND user_id=$2`, schoolA, pupilA)
+	assertAccess(false)
+	exec(`UPDATE school_memberships SET status='active' WHERE school_id=$1 AND user_id=$2`, schoolA, pupilA)
+	exec(`DELETE FROM assessment_assignment_users WHERE assignment_id=$1`, assignmentID)
+	const classID = "00000000-0000-0000-0000-000000005010"
+	const contractID = "00000000-0000-0000-0000-000000005011"
+	exec(`INSERT INTO classes(id,school_id,name,code,status) VALUES($1,$2,'فصل تجريبي','AUD-A','active')`, classID, schoolA)
+	exec(`INSERT INTO class_memberships(class_id,user_id,status) VALUES($1,$2,'active')`, classID, pupilA)
+	exec(`INSERT INTO assessment_assignment_classes(assignment_id,class_id) VALUES($1,$2)`, assignmentID, classID)
+	assertAccess(true)
+	exec(`UPDATE classes SET status='archived' WHERE id=$1`, classID)
+	assertAccess(false)
+	exec(`UPDATE classes SET status='active' WHERE id=$1`, classID)
+	exec(`INSERT INTO school_contracts(id,school_id,status) VALUES($1,$2,'active')`, contractID, schoolA)
+	assertAccess(false)
+	exec(`INSERT INTO school_contract_modules(contract_id,module_code,enabled) VALUES($1,'SCHOOL_ASSESSMENTS',true)`, contractID)
+	assertAccess(true)
+	exec(`UPDATE school_contract_modules SET enabled=false WHERE contract_id=$1`, contractID)
+	assertAccess(false)
+
+	// Exact assignment result survives closure and cannot be replaced by
+	// another assignment or a personal submission of the same assessment.
+	exec(`UPDATE school_contract_modules SET enabled=true WHERE contract_id=$1`, contractID)
+	const assignmentB = "00000000-0000-0000-0000-000000005012"
+	const attemptA = "00000000-0000-0000-0000-000000005013"
+	const attemptPersonal = "00000000-0000-0000-0000-000000005014"
+	exec(`INSERT INTO assessment_assignments(id,assessment_id,assessment_version,school_id,created_by,targets_entire_school) VALUES($1,$2,1,$3,$4,true)`, assignmentB, assessmentID, schoolA, actor)
+	exec(`INSERT INTO assessment_attempts(id,assessment_id,assessment_version,student_id,assignment_id,attempt_number,status,submitted_at) VALUES($1,$2,1,$3,$4,1,'submitted',now()),($5,$2,1,$3,NULL,1,'submitted',now())`, attemptA, assessmentID, pupilA, assignmentID, attemptPersonal)
+	exec(`INSERT INTO assessment_results(attempt_id,assessment_id,assessment_version,student_id,score,total_questions,correct_answers,wrong_answers,unanswered,passed) VALUES($1,$2,1,$3,100,1,1,0,0,true),($4,$2,1,$3,0,1,0,1,0,false)`, attemptA, assessmentID, pupilA, attemptPersonal)
+	exec(`UPDATE assessment_assignments SET status='closed' WHERE id=$1`, assignmentID)
+	rows, _, err := listLearnerAssignmentsFrom(ctx, tx, pupilA, 1, 10)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("expected closed history and open assignment: %v %+v", err, rows)
+	}
+	for _, row := range rows {
+		raw, _ := json.Marshal(row)
+		var decoded struct {
+			LatestResult *struct {
+				AttemptID string   `json:"attemptId"`
+				Score     *float64 `json:"score"`
+			} `json:"latestResult"`
+		}
+		if err := json.Unmarshal(raw, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if row.AssignmentID == assignmentID && (row.CanStart || row.CanResume || decoded.LatestResult == nil || decoded.LatestResult.AttemptID != attemptA || decoded.LatestResult.Score == nil || *decoded.LatestResult.Score != 100) {
+			t.Fatalf("wrong exact historical result: %s", raw)
+		}
+		if row.AssignmentID == assignmentB && (!row.CanStart || decoded.LatestResult != nil) {
+			t.Fatalf("open unrelated assignment must not inherit prior result: %s", raw)
+		}
+	}
+
 }

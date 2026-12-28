@@ -22,6 +22,7 @@ import { MockExamsPage } from '../features/public/header/pages/MockExamsPage';
 import { LegacySiteFooter, showPublicFooter } from '../features/public/components/LegacySiteFooter';
 import { Header as OriginalHeader } from '../features/public/header/OriginalHeader';
 import { StudentNavigationProvider, StudentPathBar } from '../features/learning/navigation';
+import { StudentLiveClassNotice } from '../features/classroom/components/StudentLiveClassNotice';
 import { isCoursePlayerRoute } from '../features/learning/utils/coursePlayerRoute';
 
 import { PlatformFontBootstrap } from '../features/presentation/PlatformFontBootstrap';
@@ -341,6 +342,7 @@ export function App() {
               onAuthClose={closeModal}
             />
             <StudentPathBar />
+            <StudentLiveClassNotice />
           </>
         ) : null}
 

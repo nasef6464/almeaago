@@ -47,6 +47,15 @@ func (s *Service) Join(
 	if err != nil {
 		return realtime.Participant{}, realtime.Session{}, err
 	}
+	if session.Status == realtime.SessionEnded || session.Status == realtime.SessionArchived {
+		// Reopening an old link confirms prior participation only. Never join,
+		// emit presence, or expose questions for someone who did not attend.
+		existing, err := s.repo.Participant(ctx, session.ID, actor.ID)
+		if err != nil || existing.JoinedAt == nil {
+			return realtime.Participant{}, realtime.Session{}, ErrNotFound
+		}
+		return existing, session, nil
+	}
 	if session.Status != realtime.SessionLive {
 		return realtime.Participant{}, realtime.Session{}, ErrNotFound
 	}

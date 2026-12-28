@@ -65,7 +65,7 @@ export function useClassroomTeacherSessionActions(options: UseClassroomTeacherSe
   const [mode, setMode] = useState<ClassroomPublishedMode>('single');
 
   async function create() {
-    if (!scope || selected.length === 0) return;
+    if (!scope) return;
     setBusy('create');
     setError('');
     setNotice('');

@@ -95,7 +95,10 @@ func TestArchiveSchoolRequiresSchoolManagement(t *testing.T) {
 	}
 
 	repo.manageAllowed = true
-	school, err := service.ArchiveSchool(context.Background(), actor("supervisor-1", identity.RoleSupervisor), " school-1 ")
+	if _, err := service.ArchiveSchool(context.Background(), actor("supervisor-1", identity.RoleSupervisor), "school-1"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("school scope must not grant school archive: %v", err)
+	}
+	school, err := service.ArchiveSchool(context.Background(), actor("admin-1", identity.RoleAdmin), " school-1 ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +161,10 @@ func TestArchiveClassRequiresClassManagement(t *testing.T) {
 	}
 
 	repo.manageAllowed = true
-	class, err := service.ArchiveClass(context.Background(), actor("supervisor-1", identity.RoleSupervisor), "school-1", "class-1")
+	if _, err := service.ArchiveClass(context.Background(), actor("supervisor-1", identity.RoleSupervisor), "school-1", "class-1"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("school scope must not grant class archive: %v", err)
+	}
+	class, err := service.ArchiveClass(context.Background(), actor("admin-1", identity.RoleAdmin), "school-1", "class-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +211,14 @@ func TestAdminAddStudentValidatesInputAndRequiresClassManagement(t *testing.T) {
 	}
 
 	repo.manageAllowed = true
-	result, err := service.AdminAddStudent(context.Background(), actor("supervisor-1", identity.RoleSupervisor), " school-1 ", valid)
+	if _, err := service.AdminAddStudent(context.Background(), actor("supervisor-1", identity.RoleSupervisor), "school-1", valid); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("scope must not implicitly grant enrollment: %v", err)
+	}
+	repo.permissionAllowed = true
+	if _, err := service.AdminAddStudent(context.Background(), actor("director-1", identity.RoleSchoolAdmin), "school-1", valid); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("class permission must not grant generic admin enrollment: %v", err)
+	}
+	result, err := service.AdminAddStudent(context.Background(), admin, " school-1 ", valid)
 	if err != nil {
 		t.Fatal(err)
 	}

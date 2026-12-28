@@ -110,6 +110,12 @@ func resultScopeClause(scope reporting.ResolvedScope, query reporting.Query, sta
 			)`)
 		}
 	}
+	if query.AssessmentID != "" {
+		clauses = append(clauses, "a.assessment_id="+add(query.AssessmentID)+"::uuid")
+	}
+	if query.StudentID != "" {
+		clauses = append(clauses, "a.student_id="+add(query.StudentID)+"::uuid")
+	}
 	if query.PathID != "" {
 		clauses = append(clauses, "v.path_id="+add(query.PathID)+"::uuid")
 	}

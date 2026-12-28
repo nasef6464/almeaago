@@ -60,6 +60,8 @@ func (r *Repository) StartPublic(ctx context.Context, code, participantKey, star
 		  JOIN assessment_versions v ON v.assessment_id=s.assessment_id AND v.version=s.assessment_version
 		 WHERE lower(s.session_code)=lower($1)
 		   AND s.channel IN ('public','barcode')
+		   AND s.school_id IS NULL AND s.class_id IS NULL
+		   AND a.owner_school_id IS NULL AND a.school_draft_school_id IS NULL
 		   AND s.status='active'
 		   AND (s.opens_at IS NULL OR s.opens_at<=now())
 		   AND (s.closes_at IS NULL OR s.closes_at>now())

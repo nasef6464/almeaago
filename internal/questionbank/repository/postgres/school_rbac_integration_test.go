@@ -33,6 +33,9 @@ func TestQuestionBankCanManageSchoolPostgres(t *testing.T) {
 
 	for _, table := range []string{
 		"schools",
+		"users",
+		"user_roles",
+		"classes",
 		"school_memberships",
 		"school_membership_permissions",
 		"school_contracts",
@@ -64,6 +67,14 @@ func TestQuestionBankCanManageSchoolPostgres(t *testing.T) {
 	const memNoContract = "30000000-0000-4000-8000-000000000023"
 	const contractA = "30000000-0000-4000-8000-000000000031"
 
+	for idx, role := range map[string]string{supervisorUser: "supervisor", directorUser: "school_admin", revokedSupervisor: "supervisor", directorNoPerm: "school_admin", directorNoContract: "school_admin"} {
+		if _, err := db.Exec(ctx, `INSERT INTO users(id,email,name,password_hash) VALUES($1,$2,'Fixture','x')`, idx, idx+"@example.invalid"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(ctx, `INSERT INTO user_roles(user_id,role) VALUES($1,$2)`, idx, role); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, stmt := range []struct {
 		sql  string
 		args []any
@@ -79,8 +90,10 @@ func TestQuestionBankCanManageSchoolPostgres(t *testing.T) {
 			`INSERT INTO school_memberships(id, school_id, user_id, role, status) VALUES
 			  ($1::uuid, $2::uuid, $3::uuid, 'school_admin', 'active'),
 			  ($4::uuid, $2::uuid, $5::uuid, 'school_admin', 'active'),
-			  ($6::uuid, $7::uuid, $8::uuid, 'school_admin', 'active')`,
-			[]any{memDirectorA, schoolA, directorUser, memNoPerm, directorNoPerm, memNoContract, schoolB, directorNoContract},
+			  ($6::uuid, $7::uuid, $8::uuid, 'school_admin', 'active'),
+			  (uuidv7(),$2::uuid,$9::uuid,'supervisor','active'),
+			  (uuidv7(),$2::uuid,$10::uuid,'supervisor','active')`,
+			[]any{memDirectorA, schoolA, directorUser, memNoPerm, directorNoPerm, memNoContract, schoolB, directorNoContract, supervisorUser, revokedSupervisor},
 		},
 		{
 			`INSERT INTO school_membership_permissions(membership_id, permission) VALUES
@@ -95,7 +108,7 @@ func TestQuestionBankCanManageSchoolPostgres(t *testing.T) {
 		},
 		{
 			`INSERT INTO school_contract_modules(contract_id, module_code, enabled) VALUES
-			  ($1::uuid, 'SCHOOL_ASSESSMENTS', true)`,
+			  ($1::uuid, 'SCHOOL_ASSESSMENTS', true),($1::uuid,'QUESTION_BANK',true)`,
 			[]any{contractA},
 		},
 		{

@@ -49,7 +49,7 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
   const [read, setRead] = useState<{ key: string; report: LearningEvidenceReport | null }>();
   const key = JSON.stringify([schoolId, pathId, subjectId, classId, status, search, page, retry]);
   const report = read?.key === key ? read.report : undefined;
-  const paths = (taxonomy?.paths ?? []).filter(path => isLicensedSchoolPath(path, allowedPaths));
+  const paths = (taxonomy?.paths ?? []).filter(path => isLicensedSchoolPath(path, allowedPaths, taxonomy?.paths));
   const subjects = (taxonomy?.subjects ?? []).filter(subject => subject.pathId === pathId);
 
   useEffect(() => {

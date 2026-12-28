@@ -16,6 +16,7 @@ type StreamCoordinator interface {
 	EventPublisher
 	Subscribe(context.Context, string) (EventSubscription, error)
 	TouchPresence(context.Context, string, string, string) (int64, error)
+	RefreshPresence(context.Context, string, string, string) error
 	RemovePresence(context.Context, string, string, string) (int64, error)
 	PresenceCount(context.Context, string) (int64, error)
 }

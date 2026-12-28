@@ -14,6 +14,12 @@ func (r *Repository) TeacherWorkspace(
 		SELECT
 			s.id::text,
 			s.name,
+			ARRAY(SELECT DISTINCT m.module_code FROM school_contracts sc
+			 JOIN school_contract_modules m ON m.contract_id=sc.id AND m.enabled
+			 WHERE sc.school_id=s.id AND sc.status='active'
+			  AND (sc.valid_from IS NULL OR sc.valid_from<=now())
+			  AND (sc.valid_until IS NULL OR sc.valid_until>=now())
+			 ORDER BY m.module_code)::text[],
 			ta.id::text,
 			c.id::text,
 			c.name,
@@ -78,10 +84,12 @@ func (r *Repository) TeacherWorkspace(
 	schoolIndex := make(map[string]int)
 	for rows.Next() {
 		var schoolID, schoolName string
+		var modules []string
 		var assignment org.TeacherWorkspaceAssignment
 		if err := rows.Scan(
 			&schoolID,
 			&schoolName,
+			&modules,
 			&assignment.AssignmentID,
 			&assignment.ClassID,
 			&assignment.ClassName,
@@ -99,6 +107,7 @@ func (r *Repository) TeacherWorkspace(
 				SchoolID:    schoolID,
 				SchoolName:  schoolName,
 				Source:      "membership",
+				Modules:     modules,
 				Assignments: []org.TeacherWorkspaceAssignment{},
 			})
 		}

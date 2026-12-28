@@ -28,6 +28,10 @@ func (r *Repository) LiveByCode(ctx context.Context, student, code string) (asse
 		   AND a.workflow_status='approved'
 		   AND a.is_published=true
 		   AND a.is_visible=true
+		   AND ((a.owner_school_id IS NULL AND a.school_draft_school_id IS NULL)
+		     OR s.school_id=COALESCE(a.owner_school_id,a.school_draft_school_id))
+		   AND (s.school_id IS NULL OR NOT EXISTS(SELECT 1 FROM school_contracts sc WHERE sc.school_id=s.school_id)
+		     OR `+schoolAssessmentContractActiveSQL("s.school_id")+`)
 		   AND (
 			 s.school_id IS NULL
 			 OR EXISTS(
@@ -102,6 +106,10 @@ func (r *Repository) StartLive(ctx context.Context, student, sessionID, startKey
 		   AND a.workflow_status='approved'
 		   AND a.is_published=true
 		   AND a.is_visible=true
+		   AND ((a.owner_school_id IS NULL AND a.school_draft_school_id IS NULL)
+		     OR s.school_id=COALESCE(a.owner_school_id,a.school_draft_school_id))
+		   AND (s.school_id IS NULL OR NOT EXISTS(SELECT 1 FROM school_contracts sc WHERE sc.school_id=s.school_id)
+		     OR `+schoolAssessmentContractActiveSQL("s.school_id")+`)
 		   AND (
 			 s.school_id IS NULL
 			 OR EXISTS(SELECT 1 FROM school_memberships sm JOIN schools school ON school.id=sm.school_id AND school.status='active' WHERE sm.school_id=s.school_id AND sm.user_id=$2::uuid AND sm.role='student' AND sm.status='active')

@@ -1,3 +1,4 @@
+import type { SchoolResultTarget } from './SchoolAssessmentResultsDialog';
 import { createContext, useContext, type PropsWithChildren } from 'react';
 import type { SupervisorUiState } from './useSupervisorUiState';
 import type { SupervisorComposeState } from './useSupervisorComposeState';
@@ -13,7 +14,7 @@ export type SupervisorTestsModel = SupervisorUiState &
   SupervisorPreviewState &
   SupervisorAssignmentState &
   SupervisorWorkflowState &
-  SupervisorTestsScope;
+  SupervisorTestsScope & { openResultReport: (target: SchoolResultTarget) => void };
 
 const SupervisorTestsContext = createContext<SupervisorTestsModel | null>(null);
 

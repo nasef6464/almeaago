@@ -13,6 +13,7 @@ type TeacherWorkspaceSchool struct {
 	SchoolID    string
 	SchoolName  string
 	Source      string
+	Modules     []string
 	Assignments []TeacherWorkspaceAssignment
 }
 

@@ -55,6 +55,55 @@ func (h *Handler) teacherSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	schoolID := strings.TrimSpace(r.URL.Query().Get("schoolId"))
+	if r.URL.Query().Has("reportDays") {
+		days, err := positiveQuery(r, "reportDays", 30, 60)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		page, err := positiveQuery(r, "page", 1, 1000)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		report, err := h.service.PeriodReport(r.Context(), authenticated.User, realtime.PeriodReportFilter{SchoolID: schoolID, ClassID: r.URL.Query().Get("classId"), SubjectID: r.URL.Query().Get("subjectId"), StudentID: r.URL.Query().Get("studentId"), Days: days, Page: page})
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"period": report})
+		return
+	}
+	if r.URL.Query().Has("history") {
+		if r.URL.Query().Get("history") != "true" {
+			writeError(w, realtimeapp.ErrInvalidInput)
+			return
+		}
+		page, e := positiveQuery(r, "page", 1, 1000)
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		days := 0
+		if r.URL.Query().Has("historyDays") {
+			days, e = positiveQuery(r, "historyDays", 1, 60)
+			if e != nil {
+				writeError(w, e)
+				return
+			}
+		}
+		result, e := h.service.StaffSessionHistory(r.Context(), authenticated.User, realtime.SessionHistoryFilter{SchoolID: schoolID, ClassID: r.URL.Query().Get("classId"), SubjectID: r.URL.Query().Get("subjectId"), Page: page, Days: days})
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		sessions := make([]map[string]any, 0, len(result.Sessions))
+		for _, item := range result.Sessions {
+			sessions = append(sessions, presentSession(item))
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"sessions": sessions, "page": result.Page, "hasMore": result.HasMore})
+		return
+	}
 	items, err := h.service.TeacherSessions(r.Context(), authenticated.User, schoolID)
 	if err != nil {
 		writeError(w, err)

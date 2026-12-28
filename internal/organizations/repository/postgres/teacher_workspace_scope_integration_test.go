@@ -76,6 +76,8 @@ func TestTeacherWorkspaceSchoolAndAssignmentIsolationPostgres(t *testing.T) {
 		"CREATE TABLE users (id uuid PRIMARY KEY, status text)",
 		"CREATE TABLE user_roles (user_id uuid, role text)",
 		"CREATE TABLE schools (id uuid PRIMARY KEY, name text, status text)",
+		"CREATE TABLE school_contracts (id uuid PRIMARY KEY, school_id uuid, status text, valid_from timestamptz, valid_until timestamptz)",
+		"CREATE TABLE school_contract_modules (contract_id uuid,module_code text,enabled boolean)",
 		"CREATE TABLE classes (id uuid PRIMARY KEY, school_id uuid, name text, status text)",
 		"CREATE TABLE teaching_assignments (id uuid PRIMARY KEY, school_id uuid, teacher_id uuid, class_id uuid, subject_id uuid, status text)",
 		"CREATE TABLE school_memberships (school_id uuid, user_id uuid, role text, status text)",
@@ -194,6 +196,13 @@ func TestTeacherWorkspaceSchoolAndAssignmentIsolationPostgres(t *testing.T) {
 	if forbiddenCount != 0 {
 		t.Fatal("CSRF rejected request mutated PostgreSQL")
 	}
+	const contractID = "00000000-0000-0000-0000-000000008099"
+	if _, err := pool.Exec(ctx, `INSERT INTO school_contracts(id,school_id,status) VALUES($1,$2,'active')`, contractID, schoolA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO school_contract_modules(contract_id,module_code,enabled) VALUES($1,'SCHOOL_ASSESSMENTS',true),($1,'SMART_CLASSROOM',false)`, contractID); err != nil {
+		t.Fatal(err)
+	}
 	workspace, err := repo.TeacherWorkspace(ctx, teacher)
 	if err != nil {
 		t.Fatal(err)
@@ -204,6 +213,12 @@ func TestTeacherWorkspaceSchoolAndAssignmentIsolationPostgres(t *testing.T) {
 	for _, school := range workspace.Schools {
 		if len(school.Assignments) != 1 || school.Assignments[0].StudentCount != 1 {
 			t.Fatalf("unexpected school-scoped assignments %+v", school)
+		}
+		if school.SchoolID == schoolA && (len(school.Modules) != 1 || school.Modules[0] != "SCHOOL_ASSESSMENTS") {
+			t.Fatalf("active module projection incorrect: %+v", school.Modules)
+		}
+		if school.SchoolID == schoolB && len(school.Modules) != 0 {
+			t.Fatalf("foreign contract module leaked: %+v", school.Modules)
 		}
 		if school.SchoolID == schoolA && school.Assignments[0].ClassID != classA ||
 			school.SchoolID == schoolB && school.Assignments[0].ClassID != classB {

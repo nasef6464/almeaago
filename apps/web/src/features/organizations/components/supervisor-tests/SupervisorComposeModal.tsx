@@ -3,7 +3,7 @@ import { CheckCircle2, Loader2, X } from 'lucide-react';
 import { useSupervisorTestsModel } from './SupervisorTestsContext';
 
 export function SupervisorComposeModal() {
-  const { composeModalOpen, setComposeModalOpen, taxonomyLoading, composePathId, setComposePathId, composeSubjectId, setComposeSubjectId, composeCount, setComposeCount, composeDuration, setComposeDuration, composeDifficulty, setComposeDifficulty, composeTitle, setComposeTitle, composeKind, composeFeedbackMode, setComposeFeedbackMode, composeTargetClass, setComposeTargetClass, availableComposeQuestions, selectedComposeQuestionIds, setSelectedComposeQuestionIds, composeQuestionsLoading, composeError, savingCompose, pathOptions, teacherHasNoAssignment, composeFilteredSubjects, handleComposeSave, classes, roleMode, directSchoolDraft } = useSupervisorTestsModel();
+  const { composeModalOpen, setComposeModalOpen, taxonomyLoading, composePathId, setComposePathId, composeSubjectId, setComposeSubjectId, composeCount, setComposeCount, composeDuration, setComposeDuration, composeDifficulty, setComposeDifficulty, composeTitle, setComposeTitle, composeKind, composeFeedbackMode, setComposeFeedbackMode, composeTargetClass, setComposeTargetClass, availableComposeQuestions, selectedComposeQuestionIds, picker, taxonomySkills, composeQuestionsLoading, composeError, savingCompose, pathOptions, teacherHasNoAssignment, composeFilteredSubjects, handleComposeSave, classes, roleMode, directSchoolDraft } = useSupervisorTestsModel();
   const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -165,6 +165,24 @@ export function SupervisorComposeModal() {
                 </div>
               )}
 
+              <div className="rounded-2xl border border-slate-200 p-3 text-xs space-y-2">
+                <label className="block font-bold">بنك الأسئلة (اختياري)
+                  <select className="mt-1 w-full rounded-xl border p-2" value={picker.collectionId} onChange={e=>picker.setCollectionId(e.target.value)}>
+                    <option value="">كل الأسئلة المعتمدة المتاحة</option>
+                    {picker.banks.map(bank=><option key={bank.id} value={bank.id}>{bank.name}</option>)}
+                  </select>
+                </label>
+                {picker.bankError&&<p role="status" className="text-amber-800">تعذر تحميل أسماء البنوك، يمكنك اختيار الأسئلة المعتمدة دون تصفية بنك.</p>}
+                <p className="font-black">المهارات المستهدفة (اختياري)</p>
+                <p className="text-slate-500">اختر مهارة أو أكثر من المادة. تعرض القائمة الأسئلة المرتبطة بأي مهارة محددة.</p>
+                <div className="grid gap-1 sm:grid-cols-2 max-h-40 overflow-y-auto">
+                  {taxonomySkills.filter(skill=>skill.subjectId===composeSubjectId).map(skill=><label key={skill.id} className="flex items-center gap-2">
+                    <input type="checkbox" checked={picker.skillIds.includes(skill.id)} disabled={picker.skillIds.length>=20&&!picker.skillIds.includes(skill.id)} onChange={()=>picker.toggleSkill(skill.id)} />
+                    <span>{skill.kind==='sub'?'↳ ':''}{skill.name}</span>
+                  </label>)}
+                </div>
+                <label className="block font-bold">بحث في الأسئلة<input type="search" value={picker.search} onChange={e=>picker.setSearch(e.target.value)} className="mt-1 w-full rounded-xl border p-2" placeholder="نص السؤال أو الكود" /></label>
+              </div>
               <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs space-y-2">
                 <div className="flex items-center justify-between font-black text-slate-800">
                   <span className="flex items-center gap-1.5">
@@ -186,11 +204,7 @@ export function SupervisorComposeModal() {
                           <input
                             type="checkbox"
                             checked={checked}
-                            onChange={() =>
-                              setSelectedComposeQuestionIds((prev) =>
-                                prev.includes(q.id) ? prev.filter((id) => id !== q.id) : [...prev, q.id],
-                              )
-                            }
+                            onChange={()=>picker.toggleQuestion(q)}
                             className="mt-0.5 rounded text-indigo-600"
                           />
                           <span className="min-w-0 flex-1 font-bold text-slate-800">
@@ -202,6 +216,12 @@ export function SupervisorComposeModal() {
                     })}
                   </div>
                 )}
+                <div className="flex items-center justify-between gap-2">
+                  <button type="button" disabled={picker.page===1||composeQuestionsLoading} onClick={()=>picker.setPage(picker.page-1)} className="rounded-lg border p-2 disabled:opacity-40">السابق</button>
+                  <span>صفحة {picker.page}</span>
+                  <button type="button" disabled={!picker.hasMore||composeQuestionsLoading} onClick={()=>picker.setPage(picker.page+1)} className="rounded-lg border p-2 disabled:opacity-40">التالي</button>
+                  <button type="button" onClick={picker.clearSelection} className="text-indigo-700 font-bold">مسح الاختيار</button>
+                </div>
               </div>
             </div>
 
@@ -212,7 +232,7 @@ export function SupervisorComposeModal() {
               <button
                 type="button"
                 onClick={() => void handleComposeSave()}
-                disabled={savingCompose || teacherHasNoAssignment || selectedComposeQuestionIds.length === 0}
+                disabled={savingCompose || composeQuestionsLoading || teacherHasNoAssignment || selectedComposeQuestionIds.length === 0}
                 className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {savingCompose ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}

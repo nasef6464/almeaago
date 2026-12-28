@@ -41,6 +41,9 @@ func TestScopedPackageContentPostgres(t *testing.T) {
 	ddl := `CREATE TABLE commerce_products(id uuid, product_type text, course_id uuid, status text, is_visible boolean);
  CREATE TABLE commerce_packages(id uuid, product_id uuid, seat_capacity integer);
  CREATE TABLE commerce_entitlements(id uuid, subject_type text, product_id uuid, user_id uuid, school_id uuid, source_type text, status text, starts_at timestamptz, expires_at timestamptz, created_at timestamptz);
+ CREATE TABLE commerce_access_codes(id uuid,school_id uuid);
+ CREATE TABLE commerce_access_code_redemptions(access_code_id uuid,entitlement_id uuid);
+ CREATE TABLE commerce_school_seat_assignments(school_entitlement_id uuid,user_entitlement_id uuid,status text);
  CREATE TABLE commerce_package_items(package_id uuid,scope_type text,course_id uuid,path_id uuid,subject_id uuid,content_type text, CONSTRAINT commerce_package_items_target_shape CHECK (scope_type='all'))`
 	if _, err = db.Exec(ctx, ddl); err != nil {
 		t.Fatal(err)

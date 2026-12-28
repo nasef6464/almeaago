@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { ClassroomPrivateStudentResponses } from './ClassroomPrivateStudentResponses';
 import { Hand, UserCheck } from 'lucide-react';
 import type { RosterMember } from '../../../organizations/api/organizations-client';
 import type { ClassroomAttendance, ClassroomAttendanceStatus } from '../../api/classroom-types';
@@ -28,6 +30,7 @@ export function ClassroomAttendanceSection({
   onLowerStudentHand,
   onChangeAttendance,
 }: ClassroomAttendanceSectionProps) {
+  const [selected,setSelected]=useState('');
   return (
     <section data-testid="classroom-attendance" className="rounded-3xl border bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -91,6 +94,7 @@ export function ClassroomAttendanceSection({
             >
               <div className="min-w-0">
                 <div className="truncate font-black">{student?.name || row.studentId}</div>
+                {row.joinedAt&&<button type="button" aria-label={'تفاصيل إجابات '+(student?.name||row.studentId)} aria-expanded={selected===row.studentId} onClick={()=>setSelected(selected===row.studentId?'':row.studentId)} className="mt-1 text-xs font-bold text-indigo-700">تفاصيل الإجابات الخاصة</button>}
                 <div className="mt-1 text-[11px] font-bold text-gray-400">
                   {row.joinedAt
                     ? 'انضم ' +
@@ -121,6 +125,7 @@ export function ClassroomAttendanceSection({
           );
         })}
       </div>
+      {selected&&attendance.rows.some(row=>row.studentId===selected)&&<ClassroomPrivateStudentResponses key={attendance.sessionId+':'+selected} sessionId={attendance.sessionId} studentId={selected} studentName={rosterById.get(selected)?.name||'الطالب'} onClose={()=>setSelected('')}/>}
     </section>
   );
 }

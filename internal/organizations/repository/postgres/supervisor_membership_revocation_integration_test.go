@@ -79,7 +79,17 @@ func TestSupervisorSchoolMembershipRevocationPostgres(t *testing.T) {
 	if _, e = roster(otherSchool); !errors.Is(e, orgapp.ErrForbidden) {
 		t.Fatalf("cross school baseline: %v", e)
 	}
+	if v, e := repo.CanStaffViewSmartClassroom(ctx, actor, school, class); e != nil || !v {
+		t.Fatalf("baseline smart classroom: %v %v", v, e)
+	}
 	exec(`UPDATE school_memberships SET status='revoked' WHERE school_id=$1 AND user_id=$2`, school, actor)
+	t.Run("smart_classroom_denied_after_revocation", func(t *testing.T) {
+		v, e := repo.CanStaffViewSmartClassroom(ctx, actor, school, class)
+		if e != nil || v {
+			t.Errorf("revoked classroom=%v err=%v", v, e)
+		}
+	})
+
 	t.Run("roster_denied_after_revocation", func(t *testing.T) {
 		p, e := roster(school)
 		if !errors.Is(e, orgapp.ErrForbidden) {

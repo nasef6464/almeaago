@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -21,10 +22,12 @@ const (
 
 type Bus struct {
 	client *redis.Client
+	mu     sync.Mutex
+	rooms  map[string]*sessionFanout
 }
 
 func New(client *redis.Client) *Bus {
-	return &Bus{client: client}
+	return &Bus{client: client, rooms: make(map[string]*sessionFanout)}
 }
 
 func (b *Bus) Publish(ctx context.Context, event realtime.StreamEvent) error {
@@ -36,69 +39,6 @@ func (b *Bus) Publish(ctx context.Context, event realtime.StreamEvent) error {
 		return err
 	}
 	return b.client.Publish(ctx, eventPrefix+event.SessionID, raw).Err()
-}
-
-type subscription struct {
-	pubsub *redis.PubSub
-	events chan realtime.StreamEvent
-	errs   chan error
-	cancel context.CancelFunc
-}
-
-func (s *subscription) Events() <-chan realtime.StreamEvent { return s.events }
-func (s *subscription) Errors() <-chan error                { return s.errs }
-
-func (s *subscription) Close() error {
-	s.cancel()
-	return s.pubsub.Close()
-}
-
-func (b *Bus) Subscribe(ctx context.Context, sessionID string) (realtime.EventSubscription, error) {
-	if b == nil || b.client == nil {
-		return nil, fmt.Errorf("realtime redis bus unavailable")
-	}
-	subCtx, cancel := context.WithCancel(ctx)
-	pubsub := b.client.Subscribe(subCtx, eventPrefix+sessionID)
-	if _, err := pubsub.Receive(subCtx); err != nil {
-		cancel()
-		_ = pubsub.Close()
-		return nil, err
-	}
-	out := &subscription{
-		pubsub: pubsub,
-		events: make(chan realtime.StreamEvent, 32),
-		errs:   make(chan error, 1),
-		cancel: cancel,
-	}
-	go func() {
-		defer close(out.events)
-		defer close(out.errs)
-		channel := pubsub.Channel()
-		for {
-			select {
-			case <-subCtx.Done():
-				return
-			case message, ok := <-channel:
-				if !ok {
-					return
-				}
-				var event realtime.StreamEvent
-				if err := json.Unmarshal([]byte(message.Payload), &event); err != nil {
-					select {
-					case out.errs <- err:
-					default:
-					}
-					continue
-				}
-				select {
-				case out.events <- event:
-				case <-subCtx.Done():
-					return
-				}
-			}
-		}
-	}()
-	return out, nil
 }
 
 func (b *Bus) TouchPresence(
@@ -121,6 +61,20 @@ func (b *Bus) TouchPresence(
 		return 0, err
 	}
 	return countCmd.Val(), nil
+}
+
+// Heartbeats do not need a count. Counting/pruning occurs on actual
+// joins/leaves and explicit reads; the idle refresh uses just two commands.
+func (b *Bus) RefreshPresence(ctx context.Context, sessionID, userID, role string) error {
+	if b == nil || b.client == nil {
+		return fmt.Errorf("realtime redis bus unavailable")
+	}
+	key := presencePrefix + sessionID
+	pipe := b.client.Pipeline()
+	pipe.ZAdd(ctx, key, redis.Z{Score: float64(time.Now().UTC().Add(presenceTTL).UnixMilli()), Member: role + ":" + userID})
+	pipe.Expire(ctx, key, 2*presenceTTL)
+	_, err := pipe.Exec(ctx)
+	return err
 }
 
 func (b *Bus) RemovePresence(

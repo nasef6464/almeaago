@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { ArchivedSchools } from './ArchivedSchools';
 import { ArrowRight, Building2, Plus, RefreshCw, Search } from 'lucide-react';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { useSchoolsAdmin } from './SchoolsAdminContext';
@@ -5,6 +7,7 @@ import { getSchoolStats } from './schoolsAdminUtils';
 
 export function SchoolsPortfolio() {
   const { loading, search, setSearch, statusFilter, setStatusFilter, loadSchools, filteredSchools, portfolioSummary, setActiveTab, setIsWizardOpen, loadSchoolWorkspace } = useSchoolsAdmin();
+  const [showArchived,setShowArchived]=useState(false);
 
   return (
     <div className="space-y-6">
@@ -81,7 +84,8 @@ export function SchoolsPortfolio() {
             className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pr-10 pl-4 text-xs font-bold text-gray-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
           />
         </div>
-        <div className="flex items-center gap-1.5 overflow-x-auto">
+        <button type="button" aria-pressed={showArchived} onClick={()=>setShowArchived(value=>!value)} className="min-h-10 rounded-xl border px-3 text-xs font-bold">{showArchived?'المدارس النشطة':'المدارس المؤرشفة'}</button>
+        {!showArchived&&<div className="flex items-center gap-1.5 overflow-x-auto">
           <span className="text-xs font-black text-gray-400 whitespace-nowrap">التصفية:</span>
           {(
             [
@@ -102,11 +106,11 @@ export function SchoolsPortfolio() {
               {f.label}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
 
       {/* Schools Cards Grid */}
-      {loading ? (
+      {showArchived ? <ArchivedSchools search={search} onReopened={()=>{setShowArchived(false);void loadSchools();}}/> : loading ? (
         <div
           className="grid gap-5 md:grid-cols-2 xl:grid-cols-3"
           role="status"

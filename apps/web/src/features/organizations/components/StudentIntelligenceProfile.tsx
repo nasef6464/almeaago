@@ -1,7 +1,11 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { StudentProfileEvidencePanels } from './StudentProfileEvidencePanels';
 
 interface StudentIntelligenceProfileProps {
+  schoolId: string;
+  studentId: string;
+  modules: string[];
   name: string;
   email: string;
   schoolName: string;
@@ -10,7 +14,7 @@ interface StudentIntelligenceProfileProps {
   onOpenTests: () => void;
 }
 
-export function StudentIntelligenceProfile({ name, email, schoolName, classNames, onClose, onOpenTests }: StudentIntelligenceProfileProps) {
+export function StudentIntelligenceProfile({ schoolId, studentId, modules, name, email, schoolName, classNames, onClose, onOpenTests }: StudentIntelligenceProfileProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -40,7 +44,7 @@ export function StudentIntelligenceProfile({ name, email, schoolName, classNames
           <dt className="font-bold">الفصول في القائمة</dt><dd>{classNames.length ? classNames.join('، ') : 'لا توجد أسماء فصول متاحة في القائمة.'}</dd>
           {email ? <><dt className="font-bold">البريد الإلكتروني</dt><dd dir="ltr" className="break-all text-right">{email}</dd></> : null}
         </dl>
-        <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-700">لا تتوفر في هذا الملف درجات أو محاولات أو مؤشرات مهارات خاصة بهذا الطالب.</p>
+        <StudentProfileEvidencePanels key={`${schoolId}:${studentId}`} schoolId={schoolId} studentId={studentId} modules={modules}/>
         <button type="button" onClick={onOpenTests} className="inline-flex min-h-11 items-center rounded-xl border border-indigo-200 px-4 py-2 text-sm font-bold text-indigo-700 hover:bg-indigo-50">
           فتح قسم الاختبارات
         </button>

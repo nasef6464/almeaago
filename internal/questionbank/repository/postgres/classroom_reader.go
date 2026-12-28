@@ -10,20 +10,23 @@ import (
 func (r *Repository) ClassroomList(
 	ctx context.Context,
 	subjectID, search string,
-	page, limit int,
+	page, limit int, scope question.ClassroomScope,
 ) (question.ClassroomQuestionPage, error) {
 	pattern := literalLikePattern(search)
-	args := []any{subjectID, limit + 1, (page - 1) * limit}
+	args := []any{subjectID, limit + 1, (page - 1) * limit, scope.SchoolID, scope.TeacherID}
 	searchClause := ""
 	if search != "" {
 		args = append(args, pattern)
-		searchClause = ` AND (q.question_code ILIKE $4 ESCAPE '\\' OR qv.text_content ILIKE $4 ESCAPE '\\')`
+		searchClause = ` AND (q.question_code ILIKE $6 ESCAPE E'\\' OR qv.text_content ILIKE $6 ESCAPE E'\\')`
 	}
 	rows, err := r.db.Query(ctx, `
 		SELECT q.id::text,q.version,qv.question_type,qv.text_content,COALESCE(qv.difficulty,'')
 		FROM published_question_revisions q
 		JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.version
 		WHERE q.subject_id=$1::uuid
+		  AND ((q.owner_type='platform' AND q.owner_id IS NULL)
+		    OR (q.owner_type='school' AND q.owner_id=NULLIF($4,'')::uuid)
+		    OR (q.owner_type='teacher' AND q.owner_id=NULLIF($5,'')::uuid))
 		  AND qv.question_type IN ('mcq','true_false')
 	`+searchClause+`
 		ORDER BY q.updated_at DESC,q.id DESC
@@ -58,7 +61,7 @@ func (r *Repository) ClassroomList(
 func (r *Repository) ClassroomBatch(
 	ctx context.Context,
 	questionIDs []string,
-	subjectID string,
+	subjectID string, scope question.ClassroomScope,
 ) ([]question.ClassroomQuestion, error) {
 	rows, err := r.db.Query(ctx, `
 		WITH requested AS (
@@ -89,9 +92,12 @@ func (r *Repository) ClassroomBatch(
 		JOIN question_versions qv
 		  ON qv.question_id=q.id AND qv.version=q.version
 		WHERE q.subject_id=$2::uuid
+		  AND ((q.owner_type='platform' AND q.owner_id IS NULL)
+		    OR (q.owner_type='school' AND q.owner_id=NULLIF($3,'')::uuid)
+		    OR (q.owner_type='teacher' AND q.owner_id=NULLIF($4,'')::uuid))
 		  AND qv.question_type IN ('mcq','true_false')
 		ORDER BY requested.ordinality
-	`, questionIDs, subjectID)
+	`, questionIDs, subjectID, scope.SchoolID, scope.TeacherID)
 	if err != nil {
 		return nil, err
 	}

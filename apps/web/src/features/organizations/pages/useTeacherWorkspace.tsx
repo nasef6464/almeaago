@@ -51,16 +51,12 @@ export function useTeacherWorkspace() {
   // Modals
   const [showSchedulerModal, setShowSchedulerModal] = useState(false);
   const [showCertificateModal, setShowCertificateModal] = useState(false);
-  const [showCreateAssessmentModal, setShowCreateAssessmentModal] = useState(false);
   const [targetClassForLaunch, setTargetClassForLaunch] = useState('');
   const [preparedLaunch, setPreparedLaunch] = useState<PreparedClassroomLaunch>();
 
   // Real active session detection
   const [activeSession, setActiveSession] = useState<ClassroomSession | null>(null);
 
-  const [newQuizTitle, setNewQuizTitle] = useState('');
-  const [newQuizKind, setNewQuizKind] = useState<'test' | 'drill'>('test');
-  const [newQuizClass, setNewQuizClass] = useState('');
 
   const isTeacher = Boolean(
     user?.role === 'teacher' ||
@@ -177,18 +173,7 @@ export function useTeacherWorkspace() {
   // Multi-Dimensional Skills Filter States (Tab 5)
   const evidence = useTeacherLearningEvidence(selectedSchool, teacherClasses);
 
-  const showTransientFeedback = useCallback((msg: string) => {
-    setFeedback(msg);
-    setTimeout(() => setFeedback(''), 5500);
-  }, []);
-
-  const { teacherAssessments, creatingAssessment, createAssessment } = useTeacherAssessments({
-    selectedSchool,
-    teacherStudentsCount: teacherStudents.length,
-    userId: user?.id || '',
-    getCsrfToken,
-    onFeedback: showTransientFeedback,
-  });
+  const assessmentsCount = useTeacherAssessments(selectedSchool?.schoolId);
 
   const handleTabChange = (tab: TeacherTab) => {
     setActiveTab(tab);
@@ -219,22 +204,13 @@ export function useTeacherWorkspace() {
     }
   };
 
-  const handleCreateAssessment = async () => {
-    const ok = await createAssessment(newQuizTitle, newQuizKind, newQuizClass);
-    if (ok) {
-      setNewQuizTitle('');
-      setShowCreateAssessmentModal(false);
-    }
-  };
-
   return {
     user, authLoading, navigate, setSearchParams, activeTab,
     workspace, selectedSchoolId, setSelectedSchoolId, busy, workspaceError,
     feedback, setFeedback, showSchedulerModal, setShowSchedulerModal, showCertificateModal,
-    setShowCertificateModal, showCreateAssessmentModal, setShowCreateAssessmentModal, targetClassForLaunch, preparedLaunch,
-    activeSession, newQuizTitle, setNewQuizTitle, newQuizKind, setNewQuizKind,
-    newQuizClass, setNewQuizClass, isTeacher, loadWorkspace, checkActiveSessions,
-    selectedSchool, teacherClasses, teacherStudents, evidence, teacherAssessments,
-    creatingAssessment, handleTabChange, openScheduler, handleEndActiveSession, handleCreateAssessment,
+    setShowCertificateModal, targetClassForLaunch, preparedLaunch,
+    activeSession, isTeacher, loadWorkspace, checkActiveSessions,
+    selectedSchool, teacherClasses, teacherStudents, evidence, assessmentsCount,
+    handleTabChange, openScheduler, handleEndActiveSession,
   };
 }

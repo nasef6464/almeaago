@@ -57,7 +57,9 @@ func normalizeQuery(input reporting.Query) (reporting.Query, error) {
 	input.PathID = strings.TrimSpace(input.PathID)
 	input.SubjectID = strings.TrimSpace(input.SubjectID)
 	input.SkillID = strings.TrimSpace(input.SkillID)
-	for _, value := range []string{input.SchoolID, input.ClassID, input.PathID, input.SubjectID, input.SkillID} {
+	input.AssessmentID = strings.TrimSpace(input.AssessmentID)
+	input.StudentID = strings.TrimSpace(input.StudentID)
+	for _, value := range []string{input.SchoolID, input.ClassID, input.PathID, input.SubjectID, input.SkillID, input.AssessmentID, input.StudentID} {
 		if value != "" && !uuidPattern.MatchString(value) {
 			return reporting.Query{}, ErrInvalidInput
 		}
@@ -118,6 +120,9 @@ func (s *Service) Overview(
 	input, err := normalizeQuery(input)
 	if err != nil {
 		return reporting.Overview{}, err
+	}
+	if input.StudentID != "" || input.AssessmentID != "" {
+		return reporting.Overview{}, ErrInvalidInput
 	}
 	scope, err := s.repo.ResolveScope(ctx, actor, input)
 	if err != nil {

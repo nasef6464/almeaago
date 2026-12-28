@@ -29,6 +29,9 @@ export interface ClassroomStudentState{
  activeBatchId:string;activeQuestionOrdinal:number|null;questions:ClassroomLiveQuestion[];challenge:ClassroomChallenge|null;
  serverNow?:string;
 }
+export type ClassroomStudentCurrentReply =
+  | { state: ClassroomStudentState; stateToken?: string; unchanged?: false }
+  | { unchanged: true; stateToken: string; serverNow: string };
 export interface ClassroomQuestionAggregate{ordinal:number;questionId:string;responseCount:number;correctCount:number;distribution:Record<string,number>}
 export interface ClassroomAggregate{
  sessionId:string;status:ClassroomSessionStatus;activeBatchId:string;activeQuestionOrdinal:number|null;
@@ -58,7 +61,9 @@ export interface ClassroomReport{
  roster:{expected:number;joined:number;absentFromSession:number;present:number;late:number;absent:number;excused:number};
  attendance:Array<{studentId:string;studentName?:string;status:ClassroomAttendanceStatus;joinedAt:string|null;joinedMethod:string;attendanceOverriddenBy:string;attendanceOverriddenAt:string|null}>;
  batches:Array<{batchId:string;number:number;label:string;questionOrdinals:number[];startedAt:string|null;endedAt:string|null;totals:{answered:number;correct:number;wrong:number;unanswered:number;accuracy:number|null}}>;
- questions:Array<{ordinal:number;questionId:string;questionVersion:number;answered:number;correct:number;wrong:number;unanswered:number;distribution:Record<string,number>;skillIds?:string[]}>;
+ individualEvidenceRestricted?:boolean;
+ studentResponses?:Array<{studentId:string;ordinal:number;selectedOptionIndex:number;correct:boolean}>;
+ questions:Array<{ordinal:number;questionId:string;questionVersion:number;publishedAt?:string|null;answered:number;correct:number;wrong:number;unanswered:number;distribution:Record<string,number>;skillIds?:string[]}>;
  totals:{responses:number;correct:number};
 }
 
@@ -237,4 +242,14 @@ export interface ClassroomRemedialSchedule {
   targetStudentIds: string[];
   status: string;
   createdAt: string;
+}
+
+export interface ClassroomPeriodRow {
+  studentId:string; studentName:string; classId:string; className:string;
+  subjectId:string; subjectName:string; teacherId:string; teacherName:string;
+  sessions:number; joined:number; evidenceSessions:number;
+  answered:number; correct:number; unanswered:number;
+}
+export interface ClassroomPeriod {
+  rows:ClassroomPeriodRow[]; page:number; hasMore:boolean; days:number;
 }

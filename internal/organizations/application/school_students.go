@@ -89,8 +89,23 @@ func (s *Service) AdminAddStudent(
 		input.ClassID == "" {
 		return org.DirectorStudentMutationResult{}, ErrInvalidInput
 	}
-	if err := s.requireClassManagement(ctx, actor, schoolID); err != nil {
-		return org.DirectorStudentMutationResult{}, err
+	if !actor.HasRole(identity.RoleAdmin) {
+		return org.DirectorStudentMutationResult{}, ErrForbidden
 	}
+	return s.repo.DirectorAddStudent(ctx, actor.ID, schoolID, input)
+}
+
+// SupervisorAddStudent uses the canonical student writer, but checks the
+// explicit delegation transactionally and never inherits director permissions.
+func (s *Service) SupervisorAddStudent(ctx context.Context, actor identity.User, schoolID string, input org.DirectorStudentCreate) (org.DirectorStudentMutationResult, error) {
+	if !actor.HasRole(identity.RoleSupervisor) || actor.Status != "active" {
+		return org.DirectorStudentMutationResult{}, ErrForbidden
+	}
+	input.Name = strings.TrimSpace(input.Name)
+	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
+	if !directorSchoolUUIDPattern.MatchString(schoolID) || !directorSchoolUUIDPattern.MatchString(input.ClassID) || len(input.Name) < 2 || len(input.Name) > 120 || !validDirectorEmail(input.Email) || !identity.ValidPassword(input.Password) {
+		return org.DirectorStudentMutationResult{}, ErrInvalidInput
+	}
+	input.DelegatedSupervisor = true
 	return s.repo.DirectorAddStudent(ctx, actor.ID, schoolID, input)
 }

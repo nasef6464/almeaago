@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Activity, BarChart3, ClipboardList, Target, Users, Video } from 'lucide-react';
-import { apiFetch } from '../../../shared/api/http';
+import { classroomClient } from '../../classroom/api/classroom-client';
+import type { ClassroomSession } from '../../classroom/api/classroom-types';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { useSupervisorOverviewReport } from './useSupervisorOverviewReport';
 import {
@@ -21,13 +22,7 @@ export type SupervisorTab =
   | 'skills'
   | 'reports';
 
-export type LiveMonitoringSession = {
-  id: string;
-  title: string;
-  status: string;
-  participantsCount?: number;
-  pin?: string;
-};
+export type LiveMonitoringSession = ClassroomSession;
 
 export const SUPERVISOR_TABS: { id: SupervisorTab; label: string; icon: typeof Users }[] = [
   { id: 'overview', label: 'الملخص العام', icon: BarChart3 },
@@ -77,10 +72,6 @@ export function useSupervisorDashboard() {
   const [liveMonitoringBusy, setLiveMonitoringBusy] = useState(false);
   const [liveMonitoringError, setLiveMonitoringError] = useState('');
   const [liveMonitoringReload, setLiveMonitoringReload] = useState(0);
-  const [alertTitle, setAlertTitle] = useState('');
-  const [alertBody, setAlertBody] = useState('');
-  const [alertSending, setAlertSending] = useState(false);
-  const [alertFeedback, setAlertFeedback] = useState('');
   const [prevParams, setPrevParams] = useState(params.toString());
 
   if (prevParams !== params.toString()) {
@@ -115,6 +106,8 @@ export function useSupervisorDashboard() {
     owner: string;
     classes: SchoolClass[];
     failed?: boolean;
+    loadedAt?:number;
+    generation?:number;
   } | null>(null);
   const [classReload, setClassReload] = useState(0);
   const [transferPending, setTransferPending] = useState('');
@@ -128,6 +121,11 @@ export function useSupervisorDashboard() {
 
   const visibleContexts = scopeOwner === user?.id ? contexts : [];
   const currentSchool = visibleContexts.find((item) => item.schoolId === schoolId);
+  const tabAllowed=(value:SupervisorTab)=>!currentSchool||(
+    value==='tests'?currentSchool.modules.includes('SCHOOL_ASSESSMENTS'):
+    value==='live-sessions'||value==='live-monitoring'?currentSchool.modules.includes('SMART_CLASSROOM'):true
+  );
+
   const visibleRoster =
     !scopeBusy && !scopeError && !rosterError && rosterSchoolId === schoolId ? roster : [];
   const classLoadFailed =
@@ -229,28 +227,22 @@ export function useSupervisorDashboard() {
   ]);
 
   useEffect(() => {
-    if (!currentSchool || !user?.id || !['overview', 'students', 'tests'].includes(tab)) {
-      return;
-    }
-    const owner = user.id;
-    const controller = new AbortController();
-    async function loadClasses() {
-      const first = await organizationsClient.classes(schoolId, controller.signal);
-      const rows = [...first.classes];
-      if (['overview', 'students'].includes(tab)) {
-        for (let index = 2; index <= first.pagination.totalPages; index++) {
-          const next = await organizationsClient.classes(schoolId, controller.signal, index);
-          rows.push(...next.classes);
-        }
+    if (!currentSchool || !user?.id || !['overview','students','tests','live-sessions','live-monitoring'].includes(tab) || !tabAllowed(tab)) return;
+    if(classSnapshot?.schoolId===schoolId&&classSnapshot.owner===user.id&&classSnapshot.generation===classReload&&Date.now()-(classSnapshot.loadedAt??0)<60000)return;
+    const owner=user.id;
+    const ctrl=new AbortController();
+    async function loadClasses(){
+      const first=await organizationsClient.classes(schoolId,ctrl.signal);
+      const rows=[...first.classes];
+      for(let index=2;index<=first.pagination.totalPages;index++){
+        const next=await organizationsClient.classes(schoolId,ctrl.signal,index);
+        rows.push(...next.classes);
       }
-      if (!controller.signal.aborted) setClassSnapshot({ schoolId, owner, classes: rows });
+      if(!ctrl.signal.aborted)setClassSnapshot({schoolId,owner,classes:rows,loadedAt:Date.now(),generation:classReload});
     }
-    void loadClasses().catch(() => {
-      if (!controller.signal.aborted)
-        setClassSnapshot({ schoolId, owner, classes: [], failed: true });
-    });
-    return () => controller.abort();
-  }, [currentSchool, schoolId, tab, user?.id, classReload]);
+    void loadClasses().catch(()=>{if(!ctrl.signal.aborted)setClassSnapshot({schoolId,owner,classes:[],failed:true,loadedAt:Date.now(),generation:classReload});});
+    return()=>ctrl.abort();
+  },[currentSchool,schoolId,tab,user?.id,classReload]);
 
   async function moveStudent(member: RosterMember, fromClassId: string, destination: SchoolClass) {
     if (!currentSchool || !user?.id || transferPending) return;
@@ -304,30 +296,24 @@ export function useSupervisorDashboard() {
     setLiveMonitoringSchoolId('');
     setLiveMonitoringLoaded(false);
     setLiveMonitoringError('');
-    if (!schoolId || !authorized || tab !== 'live-monitoring') {
+    if (!schoolId || !authorized || tab !== 'live-monitoring' || !currentSchool?.modules.includes('SMART_CLASSROOM')) {
       setLiveMonitoringBusy(false);
       return;
     }
     let active = true;
+    let timer:number|undefined;let inFlight=false;
     const controller = new AbortController();
     const fetchLive = async () => {
+      if(!active||inFlight||document.visibilityState==='hidden')return;
+      inFlight=true;
       setLiveMonitoringBusy(true);
       setLiveMonitoringError('');
       try {
-        const res = await apiFetch(
-          `/api/v1/classroom/teacher/sessions?schoolId=${encodeURIComponent(schoolId)}`,
-          {
-            credentials: 'include',
-            headers: { Accept: 'application/json' },
-            signal: controller.signal,
-          },
-        );
-        if (!res.ok) throw new Error('تعذر تحميل جلسات المراقبة الحية');
-        const data = (await res.json()) as { sessions?: LiveMonitoringSession[] };
+        const data = await classroomClient.teacherSessions(schoolId,controller.signal);
         if (active && !controller.signal.aborted) {
           const rows = Array.isArray(data.sessions) ? data.sessions : [];
           setLiveMonitoringSessions(
-            rows.filter((s) => s.status === 'live' || s.status === 'active'),
+            rows.filter((s) => s.status === 'live'),
           );
           setLiveMonitoringSchoolId(schoolId);
           setLiveMonitoringLoaded(true);
@@ -343,49 +329,23 @@ export function useSupervisorDashboard() {
           );
         }
       } finally {
-        if (active) setLiveMonitoringBusy(false);
+        inFlight=false;
+        if (active) {
+          setLiveMonitoringBusy(false);
+          if(document.visibilityState==='visible')timer=window.setTimeout(()=>void fetchLive(),15000);
+        }
       }
     };
+    const visibility=()=>{if(timer!==undefined)window.clearTimeout(timer);if(document.visibilityState==='visible')void fetchLive();};
+    document.addEventListener('visibilitychange',visibility);
     void fetchLive();
-    const timer = setInterval(() => void fetchLive(), 10000);
     return () => {
       active = false;
-      clearInterval(timer);
+      if(timer!==undefined)window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange',visibility);
       controller.abort();
     };
-  }, [schoolId, authorized, tab, liveMonitoringReload]);
-
-  const sendStudentAlert = async () => {
-    if (!schoolId || !alertTitle.trim() || !alertBody.trim() || visibleRoster.length === 0) return;
-    setAlertSending(true);
-    setAlertFeedback('');
-    try {
-      const csrf = await getCsrfToken();
-      const res = await apiFetch('/api/v1/notifications/admin/send', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'X-CSRF-Token': csrf,
-        },
-        body: JSON.stringify({
-          title: alertTitle.trim(),
-          body: alertBody.trim(),
-          channels: ['in_app'],
-          recipientUserIds: visibleRoster.slice(0, 50).map((m) => m.userId),
-        }),
-      });
-      if (!res.ok) throw new Error('تعذر إرسال التنبيه للطلاب');
-      setAlertTitle('');
-      setAlertBody('');
-      setAlertFeedback('✅ تم إرسال التنبيه لطلاب النطاق بنجاح.');
-    } catch (err: unknown) {
-      setAlertFeedback(`❌ ${err instanceof Error ? err.message : 'تعذر إرسال التنبيه'}`);
-    } finally {
-      setAlertSending(false);
-    }
-  };
+  }, [schoolId, authorized, tab, liveMonitoringReload,currentSchool]);
 
   const selectedStudent = selectedStudentId
     ? visibleRoster.find((member) => member.userId === selectedStudentId)
@@ -431,6 +391,7 @@ export function useSupervisorDashboard() {
     selectTab,
     visibleContexts,
     currentSchool,
+    tabAllowed,
     schoolId,
     handleSelectSchool,
     scopeBusy,
@@ -472,13 +433,6 @@ export function useSupervisorDashboard() {
     liveMonitoringBusy,
     liveMonitoringError,
     retryLiveMonitoring: () => setLiveMonitoringReload((previous) => previous + 1),
-    alertTitle,
-    setAlertTitle,
-    alertBody,
-    setAlertBody,
-    alertSending,
-    alertFeedback,
-    sendStudentAlert,
     selectedStudent,
     selectedStudentId,
     setSelectedStudentId,

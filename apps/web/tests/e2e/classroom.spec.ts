@@ -261,7 +261,13 @@ test('projector lobby exposes PIN and QR without student identity',async({page})
   sessionId:'session-1',status:'live',publishedMode:'single',activeBatchId:'',activeQuestionOrdinal:null,questions:[],challenge:null,
   aggregate:{sessionId:'session-1',status:'live',activeBatchId:'',activeQuestionOrdinal:null,joinedCount:0,questions:[]}
  }}));
+ await page.route('**/api/v1/classroom/sessions/session-1/presentation?view=projector',route=>json(route,{status:'live',progress:[{studentId:'student-1',studentName:'سارة',answered:1,expected:1},{studentId:'student-2',studentName:'طالب ثان',answered:0,expected:1}]}));
  await page.goto('/classroom/session-1/projector');
+ await expect(page.getByText('سارة',{exact:true})).toBeVisible();
+ await expect(page.getByText('أكمل',{exact:true})).toBeVisible();
+ await expect(page.getByText('بانتظار الإجابة',{exact:true})).toBeVisible();
+ await expect(page.getByText('درجة',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'رمز الدخول'}).click();
  await expect(page.getByTestId('classroom-join-qr')).toBeVisible();
  await expect(page.locator('section').getByText('654321',{exact:true})).toBeVisible();
  await expect(page.getByText('سارة',{exact:true})).toHaveCount(0);

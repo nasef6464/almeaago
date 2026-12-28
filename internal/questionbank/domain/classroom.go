@@ -31,3 +31,6 @@ type ClassroomQuestionPage struct {
 	Limit   int
 	HasMore bool
 }
+
+// ClassroomScope restricts approved question access to the selected school and teacher.
+type ClassroomScope struct{ SchoolID, TeacherID string }

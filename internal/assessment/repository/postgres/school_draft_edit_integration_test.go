@@ -32,6 +32,8 @@ func TestSchoolBoundDraftEditScopePostgres(t *testing.T) {
 	exec(`INSERT INTO users(id,email,name,password_hash) VALUES($1,'draft-edit@example.invalid','Teacher','test')`, teacher)
 	exec(`INSERT INTO user_roles(user_id,role) VALUES($1,'teacher')`, teacher)
 	exec(`INSERT INTO schools(id,code,name) VALUES($1,'DRAFT-A','School A'),($2,'DRAFT-B','School B')`, schoolA, schoolB)
+	exec(`INSERT INTO school_contracts(school_id,status) VALUES($1,'active'),($2,'active')`, schoolA, schoolB)
+	exec(`INSERT INTO school_contract_modules(contract_id,module_code,enabled) SELECT id,'SCHOOL_ASSESSMENTS',true FROM school_contracts WHERE school_id IN($1,$2)`, schoolA, schoolB)
 	exec(`INSERT INTO classes(id,school_id,code,name) VALUES($1,$2,'DRAFT-A','A'),($3,$4,'DRAFT-B','B')`, classA, schoolA, classB, schoolB)
 	exec(`INSERT INTO paths(id,code,name) VALUES($1,'DRAFT-P','Path')`, path)
 	exec(`INSERT INTO subjects(id,path_id,code,name) VALUES($1,$2,'DRAFT-S','Subject')`, subject, path)

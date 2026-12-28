@@ -131,7 +131,7 @@ export function StudentDashboardPage() {
     .join('');
 
   const enrolledPathList = paths.filter((path) => enrolledPaths?.includes(path.id));
-  const nextAssignment = assignments.find((assignment) => assignment.canStart);
+  const nextAssignment = assignments.find((assignment) => assignment.canStart || assignment.canResume);
   const overviewPaths = enrolledPathList.length > 0 ? enrolledPathList.slice(0, 3) : paths.slice(0, 3);
 
   return (

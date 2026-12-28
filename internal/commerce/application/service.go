@@ -43,6 +43,8 @@ type TaxonomyResolver interface {
 
 type SchoolMembershipResolver interface {
 	ActiveSchoolIDsForUser(ctx context.Context, userID string) ([]string, error)
+	ActiveSchoolIDsForLicensedContent(ctx context.Context, userID, pathID, contentType string) ([]string, error)
+	IsActiveSchoolForCommerce(context.Context, string) (bool, error)
 }
 
 type Service struct {
@@ -387,6 +389,18 @@ func (s *Service) GrantManual(ctx context.Context, actor identity.User, in comme
 	if (in.SubjectType == commerce.SubjectUser && (in.UserID == "" || in.SchoolID != "")) || (in.SubjectType == commerce.SubjectSchool && (in.SchoolID == "" || in.UserID != "")) {
 		return commerce.Entitlement{}, ErrInvalidInput
 	}
+	if in.SubjectType == commerce.SubjectSchool {
+		if s.schools == nil {
+			return commerce.Entitlement{}, commerce.ErrConflict
+		}
+		allowed, err := s.schools.IsActiveSchoolForCommerce(ctx, in.SchoolID)
+		if err != nil {
+			return commerce.Entitlement{}, err
+		}
+		if !allowed {
+			return commerce.Entitlement{}, commerce.ErrConflict
+		}
+	}
 	if in.StartsAt == nil {
 		now := time.Now().UTC()
 		in.StartsAt = &now
@@ -434,7 +448,7 @@ func (s *Service) CheckCourseAccess(ctx context.Context, userID, courseID string
 	}
 	var schoolIDs []string
 	if s.schools != nil {
-		schoolIDs, err = s.schools.ActiveSchoolIDsForUser(ctx, userID)
+		schoolIDs, err = s.schools.ActiveSchoolIDsForLicensedContent(ctx, userID, pathID, string(commerce.ContentCourses))
 		if err != nil {
 			return false, false, "", err
 		}
@@ -462,7 +476,7 @@ func (s *Service) CourseAccess(ctx context.Context, actor identity.User, courseI
 	}
 	var schoolIDs []string
 	if s.schools != nil {
-		schoolIDs, err = s.schools.ActiveSchoolIDsForUser(ctx, actor.ID)
+		schoolIDs, err = s.schools.ActiveSchoolIDsForLicensedContent(ctx, actor.ID, pathID, string(commerce.ContentCourses))
 		if err != nil {
 			return commerce.AccessDecision{}, err
 		}

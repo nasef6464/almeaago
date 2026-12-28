@@ -12,8 +12,8 @@ import (
 var ErrClassroomQuestionUnavailable = errors.New("classroom question unavailable")
 
 type ClassroomQuestionRepository interface {
-	ClassroomList(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error)
-	ClassroomBatch(context.Context, []string, string) ([]question.ClassroomQuestion, error)
+	ClassroomList(context.Context, string, string, int, int, question.ClassroomScope) (question.ClassroomQuestionPage, error)
+	ClassroomBatch(context.Context, []string, string, question.ClassroomScope) ([]question.ClassroomQuestion, error)
 	ClassroomBatchByRefs(context.Context, []question.ReviewRef) ([]question.ClassroomQuestion, error)
 }
 
@@ -28,7 +28,7 @@ func NewClassroomReader(repo ClassroomQuestionRepository) *ClassroomReader {
 func (r *ClassroomReader) List(
 	ctx context.Context,
 	subjectID, search string,
-	page, limit int,
+	page, limit int, scope question.ClassroomScope,
 ) (question.ClassroomQuestionPage, error) {
 	subjectID = strings.TrimSpace(subjectID)
 	search = strings.TrimSpace(search)
@@ -44,13 +44,13 @@ func (r *ClassroomReader) List(
 	if page > 10000 || limit > 50 {
 		return question.ClassroomQuestionPage{}, ErrInvalidInput
 	}
-	return r.repo.ClassroomList(ctx, subjectID, search, page, limit)
+	return r.repo.ClassroomList(ctx, subjectID, search, page, limit, scope)
 }
 
 func (r *ClassroomReader) Resolve(
 	ctx context.Context,
 	questionIDs []string,
-	subjectID string,
+	subjectID string, scope question.ClassroomScope,
 ) ([]question.ClassroomQuestion, error) {
 	subjectID = strings.TrimSpace(subjectID)
 	if subjectID == "" || len(questionIDs) < 1 || len(questionIDs) > 30 {
@@ -69,7 +69,7 @@ func (r *ClassroomReader) Resolve(
 		seen[id] = struct{}{}
 		normalized = append(normalized, id)
 	}
-	rows, err := r.repo.ClassroomBatch(ctx, normalized, subjectID)
+	rows, err := r.repo.ClassroomBatch(ctx, normalized, subjectID, scope)
 	if err != nil {
 		return nil, err
 	}

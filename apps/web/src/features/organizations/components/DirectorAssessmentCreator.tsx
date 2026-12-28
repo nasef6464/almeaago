@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { assessmentClient } from '../../assessment/api/assessment-client';
+import { DirectorBankFilters } from './director-assessments/DirectorBankFilters';
+import { useDirectorBankFilters } from './director-assessments/useDirectorBankFilters';
+import { addDirectorPageQuestions, directorBankSurface, usesAdvancedPicker } from './director-assessments/directorPickerLogic';
 
 import type { TaxonomyPath, TaxonomySubject } from '../../content/api/content-types';
 import {
@@ -19,6 +23,7 @@ interface MockSectionDraft {
 
 interface Props {
   schoolId:string;
+  bankFiltersEnabled:boolean;
   classes:{classId:string;className:string}[];
   paths:TaxonomyPath[];
   subjects:TaxonomySubject[];
@@ -29,7 +34,7 @@ interface Props {
 
 // Mounted per school and opened section: late responses from A cannot commit
 // into B (or A again after an intervening visit).
-export function DirectorAssessmentCreator({schoolId,classes,paths,subjects,getCsrfToken,onCreated,onClose}:Props){
+export function DirectorAssessmentCreator({schoolId,bankFiltersEnabled,classes,paths,subjects,getCsrfToken,onCreated,onClose}:Props){
   const [title,setTitle]=useState('');
   const [targetScope,setTargetScope]=useState<'class'|'classes'|'school'|'selected'>('class');
   const [classId,setClassId]=useState(classes[0]?.classId||'');
@@ -54,7 +59,9 @@ export function DirectorAssessmentCreator({schoolId,classes,paths,subjects,getCs
     maxAttempts:3,passingScore:60,timeLimitMinutes:60,optionLayout:'auto',randomizeQuestions:true,randomizeOptions:false,
     showProgressBar:true,requireAnswerBeforeNext:false,allowQuestionReview:true,showAnswers:true,showResultsReport:true,showExplanations:true,
   });
-  const [assessmentKind,setAssessmentKind]=useState<'normal'|'mock'>('normal');
+  const [assessmentKind,setAssessmentKind]=useState<'normal'|'practice'|'mock'>('normal');
+  const [practiceFeedback,setPracticeFeedback]=useState<'after_submission'|'after_answer'>('after_submission');
+  const [selectCount,setSelectCount]=useState(10);
   const [mockCategory,setMockCategory]=useState<'qudrat'|'tahsili'|'specialized'>('qudrat');
   const [mockTargetScore,setMockTargetScore]=useState(80);
   const [mockStrictSectionLock,setMockStrictSectionLock]=useState(true);
@@ -74,19 +81,31 @@ export function DirectorAssessmentCreator({schoolId,classes,paths,subjects,getCs
   useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
   const activeSection=mockSections[activeSectionIdx]||mockSections[0];
   const effectiveSubjectId=assessmentKind==='mock'?(activeSection?.subjectId||''):subjectId;
+  const surface=directorBankSurface(assessmentKind);
+  const bankFilters=useDirectorBankFilters(bankFiltersEnabled,pathId,effectiveSubjectId,assessmentKind==='mock'?activeSection?.localId||'':assessmentKind,surface);
+  const {collectionId,skillIds,difficulty}=bankFilters.filter;
+  const advanced=usesAdvancedPicker(bankFiltersEnabled,bankFilters.filter);
+  const pickerKey=JSON.stringify([schoolId,pathId,effectiveSubjectId,assessmentKind,activeSection?.localId,search,page,collectionId,skillIds,difficulty,advanced]);
+  const [loadedKey,setLoadedKey]=useState('');
+  const visibleQuestions=loadedKey===pickerKey?questions:[];
   useEffect(()=>{
     const controller=new AbortController();
     setQuestions([]);setHasMore(false);setPickerError('');setLoading(false);
     if(!pathId||!effectiveSubjectId)return()=>controller.abort();
     setLoading(true);
     const timer=setTimeout(()=>{
-      organizationsClient.directorAssessmentQuestions(schoolId,pathId,effectiveSubjectId,search.trim(),page,controller.signal)
-        .then(page=>{if(!controller.signal.aborted&&alive.current){setQuestions(page.items);setHasMore(page.hasMore)}})
+      const result=advanced
+        ? assessmentClient.questions(pathId,effectiveSubjectId,search.trim(),difficulty==='all'?undefined:difficulty,30,controller.signal,page,collectionId||undefined,schoolId,skillIds,surface).then(result=>({
+          ...result,items:result.items.filter(q=>q.ownerType==='platform'||(q.ownerType==='school'&&q.ownerId===schoolId)).filter(q=>q.type==='mcq'||q.type==='true_false').map(q=>({...q,imageUrl:q.imageUrl||'',imageAlt:''}))
+        }))
+        : organizationsClient.directorAssessmentQuestions(schoolId,pathId,effectiveSubjectId,search.trim(),page,controller.signal);
+      result
+        .then(result=>{if(!controller.signal.aborted&&alive.current){setQuestions(result.items);setHasMore(result.hasMore);setLoadedKey(pickerKey)}})
         .catch(err=>{if(!controller.signal.aborted&&alive.current)setPickerError(err instanceof Error?err.message:'تعذر تحميل الأسئلة المعتمدة')})
         .finally(()=>{if(!controller.signal.aborted&&alive.current)setLoading(false)});
     },250);
     return()=>{clearTimeout(timer);controller.abort()};
-  },[schoolId,pathId,effectiveSubjectId,search,page,questionRetry]);
+  },[pickerKey,schoolId,pathId,effectiveSubjectId,search,page,questionRetry,advanced,collectionId,skillIds,difficulty,surface]);
 
   useEffect(()=>{
     const controller=new AbortController();
@@ -111,8 +130,9 @@ export function DirectorAssessmentCreator({schoolId,classes,paths,subjects,getCs
   function submitQuestionSearch(){setSearch(searchDraft.trim());setPage(1);setQuestionRetry(value=>value+1)}
   function toggle(id:string){
     if(assessmentKind==='mock'){
+      if(mockSections.some((sec,idx)=>idx!==activeSectionIdx&&sec.questionIds.includes(id)))return;
       setMockSections(prev=>prev.map((sec,idx)=>{
-        if(idx!==activeSectionIdx)return {...sec,questionIds:sec.questionIds.filter(q=>q!==id)};
+        if(idx!==activeSectionIdx)return sec;
         return {...sec,questionIds:sec.questionIds.includes(id)?sec.questionIds.filter(q=>q!==id):[...sec.questionIds,id]};
       }));
       return;
@@ -127,9 +147,17 @@ export function DirectorAssessmentCreator({schoolId,classes,paths,subjects,getCs
 
   const validAudience=targetScope==='school'||(targetScope==='class'&&Boolean(classId))||(targetScope==='classes'&&classIds.length>=2)||(targetScope==='selected'&&(classIds.length+studentIds.length)>0);
   const validMockSections=mockSections.length>0&&mockSections.every(sec=>sec.title.trim().length>=2&&Boolean(sec.subjectId)&&sec.questionIds.length>0);
-  const canSubmit=Boolean(title.trim()&&pathId&&validAudience&&(assessmentKind==='normal'?Boolean(subjectId&&selected.length>0):validMockSections));
+  const canSubmit=Boolean(title.trim()&&pathId&&validAudience&&(assessmentKind!=='mock'?Boolean(subjectId&&selected.length>0):validMockSections));
   const activeSelectedIds=assessmentKind==='mock'?(activeSection?.questionIds||[]):selected;
   const totalSelectedCount=assessmentKind==='mock'?mockSections.reduce((sum,sec)=>sum+sec.questionIds.length,0):selected.length;
+  const otherSelectedIds=assessmentKind==='mock'?mockSections.flatMap((sec,idx)=>idx===activeSectionIdx?[]:sec.questionIds):[];
+  function addVisibleQuestions(){
+    const ids=visibleQuestions.map(q=>q.id);
+    if(assessmentKind==='mock'){
+      setMockSections(prev=>prev.map((sec,idx)=>idx===activeSectionIdx?{...sec,questionIds:addDirectorPageQuestions(sec.questionIds,ids,otherSelectedIds,selectCount,Math.min(200,500-otherSelectedIds.length))}:sec));
+    }else setSelected(prev=>addDirectorPageQuestions(prev,ids,[],selectCount,500));
+  }
+  function changeKind(next:'normal'|'practice'|'mock'){setAssessmentKind(next);setPage(1);setSearch('');setSearchDraft('')}
 
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -162,7 +190,7 @@ export function DirectorAssessmentCreator({schoolId,classes,paths,subjects,getCs
         },csrf,requestKey.current);
       }else{
         await organizationsClient.createDirectorAssessment(schoolId,{
-          title:title.trim(),targetScope,classId:targetScope==='class'?classId:'',classIds:targetScope==='classes'||targetScope==='selected'?classIds:[],studentIds:targetScope==='selected'?studentIds:[],pathId,subjectId,questionIds:selected,settings,
+          title:title.trim(),targetScope,classId:targetScope==='class'?classId:'',classIds:targetScope==='classes'||targetScope==='selected'?classIds:[],studentIds:targetScope==='selected'?studentIds:[],pathId,subjectId,questionIds:selected,normalMode:assessmentKind==='practice'?'practice':'exam',practiceFeedbackMode:assessmentKind==='practice'?practiceFeedback:'after_submission',settings,
         },csrf,requestKey.current);
       }
       if(!alive.current)return;
@@ -175,9 +203,10 @@ export function DirectorAssessmentCreator({schoolId,classes,paths,subjects,getCs
   return <form onSubmit={event=>void submit(event)} aria-label="نموذج إنشاء اختبار مدرسي" className="mt-5 min-w-0 space-y-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-black text-indigo-950">إنشاء اختبار من الأسئلة المعتمدة</h3>
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={()=>setAssessmentKind('normal')} className={`rounded-lg px-3 py-1.5 text-xs font-black ${assessmentKind==='normal'?'bg-indigo-700 text-white':'border border-indigo-200 bg-white text-slate-700'}`}>اختبار اعتيادي</button>
-        <button type="button" onClick={()=>setAssessmentKind('mock')} className={`rounded-lg px-3 py-1.5 text-xs font-black ${assessmentKind==='mock'?'bg-indigo-700 text-white':'border border-indigo-200 bg-white text-slate-700'}`}>محاكاة متعددة الأقسام</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={()=>changeKind('normal')} className={`rounded-lg px-3 py-1.5 text-xs font-black ${assessmentKind==='normal'?'bg-indigo-700 text-white':'border border-indigo-200 bg-white text-slate-700'}`}>اختبار اعتيادي</button>
+        <button type="button" onClick={()=>changeKind('practice')} className={`rounded-lg px-3 py-1.5 text-xs font-black ${assessmentKind==='practice'?'bg-indigo-700 text-white':'border border-indigo-200 bg-white text-slate-700'}`}>تدريب</button>
+        <button type="button" onClick={()=>changeKind('mock')} className={`rounded-lg px-3 py-1.5 text-xs font-black ${assessmentKind==='mock'?'bg-indigo-700 text-white':'border border-indigo-200 bg-white text-slate-700'}`}>محاكاة متعددة الأقسام</button>
         <button type="button" onClick={onClose} className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-bold">إلغاء</button>
       </div>
     </div>
@@ -196,7 +225,7 @@ export function DirectorAssessmentCreator({schoolId,classes,paths,subjects,getCs
         <div className="flex items-center justify-between gap-2 text-xs font-bold"><button type="button" disabled={studentPage===1||studentLoading} onClick={()=>setStudentPage(p=>p-1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">السابق للطلاب</button><span>صفحة الطلاب {studentPage}</span><button type="button" disabled={!studentHasMore||studentLoading} onClick={()=>setStudentPage(p=>p+1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">التالي للطلاب</button></div>
       </fieldset>:null}
       <label className="min-w-0 text-xs font-black text-slate-700">المسار<select aria-label="مسار الاختبار المدرسي" required value={pathId} onChange={e=>changePath(e.target.value)} className="mt-1.5 w-full rounded-xl border bg-white px-3 py-2 text-sm"><option value="">اختر المسار</option>{paths.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      {assessmentKind==='normal'?<label className="min-w-0 text-xs font-black text-slate-700">المادة<select aria-label="مادة الاختبار المدرسي" required value={subjectId} onChange={e=>changeSubject(e.target.value)} disabled={!pathId} className="mt-1.5 w-full rounded-xl border bg-white px-3 py-2 text-sm"><option value="">اختر المادة</option>{subjects.filter(s=>s.pathId===pathId).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>:null}
+      {assessmentKind!=='mock'?<label className="min-w-0 text-xs font-black text-slate-700">المادة<select aria-label="مادة الاختبار المدرسي" required value={subjectId} onChange={e=>changeSubject(e.target.value)} disabled={!pathId} className="mt-1.5 w-full rounded-xl border bg-white px-3 py-2 text-sm"><option value="">اختر المادة</option>{subjects.filter(s=>s.pathId===pathId).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>:null}
       <label className="min-w-0 text-xs font-black text-slate-700">البحث في الأسئلة<div className="mt-1.5 flex min-w-0 gap-2"><input aria-label="البحث في الأسئلة" value={searchDraft} onChange={e=>setSearchDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();submitQuestionSearch()}}} disabled={!effectiveSubjectId} className="min-w-0 flex-1 rounded-xl border bg-white px-3 py-2 text-sm" placeholder="الكود أو جزء من السؤال"/><button type="button" disabled={!effectiveSubjectId||loading} onClick={submitQuestionSearch} className="rounded-xl border bg-white px-3 text-sm disabled:opacity-40">بحث</button></div></label>
     </div>
     {assessmentKind==='mock'?<fieldset aria-label="إعدادات اختبار المحاكاة والأقسام" className="min-w-0 space-y-3 rounded-xl border border-indigo-200 bg-white p-3">
@@ -225,6 +254,8 @@ export function DirectorAssessmentCreator({schoolId,classes,paths,subjects,getCs
         </div>
       </div>
     </fieldset>:null}
+    <DirectorBankFilters enabled={bankFiltersEnabled} subjectId={effectiveSubjectId} model={bankFilters} resetPage={()=>setPage(1)}/>
+    {assessmentKind==='practice'?<label className="block text-xs font-bold text-slate-700">توقيت عرض التصحيح<select aria-label="توقيت تصحيح التدريب" value={practiceFeedback} onChange={e=>setPracticeFeedback(e.target.value as typeof practiceFeedback)} className="mt-1 w-full rounded-lg border bg-white p-2 text-sm"><option value="after_submission">بعد تسليم التدريب</option><option value="after_answer">بعد كل إجابة محفوظة (لا يمكن تعديلها بعد كشف الحل)</option></select></label>:null}
     <fieldset aria-label="إعدادات الاختبار المدرسي" className="min-w-0 space-y-3 rounded-xl border border-indigo-200 bg-white p-3"><legend className="px-1 text-xs font-black text-slate-800">إعدادات الاختبار — مثل منشئ الاختبارات القديم</legend>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <label className="text-xs font-bold text-slate-700">درجة النجاح (%)<input aria-label="درجة النجاح للاختبار" type="number" min={0} max={100} step={1} required value={settings.passingScore} onChange={e=>setSettings(prev=>({...prev,passingScore:Number(e.target.value)}))} className="mt-1 w-full min-w-0 rounded-lg border px-3 py-2 text-sm"/></label>
@@ -251,9 +282,10 @@ export function DirectorAssessmentCreator({schoolId,classes,paths,subjects,getCs
       {loading?<p role="status" className="mt-3 text-xs text-slate-500">جار تحميل الأسئلة…</p>:null}
       {pickerError?<p role="alert" className="mt-3 text-xs font-bold text-rose-700">{pickerError} <button type="button" onClick={()=>setQuestionRetry(value=>value+1)} className="underline">إعادة المحاولة</button></p>:null}
       {!effectiveSubjectId?<p className="mt-3 text-xs text-slate-500">اختر المسار والمادة لعرض الأسئلة.</p>:null}
-      {effectiveSubjectId&&!loading&&!pickerError&&questions.length===0?<p className="mt-3 text-xs text-slate-500">لا توجد أسئلة معتمدة مطابقة.</p>:null}
-      <div className="mt-3 grid max-h-80 min-w-0 gap-2 overflow-y-auto">{questions.map(q=><label key={q.id} className="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border p-3 hover:bg-slate-50"><input type="checkbox" checked={activeSelectedIds.includes(q.id)} onChange={()=>toggle(q.id)} aria-label={`اختيار السؤال ${q.questionCode}`} className="mt-1 h-4 w-4 shrink-0"/><span className="min-w-0 flex-1"><strong className="block break-words text-xs text-indigo-800">{q.questionCode}</strong><span className="mt-1 block break-words text-sm text-slate-700">{q.text||q.imageAlt||'سؤال مصور'}</span>{q.imageUrl?<img src={q.imageUrl} alt={q.imageAlt||`صورة ${q.questionCode}`} loading="lazy" className="mt-2 max-h-44 max-w-full rounded-lg object-contain"/>:null}</span></label>)}</div>
-      {effectiveSubjectId?<div className="mt-3 flex items-center justify-between gap-2 text-xs font-bold"><button type="button" disabled={page===1||loading} onClick={()=>setPage(v=>v-1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">السابق</button><span>صفحة {page}</span><button type="button" disabled={!hasMore||loading} onClick={()=>setPage(v=>v+1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">التالي</button></div>:null}
+      {effectiveSubjectId&&!loading&&!pickerError&&visibleQuestions.length===0?<p className="mt-3 text-xs text-slate-500">لا توجد أسئلة معتمدة مطابقة.</p>:null}
+      {visibleQuestions.length>0?<div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><label>عدد إضافي من الصفحة الحالية <select aria-label="عدد الأسئلة من الصفحة" value={selectCount} onChange={e=>setSelectCount(Number(e.target.value))} className="rounded-lg border p-1">{[5,10,15,20,30].map(n=><option key={n}>{n}</option>)}</select></label><button type="button" onClick={addVisibleQuestions} className="rounded-lg border px-2 py-1 font-bold">إضافة الأسئلة المتاحة من الصفحة</button></div>:null}
+      <div className="mt-3 grid max-h-80 min-w-0 gap-2 overflow-y-auto">{visibleQuestions.map(q=><label key={q.id} className="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border p-3 hover:bg-slate-50"><input type="checkbox" checked={activeSelectedIds.includes(q.id)} disabled={otherSelectedIds.includes(q.id)} onChange={()=>toggle(q.id)} aria-label={`اختيار السؤال ${q.questionCode}`} className="mt-1 h-4 w-4 shrink-0"/><span className="min-w-0 flex-1"><strong className="block break-words text-xs text-indigo-800">{q.questionCode}{otherSelectedIds.includes(q.id)?' — مختار في قسم آخر':''}</strong><span className="mt-1 block break-words text-sm text-slate-700">{q.text||q.imageAlt||'سؤال مصور'}</span>{q.imageUrl?<img src={q.imageUrl} alt={q.imageAlt||`صورة ${q.questionCode}`} loading="lazy" className="mt-2 max-h-44 max-w-full rounded-lg object-contain"/>:null}</span></label>)}</div>
+      {effectiveSubjectId?<div className="mt-3 flex items-center justify-between gap-2 text-xs font-bold"><button type="button" disabled={page===1||loading} onClick={()=>setPage(v=>v-1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">السابق</button><span>صفحة {page}</span><button type="button" disabled={loadedKey!==pickerKey||!hasMore||loading} onClick={()=>setPage(v=>v+1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">التالي</button></div>:null}
     </div>
     {error?<p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">{error}</p>:null}
     <div className="flex flex-wrap items-center gap-3"><button type="submit" disabled={saving||!canSubmit} className="rounded-xl bg-indigo-700 px-5 py-2.5 text-sm font-black text-white disabled:opacity-40">{saving?'جار نشر اختبار المدرسة…':'إنشاء ونشر للطلاب المستهدفين'}</button><p className="text-xs text-slate-600">الاختبار خاص بالمدرسة؛ لا يُنشر على المنصة العامة.</p></div>

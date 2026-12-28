@@ -36,7 +36,7 @@ export interface SchoolContractData {
 export interface SchoolClass { id: string; schoolId: string; code: string; name: string; status: string }
 export interface RosterMember { userId: string; name: string; email: string; status: string; roles: string[]; classIds: string[] }
 export interface TeacherWorkspaceAssignment { assignmentId: string; classId: string; className: string; subjectId: string; subjectName?: string; studentCount: number }
-export interface TeacherWorkspaceSchool { schoolId: string; schoolName: string; source: string; assignments: TeacherWorkspaceAssignment[] }
+export interface TeacherWorkspaceSchool { schoolId: string; schoolName: string; source: string; modules?:string[]; assignments: TeacherWorkspaceAssignment[] }
 export interface TeacherWorkspace { personas: { platformTrainer: boolean; schoolTeacher: boolean }; schools: TeacherWorkspaceSchool[] }
 export interface SchoolPortfolioStats {
   classesCount: number;
@@ -49,6 +49,7 @@ export interface SchoolPortfolioStats {
 }
 export interface SchoolSummary { id: string; code: string; name: string; status: string; stats?: SchoolPortfolioStats; metadata?: Record<string, unknown> }
 export interface DirectorStudent { studentId: string; name: string; email: string; phone: string; isActive: boolean; classId: string | null; className: string | null }
+export interface SupervisorPlacement { userId:string;name:string;email:string;scope:"school"|"classes"|"none";classIds:string[];enrollmentLimit?:number;enrollmentUsed?:number }
 export interface DirectorTeacher { teacherId: string; name: string; email: string; isActive: boolean }
 export interface DirectorAssignment { assignmentId: string; teacherId: string; classId: string; subjectId: string; status: string }
 export interface SchoolDirectorRecord {
@@ -82,12 +83,18 @@ export interface DirectorAssessmentWorkspace {
   assessments: DirectorAssessment[];
   classes: { classId: string; className: string }[];
 }
+export interface DirectorAssessmentMeasuredDimension {
+  id:string;name:string;subjectId:string;evidenceAttempts:number;totalQuestions:number;
+  answered:number;correctAnswers:number;wrongAnswers:number;unanswered:number;accuracy:number|null;
+}
+export interface DirectorAssessmentEvidenceCoverage {completed:number;withEvidence:number;complete:boolean;questionsExpected?:number;questionsWithEvidence?:number}
+export interface DirectorAssessmentSubjectBreakdown {subject:DirectorAssessmentMeasuredDimension;sections:DirectorAssessmentMeasuredDimension[];skills:DirectorAssessmentMeasuredDimension[]}
 export interface DirectorAssessmentReport {
-  coverage: { complete: boolean; missingEvidence: string[]; subjects: { completed: number; withEvidence: number; complete: boolean } };
+  coverage: { complete: boolean; missingEvidence: string[]; subjects: DirectorAssessmentEvidenceCoverage;sections?:DirectorAssessmentEvidenceCoverage;skills?:DirectorAssessmentEvidenceCoverage };
   audience: { targeted: number };
   participation: { completed: number; notCompleted: number; started: number | null };
   scores: { average: number | null; passRate: number | null; highest: number | null; lowest: number | null };
-  subjects: unknown[]; sections: unknown[]; skills: unknown[]; subjectBreakdowns: unknown[];
+  subjects: DirectorAssessmentMeasuredDimension[]; sections: DirectorAssessmentMeasuredDimension[]; skills: DirectorAssessmentMeasuredDimension[]; subjectBreakdowns: DirectorAssessmentSubjectBreakdown[];
 }
 export type DirectorAssessmentLearnerStatus = 'all' | 'completed' | 'not_completed' | 'needs_support';
 export interface DirectorAssessmentLearnerEvidence { id: string; score: number; passed: boolean; date: string; attemptNumber: number }
@@ -118,7 +125,7 @@ export interface DirectorAssessmentSettings {
   allowQuestionReview: boolean; showAnswers: boolean; showResultsReport: boolean; showExplanations: boolean;
 }
 export interface DirectorAssessmentCreateInput {
-  title: string; targetScope: 'school' | 'class' | 'classes' | 'selected'; classId: string; classIds?: string[]; studentIds?: string[]; pathId: string; subjectId: string; questionIds: string[]; settings?: DirectorAssessmentSettings;
+  title: string; targetScope: 'school' | 'class' | 'classes' | 'selected'; classId: string; classIds?: string[]; studentIds?: string[]; pathId: string; subjectId: string; questionIds: string[]; normalMode?: 'exam' | 'practice'; practiceFeedbackMode?: 'after_submission' | 'after_answer'; settings?: DirectorAssessmentSettings;
 }
 export interface DirectorAssessmentSectionInput {
   title: string;
@@ -187,9 +194,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return r.json() as Promise<T>;
 }
 export const organizationsClient = {
-  schools(signal?: AbortSignal) {
+  schools(signal?: AbortSignal,page=1) {
     return request<{ schools: SchoolSummary[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>(
-      '/api/v1/schools?page=1&limit=100&status=active', { signal });
+      `/api/v1/schools?page=${page}&limit=100&status=active`, { signal });
+  },
+  archivedSchools(search:string,page=1,signal?:AbortSignal){
+    const query=new URLSearchParams({page:String(page),limit:'50',status:'archived',search:search.trim()});
+    return request<{schools:SchoolSummary[];pagination:{total:number;totalPages:number;page:number;limit:number}}>(`/api/v1/schools?${query}`,{signal});
   },
   findSchools(search: string, page: number) {
     const query = new URLSearchParams({ search, page: String(page), limit: '100' });
@@ -240,6 +251,22 @@ export const organizationsClient = {
     return request<{ classes: SchoolClass[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>(
       `/api/v1/schools/${encodeURIComponent(schoolId)}/classes?page=${page}&limit=100&status=active`, { signal });
   },
+  async allActiveClasses(schoolId:string,signal?:AbortSignal){
+    const classes:SchoolClass[]=[];
+    const ids=new Set<string>();
+    let total:number|undefined;
+    for(let page=1;;page++){
+      const result=await this.classes(schoolId,signal,page);
+      total??=result.pagination?.total??result.classes.length;
+      if((result.pagination&&result.pagination.total!==total)||result.classes.some(item=>ids.has(item.id)))throw new Error('تغيّر كشف الفصول أثناء التحميل.');
+      for(const item of result.classes){ids.add(item.id);classes.push(item);}
+      if(classes.length===total)return {classes};
+      if(!result.classes.length||classes.length>total)throw new Error('تعذر تحميل جميع الفصول.');
+    }
+  },
+  archivedClasses(schoolId:string,page=1,signal?:AbortSignal){
+    return request<{classes:SchoolClass[];pagination:{total:number;page:number;limit:number;totalPages:number}}>(`/api/v1/schools/${encodeURIComponent(schoolId)}/classes?page=${page}&limit=50&status=archived`,{signal});
+  },
   supervisorMoveStudent(schoolId: string, studentId: string, move: { fromClassId: string; classId: string }, csrf: string) {
     return request<{ classId: string; idempotent: boolean }>(
       `/api/v1/schools/${encodeURIComponent(schoolId)}/supervisor/students/${encodeURIComponent(studentId)}/class`,
@@ -270,12 +297,27 @@ export const organizationsClient = {
     return request<{ members: RosterMember[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>(
       `/api/v1/schools/${encodeURIComponent(schoolId)}/roster?${p.toString()}`, { signal });
   },
+  adminSchoolStudents(schoolId: string, options: {search?: string; page?: number; limit?: number; classId?: string}, signal?: AbortSignal) {
+    const params = new URLSearchParams({page:String(options.page || 1),limit:String(options.limit || 50)});
+    if (options.search?.trim()) params.set('search',options.search.trim());
+    if (options.classId) params.set('classId',options.classId);
+    return request<{students:DirectorStudent[];total:number;page:number;limit:number}>(`/api/v1/schools/${encodeURIComponent(schoolId)}/students?${params}`,{signal});
+  },
+  moveSchoolStudent(schoolId:string,studentId:string,classId:string,csrf:string) {
+    return request<{student:DirectorStudent;idempotent:boolean}>(`/api/v1/schools/${encodeURIComponent(schoolId)}/students/${encodeURIComponent(studentId)}/class`,{method:'PUT',headers:csrfHeaders(csrf),body:JSON.stringify({classId})});
+  },
+  updateSchoolStudent(schoolId:string,studentId:string,payload:{name?:string;phone?:string},csrf:string) {
+    return request<{student:DirectorStudent}>(`/api/v1/schools/${encodeURIComponent(schoolId)}/students/${encodeURIComponent(studentId)}`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify(payload)});
+  },
+  setSchoolStudentActive(schoolId:string,studentId:string,isActive:boolean,csrf:string) {
+    return request<{student:DirectorStudent}>(`/api/v1/schools/${encodeURIComponent(schoolId)}/students/${encodeURIComponent(studentId)}/active`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify({isActive})});
+  },
   directorStudents(
     schoolId: string,
-    queryOrOptions?: string | { search?: string; page?: number; limit?: number } | AbortSignal,
+    queryOrOptions?: string | { search?: string; page?: number; limit?: number; classId?: string } | AbortSignal,
     signal?: AbortSignal,
   ) {
-    let effectiveOptions: { search?: string; page?: number; limit?: number } = {};
+    let effectiveOptions: { search?: string; page?: number; limit?: number; classId?: string } = {};
     let effectiveSignal = signal;
     if (queryOrOptions instanceof AbortSignal) {
       effectiveSignal = queryOrOptions;
@@ -290,6 +332,7 @@ export const organizationsClient = {
     if (effectiveOptions.search?.trim()) {
       params.set('search', effectiveOptions.search.trim());
     }
+    if (effectiveOptions.classId) params.set('classId', effectiveOptions.classId);
     if (effectiveOptions.page && effectiveOptions.page > 0) {
       params.set('page', String(effectiveOptions.page));
     }
@@ -301,6 +344,17 @@ export const organizationsClient = {
       `/api/school-access/director/schools/${encodeURIComponent(schoolId)}/students${q}`,
       { signal: effectiveSignal },
     );
+  },
+  async allDirectorStudents(schoolId:string,signal?:AbortSignal) {
+    const students:DirectorStudent[]=[];const ids=new Set<string>();let expected:number|undefined;
+    for(let page=1;;page++){
+      const result=await this.directorStudents(schoolId,{page,limit:500},signal);
+      expected??=result.total;
+      if(result.total!==expected||result.students.some(student=>ids.has(student.studentId)))throw new Error('تغيّر كشف الطلاب أثناء التحميل.');
+      for(const student of result.students){ids.add(student.studentId);students.push(student);}
+      if(students.length===expected)return {students,total:expected};
+      if(!result.students.length||students.length>expected)throw new Error('تعذر تحميل كشف الطلاب كاملاً.');
+    }
   },
   addDirectorStudent(schoolId: string, payload: { name: string; email: string; password: string; classId: string }, csrf: string) {
     return request<{ student: DirectorStudent; created: boolean }>(`/api/school-access/director/schools/${encodeURIComponent(schoolId)}/students`, { method: 'POST', headers: csrfHeaders(csrf), body: JSON.stringify(payload) });
@@ -327,7 +381,7 @@ export const organizationsClient = {
     return request<{ school: SchoolSummary }>(`/api/v1/schools/${encodeURIComponent(schoolId)}`, { method: 'PATCH', headers: csrfHeaders(csrf), body: JSON.stringify(payload) });
   },
   archiveSchool(schoolId: string, csrf: string) {
-    return request<{ success: boolean }>(`/api/v1/schools/${encodeURIComponent(schoolId)}`, { method: 'DELETE', headers: csrfHeaders(csrf) });
+    return request<{ school: SchoolSummary }>(`/api/v1/schools/${encodeURIComponent(schoolId)}`, { method: 'DELETE', headers: csrfHeaders(csrf) });
   },
   createClass(schoolId: string, payload: { name: string; code?: string }, csrf: string) {
     return request<{ class: SchoolClass }>(`/api/v1/schools/${encodeURIComponent(schoolId)}/classes`, { method: 'POST', headers: csrfHeaders(csrf), body: JSON.stringify(payload) });
@@ -336,7 +390,7 @@ export const organizationsClient = {
     return request<{ class: SchoolClass }>(`/api/v1/schools/${encodeURIComponent(schoolId)}/classes/${encodeURIComponent(classId)}`, { method: 'PATCH', headers: csrfHeaders(csrf), body: JSON.stringify(payload) });
   },
   archiveClass(schoolId: string, classId: string, csrf: string) {
-    return request<{ success: boolean }>(`/api/v1/schools/${encodeURIComponent(schoolId)}/classes/${encodeURIComponent(classId)}`, { method: 'DELETE', headers: csrfHeaders(csrf) });
+    return request<{ class: SchoolClass }>(`/api/v1/schools/${encodeURIComponent(schoolId)}/classes/${encodeURIComponent(classId)}`, { method: 'DELETE', headers: csrfHeaders(csrf) });
   },
   contract(schoolId: string, signal?: AbortSignal) {
     return request<{ contract: SchoolContractData }>(`/api/v1/schools/${encodeURIComponent(schoolId)}/contract`, { signal })
@@ -362,8 +416,26 @@ export const organizationsClient = {
   updateSchoolContract(schoolId: string, payload: unknown, csrf: string) {
     return this.updateContract(schoolId, payload, csrf);
   },
+  supervisorEnrollmentQuota(schoolId:string,signal?:AbortSignal){
+    return request<{allowed:boolean;limit:number;used:number;remaining:number}>(`/api/v1/schools/${encodeURIComponent(schoolId)}/supervisor/enrollment-quota`,{signal,cache:'no-store'});
+  },
+  supervisorAddStudent(schoolId:string,input:{name:string;email:string;password:string;classId:string},csrf:string){
+    return request<{student:{studentId:string};created:boolean}>(`/api/v1/schools/${encodeURIComponent(schoolId)}/supervisor/students`,{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify(input)});
+  },
+  supervisorPlacements(schoolId:string,page=1,signal?:AbortSignal){
+    return request<{supervisors:SupervisorPlacement[];total:number;page:number;limit:number}>(`/api/v1/schools/${encodeURIComponent(schoolId)}/supervisors?page=${page}&limit=50`,{signal});
+  },
+  setSupervisorPlacement(schoolId:string,userId:string,payload:{scope:SupervisorPlacement['scope'];classIds:string[];enrollmentLimit?:number},csrf:string){
+    return request<{supervisor:SupervisorPlacement}>(`/api/v1/schools/${encodeURIComponent(schoolId)}/supervisors/${encodeURIComponent(userId)}`,{method:'PUT',headers:csrfHeaders(csrf),body:JSON.stringify(payload)});
+  },
+  upsertSchoolMembership(schoolId:string,payload:{userId:string;role:'teacher'|'supervisor';status:'active'|'revoked'},csrf:string) {
+    return request<{membership:{id:string;schoolId:string;userId:string;role:string;status:string}}>(`/api/v1/schools/${encodeURIComponent(schoolId)}/memberships`,{method:'PUT',headers:csrfHeaders(csrf),body:JSON.stringify(payload)});
+  },
   assignments(schoolId: string, signal?: AbortSignal) {
     return request<{ assignments: unknown[] }>(`/api/v1/schools/${encodeURIComponent(schoolId)}/assignments`, { signal });
+  },
+  schoolAssignmentPage(schoolId:string,page:number,signal?:AbortSignal){
+    return request<{assignments:Array<{id:string;schoolId:string;teacherId:string;classId:string;subjectId:string;status:string}>;pagination:{total:number;page:number;limit:number;totalPages:number}}>(`/api/v1/schools/${encodeURIComponent(schoolId)}/assignments?page=${page}&limit=25`,{signal});
   },
   upsertAssignment(schoolId: string, payload: unknown, csrf: string) {
     return request<{ assignment: unknown }>(`/api/v1/schools/${encodeURIComponent(schoolId)}/assignments`, { method: 'PUT', headers: csrfHeaders(csrf), body: JSON.stringify(payload) });

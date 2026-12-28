@@ -179,7 +179,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		ownedByMe = values[0] == "true"
 	}
 	out, e := h.service.List(r.Context(), a.User, assessment.ListQuery{
-		Page: page, Limit: limit, PathID: query.Get("pathId"), SubjectID: query.Get("subjectId"),
+		Page: page, Limit: limit, PathID: query.Get("pathId"), SubjectID: query.Get("subjectId"), ClassID: query.Get("classId"),
 		NormalMode:     assessment.NormalMode(query.Get("normalMode")),
 		Kind:           assessment.Kind(query.Get("kind")),
 		MockCategory:   query.Get("mockCategory"),

@@ -20,5 +20,12 @@ func (s *Service) XAPIStatements(
 	if err = s.canView(ctx, actor, session); err != nil {
 		return nil, err
 	}
+	allowed, err := s.canViewIndividualReport(ctx, actor, session)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, ErrForbidden
+	}
 	return s.repo.SynthesizeXAPIStatements(ctx, session.ID)
 }

@@ -25,17 +25,17 @@ export const SkillMasteryBreakdown: React.FC<SkillMasteryBreakdownProps> = ({
         <div className="flex items-center gap-2">
           <Target className="text-indigo-600 dark:text-indigo-400" size={18} />
           <h4 className="text-sm font-black text-slate-900 dark:text-white">
-            تحليل إتقان المهارات الأكاديمية (Skill Mastery)
+            أدلة المهارات الأكاديمية
           </h4>
         </div>
         <span className="text-xs font-bold text-slate-400">
-          معيار الإتقان: 60% فأعلى
+          تنبيه متابعة: أقل من 60% في 3 أسئلة مجاب عنها على الأقل
         </span>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
         {skills.map((skill) => {
-          const isWeak = skill.accuracy < 60;
+          const isWeak = skill.isWeak;
           return (
             <div
               key={skill.skillId}
@@ -69,7 +69,7 @@ export const SkillMasteryBreakdown: React.FC<SkillMasteryBreakdownProps> = ({
                   ) : (
                     <CheckCircle2 size={12} className="inline" />
                   )}
-                  {skill.accuracy}% إتقان
+                  {skill.accuracy}% دقة خام
                 </span>
               </div>
 
@@ -79,16 +79,16 @@ export const SkillMasteryBreakdown: React.FC<SkillMasteryBreakdownProps> = ({
                   className={`h-full rounded-full transition-all duration-500 ${
                     isWeak ? 'bg-amber-500' : 'bg-emerald-500'
                   }`}
-                  style={{ width: `${Math.min(100, Math.max(5, skill.accuracy))}%` }}
+                  style={{ width: `${Math.min(100, Math.max(0, skill.accuracy))}%` }}
                 />
               </div>
 
               <div className="mt-2 flex items-center justify-between text-[11px] font-bold text-slate-500">
                 <span>
-                  {skill.correctCount} صحيحة من أصل {skill.totalQuestions} أسئلة
+                  {skill.correctCount} صحيحة من أصل {skill.totalQuestions} إجابة مسجلة
                 </span>
 
-                {isWeak && onScheduleRemedial && (
+                {isWeak && skill.targetStudentIds.length > 0 && onScheduleRemedial && (
                   <button
                     type="button"
                     onClick={() => onScheduleRemedial(skill)}

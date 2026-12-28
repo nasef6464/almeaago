@@ -47,6 +47,7 @@ type directorAssessmentQueryer interface {
 
 func listDirectorAssessmentQuestions(ctx context.Context, q directorAssessmentQueryer, actorUserID, schoolID, pathID, subjectID, search string, page, limit int) (org.DirectorAssessmentQuestionPage, error) {
 	rows, err := q.Query(ctx, `
+		WITH RECURSIVE `+SchoolPathLicenseCTE("$3::uuid")+`
 		SELECT p.id::text,p.question_code,qv.text_content,qv.question_type,
 		       COALESCE(a.public_url,''),qv.image_alt,p.version
 		FROM published_question_revisions p
@@ -69,6 +70,7 @@ func listDirectorAssessmentQuestions(ctx context.Context, q directorAssessmentQu
 		      AND (sc.valid_from IS NULL OR sc.valid_from<=now())
 		      AND (sc.valid_until IS NULL OR sc.valid_until>=now())
 		      AND scm.module_code='SCHOOL_ASSESSMENTS' AND scm.enabled=true
+		      AND EXISTS(SELECT 1 FROM lineage) AND `+SchoolPathLicenseMetadataSQL("sc.metadata")+`
 		  )
 		ORDER BY p.question_code,p.id
 		LIMIT $6 OFFSET $7
@@ -99,6 +101,14 @@ func directorAssessmentFingerprint(write org.DirectorAssessmentCreate) (string, 
 	if write.AssessmentKind == "mock" {
 		kind = "mock"
 	}
+	// Legacy normal exam fingerprints are unchanged: defaults are omitted.
+	normalMode, feedbackMode := "", ""
+	if write.NormalMode == "practice" {
+		normalMode = "practice"
+		if write.PracticeFeedbackMode == "after_answer" {
+			feedbackMode = "after_answer"
+		}
+	}
 	data, err := json.Marshal(struct {
 		Title                 string                               `json:"title"`
 		ClassID               string                               `json:"classId"`
@@ -115,10 +125,12 @@ func directorAssessmentFingerprint(write org.DirectorAssessmentCreate) (string, 
 		MockStrictSectionLock *bool                                `json:"mockStrictSectionLock,omitempty"`
 		MockPresentationMode  string                               `json:"mockPresentationMode,omitempty"`
 		Sections              []org.DirectorAssessmentSectionInput `json:"sections,omitempty"`
+		NormalMode            string                               `json:"normalMode,omitempty"`
+		PracticeFeedbackMode  string                               `json:"practiceFeedbackMode,omitempty"`
 	}{
 		write.Title, write.ClassID, write.ClassIDs, write.StudentIDs, write.TargetScope,
 		write.PathID, write.SubjectID, write.QuestionIDs, write.Settings,
-		kind, write.MockCategory, write.MockTargetScore, write.MockStrictSectionLock, write.MockPresentationMode, write.Sections,
+		kind, write.MockCategory, write.MockTargetScore, write.MockStrictSectionLock, write.MockPresentationMode, write.Sections, normalMode, feedbackMode,
 	})
 	if err != nil {
 		return "", err

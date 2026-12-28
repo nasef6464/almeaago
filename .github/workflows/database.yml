@@ -84,7 +84,12 @@ jobs:
       - name: Verify school draft publication and class assignment against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
-        run: go test ./internal/assessment/repository/postgres -run '^TestSchoolDraftPublicationPostgres$' -count=1 -v
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^(TestSchoolDraftPublicationPostgres|TestSchoolAssessmentPathLicenseHTTPPostgres|TestSchoolAssessmentDeliveryMutationHTTPPostgres|TestSchoolBoundAdditionalAssignmentHTTPPostgres)$' -count=1 -v | tee /tmp/school-assessment-scope.log
+          grep -q '^--- PASS: TestSchoolAssessmentPathLicenseHTTPPostgres ' /tmp/school-assessment-scope.log
+          grep -q '^--- PASS: TestSchoolAssessmentDeliveryMutationHTTPPostgres ' /tmp/school-assessment-scope.log
+          grep -q '^--- PASS: TestSchoolBoundAdditionalAssignmentHTTPPostgres ' /tmp/school-assessment-scope.log
 
       - name: Verify interactive answers, discussion visibility and request retries against PostgreSQL
         env:
@@ -107,7 +112,9 @@ jobs:
           PUBLIC_MOCKS_TEST_DB: "1"
         run: |
           go test ./internal/assessment/catalog -run '^TestPublicMockCatalogPostgresVisibilityAndPublishedSnapshot$' -count=1 -v
-          go test ./internal/realtime/repository/postgres -run '^TestTeacherSessionsIncludePublishedQuestionCountsPostgres$' -count=1 -v
+          go test ./internal/realtime/repository/postgres -run '^(TestTeacherSessionsIncludePublishedQuestionCountsPostgres|TestSupervisorRealtimeListsRequireCurrentDelegationAndContractPostgres|TestClassroomToolsPostgresIntegration)$' -count=1 -v
+          go test ./internal/realtime/transport/http -run '^(TestClassroomToolsHTTPPostgresIntegration|TestClassroomStudentCurrentConditionalHTTPPostgres)$' -count=1 -v | tee /tmp/classroom-current-conditional.log
+          grep -q '^--- PASS: TestClassroomStudentCurrentConditionalHTTPPostgres ' /tmp/classroom-current-conditional.log
 
       - name: Verify assessment placement readiness and course offer publication guard against PostgreSQL
         env:
@@ -162,7 +169,7 @@ jobs:
       - name: Verify director overview audiences against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
-        run: go test ./internal/reporting/repository/postgres -run '^(TestDirectorOverviewCountsRealSchoolAudiencePostgres|TestReportingOverviewUUIDArrayPredicatesPostgres)$' -count=1 -v
+        run: go test ./internal/reporting/repository/postgres -run '^(TestDirectorOverviewCountsRealSchoolAudiencePostgres|TestReportingOverviewUUIDArrayPredicatesPostgres|TestSupervisorClassScopeReportingPostgres)$' -count=1 -v
 
       - name: Verify school director assessment publication and audiences against PostgreSQL
         env:
@@ -178,6 +185,23 @@ jobs:
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
         run: go test ./internal/learning/repository/postgres -run '^TestEvidenceSerializationPostgres$' -count=3 -v
+
+      - name: Verify six isolated classroom current-state and answer journeys on PostgreSQL
+        env:
+          CLASSROOM_SCALE_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          set -o pipefail
+          go test ./internal/realtime/transport/http -run '^TestSixSchoolClassroomHTTPScalePostgres$' -count=1 -v | tee /tmp/classroom-scale-http.log
+          grep -q '600 synthetic students in six isolated classes completed actual PostgreSQL HTTP current and answer writes' /tmp/classroom-scale-http.log
+
+      - name: Verify one shared Redis subscription per classroom, bounded slow clients
+        env:
+          CLASSROOM_REDIS_TEST_URL: redis://127.0.0.1:6379/1
+        run: |
+          set -o pipefail
+          go test ./internal/realtime/infrastructure/redis -run '^(TestClassroomSharedRedisFanout|TestClassroomSixSchoolRedisFanout)$' -count=1 -v | tee /tmp/classroom-redis-fanout.log
+          grep -q '100 student sockets share 1 Redis subscription' /tmp/classroom-redis-fanout.log
+          grep -q '600 local deliveries via 6 Redis subscriptions' /tmp/classroom-redis-fanout.log
 
       - name: Verify teacher classroom template persistence and access isolation
         env:
@@ -320,6 +344,46 @@ jobs:
           grep -q 'ACTUAL_SCHOOL_ADMIN_IMPORT_ROW_RETRY_SCOPE' /tmp/school-admin-import-browser.log
           grep -q 'ACTUAL_SCHOOL_CONTRACT_PRESET_METADATA' /tmp/school-admin-import-browser.log
           grep -q '1 passed' /tmp/school-admin-import-browser.log
+          SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-student-controls-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-student-controls.log
+          grep -q 'ACTUAL_PLATFORM_ADMIN_STUDENT_CONTROLS' /tmp/school-admin-student-controls.log
+          grep -q 'ACTUAL_DIRECTOR_ADD_DOES_NOT_GRANT_MOVE_OR_REACTIVATE' /tmp/school-admin-student-controls.log
+          grep -q '1 passed' /tmp/school-admin-student-controls.log
+          SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-teacher-placement-live.spec.ts tests/e2e/school-admin-supervisor-scope-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-staff-placement.log
+          grep -q 'ACTUAL_SCHOOL_ADMIN_TEACHER_PLACEMENT' /tmp/school-admin-staff-placement.log
+          grep -q 'ACTUAL_SCHOOL_ADMIN_SUPERVISOR_SCOPE' /tmp/school-admin-staff-placement.log
+          grep -q 'ACTUAL_SUPERVISOR_ENROLLMENT_QUOTA_ATOMIC_AND_IDEMPOTENT' /tmp/school-admin-staff-placement.log
+          grep -q 'ACTUAL_SUPERVISOR_QUOTA_REVOCATION_AND_SCHOOL_ISOLATION' /tmp/school-admin-staff-placement.log
+          grep -q 'ACTUAL_SUPERVISOR_ENROLLMENT_UI' /tmp/school-admin-staff-placement.log
+          grep -q 'ACTUAL_SUPERVISOR_SCOPE_IS_NOT_SCHOOL_ADMIN' /tmp/school-admin-staff-placement.log
+          grep -q '2 passed' /tmp/school-admin-staff-placement.log
+          SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-contract-controls-live.spec.ts tests/e2e/school-admin-contract-capacity-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-contract-controls.log
+          grep -q 'ACTUAL_SCHOOL_CONTRACT_CONTROLS' /tmp/school-admin-contract-controls.log
+          grep -q 'ACTUAL_SCHOOL_CONTRACT_CAPACITY' /tmp/school-admin-contract-controls.log
+          grep -q '2 passed' /tmp/school-admin-contract-controls.log
+          SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-class-lifecycle-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-class-lifecycle.log
+          grep -q 'ACTUAL_SCHOOL_CLASS_LIFECYCLE' /tmp/school-admin-class-lifecycle.log
+          grep -q '1 passed' /tmp/school-admin-class-lifecycle.log
+          SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-archive-reopen-live.spec.ts tests/e2e/school-admin-package-access-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-archive-package.log
+          grep -q 'ACTUAL_SCHOOL_ARCHIVE_REOPEN' /tmp/school-admin-archive-package.log
+          grep -q 'ACTUAL_SCHOOL_PACKAGE_ACCESS_CODES' /tmp/school-admin-archive-package.log
+          grep -q '2 passed' /tmp/school-admin-archive-package.log
+          SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-handover-report-live.spec.ts tests/e2e/school-admin-sponsorship-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-handover-sponsorship.log
+          grep -q 'ACTUAL_SCHOOL_HANDOVER_REPORT' /tmp/school-admin-handover-sponsorship.log
+          grep -q 'ACTUAL_SCHOOL_WIDE_PACKAGE_SPONSORSHIP' /tmp/school-admin-handover-sponsorship.log
+          grep -q 'ACTUAL_DIRECTOR_SUSPENSION_PRESERVES_PERSONAL_ACCESS' /tmp/school-admin-handover-sponsorship.log
+          grep -q 'ACTUAL_SCHOOL_GRANT_LIFECYCLE_IDEMPOTENCY' /tmp/school-admin-handover-sponsorship.log
+          grep -q '2 passed' /tmp/school-admin-handover-sponsorship.log
+          SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-role-journey-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-role-journey.log
+          grep -q 'ACTUAL_SCHOOL_SKILL_PICKER_TEACHER_PUBLISH_LEARNER_RESULT' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_TEACHER_EXACT_ASSESSMENT_RESULT_DIALOG' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_TEACHER_INDIVIDUAL_ASSIGNMENT' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_SCHOOL_SUPERVISOR_SCOPED_PUBLISH_DIRECTOR_WORKSPACE' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_SUPERVISOR_INDIVIDUAL_PROFILE_30_60' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_SCHOOL_LIVE_CLASSROOM_TWO_STUDENTS_PRIVATE_REPORT' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_SCHOOL_ARCHIVED_CLASSROOM_REPORT_AND_CSV' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_STUDENT_LIVE_CLASS_DISCOVERY_DIRECT_JOIN' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_STUDENT_ENDED_CLASS_NOTICE_REMOVED' /tmp/school-role-journey.log
+          grep -q '2 passed' /tmp/school-role-journey.log
 
       - name: Verify practice answer integrity and disabled-assignment start guards
         env:
@@ -555,6 +619,8 @@ jobs:
           go test ./internal/commerce/repository/postgres -run '^TestPackageTermsProtectExistingSubscriptionsPostgres$' -count=1 -v | tee /tmp/package-terms-protection.log
           grep -q 'ACTUAL_PACKAGE_TERMS_PROTECT_EXISTING_SUBSCRIPTIONS' /tmp/package-terms-protection.log
           grep -q 'ACTUAL_PACKAGE_COMPOSITE_SCOPE_ACCESS' /tmp/package-terms-protection.log
+          go test ./internal/commerce/repository/postgres -run '^TestSchoolSponsoredPathLicensePreservesIndependentAccessPostgres$' -count=1 -v | tee /tmp/school-sponsored-path-license.log
+          grep -q '^--- PASS: TestSchoolSponsoredPathLicensePreservesIndependentAccessPostgres ' /tmp/school-sponsored-path-license.log
           grep -q '^--- PASS: TestPackageTermsProtectExistingSubscriptionsPostgres ' /tmp/package-terms-protection.log
           go test ./internal/commerce/repository/postgres -run '^TestCommerceLiveBrowserJourneyPostgres$' -count=1 -v | tee /tmp/path-admin-browser.log
           grep -q 'ACTUAL_PACKAGE_COMPOSER_MULTI_SCOPE' /tmp/path-admin-browser.log
@@ -940,6 +1006,9 @@ jobs:
           go test ./internal/questionbank/transport/http -run '^TestImportHTTPMediaEndToEndPostgres$' -count=1 -v
           go test ./internal/questionbank/transport/http -run '^TestPublishedLearnerPresentationHTTPPostgres$' -count=1 -v | tee /tmp/published-presentation-http.log
           grep -q '^--- PASS: TestPublishedLearnerPresentationHTTPPostgres ' /tmp/published-presentation-http.log
+          go test ./internal/questionbank/repository/postgres -run '^(TestSchoolAssessmentPickerHTTPPostgres|TestSchoolQuestionBankManagementHTTPPostgres)$' -count=1 -v | tee /tmp/school-bank-picker-http.log
+          grep -q '^--- PASS: TestSchoolAssessmentPickerHTTPPostgres ' /tmp/school-bank-picker-http.log
+          grep -q '^--- PASS: TestSchoolQuestionBankManagementHTTPPostgres ' /tmp/school-bank-picker-http.log
           grep -q 'published learner detail HTTP: actual student/teacher login' /tmp/published-presentation-http.log
 
       - name: Verify written question pin refresh and concurrent learner/public starts against PostgreSQL

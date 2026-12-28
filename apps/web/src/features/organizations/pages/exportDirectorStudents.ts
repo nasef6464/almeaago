@@ -11,12 +11,16 @@ export function exportDirectorStudents(students: DirectorStudent[], schoolName?:
     s.className || 'بدون فصل',
     s.isActive ? 'نشط' : 'موقوف',
   ]);
+  const csvField = (value: string) => {
+    const safe = /^[\s\uFEFF]*[=+@-]/.test(value) || /^[\t\r\n]/.test(value) ? "'" + value : value;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const csvContent = '\uFEFF' + [
-    `تقرير طلاب المدرسة - ${schoolName || 'مدارس المئة'}`,
+    csvField(`تقرير طلاب المدرسة - ${schoolName || 'مدارس المئة'}`),
     `تاريخ الاستخراج: ${new Date().toLocaleDateString('ar-SA')} | إجمالي الطلاب: ${students.length}`,
     '',
     headers.join(','),
-    ...rows.map((row) => row.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',')),
+    ...rows.map((row) => row.map(csvField).join(',')),
   ].join('\n');
 
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });

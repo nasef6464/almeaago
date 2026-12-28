@@ -119,19 +119,30 @@ func (r *Repository) SetQuestionCollectionIDs(ctx context.Context, actor, id str
 	return tx.Commit(ctx)
 }
 
-func (r *Repository) CollectionCatalog(ctx context.Context, path, subject, surface string) ([]question.Collection, error) {
-	rows, err := r.db.Query(ctx, `
- WITH RECURSIVE active_paths AS (
+// Shared visibility boundary for the learner catalog and staff assessment
+// pickers. These SQL fragments use local aliases c (bank), s (subject), l
+// (level). SurfaceExpr is a trusted SQL placeholder.
+const activeCollectionPathsCTE = `active_paths AS (
  SELECT id FROM paths WHERE parent_path_id IS NULL AND status='active' AND COALESCE(presentation->>'isVisible','true')<>'false'
  UNION ALL SELECT p.id FROM paths p JOIN active_paths a ON a.id=p.parent_path_id WHERE p.status='active' AND COALESCE(p.presentation->>'isVisible','true')<>'false'
- )
+ )`
+
+const visibleCollectionSubjectSQL = `s.status='active' AND COALESCE(s.presentation->>'isVisible','true')<>'false'
+ AND (s.level_id IS NULL OR (l.status='active' AND COALESCE(l.presentation->>'isVisible','true')<>'false'))`
+
+func visibleCollectionSurfaceSQL(surfaceExpr string) string {
+	return `CASE ` + surfaceExpr + ` WHEN 'training' THEN c.show_practice WHEN 'skills' THEN c.show_skills WHEN 'tests' THEN c.show_exams WHEN 'mocks' THEN c.show_mocks WHEN 'library' THEN c.show_library ELSE false END`
+}
+
+func (r *Repository) CollectionCatalog(ctx context.Context, path, subject, surface string) ([]question.Collection, error) {
+	rows, err := r.db.Query(ctx, `
+ WITH RECURSIVE `+activeCollectionPathsCTE+`
 	SELECT c.id::text,c.path_id::text,c.subject_id::text,c.name,c.color,c.show_practice,c.show_skills,c.show_exams,c.show_mocks,c.show_library,''::text,NULL::integer,c.description,c.sort_order,c.is_archived
  FROM question_collections c JOIN active_paths p ON p.id=c.path_id JOIN subjects s ON s.id=c.subject_id AND s.path_id=c.path_id
  LEFT JOIN levels l ON l.id=s.level_id
 	WHERE c.path_id=$1::uuid AND ($2='' OR c.subject_id=NULLIF($2,'')::uuid) AND NOT c.is_archived
- AND s.status='active' AND COALESCE(s.presentation->>'isVisible','true')<>'false'
- AND (s.level_id IS NULL OR (l.status='active' AND COALESCE(l.presentation->>'isVisible','true')<>'false'))
- AND CASE $3 WHEN 'training' THEN c.show_practice WHEN 'skills' THEN c.show_skills WHEN 'tests' THEN c.show_exams WHEN 'mocks' THEN c.show_mocks WHEN 'library' THEN c.show_library ELSE false END
+ AND `+visibleCollectionSubjectSQL+`
+ AND `+visibleCollectionSurfaceSQL("$3")+`
 	ORDER BY c.sort_order,lower(c.name),c.id LIMIT 200`, path, subject, surface)
 	if err != nil {
 		return nil, err

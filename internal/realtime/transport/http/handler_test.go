@@ -209,6 +209,9 @@ func (r *httpRepoStub) SynthesizeXAPIStatements(context.Context, string) ([]real
 
 type httpOrgStub struct{}
 
+func (httpOrgStub) HasSchoolPermission(context.Context, string, string, string) (bool, error) {
+	return true, nil
+}
 func (httpOrgStub) SmartClassroomModuleEnabled(context.Context, string) (bool, error) {
 	return true, nil
 }
@@ -232,10 +235,10 @@ type httpQuestionStub struct {
 	rows []question.ClassroomQuestion
 }
 
-func (q httpQuestionStub) List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error) {
+func (q httpQuestionStub) List(context.Context, string, string, int, int, question.ClassroomScope) (question.ClassroomQuestionPage, error) {
 	return question.ClassroomQuestionPage{}, nil
 }
-func (q httpQuestionStub) Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error) {
+func (q httpQuestionStub) Resolve(context.Context, []string, string, question.ClassroomScope) ([]question.ClassroomQuestion, error) {
 	return q.rows, nil
 }
 func (q httpQuestionStub) ResolveOne(context.Context, string, int) (question.ClassroomQuestion, error) {
@@ -431,4 +434,16 @@ func TestHTTPHandlersCSRF_RBAC_AndExplanationReveal(t *testing.T) {
 	if rec := doReq(h, http.MethodGet, "/sessions/session-1/xapi", "teacher-token", "", nil); rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 teacher xAPI, got %d", rec.Code)
 	}
+}
+
+func (r *httpRepoStub) ProjectorProgress(context.Context, string) ([]realtime.ProjectorProgressRow, error) {
+	return []realtime.ProjectorProgressRow{}, nil
+}
+
+func (r *httpRepoStub) PeriodReport(context.Context, realtime.PeriodReportFilter) (realtime.PeriodReport, error) {
+	return realtime.PeriodReport{}, nil
+}
+
+func (r *httpRepoStub) StaffSessionHistory(context.Context, realtime.SessionHistoryFilter) (realtime.SessionHistoryPage, error) {
+	return realtime.SessionHistoryPage{}, nil
 }

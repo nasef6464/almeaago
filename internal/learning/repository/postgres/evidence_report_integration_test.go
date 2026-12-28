@@ -35,7 +35,7 @@ func TestScopedLearningEvidencePostgres(t *testing.T) {
 	for _, table := range []string{
 		"users", "user_roles", "schools", "classes", "teaching_assignments", "class_memberships",
 		"school_memberships", "school_membership_permissions", "school_contracts", "school_contract_modules",
-		"school_supervisor_scopes", "assessments", "mastery_evidence", "mastery_evidence_skills", "skills",
+		"school_supervisor_scopes", "assessments", "assessment_attempts", "assessment_assignments", "mastery_evidence", "mastery_evidence_skills", "skills",
 		"subjects", "paths",
 	} {
 		if _, err := db.Exec(ctx, "CREATE TEMP TABLE "+table+" AS SELECT * FROM public."+table+" WITH NO DATA"); err != nil {
@@ -78,13 +78,32 @@ func TestScopedLearningEvidencePostgres(t *testing.T) {
 			VALUES('10000000-0000-0000-0000-000000000013','SCHOOL_REPORTS_DETAILED_VIEW');
 		INSERT INTO assessments(id,owner_type,owner_school_id) VALUES
 			('10000000-0000-0000-0000-000000000015','school','10000000-0000-0000-0000-000000000003'),
-			('10000000-0000-0000-0000-000000000016','school','10000000-0000-0000-0000-000000000004');
+			('10000000-0000-0000-0000-000000000016','school','10000000-0000-0000-0000-000000000004'),
+			('10000000-0000-0000-0000-000000000017','platform',NULL),
+			('10000000-0000-0000-0000-000000000018','teacher',NULL);
+		INSERT INTO assessment_assignments(id,assessment_id,assessment_version,school_id,status) VALUES
+			('10000000-0000-0000-0000-000000000021','10000000-0000-0000-0000-000000000015',1,'10000000-0000-0000-0000-000000000003','active'),
+			('10000000-0000-0000-0000-000000000022','10000000-0000-0000-0000-000000000016',1,'10000000-0000-0000-0000-000000000004','closed'),
+			('10000000-0000-0000-0000-000000000023','10000000-0000-0000-0000-000000000017',1,'10000000-0000-0000-0000-000000000003','active'),
+			('10000000-0000-0000-0000-000000000024','10000000-0000-0000-0000-000000000018',1,'10000000-0000-0000-0000-000000000003','active'),
+			('10000000-0000-0000-0000-000000000025','10000000-0000-0000-0000-000000000017',1,'10000000-0000-0000-0000-000000000004','closed');
+		INSERT INTO assessment_attempts(id,assessment_id,assessment_version,student_id,assignment_id,status) VALUES
+			('10000000-0000-0000-0000-000000000031','10000000-0000-0000-0000-000000000015',1,'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000021','submitted'),
+			('10000000-0000-0000-0000-000000000032','10000000-0000-0000-0000-000000000016',1,'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000022','submitted'),
+			('10000000-0000-0000-0000-000000000033','10000000-0000-0000-0000-000000000017',1,'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000023','submitted'),
+			('10000000-0000-0000-0000-000000000034','10000000-0000-0000-0000-000000000018',1,'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000024','submitted'),
+			('10000000-0000-0000-0000-000000000035','10000000-0000-0000-0000-000000000017',1,'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000025','submitted'),
+			('10000000-0000-0000-0000-000000000036','10000000-0000-0000-0000-000000000017',1,'10000000-0000-0000-0000-000000000001',NULL,'submitted');
 		INSERT INTO skills(id,name) VALUES ('10000000-0000-0000-0000-000000000011','الجبر');
-		INSERT INTO mastery_evidence(id,student_id,subject_id,assessment_id,source_attempt_id,self_attempt_id,answered,is_correct,occurred_at)
+		INSERT INTO mastery_evidence(id,student_id,subject_id,assessment_id,assessment_version,source_attempt_id,self_attempt_id,answered,is_correct,occurred_at)
 		VALUES
-			(uuidv7(),'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000015',uuidv7(),NULL,true,true,now()),
-			(uuidv7(),'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000016',uuidv7(),NULL,true,false,now()),
-			(uuidv7(),'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000010',NULL,NULL,uuidv7(),true,false,now());
+			(uuidv7(),'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000015',1,'10000000-0000-0000-0000-000000000031',NULL,true,true,now()),
+			(uuidv7(),'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000016',1,'10000000-0000-0000-0000-000000000032',NULL,true,false,now()),
+			(uuidv7(),'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000017',1,'10000000-0000-0000-0000-000000000033',NULL,true,true,now()),
+			(uuidv7(),'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000018',1,'10000000-0000-0000-0000-000000000034',NULL,true,false,now()),
+			(uuidv7(),'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000017',1,'10000000-0000-0000-0000-000000000035',NULL,true,false,now()),
+			(uuidv7(),'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000017',1,'10000000-0000-0000-0000-000000000036',NULL,true,true,now()),
+			(uuidv7(),'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000010',NULL,NULL,NULL,uuidv7(),true,false,now());
 		INSERT INTO mastery_evidence_skills(evidence_id,skill_id)
 			SELECT id,'10000000-0000-0000-0000-000000000011' FROM mastery_evidence;
 	`)
@@ -106,7 +125,7 @@ func TestScopedLearningEvidencePostgres(t *testing.T) {
 			t.Fatalf("school evidence for %v: %+v %v", actor.Roles, report, err)
 		}
 		skill := report.Students[0].Skills[0]
-		if skill.Questions != 1 || skill.Correct != 1 || skill.Tests != 1 {
+		if skill.Questions != 3 || skill.Correct != 2 || skill.Tests != 3 {
 			t.Fatalf("other owner or self practice leaked into school results: %+v", skill)
 		}
 	}
@@ -117,8 +136,8 @@ func TestScopedLearningEvidencePostgres(t *testing.T) {
 		t.Fatalf("self evidence: %+v %v", report, err)
 	}
 	skill := report.Students[0].Skills[0]
-	if skill.Questions != 1 || skill.Correct != 0 || skill.Tests != 1 {
-		t.Fatalf("self evidence should contain only the self attempt: %+v", skill)
+	if skill.Questions != 2 || skill.Correct != 1 || skill.Tests != 2 {
+		t.Fatalf("self evidence should contain only the personal platform attempt and self attempt: %+v", skill)
 	}
 	q.ClassID = "10000000-0000-0000-0000-000000000006"
 	if _, err := service.Read(ctx, teacher, q); !errors.Is(err, learningapp.ErrForbidden) {

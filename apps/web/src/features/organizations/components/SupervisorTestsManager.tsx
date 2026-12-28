@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { SchoolAssessmentResultsDialog, type SchoolResultTarget } from './supervisor-tests/SchoolAssessmentResultsDialog';
 import { SupervisorTestsProvider } from './supervisor-tests/SupervisorTestsContext';
 import type { SupervisorTestsManagerProps, SupervisorTestsScope } from './supervisor-tests/supervisorTestsTypes';
 import { useSupervisorUiState } from './supervisor-tests/useSupervisorUiState';
@@ -19,6 +21,7 @@ const EMPTY_TEACHER_ASSIGNMENTS: NonNullable<SupervisorTestsManagerProps['teache
 
 export function SupervisorTestsManager({
   schoolId,
+  composeIntent,
   classes = [],
   students = [],
   onAssignToStudent,
@@ -26,8 +29,11 @@ export function SupervisorTestsManager({
   teacherAssignments = EMPTY_TEACHER_ASSIGNMENTS,
 }: SupervisorTestsManagerProps) {
   const ui = useSupervisorUiState();
+  const [resultTarget, setResultTarget] = useState<(SchoolResultTarget & { schoolId: string })>();
+  const openResultReport = (target: SchoolResultTarget) => schoolId && setResultTarget({...target, schoolId});
   const scope: SupervisorTestsScope = {
     schoolId,
+    composeIntent,
     classes,
     students,
     onAssignToStudent,
@@ -42,7 +48,7 @@ export function SupervisorTestsManager({
   const assignment = useSupervisorAssignmentState(scope, ui);
   const workflow = useSupervisorWorkflowState(scope, ui);
 
-  const model = { ...ui, ...scope, ...compose, ...data, ...preview, ...assignment, ...workflow };
+  const model = { ...ui, ...scope, ...compose, ...data, ...preview, ...assignment, ...workflow, openResultReport };
 
   return (
     <SupervisorTestsProvider model={model}>
@@ -53,6 +59,7 @@ export function SupervisorTestsManager({
         <SupervisorTestsFilters />
         <SupervisorTestsResults />
         <SupervisorTestsModals />
+        {schoolId && resultTarget?.schoolId === schoolId && <SchoolAssessmentResultsDialog key={schoolId + resultTarget.id} schoolId={schoolId} assessment={resultTarget} onClose={() => setResultTarget(undefined)} />}
       </div>
     </SupervisorTestsProvider>
   );

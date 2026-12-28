@@ -196,6 +196,13 @@ async function setupSchoolsMock(page: Page) {
     });
   });
 
+  await page.route(`**/api/v1/schools/${school1Id}/students?*`, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const classId = params.get('classId');
+    const matching = data.studentMembers.filter(member=>!classId || member.classIds.includes(classId));
+    return json(route,{students:matching.map(member=>({studentId:member.userId,name:member.name,email:member.email,phone:'',isActive:member.status==='active',classId:member.classIds[0],className:data.classes.find(item=>item.id===member.classIds[0])?.name})),total:matching.length,page:1,limit:50});
+  });
+
   await page.route(`**/api/v1/schools/${school1Id}/assignments*`, (route) => {
     return json(route, {
       assignments: data.assignments,

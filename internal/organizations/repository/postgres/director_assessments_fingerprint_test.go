@@ -40,3 +40,22 @@ func TestDirectorAssessmentFingerprintDistinguishesSettings(t *testing.T) {
 		t.Fatal("explicit custom settings must have distinct fingerprint")
 	}
 }
+
+func TestDirectorPracticeFingerprintKeepsLegacyExamDefaults(t *testing.T) {
+	old := org.DirectorAssessmentCreate{Title: "اختبار", TargetScope: "school", PathID: "p", SubjectID: "s", QuestionIDs: []string{"q"}}
+	explicit := old
+	explicit.NormalMode = "exam"
+	explicit.PracticeFeedbackMode = "after_submission"
+	practice := old
+	practice.NormalMode = "practice"
+	practice.PracticeFeedbackMode = "after_submission"
+	immediate := practice
+	immediate.PracticeFeedbackMode = "after_answer"
+	a, _ := directorAssessmentFingerprint(old)
+	b, _ := directorAssessmentFingerprint(explicit)
+	c, _ := directorAssessmentFingerprint(practice)
+	d, _ := directorAssessmentFingerprint(immediate)
+	if a != b || a == c || c == d {
+		t.Fatal("legacy exam fingerprint changed or practice omitted")
+	}
+}

@@ -114,6 +114,8 @@ func queryFromRequest(r *http.Request) (reporting.Query, error) {
 		PathID:       strings.TrimSpace(r.URL.Query().Get("pathId")),
 		SubjectID:    strings.TrimSpace(r.URL.Query().Get("subjectId")),
 		SkillID:      strings.TrimSpace(r.URL.Query().Get("skillId")),
+		AssessmentID: strings.TrimSpace(r.URL.Query().Get("assessmentId")),
+		StudentID:    strings.TrimSpace(r.URL.Query().Get("studentId")),
 		FromAt:       fromAt,
 		ToAt:         toAt,
 		StudentLimit: studentLimit,

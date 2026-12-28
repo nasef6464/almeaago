@@ -1,18 +1,19 @@
 import { apiFetch } from '../../../../shared/api/http';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { assessmentClient } from '../../../assessment/api/assessment-client';
-import type { PracticeFeedbackMode, QuestionSummary as AssessmentBankQuestion } from '../../../assessment/api/assessment-types';
+import type { PracticeFeedbackMode } from '../../../assessment/api/assessment-types';
 import { contentClient } from '../../../content/api/content-client';
 import type { TaxonomyPath, TaxonomySkill, TaxonomySubject } from '../../../content/api/content-types';
 import { resolveTeacherComposeScope } from '../supervisorTestsManagerLogic';
 import type { SupervisorTestsScope } from './supervisorTestsTypes';
 import type { SupervisorUiState } from './useSupervisorUiState';
+import { useSchoolAssessmentPicker } from './useSchoolAssessmentPicker';
 import { createUuid } from './supervisorTestsUtils';
 
 export type SupervisorComposeState = ReturnType<typeof useSupervisorComposeState>;
 
 export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: SupervisorUiState) {
-  const { schoolId, roleMode, teacherAssignments, directSchoolDraft } = scope;
+  const { schoolId, roleMode, teacherAssignments, directSchoolDraft, composeIntent } = scope;
   const { setReloadTick, setFeedback, composeModalOpen, setComposeModalOpen, getCsrf, user } = ui;
 
   const [taxonomyPaths, setTaxonomyPaths] = useState<TaxonomyPath[]>([]);
@@ -46,11 +47,11 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
 
   const [composeTargetClass, setComposeTargetClass] = useState<string>('all');
 
-  const [availableComposeQuestions, setAvailableComposeQuestions] = useState<AssessmentBankQuestion[]>([]);
 
-  const [selectedComposeQuestionIds, setSelectedComposeQuestionIds] = useState<string[]>([]);
 
-  const [composeQuestionsLoading, setComposeQuestionsLoading] = useState(false);
+
+
+
 
   const [composeError, setComposeError] = useState('');
 
@@ -148,55 +149,38 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
       }
     }, [composeFilteredSubjects, composeSubjectId]);
 
+  const picker = useSchoolAssessmentPicker({
+    open:composeModalOpen, valid:roleMode!=='teacher'||teacherScope.subjectOptions.some(subject=>subject.id===composeSubjectId&&subject.pathId===composePathId),
+    pathId:composePathId,subjectId:composeSubjectId,schoolId, surface:composeKind==='mock'?'mocks':composeKind==='drill'?'training':'tests',
+    ownSchoolId:directSchoolDraft&&roleMode==='teacher'?schoolId:undefined,
+    difficulty:composeDifficulty,count:composeCount,onError:setComposeError,
+  });
+  const appliedIntent = useRef<number | undefined>(undefined);
+  const appliedSkill = useRef<number | undefined>(undefined);
+  const { setSkillSelection } = picker;
   useEffect(() => {
-      if (!composeModalOpen || !composePathId || !composeSubjectId) {
-        setAvailableComposeQuestions([]);
-        setSelectedComposeQuestionIds([]);
-        return;
-      }
-      if (
-        roleMode === 'teacher' &&
-        !teacherScope.subjectOptions.some((subject) => subject.id === composeSubjectId && subject.pathId === composePathId)
-      ) {
-        // Never ask the picker for a subject outside the assignment.
-        setAvailableComposeQuestions([]);
-        setSelectedComposeQuestionIds([]);
-        return;
-      }
-      const controller = new AbortController();
-      setComposeQuestionsLoading(true);
-      setComposeError('');
-      assessmentClient
-        .questions(
-          composePathId,
-          composeSubjectId,
-          '',
-          composeDifficulty === 'all' ? undefined : composeDifficulty,
-          50,
-          controller.signal,
-          1,
-          undefined,
-          roleMode !== 'teacher' ? schoolId : undefined,
-        )
-        .then((page) => {
-          if (controller.signal.aborted) return;
-          const items = (page.items || []).filter(q =>
-            !directSchoolDraft || roleMode !== 'teacher' || q.ownerType !== 'school' || q.ownerId === schoolId,
-          );
-          setAvailableComposeQuestions(items);
-          setSelectedComposeQuestionIds(items.slice(0, composeCount).map((q) => q.id));
-        })
-        .catch((err) => {
-          if (controller.signal.aborted) return;
-          setAvailableComposeQuestions([]);
-          setSelectedComposeQuestionIds([]);
-          setComposeError(err instanceof Error ? err.message : 'تعذر تحميل الأسئلة المعتمدة.');
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setComposeQuestionsLoading(false);
-        });
-      return () => controller.abort();
-    }, [composeModalOpen, composePathId, composeSubjectId, composeDifficulty, composeCount, roleMode, schoolId, teacherScope, directSchoolDraft]);
+    if (!composeIntent || appliedIntent.current === composeIntent.requestId) return;
+    appliedIntent.current = composeIntent.requestId;
+    setComposeTitle(composeIntent.title);
+    setComposeKind(composeIntent.kind);
+    setComposeModalOpen(true);
+  }, [composeIntent, setComposeModalOpen]);
+  useEffect(() => {
+    if (!composeIntent?.skillId || !taxonomySkills.length || appliedSkill.current === composeIntent.requestId) return;
+    const skill = taxonomySkills.find(s => s.id === composeIntent.skillId);
+    const subject = subjectOptions.find(s => s.id === skill?.subjectId);
+    appliedSkill.current = composeIntent.requestId;
+    if (!subject || !skill) {
+      setComposeError('المهارة المختارة غير متاحة ضمن إسنادك الحالي. اختر مادة ومهارة.');
+      return;
+    }
+    setComposePathId(subject.pathId);
+    setComposeSubjectId(subject.id);
+    setSkillSelection({subjectId: subject.id, ids: [skill.id]});
+  }, [composeIntent, taxonomySkills, subjectOptions, setSkillSelection]);
+  const availableComposeQuestions=picker.items;
+  const selectedComposeQuestionIds=picker.selected.map(q=>q.id);
+  const composeQuestionsLoading=picker.loading;
 
   const handleComposeSave = async () => {
       if (savingCompose) return;
@@ -236,9 +220,7 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
         if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
         activeCsrf = csrf;
         const isMock = composeKind === 'mock' && roleMode !== 'teacher';
-        const selectedQuestions = selectedComposeQuestionIds
-          .map((id) => availableComposeQuestions.find((q) => q.id === id))
-          .filter((q): q is AssessmentBankQuestion => Boolean(q));
+        const selectedQuestions = picker.selected;
         const sectionId = isMock ? createUuid() : '';
         const createdRes = await assessmentClient.create(
           {
@@ -390,11 +372,11 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
     composeTargetClass,
     setComposeTargetClass,
     availableComposeQuestions,
-    setAvailableComposeQuestions,
+    picker,
     selectedComposeQuestionIds,
-    setSelectedComposeQuestionIds,
+
     composeQuestionsLoading,
-    setComposeQuestionsLoading,
+
     composeError,
     setComposeError,
     savingCompose,

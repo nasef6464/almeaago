@@ -1,6 +1,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { classroomClient } from '../api/classroom-client';
 import type {
+  ClassroomAggregate,
   ClassroomAttendance,
   ClassroomCompetition,
   ClassroomLivePoll,
@@ -83,6 +84,8 @@ export function createClassroomRefreshExecutor(
     setCompetition,
   } = options;
 
+  let lastAggregate: { epoch: number; value: ClassroomAggregate; sequence: number } | null = null;
+  let aggregateSequence = 0;
   return async (sessionId, epoch, path, signal) => {
     const isStale = () =>
       signal.aborted || epoch !== scopeEpoch.current || sessionRef.current?.id !== sessionId;
@@ -91,15 +94,33 @@ export function createClassroomRefreshExecutor(
       case 'aggregate': {
         const out = await api.aggregate(sessionId, signal);
         if (isStale()) return;
+        if (out.aggregate.sessionId !== sessionId) return;
+        lastAggregate = { epoch, value: out.aggregate, sequence: ++aggregateSequence };
+        // The separate aggregate is valid only for the question/batch already
+        // displayed. A concurrent publish owns any new presentation.
         setPresentation((current) =>
-          current?.sessionId === sessionId ? { ...current, aggregate: out.aggregate } : current,
+          current?.sessionId === sessionId &&
+          current.activeBatchId === out.aggregate.activeBatchId &&
+          current.activeQuestionOrdinal === out.aggregate.activeQuestionOrdinal
+            ? { ...current, aggregate: out.aggregate } : current,
         );
+        if (out.aggregate.status === 'ended' || out.aggregate.status === 'archived') {
+          setSession(current => current?.id === sessionId ? { ...current, status: out.aggregate.status } : current);
+        }
         return;
       }
       case 'presentation': {
+        const before = aggregateSequence;
         const out = await api.presentation(sessionId, signal);
-        if (isStale()) return;
-        setPresentation(out.presentation);
+        if (isStale() || out.presentation.sessionId !== sessionId) return;
+        const newer = lastAggregate?.epoch === epoch && lastAggregate.sequence > before &&
+          lastAggregate.value.sessionId === sessionId ? lastAggregate.value : null;
+        if (newer && (newer.status === 'ended' || newer.status === 'archived') && out.presentation.status === 'live') return;
+        const value = newer && newer.status === out.presentation.status &&
+          newer.activeBatchId === out.presentation.activeBatchId &&
+          newer.activeQuestionOrdinal === out.presentation.activeQuestionOrdinal
+          ? { ...out.presentation, aggregate: newer } : out.presentation;
+        setPresentation(value);
         setSession((current) =>
           current?.id === sessionId
             ? {

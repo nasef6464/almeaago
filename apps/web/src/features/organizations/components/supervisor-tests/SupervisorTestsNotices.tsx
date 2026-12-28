@@ -1,8 +1,9 @@
+import { mapAssessmentSummary } from '../supervisorTestsManagerLogic';
 import { TeacherOwnedAssessments } from '../TeacherOwnedAssessments';
 import { useSupervisorTestsModel } from './SupervisorTestsContext';
 
 export function SupervisorTestsNotices() {
-  const { user, reloadTick, feedback, publicationWarning, publicationWarningRef, assignQuiz, openSchoolPublish, schoolId, roleMode } = useSupervisorTestsModel();
+  const { user, reloadTick, feedback, publicationWarning, publicationWarningRef, assignQuiz, openSchoolPublish, schoolId, roleMode, openResultReport, handleOpenAssign } = useSupervisorTestsModel();
 
   return (
     <>
@@ -21,7 +22,7 @@ export function SupervisorTestsNotices() {
       )}
 
       {roleMode === 'teacher' && user?.id && (
-        <TeacherOwnedAssessments key={`${user.id}:${reloadTick}`} schoolId={schoolId} onPublish={openSchoolPublish} />
+        <TeacherOwnedAssessments key={`${user.id}:${reloadTick}`} schoolId={schoolId} onPublish={openSchoolPublish} onAnalyze={openResultReport} onAssign={exam=>handleOpenAssign(mapAssessmentSummary(exam))} />
       )}
       {roleMode === 'teacher' && <h3 className="text-lg font-black text-gray-900">اختبارات المدرسة المسندة إليّ</h3>}
     </>

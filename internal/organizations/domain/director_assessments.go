@@ -50,6 +50,8 @@ type DirectorAssessmentCreate struct {
 	RequestKey            string
 	Settings              *DirectorAssessmentSettings
 	AssessmentKind        string
+	NormalMode            string
+	PracticeFeedbackMode  string
 	MockCategory          string
 	MockTargetScore       *float64
 	MockStrictSectionLock *bool
@@ -102,6 +104,8 @@ type DirectorAssessmentDefinition struct {
 	QuestionVersions      []int                           `json:"questionVersions"`
 	Settings              DirectorAssessmentSettings      `json:"settings"`
 	AssessmentKind        string                          `json:"assessmentKind,omitempty"`
+	NormalMode            string                          `json:"normalMode,omitempty"`
+	PracticeFeedbackMode  string                          `json:"practiceFeedbackMode,omitempty"`
 	MockCategory          *string                         `json:"mockCategory,omitempty"`
 	MockTargetScore       *float64                        `json:"mockTargetScore,omitempty"`
 	MockStrictSectionLock *bool                           `json:"mockStrictSectionLock,omitempty"`
@@ -148,13 +152,11 @@ type DirectorAssessmentStudentPage struct {
 // subject breakdown estimates may be substituted for unavailable results.
 type DirectorAssessmentReport struct {
 	Coverage struct {
-		Complete        bool     `json:"complete"`
-		MissingEvidence []string `json:"missingEvidence"`
-		Subjects        struct {
-			Completed    int  `json:"completed"`
-			WithEvidence int  `json:"withEvidence"`
-			Complete     bool `json:"complete"`
-		} `json:"subjects"`
+		Complete        bool                               `json:"complete"`
+		MissingEvidence []string                           `json:"missingEvidence"`
+		Subjects        DirectorAssessmentEvidenceCoverage `json:"subjects"`
+		Sections        DirectorAssessmentEvidenceCoverage `json:"sections"`
+		Skills          DirectorAssessmentEvidenceCoverage `json:"skills"`
 	} `json:"coverage"`
 	Audience struct {
 		Targeted int `json:"targeted"`
@@ -170,10 +172,37 @@ type DirectorAssessmentReport struct {
 		Highest  *float64 `json:"highest"`
 		Lowest   *float64 `json:"lowest"`
 	} `json:"scores"`
-	Subjects          []any `json:"subjects"`
-	Sections          []any `json:"sections"`
-	Skills            []any `json:"skills"`
-	SubjectBreakdowns []any `json:"subjectBreakdowns"`
+	Subjects          []DirectorAssessmentMeasuredDimension `json:"subjects"`
+	Sections          []DirectorAssessmentMeasuredDimension `json:"sections"`
+	Skills            []DirectorAssessmentMeasuredDimension `json:"skills"`
+	SubjectBreakdowns []DirectorAssessmentSubjectBreakdown  `json:"subjectBreakdowns"`
+}
+
+// Counts concern saved question outcomes, not estimates of mastery or an
+// official standardized score. Section coverage counts applicable attempts.
+type DirectorAssessmentEvidenceCoverage struct {
+	Completed             int  `json:"completed"`
+	WithEvidence          int  `json:"withEvidence"`
+	Complete              bool `json:"complete"`
+	QuestionsExpected     int  `json:"questionsExpected"`
+	QuestionsWithEvidence int  `json:"questionsWithEvidence"`
+}
+type DirectorAssessmentMeasuredDimension struct {
+	ID               string   `json:"id"`
+	Name             string   `json:"name"`
+	SubjectID        string   `json:"subjectId"`
+	EvidenceAttempts int      `json:"evidenceAttempts"`
+	TotalQuestions   int      `json:"totalQuestions"`
+	Answered         int      `json:"answered"`
+	CorrectAnswers   int      `json:"correctAnswers"`
+	WrongAnswers     int      `json:"wrongAnswers"`
+	Unanswered       int      `json:"unanswered"`
+	Accuracy         *float64 `json:"accuracy"`
+}
+type DirectorAssessmentSubjectBreakdown struct {
+	Subject  DirectorAssessmentMeasuredDimension   `json:"subject"`
+	Sections []DirectorAssessmentMeasuredDimension `json:"sections"`
+	Skills   []DirectorAssessmentMeasuredDimension `json:"skills"`
 }
 
 // DirectorAssessmentLearnerQuery mirrors the bounded legacy learner roster.

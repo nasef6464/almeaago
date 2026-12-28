@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -361,6 +362,22 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 		Scan(&savedAttempts, &savedScore, &savedSeconds, &savedShuffle, &savedAnswers, &savedLayout); err != nil || savedAttempts != 2 || savedScore != 75 || savedSeconds != 1500 || savedShuffle || savedAnswers || savedLayout != "two_columns" {
 		t.Fatalf("school exam settings were not persisted: attempts=%d score=%f seconds=%d shuffle=%v answers=%v layout=%q err=%v", savedAttempts, savedScore, savedSeconds, savedShuffle, savedAnswers, savedLayout, err)
 	}
+	practice := selected
+	practice.RequestKey = "00000000-0000-0000-0000-000000001491"
+	practice.NormalMode = "practice"
+	practice.PracticeFeedbackMode = "after_answer"
+	practiceCreated, err := createDirectorAssessmentTx(ctx, tx, probe, director, school, practice)
+	if err != nil {
+		t.Fatalf("create school practice: %v", err)
+	}
+	practiceDef, err := readDirectorAssessmentDefinition(ctx, tx, director, school, practiceCreated.AssessmentID)
+	if err != nil || practiceDef.NormalMode != "practice" || practiceDef.PracticeFeedbackMode != "after_answer" || len(practiceDef.StudentIDs) != 1 || practiceDef.StudentIDs[0] != learnerC {
+		t.Fatalf("practice definition/audience mismatch: %+v %v", practiceDef, err)
+	}
+	practice.PracticeFeedbackMode = "after_submission"
+	if _, err := createDirectorAssessmentTx(ctx, tx, probe, director, school, practice); !errors.Is(err, org.ErrConflict) {
+		t.Fatalf("feedback change must conflict with reused request key: %v", err)
+	}
 	var targetedClasses, targetedUsers int
 	if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM assessment_assignment_classes ac WHERE ac.assignment_id=aa.id),
 	 (SELECT count(*) FROM assessment_assignment_users au WHERE au.assignment_id=aa.id)
@@ -433,12 +450,76 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A scoped started attempt counts once, never as a submitted result.
+	const attemptStarted = "00000000-0000-0000-0000-000000001605"
+	if _, err = tx.Exec(ctx, `INSERT INTO assessment_attempts(id,assessment_id,assessment_version,student_id,assignment_id,attempt_number,status)
+	VALUES($1,$2,1,$3,$4,1,'in_progress')`, attemptStarted, created.AssessmentID, learnerB, classAssignment); err != nil {
+		t.Fatal(err)
+	}
 	classReport, err := readDirectorAssessmentReport(ctx, tx, director, school, created.AssessmentID)
 	if err != nil || classReport.Audience.Targeted != 2 || classReport.Participation.Completed != 1 || classReport.Participation.NotCompleted != 1 ||
 		classReport.Scores.Average == nil || *classReport.Scores.Average != 80 || classReport.Scores.PassRate == nil || *classReport.Scores.PassRate != 100 ||
-		classReport.Coverage.Complete || classReport.Participation.Started != nil {
+		classReport.Coverage.Complete || classReport.Participation.Started == nil || *classReport.Participation.Started != 2 {
 		t.Fatalf("wrong scoped/latest class report: %+v error=%v", classReport, err)
 	}
+	// Persisted evidence keeps the released original taxonomy even though
+	// today's question was moved to another path and subject.
+	const measuredSkill = "00000000-0000-0000-0000-000000001701"
+	if _, err = tx.Exec(ctx, `INSERT INTO skills(id,subject_id,code,name,kind,sort_order) VALUES($1,$2,'AS-PINNED','مهارة مثبتة','main',1)`, measuredSkill, subject); err != nil {
+		t.Fatal(err)
+	}
+	for _, sample := range []struct {
+		attempt string
+		correct bool
+	}{{attemptOld, false}, {attemptNew, true}, {attemptSchoolB, false}} {
+		if _, err = tx.Exec(ctx, `WITH evidence AS (
+		      INSERT INTO mastery_evidence(student_id,evidence_type,source_attempt_id,assessment_id,assessment_version,question_id,question_version,path_id,subject_id,answered,is_correct,occurred_at)
+		      VALUES($1,'assessment',$2,$3,1,$4,1,$5,$6,true,$7,now()) RETURNING id
+		    ) INSERT INTO mastery_evidence_skills(evidence_id,skill_id) SELECT id,$8 FROM evidence`, learnerA, sample.attempt, created.AssessmentID, goodQuestion, path, subject, sample.correct, measuredSkill); err != nil {
+			t.Fatal(err)
+		}
+	}
+	measured, err := readDirectorAssessmentReport(ctx, tx, director, school, created.AssessmentID)
+	if err != nil || !measured.Coverage.Subjects.Complete || measured.Coverage.Subjects.WithEvidence != 1 || len(measured.Subjects) != 1 || len(measured.Skills) != 1 || len(measured.Sections) != 0 || len(measured.SubjectBreakdowns) != 1 {
+		t.Fatalf("missing pinned measured subject/skill report: %+v %v", measured, err)
+	}
+	type measuredDimension struct {
+		ID                                                                                   string
+		TotalQuestions, Answered, CorrectAnswers, WrongAnswers, Unanswered, EvidenceAttempts int
+		Accuracy                                                                             *float64
+	}
+	measureDimensions := func(value any) []measuredDimension {
+		raw, e := json.Marshal(value)
+		if e != nil {
+			t.Fatal(e)
+		}
+		var out []measuredDimension
+		if e = json.Unmarshal(raw, &out); e != nil {
+			t.Fatal(e)
+		}
+		return out
+	}
+	for _, dimension := range []measuredDimension{measureDimensions(measured.Subjects)[0], measureDimensions(measured.Skills)[0]} {
+		if dimension.TotalQuestions != 1 || dimension.Answered != 1 || dimension.CorrectAnswers != 1 || dimension.WrongAnswers != 0 || dimension.Unanswered != 0 || dimension.EvidenceAttempts != 1 || dimension.Accuracy == nil || *dimension.Accuracy != 100 {
+			t.Fatalf("foreign or previous attempt inflated measured dimension: %+v", dimension)
+		}
+	}
+	if measureDimensions(measured.Subjects)[0].ID != subject || measureDimensions(measured.Skills)[0].ID != measuredSkill {
+		t.Fatalf("latest question taxonomy replaced saved evidence: %+v", measured)
+	}
+	// Teacher-authored assessments actually assigned to this school must
+	// appear in school reports without importing another school's result.
+	if _, err := tx.Exec(ctx, `UPDATE assessments SET owner_type='teacher',owner_user_id=$2,owner_school_id=NULL WHERE id=$1`, created.AssessmentID, director); err != nil {
+		t.Fatal(err)
+	}
+	teacherReport, err := readDirectorAssessmentReport(ctx, tx, director, school, created.AssessmentID)
+	if err != nil || teacherReport.Audience.Targeted != 2 || teacherReport.Participation.Completed != 1 || teacherReport.Scores.Average == nil || *teacherReport.Scores.Average != 80 {
+		t.Fatalf("teacher assigned school report: %+v %v", teacherReport, err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE assessments SET owner_type='school',owner_user_id=NULL,owner_school_id=$2 WHERE id=$1`, created.AssessmentID, school); err != nil {
+		t.Fatal(err)
+	}
+
 	wholeReport, err := readDirectorAssessmentReport(ctx, tx, director, school, schoolCreated.AssessmentID)
 	if err != nil || wholeReport.Audience.Targeted != 3 || wholeReport.Participation.Completed != 0 || wholeReport.Scores.Average != nil {
 		t.Fatalf("wrong whole-school report: %+v error=%v", wholeReport, err)
@@ -566,6 +647,43 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 	mockDef, err := readDirectorAssessmentDefinition(ctx, tx, director, school, mockCreated.AssessmentID)
 	if err != nil || mockDef.AssessmentKind != "mock" || mockDef.SubjectID != "" || len(mockDef.Sections) != 2 || len(mockDef.QuestionIDs) != 2 {
 		t.Fatalf("mock definition mismatch: %+v err=%v", mockDef, err)
+	}
+
+	// Partial evidence for a two-subject mock: never assign absent evidence
+	// to the first section/subject or invent accuracy for unmeasured items.
+	var mockAssignment string
+	if err = tx.QueryRow(ctx, `SELECT id::text FROM assessment_assignments WHERE assessment_id=$1::uuid`, mockCreated.AssessmentID).Scan(&mockAssignment); err != nil {
+		t.Fatal(err)
+	}
+	const mockAttempt = "00000000-0000-0000-0000-000000001606"
+	if _, err = tx.Exec(ctx, `INSERT INTO assessment_attempts(id,assessment_id,assessment_version,student_id,assignment_id,attempt_number,status,submitted_at)
+	VALUES($1,$2,1,$3,$4,1,'submitted',now())`, mockAttempt, mockCreated.AssessmentID, learnerA, mockAssignment); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO assessment_results(attempt_id,assessment_id,assessment_version,student_id,score,total_questions,correct_answers,wrong_answers,unanswered,passed)
+	VALUES($1,$2,1,$3,50,2,1,0,1,false)`, mockAttempt, mockCreated.AssessmentID, learnerA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO mastery_evidence(student_id,evidence_type,source_attempt_id,assessment_id,assessment_version,question_id,question_version,path_id,subject_id,answered,is_correct,occurred_at)
+	VALUES($1,'assessment',$2,$3,1,$4,1,$5,$6,true,true,now())`, learnerA, mockAttempt, mockCreated.AssessmentID, goodQuestion, path, subject); err != nil {
+		t.Fatal(err)
+	}
+	partial, err := readDirectorAssessmentReport(ctx, tx, director, school, mockCreated.AssessmentID)
+	if err != nil || partial.Coverage.Subjects.Complete || partial.Coverage.Subjects.WithEvidence != 1 || len(partial.Subjects) != 1 || len(partial.Sections) != 1 {
+		t.Fatalf("partial mock evidence fabricated completeness or subjects: %+v %v", partial, err)
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO mastery_evidence(student_id,evidence_type,source_attempt_id,assessment_id,assessment_version,question_id,question_version,path_id,subject_id,answered,is_correct,occurred_at)
+	VALUES($1,'assessment',$2,$3,1,$4,1,$5,$6,false,false,now())`, learnerA, mockAttempt, mockCreated.AssessmentID, secondMockQuestion, path, secondSubject); err != nil {
+		t.Fatal(err)
+	}
+	full, err := readDirectorAssessmentReport(ctx, tx, director, school, mockCreated.AssessmentID)
+	if err != nil || !full.Coverage.Subjects.Complete || len(full.Subjects) != 2 || len(full.Sections) != 2 || len(full.SubjectBreakdowns) != 2 {
+		t.Fatalf("complete mock subject/section evidence missing: %+v %v", full, err)
+	}
+	for _, dimension := range measureDimensions(full.Subjects) {
+		if dimension.ID == secondSubject && (dimension.Answered != 0 || dimension.Unanswered != 1 || dimension.Accuracy != nil) {
+			t.Fatalf("unanswered question is not a wrong answer or zero accuracy: %+v", dimension)
+		}
 	}
 
 	// Transaction invariant: an audit write failure fails the create step and the

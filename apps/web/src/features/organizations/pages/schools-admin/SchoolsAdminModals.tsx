@@ -4,7 +4,7 @@ import { useSchoolsAdmin } from './SchoolsAdminContext';
 import { useAuth } from '../../../auth/state/AuthProvider';
 
 export function SchoolsAdminModals() {
-  const { selectedSchool, classes, selectedClassId, isAssignDirectorOpen, setIsAssignDirectorOpen, candidateDirectors, selectedDirectorUserId, setSelectedDirectorUserId, directorAssigning, directorAssignNotice, directorAssignError, isWizardOpen, setIsWizardOpen, isRenameOpen, setIsRenameOpen, renameValue, setRenameValue, isDeleteConfirmOpen, setIsDeleteConfirmOpen, deletePending, isAddClassOpen, setIsAddClassOpen, newClassName, setNewClassName, isAddStudentOpen, setIsAddStudentOpen, newStudentForm, setNewStudentForm, handleAssignDirector, openCreatedSchool, handleRenameSchool, handleDeleteSchool, handleCreateClass, handleAddStudent } = useSchoolsAdmin();
+  const { selectedSchool, classes, selectedClassId, isAssignDirectorOpen, setIsAssignDirectorOpen, candidateDirectors, selectedDirectorUserId, setSelectedDirectorUserId, directorAssigning, directorAssignNotice, directorAssignError, isWizardOpen, setIsWizardOpen, isRenameOpen, setIsRenameOpen, renameValue, setRenameValue, isDeleteConfirmOpen, setIsDeleteConfirmOpen, deletePending, isAddClassOpen, setIsAddClassOpen, newClassName, setNewClassName, isAddStudentOpen, setIsAddStudentOpen, newStudentForm, setNewStudentForm, handleAssignDirector, openCreatedSchool, handleRenameSchool, handleDeleteSchool, handleCreateClass, handleAddStudent, studentAddBusy, classCreateBusy } = useSchoolsAdmin();
   const { user, getCsrfToken } = useAuth();
 
   return (
@@ -56,7 +56,7 @@ export function SchoolsAdminModals() {
                   <h3 className="text-base font-black text-gray-900">تأكيد أرشفة المدرسة</h3>
                 </div>
                 <p className="text-xs font-bold text-gray-500 leading-5">
-                  هل أنت متأكد من أرشفة المدرسة «{selectedSchool?.name}»؟ سيتم حجب وصول الحسابات المرتبطة مؤقتاً مع الحفاظ على البيانات.
+                  هل أنت متأكد من أرشفة المدرسة «{selectedSchool?.name}»؟ سيتم إلغاء روابط الحسابات والفصول والإسنادات المدرسية مع الحفاظ على السجلات. إعادة فتح المدرسة لاحقاً لا تعيد الروابط الملغاة تلقائياً.
                 </p>
                 <div className="flex justify-end gap-2 mt-5">
                   <button
@@ -98,16 +98,17 @@ export function SchoolsAdminModals() {
                   <div className="flex justify-end gap-2 pt-2">
                     <button
                       type="button"
+                      disabled={classCreateBusy}
                       onClick={() => setIsAddClassOpen(false)}
                       className="rounded-xl border border-gray-200 px-4 py-2 text-xs font-bold text-gray-600"
                     >
                       إلغاء
                     </button>
                     <button
-                      type="submit"
-                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700"
+                      type="submit" disabled={classCreateBusy}
+                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50"
                     >
-                      إضافة الفصل
+                      {classCreateBusy?'جارٍ الإضافة...':'إضافة الفصل'}
                     </button>
                   </div>
                 </form>
@@ -121,10 +122,11 @@ export function SchoolsAdminModals() {
                 <h3 className="text-base font-black text-gray-900 mb-3">إضافة طالب إلى الفصل</h3>
                 <form onSubmit={handleAddStudent} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-gray-600 mb-1">اسم الطالب الرباعي</label>
+                    <label htmlFor="admin-new-student-name" className="block text-xs font-bold text-gray-600 mb-1">اسم الطالب الرباعي</label>
                     <input
                       type="text"
                       required
+                      id="admin-new-student-name"
                       value={newStudentForm.name}
                       onChange={(e) => setNewStudentForm({ ...newStudentForm, name: e.target.value })}
                       placeholder="مثال: خالد فهد السالم"
@@ -132,10 +134,11 @@ export function SchoolsAdminModals() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-600 mb-1">البريد الإلكتروني</label>
+                    <label htmlFor="admin-new-student-email" className="block text-xs font-bold text-gray-600 mb-1">البريد الإلكتروني</label>
                     <input
                       type="email"
                       required
+                      id="admin-new-student-email"
                       value={newStudentForm.email}
                       onChange={(e) => setNewStudentForm({ ...newStudentForm, email: e.target.value })}
                       placeholder="student@school.edu.sa"
@@ -143,13 +146,19 @@ export function SchoolsAdminModals() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-600 mb-1">الفصل المستهدف</label>
-                    <select
+                    <label htmlFor="admin-new-student-password" className="block text-xs font-bold text-gray-600 mb-1">كلمة مرور الطالب</label>
+                    <input id="admin-new-student-password" type="password" autoComplete="new-password" required minLength={8} maxLength={160} pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,160}" value={newStudentForm.password} onChange={e=>setNewStudentForm({...newStudentForm,password:e.target.value})} className="w-full rounded-xl border border-gray-200 p-2.5 text-xs" />
+                    <p className="text-xs text-gray-500">ثمانية أحرف على الأقل، مع حروف إنجليزية وأرقام. سلّمها للطالب بطريقة آمنة.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="admin-new-student-class" className="block text-xs font-bold text-gray-600 mb-1">الفصل المستهدف</label>
+                    <select id="admin-new-student-class" required
                       value={newStudentForm.classId || selectedClassId}
                       onChange={(e) => setNewStudentForm({ ...newStudentForm, classId: e.target.value })}
                       className="w-full rounded-xl border border-gray-200 p-2.5 text-xs font-bold focus:border-indigo-500 focus:outline-none"
                     >
-                      {classes.map((c) => (
+                      <option value="">اختر الفصل</option>
+                      {classes.filter(c=>c.status==='active').map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
                         </option>
@@ -159,16 +168,17 @@ export function SchoolsAdminModals() {
                   <div className="flex justify-end gap-2 pt-2">
                     <button
                       type="button"
-                      onClick={() => setIsAddStudentOpen(false)}
+                      disabled={studentAddBusy}
+                      onClick={() => { setIsAddStudentOpen(false); setNewStudentForm({name:"",email:"",password:"",classId:""}); }}
                       className="rounded-xl border border-gray-200 px-4 py-2 text-xs font-bold text-gray-600"
                     >
                       إلغاء
                     </button>
                     <button
-                      type="submit"
-                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700"
+                      type="submit" disabled={studentAddBusy}
+                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50"
                     >
-                      تسجيل الطالب
+                      {studentAddBusy ? 'جارٍ التسجيل...' : 'تسجيل الطالب'}
                     </button>
                   </div>
                 </form>

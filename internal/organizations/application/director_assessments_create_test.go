@@ -111,6 +111,24 @@ func TestDirectorAssessmentCreateValidatesInputAndAuthorizesSchool(t *testing.T)
 		{name: "blank title", input: func() org.DirectorAssessmentCreate { i := valid; i.Title = " "; return i }(), actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, want: ErrInvalidInput},
 		{name: "class mode needs class", input: func() org.DirectorAssessmentCreate { i := valid; i.ClassID = ""; return i }(), actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, want: ErrInvalidInput},
 		{name: "unknown target", input: func() org.DirectorAssessmentCreate { i := valid; i.TargetScope = "public"; return i }(), actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, want: ErrInvalidInput},
+		{name: "practice immediate feedback", input: func() org.DirectorAssessmentCreate {
+			i := valid
+			i.NormalMode = "practice"
+			i.PracticeFeedbackMode = "after_answer"
+			return i
+		}(), actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, called: true},
+		{name: "exam immediate feedback denied", input: func() org.DirectorAssessmentCreate {
+			i := valid
+			i.NormalMode = "exam"
+			i.PracticeFeedbackMode = "after_answer"
+			return i
+		}(), actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, want: ErrInvalidInput},
+		{name: "invalid practice feedback denied", input: func() org.DirectorAssessmentCreate {
+			i := valid
+			i.NormalMode = "practice"
+			i.PracticeFeedbackMode = "bogus"
+			return i
+		}(), actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, want: ErrInvalidInput},
 		{name: "no questions", input: func() org.DirectorAssessmentCreate { i := valid; i.QuestionIDs = nil; return i }(), actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, want: ErrInvalidInput},
 		{name: "invalid question ID", input: func() org.DirectorAssessmentCreate { i := valid; i.QuestionIDs = []string{"not-uuid"}; return i }(), actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, want: ErrInvalidInput},
 		{name: "missing path", input: func() org.DirectorAssessmentCreate { i := valid; i.PathID = ""; return i }(), actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, want: ErrInvalidInput},

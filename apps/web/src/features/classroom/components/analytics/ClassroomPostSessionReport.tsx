@@ -14,6 +14,8 @@ import type { RosterMember } from '../../../organizations/api/organizations-clie
 import { classroomClient } from '../../api/classroom-client';
 import { optionLabel } from '../../../../shared/questionPresentation';
 import type { ClassroomRemedialSchedule, ClassroomReport, SkillMasteryStat } from '../../api/classroom-types';
+import { ClassroomStudentEvidence } from './ClassroomStudentEvidence';
+import { studentEvidence, skillEvidence } from './studentReportEvidence';
 import { SkillMasteryBreakdown } from './SkillMasteryBreakdown';
 import { RemedialSchedulerModal, type RemedialScheduleSubmission } from './RemedialSchedulerModal';
 import { XapiAuditLogViewer } from './XapiAuditLogViewer';
@@ -38,7 +40,7 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
   onBackToDashboard,
 }) => {
   const { getCsrfToken } = useAuth();
-  const [activeTab, setActiveTab] = useState<'overview' | 'skills' | 'attendance' | 'xapi'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'skills' | 'attendance' | 'students' | 'xapi'>('overview');
   const [selectedSkillForRemedial, setSelectedSkillForRemedial] = useState<SkillMasteryStat | null>(null);
   const [remedialModalOpen, setRemedialModalOpen] = useState(false);
   const [remedialSchedules, setRemedialSchedules] = useState<ClassroomRemedialSchedule[]>([]);
@@ -64,36 +66,10 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
     return () => controller.abort();
   }, [report.sessionId]);
 
-  const skillStats = useMemo<SkillMasteryStat[]>(() => {
-    const map = new Map<string, { total: number; correct: number; skillName: string }>();
-
-    (report.questions || []).forEach((q) => {
-      const ids = Array.isArray(q.skillIds) ? q.skillIds.filter(Boolean) : [];
-      ids.forEach((skillId) => {
-        const current = map.get(skillId) || {
-          total: 0,
-          correct: 0,
-          skillName: skillNames[skillId] || skillId,
-        };
-        current.total += q.answered || 0;
-        current.correct += q.correct || 0;
-        map.set(skillId, current);
-      });
-    });
-
-    return Array.from(map.entries()).map(([skillId, data]) => {
-      const accuracy = data.total > 0 ? Math.round((data.correct / data.total) * 100) : 0;
-      return {
-        skillId,
-        skillName: data.skillName,
-        totalQuestions: data.total,
-        correctCount: data.correct,
-        accuracy,
-        isWeak: accuracy < 60,
-        targetStudentIds: (report.attendance || []).map((row) => row.studentId),
-      };
-    });
-  }, [report.questions, report.attendance, skillNames]);
+  const students = useMemo(() => studentEvidence(report), [report]);
+  const skillStats = useMemo<SkillMasteryStat[]>(() =>
+    students ? skillEvidence(students, report.questions, skillNames) : [],
+    [students, report.questions, skillNames]);
 
   const overallAccuracy = useMemo(() => {
     if (!report.totals.responses) return 0;
@@ -207,9 +183,9 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900 col-span-2 sm:col-span-1">
           <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {report.totals.responses} ({overallAccuracy}%)
+            {report.totals.responses} ({report.totals.responses ? overallAccuracy+'%' : '—'})
           </div>
-          <div className="mt-1 text-xs font-bold text-slate-500">الإجابات والإتقان</div>
+          <div className="mt-1 text-xs font-bold text-slate-500">الإجابات والدقة الخام</div>
         </div>
       </div>
 
@@ -254,6 +230,9 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
           كشف الحضور والغياب ({report.attendance.length})
         </button>
 
+        <button type="button" onClick={() => setActiveTab('students')} className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-black ${activeTab === 'students' ? 'bg-indigo-600 text-white' : 'text-slate-600'}`}>
+          <UserCheck size={15} /> أداء الطلاب الفردي
+        </button>
         <button
           type="button"
           onClick={() => setActiveTab('xapi')}
@@ -267,6 +246,8 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
           سجل نشاط xAPI
         </button>
       </div>
+
+      {activeTab === 'students' && <ClassroomStudentEvidence students={students} questions={report.questions} names={skillNames} restricted={report.individualEvidenceRestricted} />}
 
       {/* Tab 1: Overview & Questions Breakdown */}
       {activeTab === 'overview' && (
@@ -307,7 +288,7 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
                               : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
                           }`}
                         >
-                          إتقان {accuracy}% ({q.correct} صحيح)
+                          {total ? `دقة ${accuracy}%` : 'لا إجابات'} ({q.correct} صحيح)
                         </span>
                       </div>
 

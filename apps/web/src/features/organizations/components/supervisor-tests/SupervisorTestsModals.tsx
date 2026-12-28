@@ -1,3 +1,4 @@
+import { AssignmentStudentPicker } from './AssignmentStudentPicker';
 import { SupervisorComposeModal } from './SupervisorComposeModal';
 import { workflowActionFor } from '../supervisorTestsManagerLogic';
 import { Award, ClipboardList, Dumbbell, Loader2, RefreshCw, X } from 'lucide-react';
@@ -5,7 +6,9 @@ import { useSupervisorTestsModel } from './SupervisorTestsContext';
 import { optionLabel } from '../../../../shared/questionPresentation';
 
 export function SupervisorTestsModals() {
-  const { feedback, createModalOpen, setCreateModalOpen, setComposeModalOpen, setComposeTitle, setComposeKind, previewQuiz, setPreviewQuiz, assignQuiz, setAssignQuiz, selectedClassIds, setSelectedClassIds, dueDate, setDueDate, maxAttempts, setMaxAttempts, message, setMessage, savingAssign, handleOpenAssign, handleSaveAssign, workflowBusyId, workflowConfirm, setWorkflowConfirm, schoolPublishExam, setSchoolPublishExam, schoolPublishClasses, setSchoolPublishClasses, schoolPublishBusy, schoolPublishError, schoolPublishDialogRef, supervisorPublishLoading, schoolPublishOptions, runWorkflowAction, confirmSchoolPublish, classes, roleMode } = useSupervisorTestsModel();
+  const { feedback, createModalOpen, setCreateModalOpen, setComposeModalOpen, setComposeTitle, setComposeKind, previewQuiz, setPreviewQuiz, assignQuiz, setAssignQuiz, selectedClassIds, setSelectedClassIds, selectedStudentIds, setSelectedStudentIds, schoolId, teacherAssignments, dueDate, setDueDate, maxAttempts, setMaxAttempts, message, setMessage, savingAssign, handleOpenAssign, handleSaveAssign, workflowBusyId, workflowConfirm, setWorkflowConfirm, schoolPublishExam, setSchoolPublishExam, schoolPublishClasses, setSchoolPublishClasses, schoolPublishBusy, schoolPublishError, schoolPublishDialogRef, supervisorPublishLoading, schoolPublishOptions, runWorkflowAction, confirmSchoolPublish, classes, roleMode } = useSupervisorTestsModel();
+
+  const eligibleClasses = roleMode==='teacher'&&assignQuiz?.subjectId ? classes.filter(c=>teacherAssignments.some(a=>a.classId===c.id&&a.subjectId===assignQuiz.subjectId)) : classes;
 
   return (
     <>
@@ -101,7 +104,7 @@ export function SupervisorTestsModals() {
               <div>
                 <label className="text-xs font-black text-gray-700 mb-1.5 block">الفصول الدراسية المستهدفة</label>
                 <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto border border-gray-100 p-2.5 rounded-xl bg-gray-50">
-                  {classes.length > 0 ? classes.map((c) => (
+                  {eligibleClasses.length > 0 ? eligibleClasses.map((c) => (
                     <label key={c.id} className="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
                       <input
                         type="checkbox"
@@ -119,6 +122,8 @@ export function SupervisorTestsModals() {
                   )}
                 </div>
               </div>
+
+              {schoolId&&<AssignmentStudentPicker key={schoolId+assignQuiz.id} schoolId={schoolId} allowedClassIds={roleMode==='teacher'?eligibleClasses.map(c=>c.id):undefined} selected={selectedStudentIds} busy={savingAssign} onChange={(id,enabled)=>setSelectedStudentIds(prev=>enabled?[...new Set([...prev,id])]:prev.filter(x=>x!==id))}/>}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -179,7 +184,7 @@ export function SupervisorTestsModals() {
               </button>
               <button
                 onClick={handleSaveAssign}
-                disabled={savingAssign}
+                disabled={savingAssign || (selectedClassIds.length===0 && selectedStudentIds.length===0)}
                 className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {savingAssign ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
@@ -234,7 +239,7 @@ export function SupervisorTestsModals() {
                 <Dumbbell className="text-emerald-600 group-hover:scale-110 transition-transform" />
                 <div>
                   <p className="font-black text-sm text-emerald-950">تدريب / اختبار علاجي مخصص</p>
-                  <p className="text-xs text-emerald-700">لفصل أو طالب أو مجموعة لمعالجة الفجوات والمهارات المتدنية</p>
+                  <p className="text-xs text-emerald-700">للفصول المختارة لمعالجة الفجوات والمهارات المتدنية</p>
                 </div>
               </button>
 
@@ -242,7 +247,7 @@ export function SupervisorTestsModals() {
                 <button
                   onClick={() => {
                     setCreateModalOpen(false);
-                    setComposeTitle('اختبار محاكي قياس الشامل - مرحلي');
+                    setComposeTitle('اختبار محاكي مدرسي');
                     setComposeKind('mock');
                     setComposeModalOpen(true);
                   }}
@@ -250,8 +255,8 @@ export function SupervisorTestsModals() {
                 >
                   <Award className="text-violet-600 group-hover:scale-110 transition-transform" />
                   <div>
-                    <p className="font-black text-sm text-violet-950">محاكي قياس وطني (قدرات / تحصيلي / نافس)</p>
-                    <p className="text-xs text-violet-700">أقسام متعددة مع زمن قياسي وقفل صارم للأقسام</p>
+                    <p className="font-black text-sm text-violet-950">محاكي مدرسي مرن</p>
+                    <p className="text-xs text-violet-700">محاكي بقسم واحد وزمن قابل للتخصيص؛ ليس محاكاة معيارية رسمية</p>
                   </div>
                 </button>
               ) : null}

@@ -24,7 +24,7 @@ func readDirectorAssessmentDefinition(ctx context.Context, db schoolAssessmentDe
 	const query = `
 WITH permitted AS (
   SELECT a.id,a.current_version,a.is_published,v.title,v.path_id,COALESCE(v.subject_id::text,'') AS subject_id,
-         v.assessment_kind,v.mock_category,v.mock_target_score::float8 AS mock_target_score,
+         v.assessment_kind,COALESCE(v.normal_mode,'') AS normal_mode,v.practice_feedback_mode,v.mock_category,v.mock_target_score::float8 AS mock_target_score,
          v.mock_strict_section_lock,v.mock_presentation_mode,
          v.max_attempts,v.passing_score::float8 AS passing_score,
          COALESCE(v.time_limit_seconds,0) AS time_limit_seconds,
@@ -63,7 +63,7 @@ WITH permitted AS (
 )
 SELECT permitted.id::text,permitted.current_version,permitted.is_published,
        permitted.title,permitted.path_id::text,permitted.subject_id,
-       permitted.assessment_kind,permitted.mock_category,permitted.mock_target_score,
+       permitted.assessment_kind,permitted.normal_mode,permitted.practice_feedback_mode,permitted.mock_category,permitted.mock_target_score,
        permitted.mock_strict_section_lock,permitted.mock_presentation_mode,
        permitted.max_attempts,permitted.passing_score,permitted.time_limit_seconds,
        permitted.option_layout,permitted.randomize_questions,permitted.randomize_options,
@@ -112,7 +112,7 @@ FROM permitted`
 	err := db.QueryRow(ctx, query, schoolID, actorUserID, assessmentID).Scan(
 		&result.AssessmentID, &result.Version, &result.IsPublished,
 		&result.Title, &result.PathID, &result.SubjectID,
-		&result.AssessmentKind, &result.MockCategory, &result.MockTargetScore,
+		&result.AssessmentKind, &result.NormalMode, &result.PracticeFeedbackMode, &result.MockCategory, &result.MockTargetScore,
 		&result.MockStrictSectionLock, &result.MockPresentationMode,
 		&maxAttempts, &passingScore, &timeLimitSeconds, &optionLayout,
 		&randomizeQuestions, &randomizeOptions, &showProgressBar, &requireAnswerBeforeNext,

@@ -72,7 +72,7 @@ func (s *Service) DirectorStudents(
 	if schoolID == "" {
 		return org.DirectorStudentPage{}, ErrInvalidInput
 	}
-	if err := s.requireDirectorPermission(ctx, actor, schoolID, org.PermissionSchoolStudentsView); err != nil {
+	if err := s.requireSchoolStudentPermission(ctx, actor, schoolID, org.PermissionSchoolStudentsView); err != nil {
 		return org.DirectorStudentPage{}, err
 	}
 	if s.directorDirectory == nil {
@@ -82,7 +82,8 @@ func (s *Service) DirectorStudents(
 	query.Page = clampPage(query.Page)
 	query.Limit = clampDirectorStudentLimit(query.Limit)
 	query.Search = strings.TrimSpace(query.Search)
-	if len(query.Search) > 120 {
+	query.ClassID = strings.TrimSpace(query.ClassID)
+	if len(query.Search) > 120 || (query.ClassID != "" && !directorSchoolUUIDPattern.MatchString(query.ClassID)) {
 		return org.DirectorStudentPage{}, ErrInvalidInput
 	}
 	return s.directorDirectory.ListDirectorStudents(ctx, schoolID, query)
@@ -123,10 +124,10 @@ func (s *Service) DirectorMoveStudent(
 	schoolID = strings.TrimSpace(schoolID)
 	studentID = strings.TrimSpace(studentID)
 	classID = strings.TrimSpace(classID)
-	if schoolID == "" || studentID == "" || classID == "" {
+	if schoolID == "" || studentID == "" || classID == "" || (actor.HasRole(identity.RoleAdmin) && (!directorSchoolUUIDPattern.MatchString(studentID) || !directorSchoolUUIDPattern.MatchString(classID))) {
 		return org.DirectorStudentMutationResult{}, ErrInvalidInput
 	}
-	if err := s.requireDirectorPermission(ctx, actor, schoolID, org.PermissionSchoolStudentsMoveClass); err != nil {
+	if err := s.requireSchoolStudentPermission(ctx, actor, schoolID, org.PermissionSchoolStudentsMoveClass); err != nil {
 		return org.DirectorStudentMutationResult{}, err
 	}
 	return s.repo.DirectorMoveStudent(ctx, actor.ID, schoolID, studentID, classID)
@@ -141,7 +142,7 @@ func (s *Service) DirectorUpdateStudentBasic(
 ) (org.DirectorStudentMutationResult, error) {
 	schoolID = strings.TrimSpace(schoolID)
 	studentID = strings.TrimSpace(studentID)
-	if schoolID == "" || studentID == "" || (patch.Name == nil && patch.Phone == nil) {
+	if schoolID == "" || studentID == "" || (patch.Name == nil && patch.Phone == nil) || (actor.HasRole(identity.RoleAdmin) && !directorSchoolUUIDPattern.MatchString(studentID)) {
 		return org.DirectorStudentMutationResult{}, ErrInvalidInput
 	}
 	if patch.Name != nil {
@@ -158,7 +159,7 @@ func (s *Service) DirectorUpdateStudentBasic(
 		}
 		patch.Phone = &value
 	}
-	if err := s.requireDirectorPermission(ctx, actor, schoolID, org.PermissionSchoolStudentsUpdateBasic); err != nil {
+	if err := s.requireSchoolStudentPermission(ctx, actor, schoolID, org.PermissionSchoolStudentsUpdateBasic); err != nil {
 		return org.DirectorStudentMutationResult{}, err
 	}
 	return s.repo.DirectorUpdateStudentBasic(ctx, actor.ID, schoolID, studentID, patch)
@@ -173,10 +174,10 @@ func (s *Service) DirectorSetStudentActive(
 ) (org.DirectorStudentMutationResult, error) {
 	schoolID = strings.TrimSpace(schoolID)
 	studentID = strings.TrimSpace(studentID)
-	if schoolID == "" || studentID == "" {
+	if schoolID == "" || studentID == "" || (actor.HasRole(identity.RoleAdmin) && !directorSchoolUUIDPattern.MatchString(studentID)) {
 		return org.DirectorStudentMutationResult{}, ErrInvalidInput
 	}
-	if err := s.requireDirectorPermission(ctx, actor, schoolID, org.PermissionSchoolStudentsDeactivate); err != nil {
+	if err := s.requireSchoolStudentPermission(ctx, actor, schoolID, org.PermissionSchoolStudentsDeactivate); err != nil {
 		return org.DirectorStudentMutationResult{}, err
 	}
 	return s.repo.DirectorSetStudentActive(ctx, actor.ID, schoolID, studentID, active)
@@ -211,6 +212,28 @@ func (s *Service) DirectorOverviewAccess(
 		return ErrInvalidInput
 	}
 	return s.requireDirectorPermission(ctx, actor, schoolID, org.PermissionSchoolOverviewView)
+}
+
+// The platform manager may operate the same scoped student roster as a
+// delegated director. Keep all other director endpoints role-restricted.
+func (s *Service) requireSchoolStudentPermission(ctx context.Context, actor identity.User, schoolID, permission string) error {
+	if !actor.HasRole(identity.RoleAdmin) {
+		return s.requireDirectorPermission(ctx, actor, schoolID, permission)
+	}
+	if actor.Status != "active" || strings.TrimSpace(actor.ID) == "" {
+		return ErrForbidden
+	}
+	if !directorSchoolUUIDPattern.MatchString(schoolID) {
+		return ErrInvalidInput
+	}
+	school, err := s.repo.SchoolByID(ctx, accessOf(actor), schoolID)
+	if err != nil {
+		return err
+	}
+	if school.Status != org.SchoolStatusActive {
+		return ErrForbidden
+	}
+	return nil
 }
 
 func (s *Service) requireDirectorPermission(

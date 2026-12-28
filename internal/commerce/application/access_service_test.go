@@ -118,3 +118,11 @@ func TestSchoolSeatInvalidIDsRejectedBeforeRepository(t *testing.T) {
 		t.Errorf("authorization must run first: %v", err)
 	}
 }
+
+func (s schoolResolverStub) ActiveSchoolIDsForLicensedContent(ctx context.Context, userID, _, _ string) ([]string, error) {
+	return s.ActiveSchoolIDsForUser(ctx, userID)
+}
+
+func (s schoolResolverStub) IsActiveSchoolForCommerce(context.Context, string) (bool, error) {
+	return true, nil
+}

@@ -9,13 +9,13 @@ export function SupervisorTestsHeader() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h2 className="flex items-center gap-2 text-2xl font-black text-gray-900">
-            <ClipboardList className="text-indigo-600" /> {roleMode === 'teacher' ? 'اختباراتي وتكليفاتي الصفية' : roleMode === 'director' ? 'إدارة الاختبارات المدرسية المركزية' : 'بطاقات وإدارة الاختبارات الميدانية'}
+            <ClipboardList className="text-indigo-600" /> {roleMode === 'teacher' ? 'اختباراتي وتكليفاتي الصفية' : roleMode === 'director' ? 'متابعة الاختبارات والتكليفات' : 'بطاقات وإدارة الاختبارات الميدانية'}
           </h2>
           <p className="mt-1 text-sm text-gray-500">
             {roleMode === 'teacher'
               ? 'إدارة وتكليف ومتابعة الاختبارات والتدريبات الموجهة لفصولك المسندة · سهولة وبساطة العرض بدون تكدس.'
               : roleMode === 'director'
-              ? 'منظومة إدارة الاختبارات المدرسية المركزية والتشخيصية ومحاكيات الوزارة لكافة الفصول والمسارات التعليمية · سهولة وبساطة العرض بدون تكدس.'
+              ? 'راجع النتائج والتكليفات وحالة النشر. إنشاء اختبار أو تدريب جديد من النموذج الموحد بالأعلى.'
               : 'منظومة الفلترة المتقدمة للأداء حسب المسارات والمواد والمراحل والفصول · سهولة وبساطة العرض بدون تكدس.'}
           </p>
         </div>
@@ -46,7 +46,7 @@ export function SupervisorTestsHeader() {
 
 
 
-          <button
+          {roleMode !== 'director' && <button
             type="button"
             onClick={() => {
               setFeedback('');
@@ -56,7 +56,7 @@ export function SupervisorTestsHeader() {
             className="flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-2.5 text-xs sm:text-sm font-black text-white hover:bg-indigo-700 shadow-md transition-all hover:scale-102 cursor-pointer"
           >
             <Plus size={18} /> إنشاء اختبار جديد
-          </button>
+          </button>}
         </div>
       </div>
     </>

@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 	org "github.com/nasef6464/almeaago/internal/organizations/domain"
 )
@@ -22,6 +23,25 @@ func (r *Repository) UpsertMembership(
 		return org.SchoolMembership{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Serialize membership changes with the existing teacher assignment writer.
+	if write.Role == identity.RoleTeacher || write.Role == identity.RoleStudent {
+		var active bool
+		if err := tx.QueryRow(ctx, `SELECT status='active' FROM users WHERE id=$1::uuid FOR UPDATE`, write.UserID).Scan(&active); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return org.SchoolMembership{}, org.ErrNotFound
+			}
+			return org.SchoolMembership{}, err
+		}
+		if write.Status == org.MembershipStatusActive && !active {
+			return org.SchoolMembership{}, org.ErrConflict
+		}
+	}
+	if write.Role == identity.RoleStudent && write.Status == org.MembershipStatusActive {
+		if err := enforceSchoolCapacityTx(ctx, tx, schoolID, "student", write.UserID); err != nil {
+			return org.SchoolMembership{}, err
+		}
+	}
 
 	const query = "INSERT INTO school_memberships (school_id, user_id, role, status) " +
 		"SELECT s.id, u.id, $3, $4 " +
@@ -55,6 +75,13 @@ func (r *Repository) UpsertMembership(
 		return org.SchoolMembership{}, err
 	}
 	membership.Permissions = []string{}
+	if write.Role == identity.RoleTeacher && write.Status != org.MembershipStatusActive {
+		// Retain history but remove every actionable assignment in this school.
+		// Other schools and the teacher's account remain untouched.
+		if _, err := tx.Exec(ctx, `UPDATE teaching_assignments SET status='revoked',updated_at=now() WHERE school_id=$1::uuid AND teacher_id=$2::uuid AND status='active'`, schoolID, write.UserID); err != nil {
+			return org.SchoolMembership{}, err
+		}
+	}
 
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
 		ActorUserID:  actorUserID,

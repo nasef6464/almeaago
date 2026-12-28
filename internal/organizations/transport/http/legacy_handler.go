@@ -14,8 +14,9 @@ import (
 )
 
 type LegacyHandler struct {
-	service *orgapp.Service
-	auth    Authenticator
+	service              *orgapp.Service
+	auth                 Authenticator
+	adminStudentControls bool
 }
 
 func NewLegacy(service *orgapp.Service, auth Authenticator) http.Handler {

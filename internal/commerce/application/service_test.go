@@ -220,3 +220,25 @@ func TestUpsertCourseOfferAuthorizationAndValidation(t *testing.T) {
 		t.Fatalf("expected valid UpsertCourseOffer, got %+v err=%v", out, err)
 	}
 }
+
+func (s schoolsStub) ActiveSchoolIDsForLicensedContent(ctx context.Context, userID, _, _ string) ([]string, error) {
+	return s.ActiveSchoolIDsForUser(ctx, userID)
+}
+
+func (s schoolsStub) IsActiveSchoolForCommerce(context.Context, string) (bool, error) {
+	return true, nil
+}
+
+type inactiveSchoolGrantResolver struct{ schoolsStub }
+
+func (inactiveSchoolGrantResolver) IsActiveSchoolForCommerce(context.Context, string) (bool, error) {
+	return false, nil
+}
+func TestManualSchoolGrantRequiresActiveSchool(t *testing.T) {
+	r := &repoStub{product: commerce.Product{ID: "package", Status: commerce.ProductActive}}
+	s := NewService(r, catalogStub{}, taxonomyStub{}, inactiveSchoolGrantResolver{})
+	_, err := s.GrantManual(context.Background(), adminActor(), commerce.EntitlementGrant{SubjectType: commerce.SubjectSchool, SchoolID: "school", ProductID: "package", IdempotencyKey: "school-grant"})
+	if !errors.Is(err, commerce.ErrConflict) || r.lastGrant.SchoolID != "" {
+		t.Fatalf("archived school grant was accepted: %v", err)
+	}
+}

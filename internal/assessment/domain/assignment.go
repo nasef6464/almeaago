@@ -41,16 +41,25 @@ type AssignmentPage struct {
 	HasMore bool         `json:"hasMore"`
 }
 type LearnerAssignment struct {
-	AssignmentID      string     `json:"assignmentId"`
-	AssessmentID      string     `json:"assessmentId"`
-	AssessmentVersion int        `json:"assessmentVersion"`
-	Title             string     `json:"title"`
-	SchoolID          string     `json:"schoolId"`
-	OpensAt           *time.Time `json:"opensAt"`
-	ClosesAt          *time.Time `json:"closesAt"`
-	SupervisorMessage string     `json:"supervisorMessage"`
-	AttemptCount      int        `json:"attemptCount"`
-	MaxAttempts       int        `json:"maxAttempts"`
-	CanStart          bool       `json:"canStart"`
-	CanResume         bool       `json:"canResume"`
+	AssignmentID      string                   `json:"assignmentId"`
+	AssessmentID      string                   `json:"assessmentId"`
+	AssessmentVersion int                      `json:"assessmentVersion"`
+	Title             string                   `json:"title"`
+	SchoolID          string                   `json:"schoolId"`
+	OpensAt           *time.Time               `json:"opensAt"`
+	ClosesAt          *time.Time               `json:"closesAt"`
+	SupervisorMessage string                   `json:"supervisorMessage"`
+	AttemptCount      int                      `json:"attemptCount"`
+	MaxAttempts       int                      `json:"maxAttempts"`
+	CanStart          bool                     `json:"canStart"`
+	CanResume         bool                     `json:"canResume"`
+	LatestResult      *LearnerAssignmentResult `json:"latestResult,omitempty"`
+}
+
+// LearnerAssignmentResult is scoped to the exact assignment, not assessment title or ID.
+type LearnerAssignmentResult struct {
+	AttemptID         string    `json:"attemptId"`
+	Score             *float64  `json:"score,omitempty"`
+	FinalizedAt       time.Time `json:"finalizedAt"`
+	ShowResultsReport bool      `json:"showResultsReport"`
 }

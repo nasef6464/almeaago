@@ -41,7 +41,10 @@ export interface AssessmentItem {
   }>;
 }
 
+export type SchoolComposeIntent = { title: string; kind: "normal" | "drill"; skillId?: string; requestId: number };
+
 export interface SupervisorTestsManagerProps {
+  composeIntent?: SchoolComposeIntent;
   schoolId?: string;
   classes?: Array<{ id: string; name: string }>;
   students?: Array<{ id: string; name: string; className: string }>;
@@ -55,6 +58,7 @@ export interface SupervisorTestsManagerProps {
 export type SchoolPublishExam = Pick<AssessmentItem, 'id' | 'title' | 'revision' | 'subjectId'>;
 
 export type SupervisorTestsScope = {
+  composeIntent?: SchoolComposeIntent;
   schoolId?: string;
   classes: Array<{ id: string; name: string }>;
   students: Array<{ id: string; name: string; className: string }>;

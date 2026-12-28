@@ -65,6 +65,8 @@ export interface ReportingQuery{
   pathId?:string;
   subjectId?:string;
   skillId?:string;
+  assessmentId?:string;
+  studentId?:string;
   dateFrom?:string;
   dateTo?:string;
   studentLimit?:number;

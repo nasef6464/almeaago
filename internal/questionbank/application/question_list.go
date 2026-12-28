@@ -27,7 +27,7 @@ func (s *Service) prepareTeacherListScope(
 }
 
 func (s *Service) StaffList(ctx context.Context, actor identity.User, query question.ListQuery) (question.QuestionPage, error) {
-	if query.CollectionID != "" && !actor.HasRole(identity.RoleAdmin) {
+	if query.CollectionID != "" && !actor.HasRole(identity.RoleAdmin) && !query.TeacherPicker {
 		return question.QuestionPage{}, ErrForbidden
 	}
 	isSchoolStaff := actor.HasRole(identity.RoleSchoolAdmin) || actor.HasRole(identity.RoleSupervisor)
@@ -37,28 +37,14 @@ func (s *Service) StaffList(ctx context.Context, actor identity.User, query ques
 	if query.IncludeOptions && (query.TeacherPicker || (!actor.HasRole(identity.RoleAdmin) && (!actor.HasRole(identity.RoleTeacher) || query.PathID == "" || query.SubjectID == "" || query.OwnerSchoolID != ""))) {
 		return question.QuestionPage{}, ErrForbidden
 	}
-	if query.TeacherPicker && actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) && query.Limit > 50 {
+	if query.TeacherPicker && !actor.HasRole(identity.RoleAdmin) && query.Limit > 50 {
 		query.Limit = 50
 	}
 	if err := normalizeListQuery(&query); err != nil {
 		return question.QuestionPage{}, err
 	}
-	if query.TeacherPicker && actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) {
-		// Assessment picker: exact path+subject is mandatory, approval is
-		// forced server-side, and the page stays bounded for bandwidth.
-		if query.PathID == "" || query.SubjectID == "" || query.OwnerSchoolID != "" {
-			return question.QuestionPage{}, ErrForbidden
-		}
-		if err := s.requireAuthorScope(ctx, actor, query.PathID, query.SubjectID); err != nil {
-			return question.QuestionPage{}, err
-		}
-		query.WorkflowStatus = question.WorkflowApproved
-		query.TeacherPickerUserID = actor.ID
-		query.TeacherScopeUserID = ""
-		if query.Limit > 50 {
-			query.Limit = 50
-		}
-		return s.repo.List(ctx, query)
+	if query.TeacherPicker && !actor.HasRole(identity.RoleAdmin) {
+		return s.assessmentPicker(ctx, actor, query)
 	}
 	switch {
 	case actor.HasRole(identity.RoleAdmin):
@@ -84,6 +70,72 @@ func (s *Service) StaffList(ctx context.Context, actor identity.User, query ques
 			return question.QuestionPage{}, err
 		}
 		query.OptionViewerTeacherID, query.OptionViewerMayReview = actor.ID, mayReview
+	}
+	return s.repo.List(ctx, query)
+}
+
+type schoolAssessmentPickerAuthorizer interface {
+	CanPickSchoolAssessmentQuestions(context.Context, string, string, string, string, string) (bool, error)
+}
+
+func (s *Service) assessmentPicker(ctx context.Context, actor identity.User, query question.ListQuery) (question.QuestionPage, error) {
+	if query.PathID == "" || query.SubjectID == "" {
+		return question.QuestionPage{}, ErrForbidden
+	}
+	query.AssessmentPickerSurface = strings.TrimSpace(query.AssessmentPickerSurface)
+	if query.AssessmentPickerSurface == "" {
+		query.AssessmentPickerSurface = "tests"
+	}
+	switch query.AssessmentPickerSurface {
+	case "tests", "training", "mocks":
+	default:
+		return question.QuestionPage{}, ErrInvalidInput
+	}
+	if query.Page > 10000 {
+		return question.QuestionPage{}, ErrInvalidInput
+	}
+	query.WorkflowStatus = question.WorkflowApproved
+	query.AssessmentPickerVisibleOnly = true
+	query.TeacherScopeUserID = ""
+	if query.Limit > 50 {
+		query.Limit = 50
+	}
+	if query.OwnerSchoolID == "" {
+		// The existing personal/platform teacher picker is unchanged. Named
+		// banks are now supported but must be visible on the requested surface.
+		if !actor.HasRole(identity.RoleTeacher) {
+			return question.QuestionPage{}, ErrForbidden
+		}
+		if err := s.requireAuthorScope(ctx, actor, query.PathID, query.SubjectID); err != nil {
+			return question.QuestionPage{}, err
+		}
+		query.TeacherPickerUserID = actor.ID
+	} else {
+		authorizer, ok := s.repo.(schoolAssessmentPickerAuthorizer)
+		if !ok {
+			return question.QuestionPage{}, ErrForbidden
+		}
+		authorized := false
+		for _, role := range []identity.Role{identity.RoleSchoolAdmin, identity.RoleSupervisor, identity.RoleTeacher} {
+			if !actor.HasRole(role) {
+				continue
+			}
+			allowed, err := authorizer.CanPickSchoolAssessmentQuestions(ctx, actor.ID, query.OwnerSchoolID, query.PathID, query.SubjectID, string(role))
+			if err != nil {
+				return question.QuestionPage{}, err
+			}
+			if !allowed {
+				continue
+			}
+			authorized = true
+			if role == identity.RoleTeacher {
+				query.TeacherPickerUserID = actor.ID
+			}
+			break
+		}
+		if !authorized {
+			return question.QuestionPage{}, ErrForbidden
+		}
 	}
 	return s.repo.List(ctx, query)
 }
@@ -131,6 +183,7 @@ func normalizeListQuery(query *question.ListQuery) error {
 	query.ExamType = strings.TrimSpace(query.ExamType)
 	query.Source = strings.TrimSpace(query.Source)
 	query.OwnerSchoolID = strings.TrimSpace(query.OwnerSchoolID)
+	query.CollectionID = strings.TrimSpace(query.CollectionID)
 
 	if query.Page < 1 || query.Limit < 1 || query.Limit > 100 || len(query.Search) > 200 ||
 		len(query.Difficulty) > 64 || len(query.ExamType) > 64 || len(query.Source) > 64 ||

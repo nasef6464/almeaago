@@ -1209,3 +1209,45 @@ test('director overview class benchmark and interventions render live server dat
   await expect(interventionsRegion).toContainText('خط الأساس: 50% (4 شاهد)');
   await expect(interventionsRegion).not.toContainText('يحتاج دعم في الكمي والفيزياء');
 });
+
+test('director unified practice creator uses scoped named-bank and multiple skills without duplicate create controls',async({page})=>{
+  await mockDirector(page,['SCHOOL_CORE','SCHOOL_ASSESSMENTS','QUESTION_BANK']);
+  await page.route('**/api/v1/schools/context',route=>json(route,{contexts:[{
+    schoolId:'school-1',schoolName:'مدرسة المئة',role:'school_admin',permissions:[...permissions,'SCHOOL_ASSESSMENTS_MANAGE'],modules:['SCHOOL_CORE','SCHOOL_ASSESSMENTS','QUESTION_BANK'],source:'membership',
+  }]}));
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full',route=>json(route,{paths:[{id:'path-1',name:'مسار القدرات'}],subjects:[{id:'subject-1',pathId:'path-1',name:'رياضيات'}],skills:[
+    {id:'skill-1',subjectId:'subject-1',kind:'main',name:'الجبر',code:'A'},
+    {id:'skill-2',subjectId:'subject-1',kind:'sub',name:'الكسور',code:'B'},
+  ]}));
+  await page.route('**/api/v1/questions/collection-catalog?*',route=>json(route,{items:[{id:'bank-1',name:'الأكثر تكرارًا',subjectId:'subject-1',color:'red'}]}));
+  await page.route('**/api/school-access/director/schools/school-1/academic/available-questions?*',route=>json(route,{items:[{id:'legacy-1',questionCode:'MATH-LEGACY',text:'سؤال منشور',type:'mcq',currentVersion:1,imageUrl:'',imageAlt:''}],hasMore:false}));
+  const pickerRequests:URLSearchParams[]=[];
+  await page.route('**/api/v1/questions?*',route=>{
+    const q=new URL(route.request().url()).searchParams;
+    pickerRequests.push(q);
+    return json(route,{items:[{id:'filtered-1',questionCode:'MATH-FILTER',text:'سؤال مفلتر',type:'mcq',ownerType:'platform',currentVersion:1,imageUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aY2kAAAAASUVORK5CYII='}],hasMore:false,page:1});
+  });
+  let created:Record<string,unknown>|undefined;
+  await page.route('**/api/school-access/director/schools/school-1/academic/assessments',route=>{
+    if(route.request().method()==='POST'){created=route.request().postDataJSON() as Record<string,unknown>;return json(route,{assessment:{assessmentId:'training-1',title:created.title,targetScope:'class'}},201)}
+    return json(route,{assessments:created?[{id:'training-1',title:created.title,isPublished:true,targetGroupIds:['class-1']}]:[],classes:[{classId:'class-1',className:'الأول أ'}]});
+  });
+  await page.goto('/school-director-dashboard');
+  await openDirectorSection(page,'اختبارات المدرسة');
+  await expect(page.getByRole('button',{name:'إنشاء اختبار جديد',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'إنشاء اختبار',exact:true}).click();
+  await page.getByRole('button',{name:'تدريب',exact:true}).click();
+  await page.getByLabel('عنوان الاختبار المدرسي').fill('تدريب مهارات');
+  await page.getByLabel('مسار الاختبار المدرسي').selectOption('path-1');
+  await page.getByLabel('مادة الاختبار المدرسي').selectOption('subject-1');
+  await page.getByLabel('اختيار السؤال MATH-LEGACY').check();
+  await page.getByLabel('بنك أسئلة الاختبار المدرسي').selectOption('bank-1');
+  await page.getByLabel('مهارة الجبر').check();
+  await page.getByLabel('مهارة الكسور').check();
+  await expect.poll(()=>pickerRequests.some(q=>q.get('schoolId')==='school-1'&&q.get('surface')==='training'&&q.get('collectionId')==='bank-1'&&q.getAll('skillId').length===2)).toBe(true);
+  await page.getByLabel('اختيار السؤال MATH-FILTER').check();
+  await expect(page.getByAltText('صورة MATH-FILTER')).toBeVisible();
+  await page.getByLabel('توقيت تصحيح التدريب').selectOption('after_answer');
+  await page.getByRole('button',{name:'إنشاء ونشر للطلاب المستهدفين'}).click();
+  await expect.poll(()=>created).toMatchObject({normalMode:'practice',practiceFeedbackMode:'after_answer',questionIds:['legacy-1','filtered-1'],classId:'class-1'});
+});

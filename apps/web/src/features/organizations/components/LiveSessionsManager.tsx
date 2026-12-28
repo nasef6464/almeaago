@@ -28,7 +28,7 @@ export function LiveSessionsManager({ schoolId }: { schoolId: string }) {
     classroomClient.teacherSessions(schoolId, controller.signal)
       .then(response => {
         if (controller.signal.aborted) return;
-        setResult({ schoolId, sessions: response.sessions.filter(s => s.schoolId === schoolId), error: '' });
+        setResult({ schoolId, sessions: response.sessions.filter(s => s.schoolId === schoolId && s.status!=='ended' && s.status!=='archived'), error: '' });
       })
       .catch(error => {
         if (controller.signal.aborted) return;
@@ -45,10 +45,9 @@ export function LiveSessionsManager({ schoolId }: { schoolId: string }) {
     sessionStatuses[session.status]?.label || '',
   ].some(value => value.toLowerCase().includes(query))) || [];
 
-  const copyMeetingLink = (url: string) => {
-    navigator.clipboard.writeText(url);
-    setCopyFeedback('✅ تم نسخ رابط الحصة المباشرة إلى الحافظة!');
-    setTimeout(() => setCopyFeedback(''), 3000);
+  const copyMeetingLink = async (url: string) => {
+    try{await navigator.clipboard.writeText(new URL(url,window.location.origin).toString());setCopyFeedback('✅ تم نسخ رابط دخول الطالب إلى الحافظة.');}
+    catch{setCopyFeedback('تعذر نسخ رابط الحصة.');}
   };
 
   return (
@@ -116,20 +115,20 @@ export function LiveSessionsManager({ schoolId }: { schoolId: string }) {
                     <span>{session.day || 'اليوم غير محدد'}{session.period == null ? '' : ` • الحصة ${session.period}`}</span>
                   </div>
                 </div>
-                <div className="mt-5 flex gap-2 border-t border-gray-100 pt-3">
+                {session.status==='live'&&<div className="mt-5 flex gap-2 border-t border-gray-100 pt-3">
                   <a
-                    href={sessionUrl}
+                    href={sessionUrl+"/projector"}
                     target="_blank"
                     rel="noreferrer"
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2 text-xs font-black text-white shadow-xs hover:bg-indigo-700"
                   >
                     <ExternalLink size={13} />
-                    دخول الحصة
+                    فتح شاشة المتابعة الآمنة
                   </a>
                   <button type="button" onClick={() => copyMeetingLink(sessionUrl)} className="rounded-xl border border-gray-200 p-2 text-gray-600 hover:bg-gray-100" aria-label="نسخ الرابط" title="نسخ الرابط">
                     <Copy size={14} />
                   </button>
-                </div>
+                </div>}
               </article>
             );
           })}

@@ -37,7 +37,7 @@ func TestListSummaryCardFields(t *testing.T) {
 		"users", "paths", "subjects", "schools", "classes", "questions",
 		"assessments", "assessment_versions", "assessment_version_questions",
 		"assessment_assignments", "assessment_assignment_classes",
-		"assessment_learning_placements",
+		"assessment_learning_placements", "school_memberships", "school_supervisor_scopes",
 	} {
 		if _, err := db.Exec(ctx, "CREATE TEMP TABLE "+table+" (LIKE public."+table+" INCLUDING ALL)"); err != nil {
 			t.Fatal(err)
@@ -117,4 +117,28 @@ func TestListSummaryCardFields(t *testing.T) {
 	if !item.IsVisible || item.PlacementCount != 1 {
 		t.Fatalf("visibility/placement count must reflect published version only: visible=%v placements=%d", item.IsVisible, item.PlacementCount)
 	}
+	for _, tc := range []struct {
+		class string
+		count int
+	}{{classID, 1}, {foreignCls, 0}, {closedCls, 0}} {
+		filtered, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 25, OwnerSchoolID: schoolID, ClassID: tc.class})
+		if err != nil || len(filtered.Items) != tc.count {
+			t.Fatalf("exact class filter count=%d: %v %+v", tc.count, err, filtered)
+		}
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,'supervisor','active')`, schoolID, authorID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO school_supervisor_scopes(school_id,supervisor_user_id,scope_type,class_id,status) VALUES($1::uuid,$2::uuid,'class',$3::uuid,'active')`, schoolID, authorID, closedCls); err != nil {
+		t.Fatal(err)
+	}
+	scoped, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 25, OwnerSchoolID: schoolID, ClassID: classID, SupervisorScopeUserID: authorID})
+	if err != nil || len(scoped.Items) != 0 {
+		t.Fatalf("supervisor class filter must not return outside delegation: %v %+v", err, scoped)
+	}
+	scoped, err = repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 25, OwnerSchoolID: schoolID, SupervisorScopeUserID: authorID})
+	if err != nil || len(scoped.Items) != 1 || len(scoped.Items[0].TargetClassNames) != 0 {
+		t.Fatalf("school exam catalog must not expose outside class names: %v %+v", err, scoped)
+	}
+
 }

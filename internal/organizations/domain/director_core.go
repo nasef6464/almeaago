@@ -11,9 +11,10 @@ type DirectorStudent struct {
 }
 
 type DirectorStudentQuery struct {
-	Page   int
-	Limit  int
-	Search string
+	Page    int
+	Limit   int
+	Search  string
+	ClassID string
 }
 
 type DirectorStudentPage struct {
@@ -24,10 +25,11 @@ type DirectorStudentPage struct {
 }
 
 type DirectorStudentCreate struct {
-	Name     string
-	Email    string
-	Password string
-	ClassID  string
+	DelegatedSupervisor bool `json:"-"`
+	Name                string
+	Email               string
+	Password            string
+	ClassID             string
 }
 
 type DirectorStudentBasicPatch struct {

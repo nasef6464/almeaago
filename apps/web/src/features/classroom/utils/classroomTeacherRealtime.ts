@@ -29,9 +29,9 @@ export interface StreamEventEnvelope {
  * to a full six-request refresh.
  */
 export const STREAM_EVENT_PATHS: Readonly<Record<string, readonly ClassroomRefreshPath[]>> = {
-  // Response counts live in the aggregate; presentation carries the active
-  // question and its embedded aggregate, so only those two paths refresh.
-  'response.updated': ['aggregate', 'presentation'],
+  // An answer changes counts only. Merge the compact aggregate into the
+  // existing presentation; reloading pinned question text is redundant.
+  'response.updated': ['aggregate'],
   'whiteboard.updated': ['whiteboard'],
   'poll.opened': ['poll'],
   'poll.updated': ['poll'],
@@ -153,7 +153,7 @@ export interface RefreshSchedulerOptions {
  * Per-path debounce + single-flight scheduler for realtime refreshes.
  *
  * - Events are coalesced into one 280ms window per path (40 response.updated
- *   messages produce one aggregate + one presentation request).
+ *   messages produce one aggregate request).
  * - A path never runs twice concurrently. Events that arrive while it runs set
  *   at most one trailing run, which is debounced again after the current run.
  * - dispose() clears every timer and aborts the in-flight fetch signal.

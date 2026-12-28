@@ -275,6 +275,9 @@ type orgStub struct {
 	roster        []string
 }
 
+func (o *orgStub) HasSchoolPermission(context.Context, string, string, string) (bool, error) {
+	return o.staffOK, nil
+}
 func (o *orgStub) SmartClassroomModuleEnabled(context.Context, string) (bool, error) {
 	return o.moduleEnabled, nil
 }
@@ -298,10 +301,10 @@ type questionStub struct {
 	rows []question.ClassroomQuestion
 }
 
-func (q *questionStub) List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error) {
+func (q *questionStub) List(context.Context, string, string, int, int, question.ClassroomScope) (question.ClassroomQuestionPage, error) {
 	return question.ClassroomQuestionPage{Items: []question.ClassroomQuestionSummary{}, Page: 1, Limit: 30}, nil
 }
-func (q *questionStub) Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error) {
+func (q *questionStub) Resolve(context.Context, []string, string, question.ClassroomScope) ([]question.ClassroomQuestion, error) {
 	return q.rows, nil
 }
 func (q *questionStub) ResolveOne(_ context.Context, questionID string, version int) (question.ClassroomQuestion, error) {
@@ -475,7 +478,7 @@ func TestStudentStateHidesAnswerUntilReveal(t *testing.T) {
 	}
 	service := NewService(
 		repo,
-		&orgStub{moduleEnabled: true},
+		&orgStub{moduleEnabled: true, studentOK: true},
 		&questionStub{rows: []question.ClassroomQuestion{classroomQuestion()}},
 		nil,
 		"test-secret",
@@ -512,14 +515,14 @@ func TestStudentStateHidesAnswerUntilReveal(t *testing.T) {
 func TestAnswerUsesPinnedServerOwnedCorrectKey(t *testing.T) {
 	repo := &repoStub{
 		session:     liveSession(),
-		participant: realtime.Participant{SessionID: "session-1", StudentID: "student-1"},
+		participant: realtime.Participant{SessionID: "session-1", StudentID: "student-1", JoinedAt: timePtr(time.Now())},
 		pinned: []realtime.PinnedQuestion{{
 			Ordinal: 0, BatchID: "batch-1", QuestionID: "question-1", QuestionVersion: 3,
 		}},
 	}
 	service := NewService(
 		repo,
-		&orgStub{moduleEnabled: true},
+		&orgStub{moduleEnabled: true, studentOK: true},
 		&questionStub{rows: []question.ClassroomQuestion{classroomQuestion()}},
 		nil,
 		"test-secret",
@@ -846,4 +849,48 @@ func TestWhiteboardPollHandRaiseRemedialAndXAPI(t *testing.T) {
 	if _, err = service.XAPIStatements(context.Background(), teacher(), "session-1"); err != nil {
 		t.Fatalf("teacher XAPIStatements failed: %v", err)
 	}
+}
+
+func TestCreateAllowsClassBeforeQuestionsAreSelected(t *testing.T) {
+	repo := &repoStub{}
+	svc := NewService(repo, &orgStub{moduleEnabled: true, scopeOK: true, teacherOK: true},
+		&questionStub{rows: []question.ClassroomQuestion{classroomQuestion()}}, nil, "test-secret")
+	out, err := svc.Create(context.Background(), teacher(), CreateInput{
+		SchoolID: "school-1", ClassID: "class-1", SubjectID: "subject-1",
+		PublishedMode: realtime.PublishedBatch,
+	})
+	if err != nil || out.PIN == "" || len(repo.createRecord.Questions) != 0 {
+		t.Fatalf("attendance-first class should create a PIN without importing questions: %v %+v", err, repo.createRecord.Questions)
+	}
+}
+
+func (r *repoStub) ProjectorProgress(context.Context, string) ([]realtime.ProjectorProgressRow, error) {
+	return []realtime.ProjectorProgressRow{}, nil
+}
+
+func (r *repoStub) PeriodReport(context.Context, realtime.PeriodReportFilter) (realtime.PeriodReport, error) {
+	return realtime.PeriodReport{}, nil
+}
+
+func TestJoinedStudentLosesLiveAccessAfterMembershipRevocationButCanSeeEndedState(t *testing.T) {
+	repo := &repoStub{session: liveSession(), participant: realtime.Participant{StudentID: "student-1", JoinedAt: timePtr(time.Now())}}
+	org := &orgStub{moduleEnabled: true, studentOK: false}
+	svc := NewService(repo, org, &questionStub{rows: []question.ClassroomQuestion{classroomQuestion()}}, nil, "test-secret")
+	if _, err := svc.StudentState(context.Background(), student(), "session-1"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("revoked student could read live question: %v", err)
+	}
+	if _, err := svc.Answer(context.Background(), student(), "session-1", 0, 1); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("revoked student could answer: %v", err)
+	}
+	repo.session.Status = realtime.SessionEnded
+	if _, ended, err := svc.Join(context.Background(), student(), "session-1"); err != nil || ended.Status != realtime.SessionEnded {
+		t.Fatalf("historical participant cannot see ended state: %v", err)
+	}
+	if state, err := svc.StudentState(context.Background(), student(), "session-1"); err != nil || state.Status != realtime.SessionEnded || len(state.Questions) != 0 {
+		t.Fatalf("ended state: %#v %v", state, err)
+	}
+}
+
+func (r *repoStub) StaffSessionHistory(context.Context, realtime.SessionHistoryFilter) (realtime.SessionHistoryPage, error) {
+	return realtime.SessionHistoryPage{}, nil
 }

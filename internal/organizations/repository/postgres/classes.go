@@ -177,6 +177,11 @@ func (r *Repository) CreateClass(
 		return org.Class{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if write.Status == org.ClassStatusActive {
+		if err := enforceSchoolCapacityTx(ctx, tx, schoolID, "class", ""); err != nil {
+			return org.Class{}, err
+		}
+	}
 
 	class, err := scanClass(tx.QueryRow(ctx, `
 		INSERT INTO classes (
@@ -247,6 +252,21 @@ func (r *Repository) UpdateClass(
 		return org.Class{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if patch.Status != nil && *patch.Status == org.ClassStatusActive {
+		var active bool
+		if err := tx.QueryRow(ctx, `SELECT status='active' FROM schools WHERE id=$1::uuid FOR SHARE`, schoolID).Scan(&active); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return org.Class{}, org.ErrNotFound
+			}
+			return org.Class{}, err
+		}
+		if !active {
+			return org.Class{}, org.ErrConflict
+		}
+		if err := enforceSchoolCapacityTx(ctx, tx, schoolID, "class", classID); err != nil {
+			return org.Class{}, err
+		}
+	}
 
 	set := make([]string, 0, 4)
 	args := []any{schoolID, classID}

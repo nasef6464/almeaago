@@ -3,6 +3,12 @@ import { useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { classroomClient } from '../api/classroom-client';
 import type { ClassroomLivePoll, ClassroomStudentState, WhiteboardElement, WhiteboardTheme } from '../api/classroom-types';
+import {
+  StudentRefreshScheduler, studentRefreshPaths, studentSafetyPaths, studentSupplementalPaths,
+  studentPollCount, isStudentStreamSnapshot, type StudentRefreshPath,
+} from '../utils/classroomStudentRealtime';
+import { ReconnectBackoff } from '../utils/classroomTeacherRealtime';
+import { currentStateToken, validUnchangedCurrent, refreshStudentClock } from '../utils/classroomStudentCurrent';
 import { xapi } from '../api/classroom-xapi';
 
 type StudentTab = 'questions' | 'whiteboard' | 'step_solver';
@@ -27,85 +33,123 @@ export function useStudentSession() {
   const socketRef = useRef<WebSocket | null>(null);
   const activeSessionRef = useRef(sessionId);
   activeSessionRef.current = sessionId;
-  const readVersionRef = useRef(0);
+  const readControllers = useRef(new Map<StudentRefreshPath, AbortController>());
+  const terminalRef = useRef(false);
+  const stateTokenRef = useRef('');
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const activePollRef = useRef(activePoll);
+  activePollRef.current = activePoll;
+  const cancelReads = useCallback(() => {
+    for (const controller of readControllers.current.values()) controller.abort();
+    readControllers.current.clear();
+    stateTokenRef.current = '';
+  }, []);
   const joinVersionRef = useRef(0);
   const [joinedSessionId, setJoinedSessionId] = useState('');
   const [loadedSessionId, setLoadedSessionId] = useState('');
   const visibleState =
     joinedSessionId === sessionId && state?.sessionId === sessionId ? state : null;
 
-  // Load latest student state + live classroom tools
-  const refresh = useCallback(async () => {
-    if (!sessionId || activeSessionRef.current !== sessionId) return;
-    const version = ++readVersionRef.current;
-    const readSessionWhiteboard = () => {
-      try {
-        const wbRaw = sessionStorage.getItem(`almeaa:whiteboard:${sessionId}`);
-        if (wbRaw) {
-          const parsed = JSON.parse(wbRaw);
-          if (parsed.elements) setWhiteboardElements(parsed.elements);
-          if (parsed.theme) setWhiteboardTheme(parsed.theme);
-        }
-      } catch {}
-    };
+  // Every endpoint owns its own cancellation/version; a whiteboard event
+  // cannot invalidate a question read or a confirmed answer.
+  const refreshPath = useCallback(async (path: StudentRefreshPath, parentSignal?: AbortSignal) => {
+    if (!sessionId || activeSessionRef.current !== sessionId || parentSignal?.aborted ||
+        (path !== 'current' && terminalRef.current)) return;
+    if (path === 'whiteboard' && activeTabRef.current !== 'whiteboard') return;
+    readControllers.current.get(path)?.abort();
+    const controller = new AbortController();
+    readControllers.current.set(path, controller);
+    const abort = () => controller.abort();
+    parentSignal?.addEventListener('abort', abort, { once: true });
+    const current = () => activeSessionRef.current === sessionId && !controller.signal.aborted &&
+      readControllers.current.get(path) === controller && (path === 'current' || !terminalRef.current);
     try {
-      const out = await classroomClient.current(sessionId);
-      if (activeSessionRef.current !== sessionId || version !== readVersionRef.current) return;
-      if (out.state.sessionId !== sessionId) throw new Error('تعذر التحقق من جلسة الحصة');
-      setState(out.state);
-      setError('');
-
-      void classroomClient
-        .getWhiteboard(sessionId)
-        .then((wbRes) => {
-          if (activeSessionRef.current !== sessionId || version !== readVersionRef.current) return;
-          if (wbRes?.whiteboard) {
-            setWhiteboardElements((wbRes.whiteboard.elements || []) as WhiteboardElement[]);
-            setWhiteboardTheme(wbRes.whiteboard.theme || 'math_grid');
+      switch (path) {
+        case 'current': {
+          const prior = stateTokenRef.current;
+          const out = await classroomClient.current(sessionId, controller.signal, prior);
+          if (!current()) return;
+          if (out.unchanged) {
+            if (!validUnchangedCurrent(out, prior) || stateTokenRef.current !== prior)
+              throw new Error('تعذر التحقق من تحديث الحصة');
+            setState(previous => refreshStudentClock(previous, sessionId, out.serverNow));
+            setError('');
+            break;
+          }
+          if (out.state.sessionId !== sessionId) throw new Error('تعذر التحقق من جلسة الحصة');
+          stateTokenRef.current = currentStateToken(out.stateToken);
+          setState(out.state);
+          setError('');
+          const ended = out.state.status === 'ended' || out.state.status === 'archived';
+          terminalRef.current = ended;
+          if (ended) {
+            for (const [other, pending] of readControllers.current) if (other !== 'current') pending.abort();
+            setActivePoll(null);
+            setHandRaised(false);
+          }
+          break;
+        }
+        case 'whiteboard': {
+          const out = await classroomClient.getWhiteboard(sessionId, controller.signal);
+          if (!current()) return;
+          if (out?.whiteboard) {
+            setWhiteboardElements((out.whiteboard.elements || []) as WhiteboardElement[]);
+            setWhiteboardTheme(out.whiteboard.theme || 'math_grid');
           } else {
-            readSessionWhiteboard();
+            try {
+              const saved = sessionStorage.getItem(`almeaa:whiteboard:${sessionId}`);
+              if (saved) {
+                const parsed = JSON.parse(saved);
+                if (parsed.elements) setWhiteboardElements(parsed.elements);
+                if (parsed.theme) setWhiteboardTheme(parsed.theme);
+              }
+            } catch {}
           }
-        })
-        .catch(() => {
-          if (activeSessionRef.current === sessionId && version === readVersionRef.current) {
-            readSessionWhiteboard();
-          }
-        });
-
-      void classroomClient
-        .activePoll(sessionId)
-        .then((pollRes) => {
-          if (
-            activeSessionRef.current === sessionId &&
-            version === readVersionRef.current &&
-            pollRes
-          ) {
-            setActivePoll(pollRes.poll);
-          }
-        })
-        .catch(() => {});
-
-      void classroomClient
-        .handRaises(sessionId)
-        .then((handRes) => {
-          if (
-            activeSessionRef.current === sessionId &&
-            version === readVersionRef.current &&
-            handRes
-          ) {
-            setHandRaised(Boolean(handRes.myHandRaised));
-          }
-        })
-        .catch(() => {});
+          break;
+        }
+        case 'poll': {
+          const out = await classroomClient.activePoll(sessionId, controller.signal);
+          if (current() && out) setActivePoll(out.poll);
+          break;
+        }
+        case 'hands': {
+          const out = await classroomClient.handRaises(sessionId, controller.signal);
+          if (current() && out) setHandRaised(Boolean(out.myHandRaised));
+          break;
+        }
+      }
+      return current();
     } catch (e) {
-      if (activeSessionRef.current !== sessionId || version !== readVersionRef.current) return;
-      setState(null);
-      setError(e instanceof Error ? e.message : 'تعذر تحميل حالة الحصة');
+      if (!current()) return;
+      if (path === 'current') {
+        stateTokenRef.current = '';
+        setState(null);
+        setError(e instanceof Error ? e.message : 'تعذر تحميل حالة الحصة');
+      } else if (path === 'whiteboard') {
+        try {
+          const saved = sessionStorage.getItem(`almeaa:whiteboard:${sessionId}`);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed.elements) setWhiteboardElements(parsed.elements);
+            if (parsed.theme) setWhiteboardTheme(parsed.theme);
+          }
+        } catch {}
+      }
     } finally {
-      if (activeSessionRef.current === sessionId && version === readVersionRef.current)
-        setBusy(false);
+      parentSignal?.removeEventListener('abort', abort);
+      if (readControllers.current.get(path) === controller) {
+        readControllers.current.delete(path);
+        if (path === 'current' && !controller.signal.aborted && activeSessionRef.current === sessionId) setBusy(false);
+      }
     }
   }, [sessionId]);
+
+  const refresh = useCallback(async () => {
+    if (!await refreshPath('current')) return;
+    if (activeSessionRef.current !== sessionId || terminalRef.current) return;
+    await Promise.all(studentSupplementalPaths(activeTabRef.current === 'whiteboard').map(path => refreshPath(path)));
+  }, [sessionId, refreshPath]);
 
   const enter = useCallback(async () => {
     if (!sessionId || !user?.roles.includes('student')) return;
@@ -115,12 +159,12 @@ export function useStudentSession() {
     try {
       const csrf = await getCsrfToken();
       if (activeSessionRef.current !== sessionId || version !== joinVersionRef.current) return;
-      await classroomClient.join(sessionId, csrf);
+      const joined=await classroomClient.join(sessionId, csrf);
       if (activeSessionRef.current !== sessionId || version !== joinVersionRef.current) return;
       setJoinedSessionId(sessionId);
       await refresh();
 
-      xapi.recordJoin(sessionId, user.id, user.name || 'طالب', 'dashboard');
+      if(joined.session.status==='live')xapi.recordJoin(sessionId, user.id, user.name || 'طالب', 'dashboard');
     } catch (e) {
       if (activeSessionRef.current !== sessionId || version !== joinVersionRef.current) return;
       setJoinedSessionId('');
@@ -135,7 +179,8 @@ export function useStudentSession() {
   }, [sessionId, user, getCsrfToken, refresh]);
 
   useEffect(() => {
-    readVersionRef.current++;
+    cancelReads();
+    terminalRef.current = false;
     joinVersionRef.current++;
     setState(null);
     setJoinedSessionId('');
@@ -152,10 +197,10 @@ export function useStudentSession() {
     if (loading || !user?.roles.includes('student') || !sessionId) return;
     void enter();
     return () => {
-      readVersionRef.current++;
+      cancelReads();
       joinVersionRef.current++;
     };
-  }, [loading, user, sessionId, enter]);
+  }, [loading, user, sessionId, enter, cancelReads]);
 
   const retry = () => {
     if (joinedSessionId === sessionId) {
@@ -166,43 +211,89 @@ export function useStudentSession() {
     }
   };
 
+  // Load the full board only when the learner chooses that view.
+  useEffect(() => {
+    if (activeTab !== 'whiteboard' || joinedSessionId !== sessionId || visibleState?.status !== 'live') return;
+    void refreshPath('whiteboard');
+  }, [activeTab, joinedSessionId, sessionId, visibleState?.status, refreshPath]);
+
   useEffect(() => {
     socketRef.current?.close();
     socketRef.current = null;
     if (!sessionId || !user || !visibleState || visibleState.status !== 'live') return;
     let stopped = false;
     let retryTimer: number | undefined;
-
+    let streamReady = false;
+    let ticks = 0;
+    const backoff = new ReconnectBackoff();
+    const engine = new StudentRefreshScheduler(async (path, signal) => { await refreshPath(path, signal); }, {
+      setTimeout: (handler, ms) => window.setTimeout(handler, ms),
+      clearTimeout: handle => window.clearTimeout(handle as number),
+    });
+    const reconnect = () => {
+      if (stopped || retryTimer !== undefined) return;
+      retryTimer = window.setTimeout(() => { retryTimer = undefined; connect(); }, backoff.next());
+    };
     const connect = () => {
       if (stopped) return;
       try {
         const ws = classroomClient.websocket(sessionId);
         socketRef.current = ws;
-        ws.onopen = () => {
-          setConnected(true);
-          void refresh();
+        ws.onmessage = event => {
+          if (stopped || terminalRef.current) return;
+          if (isStudentStreamSnapshot(event.data)) {
+            // An HTTP upgrade alone is not successful fanout: Redis may fail
+            // immediately afterwards. Reset backoff only after a real snapshot.
+            if (!streamReady) {
+              streamReady = true;
+              setConnected(true);
+              backoff.reset();
+              // Resync once on a successful subscription to cover any events
+              // between the initial GET and subscription, or a disconnected gap.
+              engine.schedule(['current', ...studentSupplementalPaths(activeTabRef.current === 'whiteboard')]);
+            }
+            return;
+          }
+          const pollCount = studentPollCount(event.data);
+          if (pollCount) {
+            if (activePollRef.current?.id === pollCount.pollId) {
+              setActivePoll(previous => previous?.id === pollCount.pollId
+                ? { ...previous, totalVotes: Math.max(previous.totalVotes ?? 0, pollCount.totalVotes) }
+                : previous);
+            } else {
+              // A missed open event is repaired by one debounced poll fetch.
+              engine.schedule(['poll']);
+            }
+          }
+          engine.schedule(studentRefreshPaths(event.data, user.id, activeTabRef.current === 'whiteboard'));
         };
-        ws.onmessage = () => void refresh();
         ws.onclose = () => {
+          if (stopped) return;
+          streamReady = false;
           setConnected(false);
-          if (!stopped) retryTimer = window.setTimeout(connect, 1500);
+          reconnect();
         };
-        ws.onerror = () => ws.close();
+        ws.onerror = () => { try { ws.close(); } catch { reconnect(); } };
       } catch {
         setConnected(false);
-        retryTimer = window.setTimeout(connect, 2000);
+        reconnect();
       }
     };
     connect();
-    const poll = window.setInterval(() => void refresh(), 5000);
+    const poll = window.setInterval(() => {
+      if (stopped || terminalRef.current) return;
+      engine.schedule(studentSafetyPaths(streamReady && socketRef.current?.readyState === WebSocket.OPEN, ++ticks, activeTabRef.current === 'whiteboard'));
+    }, 5000);
     return () => {
       stopped = true;
-      if (retryTimer) window.clearTimeout(retryTimer);
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       window.clearInterval(poll);
+      engine.dispose();
       socketRef.current?.close();
+      socketRef.current = null;
       setConnected(false);
     };
-  }, [sessionId, user, visibleState?.status, refresh]);
+  }, [sessionId, user, visibleState?.status, refreshPath]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setTick((x) => x + 1), 1000);
@@ -257,8 +348,23 @@ export function useStudentSession() {
     try {
       const csrf = await getCsrfToken();
       if (activeSessionRef.current !== scope) return;
-      await classroomClient.answer(scope, ordinal, index, csrf);
-      if (activeSessionRef.current === scope) await refresh();
+      // A write may succeed even if its response is lost. Force the next
+      // current read to establish fresh server truth; cancel any pre-write read.
+      stateTokenRef.current = '';
+      readControllers.current.get('current')?.abort();
+      const out = await classroomClient.answer(scope, ordinal, index, csrf);
+      if (activeSessionRef.current === scope && !terminalRef.current) {
+        // Only the confirmed server response may select an option; grades and
+        // reveal state still arrive from the server's current projection.
+        setState(previous => previous?.sessionId === scope && previous.status === 'live'
+          ? { ...previous, questions: previous.questions.map(item =>
+              item.ordinal === out.response.questionOrdinal && item.questionId === question.questionId &&
+              item.questionVersion === question.questionVersion
+                ? { ...item, selectedOptionIndex: out.response.selectedOptionIndex }
+                : item) }
+          : previous);
+        await refreshPath('current');
+      }
 
       xapi.recordAnswer(scope, user?.id || 'student', user?.name || 'طالب', ordinal, index);
     } catch (e) {
@@ -279,10 +385,10 @@ export function useStudentSession() {
       if (activeSessionRef.current !== scope) return;
       if (handRaised) {
         await classroomClient.lowerHand(scope, csrf);
-        if (activeSessionRef.current === scope) setHandRaised(false);
+        if (activeSessionRef.current === scope && !terminalRef.current) { readControllers.current.get('hands')?.abort(); setHandRaised(false); }
       } else {
         await classroomClient.raiseHand(scope, csrf);
-        if (activeSessionRef.current === scope) setHandRaised(true);
+        if (activeSessionRef.current === scope && !terminalRef.current) { readControllers.current.get('hands')?.abort(); setHandRaised(true); }
       }
     } catch (e) {
       if (activeSessionRef.current === scope) {
@@ -302,7 +408,12 @@ export function useStudentSession() {
       const csrf = await getCsrfToken();
       if (activeSessionRef.current !== scope) return;
       const out = await classroomClient.votePoll(scope, activePoll.id, optionIndex, csrf);
-      if (activeSessionRef.current === scope) setActivePoll(out.poll);
+      if (activeSessionRef.current === scope && !terminalRef.current) {
+        readControllers.current.get('poll')?.abort();
+        setActivePoll(previous => previous?.id === out.poll.id
+          ? { ...out.poll, totalVotes: Math.max(previous.totalVotes ?? 0, out.poll.totalVotes ?? 0) }
+          : out.poll);
+      }
     } catch (e) {
       if (activeSessionRef.current === scope) {
         setError(e instanceof Error ? e.message : 'تعذر تسجيل صوتك');

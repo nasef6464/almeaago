@@ -18,6 +18,8 @@ type Query struct {
 	PathID       string
 	SubjectID    string
 	SkillID      string
+	AssessmentID string
+	StudentID    string
 	FromAt       *time.Time
 	ToAt         *time.Time
 	StudentLimit int

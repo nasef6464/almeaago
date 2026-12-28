@@ -8,3 +8,5 @@ type AdminAccountScopeCommand = identity.AdminAccountScopeCommand
 type AdminAccountScopeSnapshot = identity.AdminAccountScopeSnapshot
 
 var ErrScopeNotFound = identity.ErrScopeNotFound
+
+var ErrSchoolCapacity = identity.ErrSchoolCapacity

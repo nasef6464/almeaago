@@ -135,13 +135,13 @@ func (r *ReportRepository) resolveSupervisorScope(
 		WHERE ss.supervisor_user_id = $1::uuid
 		  AND ss.school_id = $2::uuid
 		  AND ss.status = 'active'
-		  AND NOT EXISTS (
+		  AND EXISTS (
 			SELECT 1
 			FROM school_memberships sm
 			WHERE sm.school_id = ss.school_id
 			  AND sm.user_id = ss.supervisor_user_id
 			  AND sm.role = 'supervisor'
-			  AND sm.status <> 'active'
+			  AND sm.status = 'active'
 		  )
 	`, actor.ID, query.SchoolID).Scan(&hasSchoolScope, &allowedClassIDs)
 	if err != nil {

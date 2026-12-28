@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
@@ -9,21 +10,38 @@ import (
 	orgpg "github.com/nasef6464/almeaago/internal/organizations/repository/postgres"
 )
 
-const activeTeacherSchoolSubject = `
+// Exact current class/subject authority is independent from the entitlement
+// to make a new delivery. Closing an existing test does not consume a license.
+func activeTeacherSchoolSubjectScopeSQL(actorExpr, schoolExpr, subjectExpr, pathExpr string) string {
+	return fmt.Sprintf(`
  FROM teaching_assignments ta
  JOIN schools s ON s.id=ta.school_id AND s.status='active'
  JOIN classes c ON c.id=ta.class_id AND c.school_id=s.id AND c.status='active'
- JOIN subjects sub ON sub.id=ta.subject_id AND sub.path_id=$4::uuid AND sub.status='active'
+ JOIN subjects sub ON sub.id=ta.subject_id AND sub.path_id=%[4]s AND sub.status='active'
  JOIN paths p ON p.id=sub.path_id AND p.status='active'
  JOIN school_memberships sm ON sm.school_id=s.id AND sm.user_id=ta.teacher_id AND sm.role='teacher' AND sm.status='active'
  JOIN users u ON u.id=ta.teacher_id AND u.status='active'
  JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
- WHERE ta.teacher_id=$1::uuid AND ta.school_id=$2::uuid AND ta.subject_id=$3::uuid AND ta.status='active'`
+ WHERE ta.teacher_id=%[1]s AND ta.school_id=%[2]s AND ta.subject_id=%[3]s AND ta.status='active'
+ `, actorExpr, schoolExpr, subjectExpr, pathExpr)
+}
+
+var activeTeacherSchoolSubject = activeTeacherSchoolSubjectScopeSQL("$1::uuid", "$2::uuid", "$3::uuid", "$4::uuid") +
+	" AND " + schoolAssessmentContractActiveSQL("ta.school_id")
 
 func teacherHasSchoolSubject(ctx context.Context, tx pgx.Tx, actor, school, subject, path string) (bool, error) {
 	var allowed bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1`+activeTeacherSchoolSubject+`)`, actor, school, subject, path).Scan(&allowed)
-	return allowed, mapError(err)
+	if err != nil || !allowed {
+		return allowed, mapError(err)
+	}
+	if err := schoolAssessmentPathLicensed(ctx, tx, school, path); err != nil {
+		if err == assessment.ErrConflict {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 func schoolDraftQuestionsInScope(ctx context.Context, tx pgx.Tx, id string, version int, school string) (bool, error) {
@@ -53,7 +71,7 @@ func schoolDraftQuestionsPublishable(ctx context.Context, tx pgx.Tx, id string, 
 
 func (r *Repository) SupervisorPublicationClasses(ctx context.Context, actor, school string) ([]assessment.PublicationClass, error) {
 	rows, err := r.db.Query(ctx, `SELECT c.id::text,c.name FROM classes c JOIN schools s ON s.id=c.school_id AND s.status='active'
-  WHERE c.school_id=$1::uuid AND c.status='active' AND `+orgpg.SupervisorClassScopeSQL("$2")+` ORDER BY c.name,c.id`, school, actor)
+  WHERE c.school_id=$1::uuid AND c.status='active' AND `+orgpg.SupervisorClassScopeSQL("$2")+` AND `+schoolAssessmentContractActiveSQL("s.id")+` ORDER BY c.name,c.id`, school, actor)
 	if err != nil {
 		return nil, mapError(err)
 	}
@@ -91,6 +109,14 @@ func (r *Repository) PublishSchoolDraft(ctx context.Context, actor, id string, r
   FOR UPDATE OF a`, id, revision, string(ownerType), actor).Scan(&school, &subject, &path, &version)
 	if err != nil {
 		return r.mapUpdate(ctx, tx, id, revision, err)
+	}
+	if ownerType == assessment.OwnerSchool {
+		if err := authorizeSchoolDeliveryMutationTx(ctx, tx, actor, id); err != nil {
+			return err
+		}
+	}
+	if err := schoolAssessmentPathLicensed(ctx, tx, school, path); err != nil {
+		return err
 	}
 	var allowedCount int
 	if ownerType == assessment.OwnerTeacher {

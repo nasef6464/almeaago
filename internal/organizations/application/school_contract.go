@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
@@ -53,7 +54,45 @@ func normalizeContractWrite(input org.SchoolContractWrite) (org.SchoolContractWr
 	if len(input.Metadata) == 0 {
 		input.Metadata = []byte("{}")
 	}
+	if err := validateContractMetadata(input.Metadata); err != nil {
+		return org.SchoolContractWrite{}, err
+	}
 	return input, nil
+}
+
+// Capacity and path values are contractual metadata. Reject ambiguous values
+// at the service boundary; unknown extension fields are deliberately retained.
+func validateContractMetadata(raw json.RawMessage) error {
+	if len(raw) > maxMetadataBytes {
+		return ErrInvalidInput
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		return ErrInvalidInput
+	}
+	for key, maximum := range map[string]int{"maxSeats": 100000, "maxClasses": 10000} {
+		if value, ok := fields[key]; ok {
+			var capacity int
+			if err := json.Unmarshal(value, &capacity); err != nil || capacity < 1 || capacity > maximum {
+				return ErrInvalidInput
+			}
+		}
+	}
+	if value, ok := fields["allowedPaths"]; ok {
+		var paths []string
+		if err := json.Unmarshal(value, &paths); err != nil || paths == nil || len(paths) > 200 {
+			return ErrInvalidInput
+		}
+		seen := map[string]bool{}
+		for _, path := range paths {
+			key := strings.ToLower(strings.TrimSpace(path))
+			if key == "" || len(key) > 128 || seen[key] || key != strings.ToLower(path) {
+				return ErrInvalidInput
+			}
+			seen[key] = true
+		}
+	}
+	return nil
 }
 
 func (s *SchoolContractService) Get(

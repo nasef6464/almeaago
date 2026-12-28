@@ -450,6 +450,18 @@ func (r *Repository) GrantEntitlement(ctx context.Context, actor string, in comm
 		return commerce.Entitlement{}, err
 	}
 	defer tx.Rollback(ctx)
+	// Serialize a direct school grant against school archival. User grants
+	// remain independent of school lifecycle.
+	if in.SubjectType == commerce.SubjectSchool {
+		var activeSchool string
+		err = tx.QueryRow(ctx, `SELECT id::text FROM schools WHERE id=$1::uuid AND status='active' FOR SHARE`, in.SchoolID).Scan(&activeSchool)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return commerce.Entitlement{}, commerce.ErrConflict
+		}
+		if err != nil {
+			return commerce.Entitlement{}, mapError(err)
+		}
+	}
 	var productStatus commerce.ProductStatus
 	if err = tx.QueryRow(ctx, `SELECT status FROM commerce_products WHERE id=$1::uuid FOR SHARE`, in.ProductID).Scan(&productStatus); err != nil {
 		return commerce.Entitlement{}, mapError(err)
@@ -462,8 +474,16 @@ func (r *Repository) GrantEntitlement(ctx context.Context, actor string, in comm
 INSERT INTO commerce_entitlements(subject_type,user_id,school_id,product_id,source_type,source_id,status,granted_by_user_id,starts_at,expires_at,idempotency_key)
 VALUES($1,NULLIF($2,'')::uuid,NULLIF($3,'')::uuid,$4::uuid,'admin_manual',$5,'active',$6::uuid,$7,$8,$5)
 ON CONFLICT(idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key
+WHERE commerce_entitlements.subject_type=EXCLUDED.subject_type
+ AND commerce_entitlements.user_id IS NOT DISTINCT FROM EXCLUDED.user_id
+ AND commerce_entitlements.school_id IS NOT DISTINCT FROM EXCLUDED.school_id
+ AND commerce_entitlements.product_id=EXCLUDED.product_id
+ AND commerce_entitlements.expires_at IS NOT DISTINCT FROM EXCLUDED.expires_at
 RETURNING id::text
 `, string(in.SubjectType), in.UserID, in.SchoolID, in.ProductID, in.IdempotencyKey, actor, *in.StartsAt, in.ExpiresAt).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return commerce.Entitlement{}, commerce.ErrConflict
+	}
 	if err != nil {
 		return commerce.Entitlement{}, mapError(err)
 	}
@@ -532,7 +552,7 @@ WITH active_entitlements AS (
     AND e.starts_at<=now()
     AND (e.expires_at IS NULL OR e.expires_at>now())
     AND (
-      (e.subject_type='user' AND e.user_id=$1::uuid)
+      (e.subject_type='user' AND e.user_id=$1::uuid `+schoolBoundUserAccessSQL+`)
       OR
       (e.subject_type='school' AND e.school_id::text = ANY($2::text[]))
     )
