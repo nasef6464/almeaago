@@ -235,6 +235,10 @@ func (s *Service) ReconcileAccount(ctx context.Context, accountID string) (rewar
 	return s.repo.ReconcileAccount(ctx, strings.TrimSpace(accountID))
 }
 
+func (s *Service) ReconcileBudgets(ctx context.Context) ([]rewards.BudgetReconciliationReport, error) {
+	return s.repo.ReconcileBudgets(ctx)
+}
+
 func (s *Service) ReconcileBudget(ctx context.Context, budgetID string) (rewards.BudgetReconciliationReport, error) {
 	if strings.TrimSpace(budgetID) == "" {
 		return rewards.BudgetReconciliationReport{}, rewards.ErrInvalidInput

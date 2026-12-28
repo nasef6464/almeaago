@@ -78,6 +78,9 @@ func (s *stubRepo) RecordAdjustment(context.Context, rewardsapp.AdjustmentInput)
 func (s *stubRepo) ReconcileAccount(context.Context, string) (rewards.ReconciliationReport, error) {
 	return rewards.ReconciliationReport{}, nil
 }
+func (s *stubRepo) ReconcileBudgets(context.Context) ([]rewards.BudgetReconciliationReport, error) {
+	return []rewards.BudgetReconciliationReport{}, nil
+}
 func (s *stubRepo) ReconcileBudget(context.Context, string) (rewards.BudgetReconciliationReport, error) {
 	return rewards.BudgetReconciliationReport{}, nil
 }
@@ -194,6 +197,23 @@ func TestAppealRoutesValidateRoleScopeAndBody(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		if rec.Code != tc.want || rec.Header().Get("Cache-Control") != "private, no-store" {
 			t.Errorf("%s %s: got %d want %d", tc.role, tc.path, rec.Code, tc.want)
+		}
+	}
+}
+
+func TestBudgetReviewIsAdminOnly(t *testing.T) {
+	for _, role := range []identity.Role{identity.RoleAdmin, identity.RoleStudent, identity.RoleTeacher, identity.RoleSupervisor, identity.RoleParent, identity.RoleSchoolAdmin} {
+		h := New(rewardsapp.NewService(&stubRepo{}), stubAuth{user: identity.User{ID: "actor", Roles: []identity.Role{role}}})
+		req := httptest.NewRequest(http.MethodGet, "/admin/reconcile-budgets", nil)
+		req.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		want := http.StatusForbidden
+		if role == identity.RoleAdmin {
+			want = http.StatusOK
+		}
+		if rec.Code != want || rec.Header().Get("Cache-Control") != "private, no-store" || strings.Contains(rec.Body.String(), `"budgets"`) != (role == identity.RoleAdmin) {
+			t.Errorf("%s: got %d %s", role, rec.Code, rec.Body.String())
 		}
 	}
 }

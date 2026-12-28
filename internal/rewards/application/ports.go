@@ -30,6 +30,7 @@ type LedgerStore interface {
 	ReverseEntry(ctx context.Context, entryID, idempotencyKey, reason, actorUserID string) (rewards.LedgerEntry, error)
 	RecordAdjustment(ctx context.Context, in AdjustmentInput) (rewards.LedgerEntry, error)
 	ReconcileAccount(ctx context.Context, accountID string) (rewards.ReconciliationReport, error)
+	ReconcileBudgets(ctx context.Context) ([]rewards.BudgetReconciliationReport, error)
 	ReconcileBudget(ctx context.Context, budgetID string) (rewards.BudgetReconciliationReport, error)
 }
 

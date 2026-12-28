@@ -94,6 +94,32 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
   await expect(campaign).toContainText('تعذر فحص التسوية');
   await campaign.getByRole('button').click();
   await expect(campaign).toContainText('متطابقة');
+  await expect(campaign).toContainText('المتبقي 731 AP');
+  const bulk = button('فحص كل الميزانيات');
+  await bulk.click();
+  await visible('تحتاج مراجعة 0');
+  await page.route('**/admin/reconcile-budgets', r => r.fulfill({ status: 503 }), { times: 1 });
+  await bulk.click();
+  await visible('تعذر فحص الميزانيات');
+  await expect(panel.getByText(/آخر فحص/)).toHaveCount(0);
+  // Disposable discrepancy: committed plus reserved equals the cap, with no AP grants.
+  const testBudget = sql(`SELECT b.id FROM reward_budgets b JOIN reward_campaigns c ON c.id=b.campaign_id WHERE c.code='${code}'`);
+  sql(`UPDATE reward_budgets SET ap_reserved=730,ap_spent=1 WHERE id='${testBudget}'`);
+  await bulk.click();
+  await visible('تحتاج مراجعة 1');
+  await visible('فرق المصروف عن السجل 1 AP');
+  await visible('المتبقي 0 AP');
+  const single = (await (await page.request.get(api + 'reconcile-budget/' + testBudget)).json()).budgetReconciliation;
+  const snapshot = await page.request.get(api + 'reconcile-budgets');
+  assert.equal(snapshot.headers()['cache-control'], 'private, no-store');
+  assert.deepEqual((await snapshot.json()).budgets.find(b => b.budgetId === testBudget), single);
+  assert.equal(single.withinCap, true);
+  assert.equal(single.consistent, false);
+  assert.equal(single.budgetApReserved, 730);
+  assert.equal(sql(`SELECT ap_reserved,ap_spent FROM reward_budgets WHERE id='${testBudget}'`), '730|1');
+  sql(`UPDATE reward_budgets SET ap_reserved=0,ap_spent=0 WHERE id='${testBudget}'`);
+  await bulk.click();
+  await visible('تحتاج مراجعة 0');
   await panel.getByLabel('اسم الحملة').fill(title);
   await panel.getByLabel('رمز الحملة').fill(code);
   await panel.getByLabel('سقف الميزانية AP').fill('0');
@@ -113,9 +139,19 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
   await button('تحديث القائمة').click();
   await visible('31 XP');
   await visible('9 AP');
-  const xp = panel.locator('article').filter({ hasText: '31 XP' }).first();
+  const testAccount = sql(`SELECT a.id FROM reward_accounts a JOIN users u ON a.user_id=u.id WHERE u.email='${student.email}'`);
+  const xp = panel.locator('article').filter({ hasText: '31 XP' }).filter({ hasText: testAccount }).first();
   await xp.getByRole('button').click();
   await expect(xp).toContainText('متطابقة');
+  sql(`UPDATE reward_accounts SET ap_reserved=2,ap_spent=3,ap_reversed=4 WHERE id='${testAccount}'`);
+  await xp.getByRole('button').click();
+  await expect(xp).toContainText('AP المحجوز في الحساب 2 وفي السجل 0');
+  await expect(xp).toContainText('AP المستبدل في الحساب 3 وفي السجل 0');
+  await expect(xp).toContainText('AP المعكوس في الحساب 4 وفي السجل 0');
+  sql(`UPDATE reward_accounts SET ap_reserved=0,ap_spent=0,ap_reversed=0 WHERE id='${testAccount}'`);
+  await xp.getByRole('button').click();
+  await expect(xp).toContainText('متطابقة');
+  console.log('PASS RW3 single/bulk parity, exact cap, discrepancy details, retry, no writes');
   for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 950 });
     await expect(panel).toHaveCSS('direction', 'rtl');
@@ -139,7 +175,7 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
   await expect(forbidden.getByText(title, { exact: false })).toHaveCount(0);
   const account = sql(`SELECT a.id FROM reward_accounts a JOIN users u ON a.user_id=u.id WHERE u.email='${student.email}'`);
   const budget = sql(`SELECT b.id FROM reward_budgets b JOIN reward_campaigns c ON c.id=b.campaign_id WHERE c.code='${code}'`);
-  for (const path of ['campaigns?activity=recent', 'settings/kill-switch', 'reconcile/' + account, 'reconcile-budget/' + budget]) {
+  for (const path of ['campaigns?activity=recent', 'settings/kill-switch', 'reconcile-budgets', 'reconcile/' + account, 'reconcile-budget/' + budget]) {
     assert.equal((await forbidden.request.get(api + path)).status(), 403);
   }
   assert.equal((await forbidden.request.post(api + 'campaigns', {
@@ -218,7 +254,12 @@ async function verifyAppeals(admin, student, other, origin, csrf, sql, account, 
   }
   assert.equal((await post(student, 'appeals/' + ap, 'مراجعة الرصيد')).status(), 204);
   const second = sql(`SELECT id FROM reward_entry_appeals WHERE entry_id='${ap}'`);
-  const results = await Promise.all(['رد أول', 'رد ثان'].map(text => post(admin, 'admin/appeals/' + second + '/reply', text)));
+  // The CSRF endpoint rotates the session token. Race the writes, not two token rotations.
+  const replyToken = await csrf(admin);
+  const results = await Promise.all(['رد أول', 'رد ثان'].map(text =>
+    admin.request.post(api + 'admin/appeals/' + second + '/reply', {
+      headers: { 'X-CSRF-Token': replyToken }, data: { text },
+    })));
   assert.deepEqual(results.map(r => r.status()).sort(), [204, 404]);
   assert.equal(sql(`SELECT count(*) FROM audit_logs WHERE resource_type='reward_appeal' AND resource_id IN ('${id}','${second}') AND status='success'`), '4');
   assert.equal(balances(), before);

@@ -7213,6 +7213,26 @@ paths:
         }
       }
     }
+  /api/v1/rewards/admin/reconcile-budgets:
+    get: {
+      "operationId": "rewardsAdminReconcileBudgets",
+      "summary": "Compare every campaign budget to gross AP grants in one read-only snapshot",
+      "description": "Platform administrator only. This does not approve budgets or change points.",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "responses": {
+        "200": {
+          "description": "Budget reconciliation reports",
+          "headers": {"Cache-Control": {"schema": {"type": "string", "const": "private, no-store"}}},
+          "content": {"application/json": {"schema": {
+            "type": "object", "required": ["budgets"],
+            "properties": {"budgets": {"type": "array", "items": {"$ref": "#/components/schemas/RewardBudgetReconciliationReport"}}}
+          }}}
+        },
+        "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "403": {"description": "Administrator required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "500": {"description": "Review unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}
+      }
+    }
   /api/v1/rewards/admin/reconcile-budget/{budgetId}:
     get: {
       "operationId": "rewardsAdminReconcileBudget",
@@ -11043,6 +11063,7 @@ components:
       "required": [
         "budgetId",
         "budgetApCap",
+        "budgetApReserved",
         "budgetApSpent",
         "ledgerGrantedAp",
         "withinCap",
@@ -11056,6 +11077,7 @@ components:
           "type": "integer",
           "format": "int64"
         },
+        "budgetApReserved": {"type": "integer", "format": "int64"},
         "budgetApSpent": {
           "type": "integer",
           "format": "int64"

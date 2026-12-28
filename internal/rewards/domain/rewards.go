@@ -213,12 +213,13 @@ type ReconciliationReport struct {
 }
 
 type BudgetReconciliationReport struct {
-	BudgetID        string `json:"budgetId"`
-	BudgetAPCap     int64  `json:"budgetApCap"`
-	BudgetAPSpent   int64  `json:"budgetApSpent"`
-	LedgerGrantedAP int64  `json:"ledgerGrantedAp"`
-	WithinCap       bool   `json:"withinCap"`
-	Consistent      bool   `json:"consistent"`
+	BudgetID         string `json:"budgetId"`
+	BudgetAPReserved int64  `json:"budgetApReserved"`
+	BudgetAPCap      int64  `json:"budgetApCap"`
+	BudgetAPSpent    int64  `json:"budgetApSpent"`
+	LedgerGrantedAP  int64  `json:"ledgerGrantedAp"`
+	WithinCap        bool   `json:"withinCap"`
+	Consistent       bool   `json:"consistent"`
 }
 
 type KillSwitchState struct {

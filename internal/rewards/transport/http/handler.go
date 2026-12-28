@@ -40,6 +40,7 @@ func New(service *rewardsapp.Service, auth Authenticator) http.Handler {
 	r.Post("/admin/rules", h.createRule)
 	r.Post("/admin/adjust", h.recordAdjustment)
 	r.Get("/admin/reconcile/{accountId}", h.reconcile)
+	r.Get("/admin/reconcile-budgets", h.reconcileBudgets)
 	r.Get("/admin/reconcile-budget/{budgetId}", h.reconcileBudget)
 	r.Get("/admin/settings/kill-switch", h.getKillSwitch)
 	r.Put("/admin/settings/kill-switch", h.setKillSwitch)
@@ -261,6 +262,24 @@ func (h *Handler) reconcile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"reconciliation": rep})
+}
+
+func (h *Handler) reconcileBudgets(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	if !isAdmin(a.User) {
+		writeError(w, http.StatusForbidden, "forbidden", "Admin role required.")
+		return
+	}
+	reports, err := h.service.ReconcileBudgets(r.Context())
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"budgets": reports})
 }
 
 func (h *Handler) reconcileBudget(w http.ResponseWriter, r *http.Request) {

@@ -1,7 +1,7 @@
 import { AppealInbox } from './AppealInbox';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/state/AuthProvider';
-import { rewardsClient, type CampaignDraft, type RewardsOverview } from '../api/rewards-client';
+import { budgetSummary, rewardsClient, type BudgetReview, type CampaignDraft, type RewardsOverview } from '../api/rewards-client';
 
 const card = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
 const action = 'cursor-pointer rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-60';
@@ -89,6 +89,54 @@ function Reconcile({ id, budget = false }: { id: string; budget?: boolean }) {
   </div>;
 }
 
+function BudgetReviewPanel({ data }: { data: RewardsOverview }) {
+  const [reports, setReports] = useState<BudgetReview[]>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const campaigns = new Map(data.campaigns.map(c => [c.id, c]));
+  const budgets = new Map(data.activity.budgets.map(b => [b.id, b]));
+  const flagged = reports?.filter(r => !r.consistent || !r.withinCap) ?? [];
+
+  async function checkAll() {
+    setBusy(true);
+    setReports(undefined);
+    setError('');
+    try {
+      const rows = await rewardsClient.reconcileBudgets();
+      if (rows.length !== budgets.size || new Set(rows.map(r => r.budgetId)).size !== budgets.size ||
+          rows.some(r => !budgets.has(r.budgetId))) {
+        setError('تغيّرت قائمة الميزانيات. حدّث القائمة قبل إعادة الفحص.');
+        return;
+      }
+      setReports(rows);
+    } catch {
+      setError('تعذر فحص الميزانيات. أعد المحاولة.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="mt-3 rounded-xl bg-indigo-50 p-3 text-sm">
+    <button type="button" disabled={busy} className={action} onClick={checkAll}>
+      {busy ? 'جارٍ الفحص…' : 'فحص كل الميزانيات'}
+    </button>
+    <p className="mt-2">يقارن الفحص المصروف بسجل منح AP ويحسب المحجوز ضمن السقف. لا يعتمد ميزانية أو يصرف نقاطًا.</p>
+    {error && <p role="alert" className="text-red-700">{error}</p>}
+    {reports && <p role="status" className="mt-2 font-bold">{reports.length
+      ? `آخر فحص · عدد الميزانيات ${reports.length} · تحتاج مراجعة ${flagged.length}`
+      : 'لا توجد ميزانيات مسجلة.'}</p>}
+    {flagged.map(r => {
+      const budget = budgets.get(r.budgetId);
+      const campaign = budget && campaigns.get(budget.campaignId);
+      return <div key={r.budgetId} className="mt-2 break-words rounded-lg bg-amber-50 p-3 text-amber-950">
+        <strong>{campaign?.title} · <bdi>{campaign?.code}</bdi></strong>
+        <p className="break-all">الميزانية <bdi>{r.budgetId}</bdi></p>
+        <p>{budgetSummary(r)}</p>
+      </div>;
+    })}
+  </div>;
+}
+
 function Campaigns({ data }: { data: RewardsOverview }) {
   const grouped = new Map<string, RewardsOverview['activity']['budgets']>();
   for (const budget of data.activity.budgets) {
@@ -98,6 +146,7 @@ function Campaigns({ data }: { data: RewardsOverview }) {
   }
   return <section className={card}>
     <h2 className="text-lg font-bold">الحملات والميزانيات</h2>
+    <BudgetReviewPanel data={data} />
     {!data.campaigns.length && <p>لا توجد حملات مسجلة.</p>}
     {data.campaigns.map(item => <article key={item.id} className="mt-3 break-words border-t pt-3">
       <h3 className="font-bold">{item.title} · <bdi>{item.code}</bdi> · {status[item.status] ?? item.status}</h3>

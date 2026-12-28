@@ -58,6 +58,9 @@ func (s *stubRepo) RecordAdjustment(context.Context, AdjustmentInput) (rewards.L
 func (s *stubRepo) ReconcileAccount(context.Context, string) (rewards.ReconciliationReport, error) {
 	return rewards.ReconciliationReport{}, nil
 }
+func (s *stubRepo) ReconcileBudgets(context.Context) ([]rewards.BudgetReconciliationReport, error) {
+	return []rewards.BudgetReconciliationReport{}, nil
+}
 func (s *stubRepo) ReconcileBudget(context.Context, string) (rewards.BudgetReconciliationReport, error) {
 	return rewards.BudgetReconciliationReport{}, nil
 }

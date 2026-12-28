@@ -274,23 +274,3 @@ WHERE a.id = $1::uuid
 		rep.AccountAPReversed == rep.LedgerReversedSum
 	return rep, nil
 }
-
-func (r *Repository) ReconcileBudget(ctx context.Context, budgetID string) (rewards.BudgetReconciliationReport, error) {
-	var rep rewards.BudgetReconciliationReport
-	var reserved int64
-	err := r.db.QueryRow(ctx, `
-SELECT b.id::text,
-       b.ap_cap,
-       b.ap_reserved,
-       b.ap_spent,
-       COALESCE((SELECT SUM(amount) FROM reward_ledger_entries WHERE budget_id = b.id AND currency = 'ap' AND entry_type = 'grant'), 0)
-FROM reward_budgets b
-WHERE b.id = $1::uuid
-`, budgetID).Scan(&rep.BudgetID, &rep.BudgetAPCap, &reserved, &rep.BudgetAPSpent, &rep.LedgerGrantedAP)
-	if err != nil {
-		return rep, mapError(err)
-	}
-	rep.WithinCap = reserved+rep.BudgetAPSpent <= rep.BudgetAPCap
-	rep.Consistent = rep.WithinCap && rep.BudgetAPSpent == rep.LedgerGrantedAP
-	return rep, nil
-}

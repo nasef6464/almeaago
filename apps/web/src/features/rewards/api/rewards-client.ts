@@ -133,6 +133,45 @@ export interface RewardAppeal {
   reviewedAt?: string;
 }
 
+export interface BudgetReview {
+  budgetId: string;
+  budgetApCap: number;
+  budgetApReserved: number;
+  budgetApSpent: number;
+  ledgerGrantedAp: number;
+  withinCap: boolean;
+  consistent: boolean;
+}
+
+interface AccountReview {
+  accountXpCached: number;
+  ledgerXpSum: number;
+  accountApNet: number;
+  ledgerApSum: number;
+  accountApReserved: number;
+  redemptionReservedSum: number;
+  accountApSpent: number;
+  redemptionFulfilledSum: number;
+  accountApReversed: number;
+  ledgerReversedSum: number;
+  consistent: boolean;
+}
+
+function validBudget(report: BudgetReview) {
+  return report && typeof report.budgetId === 'string' &&
+    typeof report.consistent === 'boolean' && typeof report.withinCap === 'boolean' &&
+    [report.budgetApCap, report.budgetApSpent, report.budgetApReserved, report.ledgerGrantedAp].every(Number.isSafeInteger);
+}
+
+export function budgetSummary(r: BudgetReview) {
+  const remaining = r.budgetApCap - r.budgetApSpent - r.budgetApReserved;
+  const difference = r.budgetApSpent - r.ledgerGrantedAp;
+  const state = r.consistent && r.withinCap ? 'متطابقة' : 'تحتاج مراجعة';
+  return [state, `المصروف ${r.budgetApSpent} من ${r.budgetApCap}`, `المحجوز ${r.budgetApReserved}`,
+    `سجل المنح ${r.ledgerGrantedAp} AP`, r.withinCap ? `المتبقي ${remaining} AP` : 'تجاوز السقف',
+    difference !== 0 ? `فرق المصروف عن السجل ${difference} AP` : ''].filter(Boolean).join(' · ');
+}
+
 const admin = '/api/v1/rewards/admin';
 
 export const rewardsClient = {
@@ -162,19 +201,35 @@ export const rewardsClient = {
       body: JSON.stringify({ title, code, apCap, status: 'draft', scopeType: 'platform', fundingSource: 'platform' }),
     });
   },
+  async reconcileBudgets() {
+    const { budgets } = await request<{ budgets: BudgetReview[] }>(admin + '/reconcile-budgets');
+    if (!Array.isArray(budgets) || !budgets.every(validBudget)) throw new Error('Invalid budget review');
+    return budgets;
+  },
   async reconcileBudget(id: string) {
-    const { budgetReconciliation: r } = await request<{ budgetReconciliation: {
-      budgetApSpent: number; budgetApCap: number; ledgerGrantedAp: number; withinCap: boolean; consistent: boolean;
-    } }>(admin + '/reconcile-budget/' + encodeURIComponent(id));
-    return (r.consistent && r.withinCap ? 'متطابقة' : 'تحتاج مراجعة') +
-      ` · المصروف ${r.budgetApSpent} من ${r.budgetApCap} · سجل المنح ${r.ledgerGrantedAp} AP`;
+    const { budgetReconciliation: r } = await request<{ budgetReconciliation: BudgetReview }>(
+      admin + '/reconcile-budget/' + encodeURIComponent(id));
+    if (!validBudget(r) || r.budgetId !== id) throw new Error('Invalid budget review');
+    return budgetSummary(r);
   },
   async reconcileAccount(id: string) {
-    const { reconciliation: r } = await request<{ reconciliation: {
-      accountXpCached: number; ledgerXpSum: number; accountApNet: number; ledgerApSum: number; consistent: boolean;
-    } }>(admin + '/reconcile/' + encodeURIComponent(id));
-    return (r.consistent ? 'متطابقة' : 'تحتاج مراجعة') +
-      ` · الحساب والسجل · XP ${r.accountXpCached} / ${r.ledgerXpSum} · AP ${r.accountApNet} / ${r.ledgerApSum}`;
+    const { reconciliation: r } = await request<{ reconciliation: AccountReview & { accountId: string } }>(
+      admin + '/reconcile/' + encodeURIComponent(id));
+    const pairs: [string, number, number][] = [
+      ['XP', r.accountXpCached, r.ledgerXpSum],
+      ['AP المتاح', r.accountApNet, r.ledgerApSum],
+      ['AP المحجوز', r.accountApReserved, r.redemptionReservedSum],
+      ['AP المستبدل', r.accountApSpent, r.redemptionFulfilledSum],
+      ['AP المعكوس', r.accountApReversed, r.ledgerReversedSum],
+    ];
+    if (r.accountId !== id || typeof r.consistent !== 'boolean' ||
+        pairs.some(([, a, b]) => !Number.isSafeInteger(a) || !Number.isSafeInteger(b))) {
+      throw new Error('Invalid account review');
+    }
+    const differences = pairs.filter(([, a, b]) => a !== b);
+    const matches = r.consistent && differences.length === 0;
+    const details = (matches ? pairs : differences).map(([label, a, b]) => `${label} في الحساب ${a} وفي السجل ${b}`);
+    return [matches ? 'متطابقة' : 'تحتاج مراجعة', ...details].join(' · ');
   },
   mySummary(limit = 15, signal?: AbortSignal) {
     return request<RewardAccountSummary>(
