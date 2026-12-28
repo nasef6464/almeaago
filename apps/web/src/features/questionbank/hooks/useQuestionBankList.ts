@@ -32,16 +32,36 @@ export function useQuestionBankList({
   onRequestFailed,
 }: UseQuestionBankListOptions) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const linkedFilters = (params: URLSearchParams): QuestionFilters => ({
+    ...defaultQuestionFilters,
+    pathId: params.get('pathId')?.trim() || undefined,
+    subjectId: params.get('subjectId')?.trim() || undefined,
+    search: params.get('search')?.trim() || undefined,
+  });
+  const linkedKey = (params: URLSearchParams) => JSON.stringify([
+    params.get('pathId')?.trim() || '', params.get('subjectId')?.trim() || '',
+    params.get('search')?.trim() || '', params.get('skillId')?.trim() || '',
+  ]);
+  const currentLinkedKey = linkedKey(searchParams);
+  const [lastLinkedKey, setLastLinkedKey] = useState(currentLinkedKey);
+  const [preservedLinkedKey, setPreservedLinkedKey] = useState<string | null>(null);
+  const selectedSkillId = preservedLinkedKey !== null ? '' : searchParams.get('skillId')?.trim() || '';
+  const [taxonomy, setTaxonomy] = useState<TaxonomyFull>(EMPTY_TAXONOMY);
+  const [filters, setFilters] = useState<QuestionFilters>(() => linkedFilters(searchParams));
+  // Reconcile outside URL scope changes before effects derive or issue a request.
+  // Clearing a linked skill via the filter bar preserves the newly chosen manual filters.
+  if (lastLinkedKey !== currentLinkedKey) {
+    setLastLinkedKey(currentLinkedKey);
+    if (preservedLinkedKey !== currentLinkedKey) setFilters(linkedFilters(searchParams));
+    setPreservedLinkedKey(null);
+  }
   function clearLinkedSkill() {
     if (!searchParams.has('skillId')) return;
     const next = new URLSearchParams(searchParams);
     next.delete('skillId');
+    setPreservedLinkedKey(linkedKey(next));
     setSearchParams(next, { replace: true });
   }
-  const selectedSkillId = searchParams.get('skillId')?.trim() || '';
-
-  const [taxonomy, setTaxonomy] = useState<TaxonomyFull>(EMPTY_TAXONOMY);
-  const [filters, setFilters] = useState<QuestionFilters>(defaultQuestionFilters);
   const effectiveFilters = useMemo<QuestionFilters>(
     () => ({
       ...filters,

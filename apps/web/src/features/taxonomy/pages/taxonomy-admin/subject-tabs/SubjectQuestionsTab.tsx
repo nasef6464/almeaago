@@ -59,7 +59,7 @@ export function SubjectQuestionsTab() {
                   <span className="text-[10px] text-slate-400 font-mono">{sk.code}</span>
                 </div>
                 <Link
-                  to={`/admin-dashboard/questions?pathId=${selectedPath.id}&subjectId=${selectedSubject.id}&search=${encodeURIComponent(sk.name)}`}
+                  to={`/admin-dashboard/questions?pathId=${selectedPath.id}&subjectId=${selectedSubject.id}&skillId=${encodeURIComponent(sk.id)}`}
                   className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
                 >
                   عرض الأسئلة

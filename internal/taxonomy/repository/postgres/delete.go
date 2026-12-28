@@ -17,7 +17,7 @@ func (r *Repository) DeleteTaxonomy(ctx context.Context, actor, kind, id string)
 		"level":         "levels",
 		"subject":       "subjects",
 		"skill":         "skills",
-		"skill_section": "skill_sections",
+		"skill_section": "taxonomy_skill_sections",
 	}
 	table, ok := tables[kind]
 	if !ok {

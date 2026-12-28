@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Archive, ExternalLink, Plus, Search } from 'lucide-react';
+import { Archive, ExternalLink, Plus, Search, Trash2 } from 'lucide-react';
 import { StatusSelect } from '../taxonomyAdminShared';
 import { useTaxonomyAdmin } from '../TaxonomyAdminContext';
 
@@ -128,11 +128,21 @@ export function SubjectSkillsTab() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDeleteConfirm({ open: true, type: 'skill', id: sk.id, name: sk.name, action: 'delete' })}
+                      onClick={() => setDeleteConfirm({ open: true, type: 'skill', id: sk.id, name: sk.name })}
                       className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 transition"
                       title="أرشفة المهارة"
+                      aria-label={`أرشفة المهارة ${sk.name}`}
                     >
                       <Archive size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirm({ open: true, type: 'skill', id: sk.id, name: sk.name, action: 'delete' })}
+                      className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 transition"
+                      title="حذف المهارة"
+                      aria-label={`حذف المهارة ${sk.name}`}
+                    >
+                      <Trash2 size={13} />
                     </button>
                     <StatusSelect
                       label={`حالة مهارة ${sk.name}`}
