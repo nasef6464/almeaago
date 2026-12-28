@@ -9,10 +9,10 @@ import (
 	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
 )
 
-var appealUUID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var rewardUUID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 func (s *Service) ListAppeals(ctx context.Context, actorID, before string, admin bool) ([]rewards.Appeal, error) {
-	if actorID == "" || before != "" && !appealUUID.MatchString(before) {
+	if actorID == "" || before != "" && !rewardUUID.MatchString(before) {
 		return nil, rewards.ErrInvalidInput
 	}
 	if admin {
@@ -22,7 +22,7 @@ func (s *Service) ListAppeals(ctx context.Context, actorID, before string, admin
 }
 
 func validAppeal(actorID, id, text string) bool {
-	return actorID != "" && appealUUID.MatchString(id) && text != "" && !strings.ContainsRune(text, 0) && utf8.RuneCountInString(text) <= 500
+	return actorID != "" && rewardUUID.MatchString(id) && text != "" && !strings.ContainsRune(text, 0) && utf8.RuneCountInString(text) <= 500
 }
 
 func (s *Service) SubmitAppeal(ctx context.Context, actorID, entryID, reason string) error {

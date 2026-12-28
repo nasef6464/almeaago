@@ -178,5 +178,9 @@ LIMIT $2
 	if err := rows.Err(); err != nil {
 		return rewards.AccountSummary{}, err
 	}
-	return rewards.AccountSummary{Account: acct, Entries: entries}, nil
+	summary := rewards.AccountSummary{Account: acct, Entries: entries}
+	if subjectType == rewards.SubjectUser {
+		err = r.db.QueryRow(ctx, reviewerExists, subjectID).Scan(&summary.CanReviewBudgets)
+	}
+	return summary, err
 }

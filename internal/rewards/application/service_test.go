@@ -58,6 +58,12 @@ func (s *stubRepo) RecordAdjustment(context.Context, AdjustmentInput) (rewards.L
 func (s *stubRepo) ReconcileAccount(context.Context, string) (rewards.ReconciliationReport, error) {
 	return rewards.ReconciliationReport{}, nil
 }
+func (s *stubRepo) PendingBudgets(context.Context, string) ([]rewards.ReviewBudget, error) {
+	return nil, rewards.ErrReviewForbidden
+}
+func (s *stubRepo) ApproveBudget(context.Context, string, string, int, int64) error {
+	return rewards.ErrReviewForbidden
+}
 func (s *stubRepo) ReconcileBudgets(context.Context) ([]rewards.BudgetReconciliationReport, error) {
 	return []rewards.BudgetReconciliationReport{}, nil
 }

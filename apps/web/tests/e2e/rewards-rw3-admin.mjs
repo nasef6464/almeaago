@@ -213,6 +213,8 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
   assert.equal((await page.request.post(api + 'campaigns', { data: {} })).status(), 403);
   assert.equal(grants(), 'f');
   await verifyAppeals(page, forbidden, await login('other'), origin, csrf, sql, account, code);
+  const { verifyBudgetApproval } = await import('./rewards-rw3-budget-approval.mjs');
+  await verifyBudgetApproval({ admin: page, student: forbidden, reviewer: await login('reviewer'), sql, csrf, origin, budget, code });
   console.log('PASS RW3 rule versions and conditions, admin draft, persisted budget, read-only reconciliation, errors, RTL 390/820/1440, student denial, CSRF');
 }
 

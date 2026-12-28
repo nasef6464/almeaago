@@ -7,6 +7,7 @@ import {
   type RewardLevelCode,
 } from '../api/rewards-client';
 
+import { BudgetApproval } from './BudgetApproval';
 import { AppealInbox } from './AppealInbox';
 
 const LEVEL_LABELS: Record<RewardLevelCode, string> = {
@@ -120,6 +121,7 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
         </div>
       ) : summary ? (
         <>
+          {summary.canReviewBudgets && summary.account.userId === userId && <BudgetApproval key={userId} />}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-3.5">
               <div className="text-[11px] font-bold text-indigo-600">نقاط الخبرة (XP)</div>

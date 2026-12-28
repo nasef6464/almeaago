@@ -11,8 +11,11 @@ import (
 func (r *Repository) AdminActivity(ctx context.Context) (rewards.AdminActivity, error) {
 	var out rewards.AdminActivity
 	rows, err := r.db.Query(ctx, `
-SELECT id::text, campaign_id::text, funding_source, COALESCE(school_id::text,''), ap_cap, ap_reserved, ap_spent, revision, created_at, updated_at
-FROM reward_budgets ORDER BY campaign_id, id`)
+SELECT b.id::text, b.campaign_id::text, b.funding_source, COALESCE(b.school_id::text,''),
+       b.ap_cap, b.ap_reserved, b.ap_spent, b.revision, b.created_at, b.updated_at, a.approved_at
+FROM reward_budgets b
+LEFT JOIN reward_budget_approvals a ON a.budget_id=b.id AND a.revision=b.revision AND a.ap_cap=b.ap_cap
+ORDER BY b.campaign_id, b.id`)
 	if err != nil {
 		return out, err
 	}

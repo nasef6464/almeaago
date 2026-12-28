@@ -6191,6 +6191,7 @@ paths:
                   "entries"
                 ],
                 "properties": {
+                  "canReviewBudgets": {"type": "boolean", "description": "Display hint only. Each request checks the assignment again."},
                   "account": {
                     "$ref": "#/components/schemas/RewardAccount"
                   },
@@ -7211,6 +7212,46 @@ paths:
             }
           }
         }
+      }
+    }
+  /api/v1/rewards/finance/budgets:
+    get: {
+      "operationId": "rewardsPendingPlatformBudgets",
+      "summary": "List unapproved, unused platform draft budgets for an explicitly assigned rewards reviewer",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "responses": {
+        "200": {
+          "description": "Excludes drafts created by the reviewer. Private, no-store.",
+          "content": {"application/json": {"schema": {
+            "type": "object", "required": ["budgets"],
+            "properties": {"budgets": {"type": "array", "items": {"$ref": "#/components/schemas/RewardReviewBudget"}}}
+          }}}
+        },
+        "401": {"description": "Authentication required"},
+        "403": {"description": "Explicit active reviewer assignment required"},
+        "500": {"description": "Review unavailable"}
+      }
+    }
+  /api/v1/rewards/finance/budgets/{budgetId}/approve:
+    post: {
+      "operationId": "rewardsApprovePlatformBudget",
+      "summary": "Record one audited approval per draft budget revision without activating grants",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "parameters": [
+        {"name": "budgetId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+        {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+      ],
+      "requestBody": {"required": true, "content": {"application/json": {"schema": {
+        "type": "object", "additionalProperties": false, "required": ["revision", "apCap"],
+        "properties": {"revision": {"type": "integer", "minimum": 1}, "apCap": {"type": "integer", "format": "int64", "minimum": 0}}
+      }}}},
+      "responses": {
+        "204": {"description": "Approval recorded, private, no-store"},
+        "400": {"description": "Invalid input"},
+        "401": {"description": "Authentication required"},
+        "403": {"description": "Missing reviewer assignment, self-approval or invalid CSRF"},
+        "409": {"description": "Unavailable draft, stale amount or revision, or already approved"},
+        "500": {"description": "Approval unavailable"}
       }
     }
   /api/v1/rewards/admin/reconcile-budgets:
@@ -10764,6 +10805,13 @@ components:
         }
       }
     }
+    RewardReviewBudget: {
+      "type": "object", "required": ["budgetId", "code", "title", "revision", "apCap"],
+      "properties": {
+        "budgetId": {"type": "string", "format": "uuid"}, "code": {"type": "string"}, "title": {"type": "string"},
+        "revision": {"type": "integer", "minimum": 1}, "apCap": {"type": "integer", "format": "int64", "minimum": 0}
+      }
+    }
     RewardBudget: {
       "type": "object",
       "required": [
@@ -10778,6 +10826,7 @@ components:
         "updatedAt"
       ],
       "properties": {
+        "approvedAt": {"type": "string", "format": "date-time"},
         "id": {
           "type": "string"
         },

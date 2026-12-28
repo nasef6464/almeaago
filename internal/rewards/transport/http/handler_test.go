@@ -78,6 +78,12 @@ func (s *stubRepo) RecordAdjustment(context.Context, rewardsapp.AdjustmentInput)
 func (s *stubRepo) ReconcileAccount(context.Context, string) (rewards.ReconciliationReport, error) {
 	return rewards.ReconciliationReport{}, nil
 }
+func (s *stubRepo) PendingBudgets(context.Context, string) ([]rewards.ReviewBudget, error) {
+	return nil, rewards.ErrReviewForbidden
+}
+func (s *stubRepo) ApproveBudget(context.Context, string, string, int, int64) error {
+	return rewards.ErrReviewForbidden
+}
 func (s *stubRepo) ReconcileBudgets(context.Context) ([]rewards.BudgetReconciliationReport, error) {
 	return []rewards.BudgetReconciliationReport{}, nil
 }
@@ -214,6 +220,25 @@ func TestBudgetReviewIsAdminOnly(t *testing.T) {
 		}
 		if rec.Code != want || rec.Header().Get("Cache-Control") != "private, no-store" || strings.Contains(rec.Body.String(), `"budgets"`) != (role == identity.RoleAdmin) {
 			t.Errorf("%s: got %d %s", role, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestPlatformRolesDoNotImplyBudgetApproval(t *testing.T) {
+	for _, role := range []identity.Role{identity.RoleAdmin, identity.RoleStudent, identity.RoleParent, identity.RoleSupervisor, identity.RoleTeacher, identity.RoleSchoolAdmin} {
+		h := New(rewardsapp.NewService(&stubRepo{}), stubAuth{user: identity.User{ID: "actor", Roles: []identity.Role{role}}})
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			path := "/finance/budgets"
+			if method == http.MethodPost {
+				path += "/018f0000-0000-7000-8000-000000000001/approve"
+			}
+			req := httptest.NewRequest(method, path, strings.NewReader(`{"revision":1,"apCap":0}`))
+			req.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden || rec.Header().Get("Cache-Control") != "private, no-store" {
+				t.Errorf("%s %s: %d", role, method, rec.Code)
+			}
 		}
 	}
 }

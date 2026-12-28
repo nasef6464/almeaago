@@ -48,6 +48,7 @@ export interface RewardLedgerEntry {
 }
 
 export interface RewardAccountSummary {
+  canReviewBudgets?: boolean;
   account: RewardAccount;
   entries: RewardLedgerEntry[];
 }
@@ -115,7 +116,7 @@ export interface RewardsOverview {
       status: 'draft' | 'active' | 'archived';
       conditions?: Record<string, unknown>;
     }[];
-    budgets: { id: string; campaignId: string; apCap: number; apReserved: number; apSpent: number; fundingSource: string }[];
+    budgets: { id: string; campaignId: string; apCap: number; apReserved: number; apSpent: number; fundingSource: string; approvedAt?: string }[];
     entries: Pick<RewardLedgerEntry, 'id' | 'accountId' | 'entryType' | 'currency' | 'signedDelta' | 'createdAt'>[];
   };
 }
@@ -131,6 +132,14 @@ export interface RewardAppeal {
   reason: string;
   reply?: string;
   reviewedAt?: string;
+}
+
+export interface ReviewBudget {
+  budgetId: string;
+  code: string;
+  title: string;
+  revision: number;
+  apCap: number;
 }
 
 export interface BudgetReview {
@@ -199,6 +208,19 @@ export const rewardsClient = {
     return request(admin + '/campaigns', {
       method: 'POST', headers: csrfHeaders(token),
       body: JSON.stringify({ title, code, apCap, status: 'draft', scopeType: 'platform', fundingSource: 'platform' }),
+    });
+  },
+  async pendingBudgets(signal: AbortSignal) {
+    const { budgets } = await request<{ budgets: ReviewBudget[] }>('/api/v1/rewards/finance/budgets', { signal });
+    if (!Array.isArray(budgets) || budgets.some(b => !Number.isSafeInteger(b.apCap) || b.apCap < 0 ||
+        !Number.isSafeInteger(b.revision) || b.revision < 1 || !b.budgetId || !b.title || !b.code)) {
+      throw new Error('Invalid review queue');
+    }
+    return budgets;
+  },
+  approveBudget({ budgetId, revision, apCap }: ReviewBudget, token: string) {
+    return request<void>('/api/v1/rewards/finance/budgets/' + encodeURIComponent(budgetId) + '/approve', {
+      method: 'POST', headers: csrfHeaders(token), body: JSON.stringify({ revision, apCap }),
     });
   },
   async reconcileBudgets() {

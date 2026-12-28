@@ -50,7 +50,13 @@ type AppealStore interface {
 	ReplyAppeal(ctx context.Context, actorID, appealID, reply string) error
 }
 
+type BudgetApprovalStore interface {
+	PendingBudgets(ctx context.Context, actorID string) ([]rewards.ReviewBudget, error)
+	ApproveBudget(ctx context.Context, actorID, budgetID string, revision int, apCap int64) error
+}
+
 type Repository interface {
+	BudgetApprovalStore
 	AppealStore
 	AccountStore
 	CampaignStore

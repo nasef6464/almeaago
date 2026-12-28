@@ -194,6 +194,9 @@ function Campaigns({ data }: { data: RewardsOverview }) {
       {!grouped.has(item.id) && <p>لا توجد ميزانية مسجلة.</p>}
       {grouped.get(item.id)?.map(b => <div key={b.id} className="mt-2 rounded-xl bg-slate-50 p-3 text-sm">
         تمويل {funding[b.fundingSource] ?? b.fundingSource} · السقف {b.apCap} AP · المحجوز {b.apReserved} · المصروف {b.apSpent}
+        {b.approvedAt && <p className="mt-2 font-semibold text-emerald-800">
+          اعتُمد سقف هذه الميزانية في {new Date(b.approvedAt).toLocaleString('ar-EG')} · الاعتماد لا يفعّل الحملة
+        </p>}
         <Reconcile id={b.id} budget />
       </div>)}
     </article>)}

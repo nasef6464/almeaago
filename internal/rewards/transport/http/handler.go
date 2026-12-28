@@ -35,6 +35,8 @@ func New(service *rewardsapp.Service, auth Authenticator) http.Handler {
 	r.Post("/appeals/{entryId}", h.appeals(false, true))
 	r.Get("/admin/appeals", h.appeals(true, false))
 	r.Post("/admin/appeals/{appealId}/reply", h.appeals(true, true))
+	r.Get("/finance/budgets", h.pendingBudgets)
+	r.Post("/finance/budgets/{budgetId}/approve", h.approveBudget)
 	r.Get("/admin/campaigns", h.listCampaigns)
 	r.Post("/admin/campaigns", h.createCampaign)
 	r.Post("/admin/rules", h.createRule)
@@ -346,6 +348,8 @@ func (h *Handler) setKillSwitch(w http.ResponseWriter, r *http.Request) {
 
 func writeDomainError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, rewards.ErrReviewForbidden):
+		writeError(w, http.StatusForbidden, "forbidden", "Independent budget reviewer required.")
 	case errors.Is(err, rewards.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input", err.Error())
 	case errors.Is(err, rewards.ErrNotFound):

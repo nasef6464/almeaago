@@ -12,9 +12,9 @@ import (
 	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
 )
 
-type rejectedAppealAudit struct{ err error }
+type rejectedRewardAudit struct{ err error }
 
-func (a rejectedAppealAudit) WriteTx(context.Context, pgx.Tx, operations.AuditEvent) error {
+func (a rejectedRewardAudit) WriteTx(context.Context, pgx.Tx, operations.AuditEvent) error {
 	return a.err
 }
 
@@ -41,7 +41,7 @@ func TestAppealAuditRollbackAndOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	failed := errors.New("audit rejected")
-	unavailable := New(db, rejectedAppealAudit{failed})
+	unavailable := New(db, rejectedRewardAudit{failed})
 	repo := New(db, auditStub{})
 	if err := unavailable.SubmitAppeal(ctx, owner, entry, "check"); !errors.Is(err, failed) {
 		t.Fatalf("submit: %v", err)
