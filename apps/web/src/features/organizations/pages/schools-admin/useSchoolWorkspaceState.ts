@@ -1,7 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { AdminUser } from '../../../auth/api/auth-types';
-import { type ImportSummary, type ImportCredentialItem } from '../../components/SchoolImportPanel';
-import { type ImportRow } from '../../utils/importRowParsing';
 import { organizationsClient, OrganizationsApiError, type SchoolSummary, type SchoolClass, type DirectorStudent, type DirectorTeacher, type DirectorAssignment, type SchoolContractData, type SchoolDirectorRecord } from '../../api/organizations-client';
 import { commerceClient } from '../../../commerce/api/commerce-client';
 import type { CommerceAccessCode, CommerceProduct } from '../../../commerce/api/commerce-types';
@@ -10,7 +8,9 @@ import type { SchoolsDirectoryState } from './useSchoolsDirectory';
 export type SchoolWorkspaceState = ReturnType<typeof useSchoolWorkspaceState>;
 
 export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState, 'setError'>) {
-  const [selectedSchool, setSelectedSchool] = useState<SchoolSummary | null>(null);
+  const [selectedSchool, setSelectedSchoolState] = useState<SchoolSummary | null>(null);
+  const activeSchoolIdRef = useRef('');
+  const loadVersion = useRef(0);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'classes' | 'packages' | 'relations' | 'import' | 'reports' | 'contract'>('overview');
 
@@ -98,30 +98,29 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
 
   const [accessCodes, setAccessCodes] = useState<CommerceAccessCode[]>([]);
 
-  const [importRows, setImportRows] = useState<ImportRow[]>([]);
-
-  const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
-
-  const [isImporting, setIsImporting] = useState(false);
-
-  const [importCredentials, setImportCredentials] = useState<ImportCredentialItem[]>([]);
-
-  const [importError, setImportError] = useState<string | null>(null);
-
-  const [importPreviewStats, setImportPreviewStats] = useState({
-      classNames: [] as string[],
-      rowsWithoutPassword: 0,
-      duplicateEmails: [] as string[],
-      existingEmails: [] as string[],
-    });
+  function setSelectedSchool(school: SchoolSummary | null) {
+    const nextId = school?.id ?? '';
+    if (activeSchoolIdRef.current !== nextId) {
+      activeSchoolIdRef.current = nextId;
+      ++loadVersion.current;
+      setClasses([]); setStudents([]); setTeachers([]); setSupervisorsCount(0);
+      setAssignments([]); setDirectorsList([]); setAccessCodes([]); setPackageProducts([]);
+      setSelectedClassId(''); setSelectedProductId(''); setContractData(null);
+      setContractModules([]); setContractAllowedPaths([]); setContractError(null);
+      setContractNotice(null); setWorkspaceLoading(Boolean(school));
+    }
+    setSelectedSchoolState(school);
+  }
 
   const loadSchoolWorkspace = async (school: SchoolSummary) => {
+      setSelectedSchool(school);
+      const version = ++loadVersion.current;
+      const isCurrent = () => loadVersion.current === version && activeSchoolIdRef.current === school.id;
       try {
         setWorkspaceLoading(true);
         setError(null);
         setContractError(null);
         setContractNotice(null);
-        setSelectedSchool(school);
         setRenameValue(school.name);
 
         const [
@@ -145,6 +144,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           commerceClient.products(1, 50, 'package'),
           commerceClient.accessCodes(1, 100, school.id),
         ]);
+        if (!isCurrent()) return;
 
         const loadedClasses =
           classesRes.status === 'fulfilled' && Array.isArray(classesRes.value.classes)
@@ -271,10 +271,9 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           }
         }
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'تعذر تحميل بيانات المدرسة';
-        setError(msg);
+        if (isCurrent()) setError(err instanceof Error ? err.message : 'تعذر تحميل بيانات المدرسة');
       } finally {
-        setWorkspaceLoading(false);
+        if (isCurrent()) setWorkspaceLoading(false);
       }
     };
 
@@ -398,18 +397,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
     setCodeActionBusy,
     accessCodes,
     setAccessCodes,
-    importRows,
-    setImportRows,
-    importSummary,
-    setImportSummary,
-    isImporting,
-    setIsImporting,
-    importCredentials,
-    setImportCredentials,
-    importError,
-    setImportError,
-    importPreviewStats,
-    setImportPreviewStats,
+    activeSchoolIdRef,
     loadSchoolWorkspace,
     activeAccessCodesCount,
     workspaceReadiness,

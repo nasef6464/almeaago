@@ -5,6 +5,7 @@ import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath, TaxonomySubject } from '../../content/api/content-types';
 import { learningEvidenceClient, type LearningEvidenceReport, type LearningEvidenceSkill, type LearningEvidenceStatus } from '../../learning/api/learning-client';
 import { organizationsClient, type SchoolClass, type SchoolContext } from '../api/organizations-client';
+import { isLicensedSchoolPath } from '../utils/schoolLicensePaths';
 
 const labels: Record<LearningEvidenceStatus, string> = {
   unmeasured: 'دون قياس',
@@ -48,8 +49,7 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
   const [read, setRead] = useState<{ key: string; report: LearningEvidenceReport | null }>();
   const key = JSON.stringify([schoolId, pathId, subjectId, classId, status, search, page, retry]);
   const report = read?.key === key ? read.report : undefined;
-  const paths = (taxonomy?.paths ?? []).filter(path =>
-    !allowedPaths?.length || allowedPaths.includes(path.id) || allowedPaths.includes(path.code));
+  const paths = (taxonomy?.paths ?? []).filter(path => isLicensedSchoolPath(path, allowedPaths));
   const subjects = (taxonomy?.subjects ?? []).filter(subject => subject.pathId === pathId);
 
   useEffect(() => {

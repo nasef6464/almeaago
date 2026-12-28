@@ -152,6 +152,13 @@ jobs:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
         run: go test ./internal/organizations/repository/postgres -run '^TestSupervisorTransferScopeAndPersistencePostgres$' -count=1 -v
 
+      - name: Verify revoked supervisor membership cannot read or manage school data
+        env:
+          DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          go test ./internal/organizations/repository/postgres -run '^TestSupervisorSchoolMembershipRevocationPostgres$' -count=1 -v
+          go test ./cmd/api -run '^TestSupervisorSchoolMembershipRevocationHTTPPostgres$' -count=1 -v
+
       - name: Verify director overview audiences against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -308,6 +315,11 @@ jobs:
           grep -q 'ACTUAL_LEGACY_FIGURE_CONVERSION_RETAIN_AND_REPLACE' /tmp/factory-conversion-browser.log
           grep -q 'ACTUAL_LEGACY_FIGURE_BULK_WRITTEN_CONVERSION' /tmp/factory-conversion-browser.log
           grep -q '1 passed' /tmp/factory-conversion-browser.log
+          # Reuse the same isolated administrator stack; never touch hosted school data.
+          SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-import-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-import-browser.log
+          grep -q 'ACTUAL_SCHOOL_ADMIN_IMPORT_ROW_RETRY_SCOPE' /tmp/school-admin-import-browser.log
+          grep -q 'ACTUAL_SCHOOL_CONTRACT_PRESET_METADATA' /tmp/school-admin-import-browser.log
+          grep -q '1 passed' /tmp/school-admin-import-browser.log
 
       - name: Verify practice answer integrity and disabled-assignment start guards
         env:

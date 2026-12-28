@@ -282,7 +282,7 @@ test.describe('Schools Management (تشغيل المدارس) - 100% Authentic L
     });
     await page.route(url => url.pathname === root, route => json(route, { school }));
     await page.route('**/api/v1/auth/admin/users?*', route => json(route, { users: [director], pagination: { page: 1, totalPages: 1 } }));
-    const contract = { schoolId: school.id, status: 'active', modules: ['SCHOOL_CORE', 'SMART_CLASSROOM'], revision: 1, validFrom: '', validUntil: '' };
+    const contract = { schoolId: school.id, status: 'active', modules: ['SCHOOL_CORE', 'SMART_CLASSROOM'], revision: 1, validFrom: '', validUntil: '', metadata: {} };
     await page.route(url => url.pathname === root + '/contract' || url.pathname === '/api/v1/school-contracts/' + school.id, route => {
       if (route.request().method() === 'PUT') {
         contractWrites += 1;
@@ -290,6 +290,8 @@ test.describe('Schools Management (تشغيل المدارس) - 100% Authentic L
         expect(input).toMatchObject({ modules: contract.modules, expectedRevision: 0 });
         contract.validFrom = input.validFrom;
         contract.validUntil = input.validUntil;
+        expect(input.metadata).toMatchObject({ packageTier: 'custom', maxSeats: 500, maxClasses: 15, allowedPaths: [] });
+        contract.metadata = input.metadata;
       }
       return contractWrites ? json(route, { contract }) : json(route, { message: 'Not found' }, 404);
     });

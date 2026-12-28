@@ -349,6 +349,8 @@ func (h *Handler) authenticate(
 	r *http.Request,
 	requireCSRF bool,
 ) (identityapp.Authenticated, bool) {
+	// School data and permission failures must not survive a scope revocation in a cache.
+	w.Header().Set("Cache-Control", "private, no-store")
 	if h.auth == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"message": "Authentication service unavailable"})
 		return identityapp.Authenticated{}, false

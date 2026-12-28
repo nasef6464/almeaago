@@ -16,6 +16,7 @@ interface Props {
 const steps = ['بيانات المدرسة', 'العقد والخدمات', 'مدير المدرسة', 'الفصول المبدئية'];
 const suggestedClasses = ['أول ثانوي - أ', 'أول ثانوي - ب', 'ثاني ثانوي - علمي أ', 'ثاني ثانوي - علمي ب', 'ثالث ثانوي - عام أ'];
 const inputClass = 'mt-1 w-full rounded-xl border border-gray-200 p-2.5 text-sm focus:border-indigo-500 focus:outline-none';
+const defaultTerms = { allowedPaths: [] as string[], maxSeats: 500, maxClasses: 15 };
 
 function readSetup(key: string): SchoolSetup | null {
   try {
@@ -38,6 +39,8 @@ export function SchoolCreateDialog({ actorId, open, getCsrfToken, onClose, onCre
   const [city, setCity] = useState(setup?.city ?? '');
   const [stage, setStage] = useState(setup?.stage ?? '');
   const [modules, setModules] = useState(setup?.modules ?? ['SCHOOL_CORE']);
+  const [contractTier, setContractTier] = useState(setup?.contractMetadata?.packageTier ?? 'custom');
+  const [terms, setTerms] = useState(() => setup?.contractMetadata ? { allowedPaths: setup.contractMetadata.allowedPaths, maxSeats: setup.contractMetadata.maxSeats, maxClasses: setup.contractMetadata.maxClasses } : defaultTerms);
   const [classText, setClassText] = useState(setup?.classNames.join('\n') ?? '');
   const [directorId, setDirectorId] = useState(setup?.directorId ?? '');
   const [directorSearch, setDirectorSearch] = useState('');
@@ -106,6 +109,7 @@ export function SchoolCreateDialog({ actorId, open, getCsrfToken, onClose, onCre
     const draft = setup ?? {
       requestId: crypto.randomUUID(), name: name.trim(), code: code.trim().toUpperCase(),
       city: city.trim(), stage: stage.trim(), modules, classNames, directorId,
+      contractMetadata: { packageTier: contractTier, ...terms },
       validFrom: new Date(now).toISOString(), validUntil: new Date(now + 365 * 24 * 60 * 60 * 1000).toISOString(),
     };
     setBusy(true);
@@ -116,7 +120,7 @@ export function SchoolCreateDialog({ actorId, open, getCsrfToken, onClose, onCre
       saveDraft(null);
       setStep(1);
       setName(''); setCode(''); setCity(''); setStage('');
-      setModules(['SCHOOL_CORE']); setClassText(''); setDirectorId(''); setDirectorSearch(''); setDirectorQuery({ search: '' });
+      setModules(['SCHOOL_CORE']); setContractTier('custom'); setTerms(defaultTerms); setClassText(''); setDirectorId(''); setDirectorSearch(''); setDirectorQuery({ search: '' });
       close();
       onCreated(school);
     } catch (cause) {
@@ -182,9 +186,9 @@ export function SchoolCreateDialog({ actorId, open, getCsrfToken, onClose, onCre
                 <p className="text-xs text-slate-600">مدة العقد سنة من تاريخ بدء التأسيس.</p>
                 <div role="group" aria-label="نماذج الخدمات" className="grid gap-2">
                   {PACKAGE_TIERS.map(tier => {
-                    const selected = tier.modules.length === modules.length && tier.modules.every(id => modules.includes(id));
+                    const selected = contractTier === tier.id;
                     return (
-                      <button type="button" key={tier.id} aria-pressed={selected} onClick={() => setModules([...tier.modules])}
+                      <button type="button" key={tier.id} aria-pressed={selected} onClick={() => { setContractTier(tier.id); if (tier.id !== 'custom') { setModules([...tier.modules]); setTerms({ allowedPaths: [...tier.allowedPaths], maxSeats: tier.maxSeats, maxClasses: tier.maxClasses }); } }}
                         className={`rounded-xl border px-3 py-2 text-start ${selected ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 hover:bg-slate-50'}`}>
                         <span className="block text-xs font-black text-slate-900">{tier.name}</span>
                         <span className="block text-xs text-slate-600">{tier.description}</span>
@@ -192,11 +196,12 @@ export function SchoolCreateDialog({ actorId, open, getCsrfToken, onClose, onCre
                     );
                   })}
                 </div>
+                <p className="rounded-xl bg-slate-50 p-2 text-xs text-slate-700" aria-label="ملخص السعة التعاقدية">السعة: {terms.maxSeats} مقعد · {terms.maxClasses} فصل · {terms.allowedPaths.length ? `${terms.allowedPaths.length} مسارات في القالب` : 'المسارات غير محددة بعد'}؛ يمكنك تخصيصها في العقد بعد الإنشاء.</p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {ALL_CONTRACT_MODULES.map(module => (
                     <label key={module.id} className="flex items-start gap-2 rounded-xl border p-3 text-xs font-bold">
                       <input type="checkbox" checked={modules.includes(module.id)} disabled={module.id === 'SCHOOL_CORE'}
-                        onChange={event => setModules(items => event.target.checked ? [...items, module.id] : items.filter(id => id !== module.id))} />
+                        onChange={event => { setContractTier('custom'); setModules(items => event.target.checked ? [...items, module.id] : items.filter(id => id !== module.id)); }} />
                       {module.title}
                     </label>
                   ))}

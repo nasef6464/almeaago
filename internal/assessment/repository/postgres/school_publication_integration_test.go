@@ -180,6 +180,25 @@ func TestSchoolDraftPublicationPostgres(t *testing.T) {
 	if err != nil || len(classes) != 1 || classes[0].ID != classID {
 		t.Fatalf("supervisor publication classes=%+v err=%v", classes, err)
 	}
+	// An active stale delegation is not authority after membership revocation.
+	if _, err := db.Exec(ctx, `UPDATE school_memberships SET status='revoked' WHERE school_id=$1::uuid AND user_id=$2::uuid AND role='supervisor'`, schoolID, supervisorID); err != nil {
+		t.Fatal(err)
+	}
+	if classes, err := repo.SupervisorPublicationClasses(ctx, supervisorID, schoolID); err != nil || len(classes) != 0 {
+		t.Fatalf("revoked supervisor publication classes=%+v err=%v", classes, err)
+	}
+	if err := repo.PublishSchoolDraft(ctx, supervisorID, sup.ID, sup.Revision, assessment.OwnerSchool, []string{classID}); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("revoked supervisor cannot publish, got %v", err)
+	}
+	if assignmentCount(sup.ID) != 0 {
+		t.Fatal("revoked supervisor must not assign")
+	}
+	if err := db.QueryRow(ctx, `SELECT workflow_status,is_published FROM assessments WHERE id=$1::uuid`, sup.ID).Scan(&workflow, &published); err != nil || workflow != "draft" || published {
+		t.Fatalf("revoked supervisor changed draft: %s %v %v", workflow, published, err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE school_memberships SET status='active' WHERE school_id=$1::uuid AND user_id=$2::uuid AND role='supervisor'`, schoolID, supervisorID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(ctx, `UPDATE questions SET workflow_status='rejected' WHERE id=$1::uuid`, qSchool); err != nil {
 		t.Fatal(err)
 	}

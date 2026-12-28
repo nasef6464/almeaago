@@ -451,6 +451,7 @@ func (h *Handler) singleShotSubmit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listAssignments(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authenticate(w, r, false)
 	if !ok {
 		return
@@ -477,6 +478,7 @@ func (h *Handler) listAssignments(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, x)
 }
 func (h *Handler) createAssignment(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authenticate(w, r, true)
 	if !ok {
 		return

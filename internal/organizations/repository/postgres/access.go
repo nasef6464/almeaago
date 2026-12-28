@@ -33,6 +33,9 @@ func (r *Repository) CanAccessSchool(
 							AND EXISTS (
 								SELECT 1
 								FROM school_supervisor_scopes scope
+								JOIN school_memberships sm ON sm.school_id = scope.school_id
+								  AND sm.user_id = scope.supervisor_user_id
+								  AND sm.role = 'supervisor' AND sm.status = 'active'
 								WHERE scope.school_id = s.id
 								  AND scope.supervisor_user_id = $6::uuid
 								  AND scope.status = 'active'
@@ -77,6 +80,9 @@ func (r *Repository) CanManageSchool(
 		SELECT EXISTS (
 			SELECT 1
 			FROM school_supervisor_scopes scope
+			JOIN school_memberships sm ON sm.school_id = scope.school_id
+			  AND sm.user_id = scope.supervisor_user_id
+			  AND sm.role = 'supervisor' AND sm.status = 'active'
 			JOIN schools s ON s.id = scope.school_id
 			WHERE scope.school_id = $1::uuid
 			  AND scope.supervisor_user_id = $2::uuid

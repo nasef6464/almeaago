@@ -149,7 +149,12 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 
 	repo := New(db, operationspg.NewAuditWriter())
 
-	// 1. CanManageSchool must accept school_supervisor_scopes and active school_memberships, and reject cross-school / archived.
+	// Mirror the production AdminScopeWriter lifecycle: scope is not independent membership.
+	if _, err := db.Exec(ctx, `INSERT INTO school_memberships(school_id,user_id,role,status) VALUES
+		($1::uuid,$2::uuid,'supervisor','active'),($3::uuid,$2::uuid,'supervisor','active'),($4::uuid,$5::uuid,'supervisor','active'),($1::uuid,$6::uuid,'supervisor','active')`, schoolA, supervisorUser, archivedSchool, schoolB, foreignSupervisor, classScopedSupervisor); err != nil {
+		t.Fatal(err)
+	}
+	// 1. School-assessment management needs membership and applicable delegation; foreign/archived schools denied.
 	for _, tc := range []struct {
 		name     string
 		userID   string
@@ -218,6 +223,21 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if err != nil || classScopedCreated.ID == "" {
 		t.Fatalf("class-scoped supervisor should assign classA: %+v err=%v", classScopedCreated, err)
 	}
+	// Individual targets use the same class authority as class-wide assignments.
+	const studentA = "20000000-0000-4000-8000-000000000081"
+	const studentB = "20000000-0000-4000-8000-000000000082"
+	if _, err := db.Exec(ctx, `INSERT INTO class_memberships(class_id,user_id,status) VALUES($1::uuid,$2::uuid,'active'),($3::uuid,$4::uuid,'active')`, classA, studentA, classB, studentB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO user_roles(user_id,role) VALUES($1::uuid,'student'),($2::uuid,'student')`, studentA, studentB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateAssignment(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{SchoolID: schoolA, UserIDs: []string{studentB}}); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("class-scoped supervisor assigned foreign student: %v", err)
+	}
+	if item, err := repo.CreateAssignment(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{SchoolID: schoolA, UserIDs: []string{studentA}}); err != nil || len(item.UserIDs) != 1 || item.UserIDs[0] != studentA {
+		t.Fatalf("class-scoped supervisor cannot assign own student: %+v %v", item, err)
+	}
 	fullClassBCreated, err := repo.CreateAssignment(ctx, supervisorUser, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{
 		SchoolID: schoolA,
 		ClassIDs: []string{classB},
@@ -271,6 +291,45 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		if item.ID == wholeSchoolAssignmentID {
 			t.Fatal("class-scoped supervisor read whole-school assignment outside scope")
 		}
+	}
+
+	// Revoked membership must block read, write and school management even if the stale delegation remains.
+	if _, err := db.Exec(ctx, `UPDATE school_memberships SET status='revoked' WHERE school_id=$1::uuid AND user_id=$2::uuid`, schoolA, classScopedSupervisor); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanManageSchool(ctx, classScopedSupervisor, schoolA); err != nil || allowed {
+		t.Errorf("revoked membership management=%v err=%v", allowed, err)
+	}
+	if _, err := repo.CreateAssignment(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{SchoolID: schoolA, ClassIDs: []string{classA}}); !errors.Is(err, assessment.ErrConflict) {
+		t.Errorf("revoked membership created assignment: %v", err)
+	}
+	if _, err := repo.SetAssignmentStatus(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, classScopedCreated.ID, assessment.AssignmentClosed); !errors.Is(err, assessment.ErrConflict) {
+		t.Errorf("revoked membership closed assignment: %v", err)
+	}
+	var originalStatus string
+	if err := db.QueryRow(ctx, `SELECT status FROM assessment_assignments WHERE id=$1::uuid`, classScopedCreated.ID).Scan(&originalStatus); err != nil || originalStatus != "active" {
+		t.Errorf("denied assignment mutation changed state=%s err=%v", originalStatus, err)
+	}
+	if page, err := repo.ListAssignments(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, 1, 100); err != nil || len(page.Items) != 0 {
+		t.Errorf("revoked membership list %d err=%v", len(page.Items), err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE school_memberships SET status='active' WHERE school_id=$1::uuid AND user_id=$2::uuid;`, schoolA, classScopedSupervisor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE school_supervisor_scopes SET status='revoked' WHERE school_id=$1::uuid AND supervisor_user_id=$2::uuid`, schoolA, classScopedSupervisor); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanManageSchool(ctx, classScopedSupervisor, schoolA); err != nil || allowed {
+		t.Errorf("membership-only management=%v err=%v", allowed, err)
+	}
+	if _, err := repo.CreateAssignment(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{SchoolID: schoolA, ClassIDs: []string{classA}}); !errors.Is(err, assessment.ErrConflict) {
+		t.Errorf("membership-only assignment=%v", err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE school_supervisor_scopes SET status='active' WHERE school_id=$1::uuid AND supervisor_user_id=$2::uuid`, schoolA, classScopedSupervisor); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanManageSchool(ctx, classScopedSupervisor, schoolA); err != nil || !allowed {
+		t.Errorf("restored scoped management=%v err=%v", allowed, err)
 	}
 
 	// 5. School director can also assign school-owned assessment.

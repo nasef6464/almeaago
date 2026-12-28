@@ -228,7 +228,9 @@ test.describe('School Complete Creation & Lifecycle User Journey', () => {
     await page.route(url => url.pathname === '/api/v1/schools/sch-dar-01/contract' ||
       url.pathname === '/api/v1/school-contracts/sch-dar-01', route => {
       if (route.request().method() === 'PUT') {
-        savedContract = { ...route.request().postDataJSON(), id: 'contract-dar-01', schoolId: 'sch-dar-01', revision: 1, metadata: {} };
+        const payload = route.request().postDataJSON();
+        expect(payload.metadata).toEqual(expect.objectContaining({ packageTier: expect.any(String), maxSeats: expect.any(Number), maxClasses: expect.any(Number), allowedPaths: expect.any(Array) }));
+        savedContract = { ...payload, id: 'contract-dar-01', schoolId: 'sch-dar-01', revision: 1 };
       }
       return savedContract ? json(route, { contract: savedContract }) : json(route, {}, 404);
     });

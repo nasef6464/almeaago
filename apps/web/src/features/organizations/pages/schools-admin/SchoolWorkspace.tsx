@@ -10,7 +10,7 @@ import { SchoolReportsTab } from './tabs/SchoolReportsTab';
 import { SchoolContractTab } from './tabs/SchoolContractTab';
 
 export function SchoolWorkspace() {
-  const { selectedSchool, setSelectedSchool, activeTab, setActiveTab, workspaceLoading, classes, students, teachers, directorsList, setIsRenameOpen, setIsDeleteConfirmOpen, activeAccessCodesCount, workspaceReadiness, openAssignDirectorModal } = useSchoolsAdmin();
+  const { selectedSchool, setSelectedSchool, activeTab, setActiveTab, workspaceLoading, classes, students, teachers, directorsList, setIsRenameOpen, setIsDeleteConfirmOpen, activeAccessCodesCount, workspaceReadiness, openAssignDirectorModal, isImporting } = useSchoolsAdmin();
 
   if (!selectedSchool) return null;
 
@@ -24,6 +24,7 @@ export function SchoolWorkspace() {
             <button
               type="button"
               onClick={() => setSelectedSchool(null)}
+              disabled={isImporting}
               className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-600 hover:text-indigo-800"
             >
               <ArrowRight size={14} />
@@ -71,6 +72,7 @@ export function SchoolWorkspace() {
             <button
               type="button"
               onClick={() => setIsDeleteConfirmOpen(true)}
+              disabled={isImporting}
               className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
             >
               <Trash2 size={14} />
