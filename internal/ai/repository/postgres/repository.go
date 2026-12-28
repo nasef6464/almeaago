@@ -488,7 +488,7 @@ func (r *Repository) CountQuestionAssistSince(
 		WHERE user_id=$1::uuid
 		  AND capability='question_tutor'
 		  AND cache_hit=false
-		  AND error_category<>'rate_limited'
+		  AND error_category NOT IN ('rate_limited','daily_budget_limited','budget_unavailable','cache_unavailable','provider_not_dispatched')
 		  AND created_at >= $2
 	`, userID, since).Scan(&count)
 	return count, err

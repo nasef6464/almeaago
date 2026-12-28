@@ -660,6 +660,8 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Forbidden"})
 	case errors.Is(err, aiapp.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"message": "AI context not found"})
+	case errors.Is(err, ai.ErrProviderBudget):
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"message": "تم الوصول إلى الحد اليومي لاستخدام الذكاء الاصطناعي. لم يُرسل الاختبار إلى المزود."})
 	case errors.Is(err, aiapp.ErrGenerationBudget):
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"message": "تم الوصول إلى الحد اليومي لتوليد الأسئلة. حاول لاحقًا دون تكرار الطلب الحالي."})
 	case errors.Is(err, aiapp.ErrGenerationPending):

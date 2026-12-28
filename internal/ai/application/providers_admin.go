@@ -2,7 +2,9 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -89,39 +91,49 @@ func (s *Service) TestProvider(
 	if !s.providerReady(ctx, provider, s.now().UTC()) {
 		return ai.ProviderResponse{}, ErrUnavailable
 	}
-	started := time.Now()
-	result, callErr := s.callProviderWithCredentials(ctx, setting, "أجب بكلمة OK فقط.", nil, false, false)
-	latency := int(time.Since(started).Milliseconds())
-	now := s.now().UTC()
-	if callErr != nil {
-		// Same rule as the provider chain: contention with another dispatcher
-		// is not a provider failure and must not open the breaker.
-		if !credentialAttemptsUnavailable(callErr) {
-			_ = s.recordProviderFailure(ctx, setting, callErr, now)
-		}
-		_ = s.repo.InsertInteraction(ctx, ai.Interaction{
-			UserID: actor.ID, Audience: "admin", Endpoint: "/ai/admin/providers/test",
-			Capability: "provider_health", Provider: provider, Model: setting.Model,
-			Status: ai.InteractionError, ErrorCategory: errorCategory(callErr),
-			LatencyMS: latency, ResponseLength: 0,
-			RetentionUntil: timePtr(now.Add(s.cfg.InteractionTTL)),
-			Metadata:       map[string]any{"manualTest": true, "billable": true},
-		})
+	store, ok := s.repo.(providerBudgetStore)
+	if !ok {
 		return ai.ProviderResponse{}, ErrUnavailable
 	}
-	_ = s.repo.RecordProviderSuccess(ctx, provider, now)
-	text := truncate(strings.TrimSpace(result.Text), 4000)
-	_ = s.repo.InsertInteraction(ctx, ai.Interaction{
-		UserID: actor.ID, Audience: "admin", Endpoint: "/ai/admin/providers/test",
-		Capability: "provider_health", Provider: provider, Model: firstNonEmpty(result.Model, setting.Model),
-		Status: ai.InteractionSuccess, LatencyMS: latency,
-		InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens,
-		TotalTokens: result.Usage.TotalTokens, CachedTokens: result.Usage.CachedTokens, UsageEstimated: result.Usage.Estimated,
-		ResponseLength: len([]rune(text)), RetentionUntil: timePtr(now.Add(s.cfg.InteractionTTL)),
-		Metadata: map[string]any{"manualTest": true, "billable": true},
+	reserveCtx, reserveCancel := context.WithTimeout(ctx, 2*time.Second)
+	id, err := store.ReserveProviderBudget(reserveCtx, ai.ProviderBudgetReservation{
+		Capability: ai.BudgetProviderHealth, UserID: actor.ID,
+		GlobalLimit: s.cfg.GlobalDailyLimit, UserLimit: s.cfg.UserDailyLimit,
+		RetentionUntil: s.now().UTC().Add(s.cfg.InteractionTTL),
 	})
+	reserveCancel()
+	if errors.Is(err, ai.ErrProviderBudget) {
+		return ai.ProviderResponse{}, ai.ErrProviderBudget
+	}
+	if err != nil || id == "" {
+		return ai.ProviderResponse{}, ErrUnavailable
+	}
+	started := time.Now()
+	dispatched := false
+	result, callErr := s.callProviderWithCredentials(ctx, setting, "أجب بكلمة OK فقط.", nil, false, false, func() { dispatched = true })
+	latency := int(time.Since(started).Milliseconds())
+	now := s.now().UTC()
+	finish := ai.ProviderBudgetFinish{
+		Capability: ai.BudgetProviderHealth, InteractionID: id, Dispatched: dispatched,
+		Provider: provider, Model: firstNonEmpty(result.Model, setting.Model), Status: ai.InteractionError,
+		LatencyMS: latency,
+	}
+	if callErr != nil {
+		// Only a failure after client entry can affect provider health. Contention
+		// or unavailable credentials did not contact the provider.
+		if dispatched && !credentialAttemptsUnavailable(callErr) {
+			finish.ErrorCategory = "provider_probe_failed"
+			_ = s.recordProviderFailure(ctx, setting, callErr, now)
+		}
+		finishAdminProviderBudget(ctx, store, finish)
+		return ai.ProviderResponse{}, ErrUnavailable
+	}
+	text := truncate(strings.TrimSpace(result.Text), 4000)
+	finish.Status, finish.Usage, finish.ResponseLength, finish.ErrorCategory = ai.InteractionSuccess, result.Usage, len([]rune(text)), ""
+	finishAdminProviderBudget(ctx, store, finish)
+	_ = s.repo.RecordProviderSuccess(ctx, provider, now)
 	return ai.ProviderResponse{
-		Text: text, Provider: provider, Model: firstNonEmpty(result.Model, setting.Model), Usage: result.Usage,
+		Text: text, Provider: provider, Model: finish.Model, Usage: result.Usage,
 	}, nil
 }
 
@@ -138,30 +150,6 @@ func (s *Service) AdminInteractions(
 		return ai.InteractionPage{}, err
 	}
 	return s.repo.ListInteractions(ctx, page, limit)
-}
-
-func (s *Service) budgetScope(
-	ctx context.Context,
-	userID string,
-) (string, error) {
-	now := s.now().UTC()
-	global, err := s.repo.DailyUsage(ctx, now, "global", "*")
-	if err != nil {
-		return "", err
-	}
-	if global.RequestCount >= s.cfg.GlobalDailyLimit {
-		return "global", nil
-	}
-	if strings.TrimSpace(userID) != "" {
-		user, userErr := s.repo.DailyUsage(ctx, now, "user", userID)
-		if userErr != nil {
-			return "", userErr
-		}
-		if user.RequestCount >= s.cfg.UserDailyLimit {
-			return "user", nil
-		}
-	}
-	return "", nil
 }
 
 func (s *Service) AdminUsage(
@@ -377,61 +365,67 @@ func (s *Service) AdminCopilot(
 		}
 		return s.executeCopilotTool(ctx, actor, input, spec, readiness, ops)
 	}
-	fallback := adminFallback(readiness, ops)
-	scope, err := s.budgetScope(ctx, actor.ID)
-	if err != nil {
-		return ai.AdminCopilotResult{}, err
+	out := ai.AdminCopilotResult{
+		Text: adminFallback(readiness, ops), Provider: ai.ProviderNone, Model: "trusted-fallback",
+		UsedFallback: true, PromptVersion: PromptVersionAdminCopilot, Readiness: readiness,
 	}
-	now := s.now().UTC()
-	if scope != "" {
-		out := ai.AdminCopilotResult{
-			Text: fallback, Provider: ai.ProviderNone, Model: "trusted-fallback",
-			UsedFallback: true, PromptVersion: PromptVersionAdminCopilot, Readiness: readiness,
+	store, ok := s.repo.(providerBudgetStore)
+	if !ok || s.providers == nil {
+		return s.offlineAdminCopilot(ctx, actor.ID, out, "budget_unavailable"), nil
+	}
+	reserveCtx, reserveCancel := context.WithTimeout(ctx, 2*time.Second)
+	id, err := store.ReserveProviderBudget(reserveCtx, ai.ProviderBudgetReservation{
+		Capability: ai.BudgetAdminCopilot, UserID: actor.ID,
+		GlobalLimit: s.cfg.GlobalDailyLimit, UserLimit: s.cfg.UserDailyLimit,
+		RetentionUntil: s.now().UTC().Add(s.cfg.InteractionTTL),
+	})
+	reserveCancel()
+	if err != nil || id == "" {
+		category := "budget_unavailable"
+		if errors.Is(err, ai.ErrProviderBudget) {
+			category = "daily_budget_limited"
 		}
-		_ = s.repo.InsertInteraction(ctx, ai.Interaction{
-			UserID: actor.ID, Audience: "admin", Endpoint: "/ai/admin/copilot",
-			Capability: CapabilityAdminCopilot, Provider: ai.ProviderNone, Model: "trusted-fallback",
-			Status: ai.InteractionFallback, UsedFallback: true, PromptVersion: PromptVersionAdminCopilot,
-			ResponseLength: len([]rune(out.Text)), ErrorCategory: "daily_budget_limited",
-			RetentionUntil: timePtr(now.Add(s.cfg.InteractionTTL)),
-			Metadata:       map[string]any{"billable": false, "budgetScope": scope, "messageProvided": true},
-		})
-		return out, nil
+		return s.offlineAdminCopilot(ctx, actor.ID, out, category), nil
 	}
 
 	started := time.Now()
-	response, providerErr := s.callProviderChain(ctx, buildAdminCopilotPrompt(input.Message, readiness, ops))
-	latency := int(time.Since(started).Milliseconds())
-	out := ai.AdminCopilotResult{
-		Text: fallback, Provider: ai.ProviderNone, Model: "trusted-fallback",
-		UsedFallback: true, PromptVersion: PromptVersionAdminCopilot, Readiness: readiness,
+	dispatched := false
+	response, providerErr := s.callProviderChain(ctx, buildAdminCopilotPrompt(input.Message, readiness, ops), func() { dispatched = true })
+	finish := ai.ProviderBudgetFinish{
+		Capability: ai.BudgetAdminCopilot, InteractionID: id, Dispatched: dispatched,
+		Provider: ai.ProviderNone, Model: "trusted-fallback", Status: ai.InteractionFallback,
+		LatencyMS: int(time.Since(started).Milliseconds()),
 	}
-	usage := ai.ProviderUsage{}
-	errorName := ""
 	if providerErr == nil && strings.TrimSpace(response.Text) != "" {
 		out.Text = truncate(strings.TrimSpace(response.Text), 4000)
-		out.Provider = response.Provider
-		out.Model = response.Model
-		out.UsedFallback = false
-		usage = response.Usage
-	} else if providerErr != nil {
-		errorName = errorCategory(providerErr)
+		out.Provider, out.Model, out.UsedFallback = response.Provider, response.Model, false
+		finish.Provider, finish.Model, finish.Status, finish.Usage, finish.ErrorCategory = response.Provider, response.Model, ai.InteractionSuccess, response.Usage, ""
 	}
-	status := ai.InteractionSuccess
-	if out.UsedFallback {
-		status = ai.InteractionFallback
-	}
-	_ = s.repo.InsertInteraction(ctx, ai.Interaction{
-		UserID: actor.ID, Audience: "admin", Endpoint: "/ai/admin/copilot",
-		Capability: CapabilityAdminCopilot, Provider: out.Provider, Model: out.Model,
-		Status: status, UsedFallback: out.UsedFallback, PromptVersion: PromptVersionAdminCopilot,
-		LatencyMS: latency, InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
-		TotalTokens: usage.TotalTokens, CachedTokens: usage.CachedTokens, UsageEstimated: usage.Estimated,
-		ResponseLength: len([]rune(out.Text)), ErrorCategory: errorName,
-		RetentionUntil: timePtr(now.Add(s.cfg.InteractionTTL)),
-		Metadata: map[string]any{
-			"billable": true, "messageProvided": true, "operationsStatus": ops.Status,
-		},
-	})
+	finish.ResponseLength = len([]rune(out.Text))
+	finishAdminProviderBudget(ctx, store, finish)
 	return out, nil
+}
+
+// Finalization is bounded but independent of client cancellation. An ambiguous
+// commit retains the reservation rather than risking an unaccounted dispatch.
+func finishAdminProviderBudget(ctx context.Context, store providerBudgetStore, finish ai.ProviderBudgetFinish) {
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if err := store.FinishProviderBudget(finishCtx, finish); err != nil {
+		slog.WarnContext(finishCtx, "AI admin accounting finalization failed; reserved budget retained")
+	}
+}
+
+func (s *Service) offlineAdminCopilot(ctx context.Context, userID string, out ai.AdminCopilotResult, category string) ai.AdminCopilotResult {
+	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	_ = s.repo.InsertInteraction(auditCtx, ai.Interaction{
+		UserID: userID, Audience: "admin", Endpoint: "/ai/admin/copilot",
+		Capability: CapabilityAdminCopilot, Provider: ai.ProviderNone, Model: "trusted-fallback",
+		Status: ai.InteractionFallback, UsedFallback: true, PromptVersion: PromptVersionAdminCopilot,
+		ResponseLength: len([]rune(out.Text)), ErrorCategory: category,
+		RetentionUntil: timePtr(s.now().UTC().Add(s.cfg.InteractionTTL)),
+		Metadata:       map[string]any{"billable": false, "messageProvided": true},
+	})
+	return out
 }

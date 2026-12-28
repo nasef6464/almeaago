@@ -403,7 +403,7 @@ func TestAdminProviderProbeContentionDoesNotTripProviderBreaker(t *testing.T) {
 	service := &Service{
 		repo:      repo,
 		providers: prov,
-		cfg:       Config{ProviderChainTimeout: 5 * time.Second, CircuitOpenFor: time.Minute},
+		cfg:       Config{ProviderChainTimeout: 5 * time.Second, CircuitOpenFor: time.Minute, GlobalDailyLimit: 10, UserDailyLimit: 10},
 		now:       func() time.Time { return now },
 	}
 	service.WithProviderCredentials(store, box)
@@ -420,6 +420,9 @@ func TestAdminProviderProbeContentionDoesNotTripProviderBreaker(t *testing.T) {
 	}
 	if len(repo.failures) != 0 {
 		t.Fatalf("a busy probe must not increment the provider breaker: %#v", repo.failures)
+	}
+	if repo.dailyGlobal.RequestCount != 0 || len(prov.seenSecrets) != 0 || len(repo.interactions) != 1 || repo.interactions[0].Metadata["billable"] != false {
+		t.Fatalf("busy probe must refund the undispatched reservation: usage=%+v interactions=%+v", repo.dailyGlobal, repo.interactions)
 	}
 }
 
