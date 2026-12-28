@@ -39,6 +39,9 @@ async function setupRoleSchool(page:Page,bothSameClass=false) {
   const subject=taxonomy.subjects.find((s:{pathId:string;id:string})=>s.pathId===path.id&&taxonomy.skills.some((k:{subjectId:string;kind:string})=>k.subjectId===s.id&&k.kind==='main'));
   expect(subject).toBeTruthy();
   const skill=taxonomy.skills.find((k:{subjectId:string;kind:string})=>k.subjectId===subject.id&&k.kind==='main');
+  // Production-like seed requires a valid child link whenever this main skill has active subskills.
+  const subSkill=taxonomy.skills.find((k:{subjectId:string;kind:string;parentSkillId?:string})=>k.subjectId===subject.id&&k.kind==='sub'&&k.parentSkillId===skill.id);
+  const skillLinks=[{skillId:skill.id,relationType:'main' as const},...(subSkill?[{skillId:subSkill.id,relationType:'sub' as const}]:[])];
   const userEmail='teacher-role-'+nonce+'@example.invalid',studentEmail='student-role-'+nonce+'@example.invalid',student2Email='student2-role-'+nonce+'@example.invalid';
   const teacher=await page.request.post('/api/v1/auth/admin/users',{headers,data:{name:'معلم رحلة',email:userEmail,password,role:'teacher'}});
   expect(teacher.status(),await teacher.text()).toBe(201);const teacherId=(await teacher.json()).user.id;
@@ -62,7 +65,7 @@ async function setupRoleSchool(page:Page,bothSameClass=false) {
   const text='سؤال رحلة المدارس '+nonce;
   const raw={existingQuestionCode:qcode,number:1,section:1,stars:1,page:1,tagArabic:'اختبار رحلة',text,options:['١','٢','٣','٤'],correctIndex:1,explanation:'الإجابة ٢.',hint:'اقرأ السؤال.',solvingStrategy:'اختر الإجابة.',difficulty:'easy',aiContext:{readableText:'سؤال رحلة',speechText:'سؤال رحلة',visualDescription:'نص بلا رسم',optionTexts:['١','٢','٣','٤'],mathExpressions:[],concepts:['حساب'],requiredData:['الأرقام']},figure:null,correctionNote:''};
   const parsed=parseWrittenQuestionUpdates(JSON.stringify([raw]),[]);expect(parsed.errors).toEqual([]);
-  const version=buildWrittenQuestionCreateVersion(parsed.items[0],{pathId:path.id,subjectId:subject.id,skillLinks:[{skillId:skill.id,relationType:'main'}]},'');
+  const version=buildWrittenQuestionCreateVersion(parsed.items[0],{pathId:path.id,subjectId:subject.id,skillLinks},'');
   const q=await page.request.post('/api/v1/questions',{headers,data:{questionCode:qcode,ownerType:'platform',ownerId:'',assignedTeacherId:'',version}});expect(q.status(),await q.text()).toBe(201);
   const questionId=(await q.json()).question.id;
   for(const status of ['pending_review','approved']){
