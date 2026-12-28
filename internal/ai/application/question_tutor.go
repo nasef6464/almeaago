@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -42,6 +43,18 @@ func (s *Service) QuestionAssist(
 	}
 
 	now := s.now().UTC()
+	if !target.trusted {
+		// Deduplicate simultaneous requests from the same student only. The key
+		// exists in memory for the flight lifetime and is never persisted.
+		out, genErr := s.doSingleFlight(ctx, "direct-flight:"+buildCacheKey(actor.ID, card, input), func() (ai.QuestionAssistResult, error) {
+			if out, blocked, guardErr := s.checkQuestionAssistGuards(ctx, actor, target, input, nil, now); guardErr != nil || blocked {
+				return out, guardErr
+			}
+			return s.generateQuestionAssist(ctx, actor, card, q, input, "", false)
+		})
+		out.Storyboard = storyboard
+		return out, genErr
+	}
 	cacheKey := buildCacheKey(actor.ID, card, input)
 	cached, cacheErr := s.repo.CacheEntry(ctx, cacheKey, now)
 	if cacheErr == nil {
@@ -56,13 +69,13 @@ func (s *Service) QuestionAssist(
 		return out, nil
 	}
 	if !errors.Is(cacheErr, ai.ErrNotFound) {
-		return ai.QuestionAssistResult{}, cacheErr
+		return s.questionAssistCacheUnavailable(ctx, actor, target, input, storyboard), nil
 	}
 	if out, blocked, guardErr := s.checkQuestionAssistGuards(ctx, actor, target, input, storyboard, now); guardErr != nil || blocked {
 		return out, guardErr
 	}
 
-	return s.doSingleFlight(ctx, cacheKey, func() (ai.QuestionAssistResult, error) {
+	out, err := s.doSingleFlight(ctx, cacheKey, func() (ai.QuestionAssistResult, error) {
 		second, secondErr := s.repo.CacheEntry(ctx, cacheKey, s.now().UTC())
 		if secondErr == nil {
 			return ai.QuestionAssistResult{
@@ -70,18 +83,23 @@ func (s *Service) QuestionAssist(
 				Provider: second.Provider, Model: second.Model,
 				UsedFallback: second.Provider == ai.ProviderNone, CacheHit: true,
 				PromptVersion: second.PromptVersion,
-				Storyboard:    storyboard,
 			}, nil
 		}
 		if !errors.Is(secondErr, ai.ErrNotFound) {
-			return ai.QuestionAssistResult{}, secondErr
+			return s.questionAssistCacheUnavailable(ctx, actor, target, input, nil), nil
 		}
-		res, genErr := s.generateQuestionAssist(ctx, actor, card, q, input, cacheKey)
-		if genErr == nil {
-			res.Storyboard = storyboard
-		}
-		return res, genErr
+		return s.generateQuestionAssist(ctx, actor, card, q, input, cacheKey, true)
 	})
+	out.Storyboard = storyboard
+	return out, err
+}
+
+func (s *Service) questionAssistCacheUnavailable(ctx context.Context, actor identity.User, target questionAssistTarget, input ai.QuestionAssistInput, storyboard *ai.TeachingStoryboard) ai.QuestionAssistResult {
+	out := questionAssistGuardFallback(target.question, input, storyboard, "استخدم الشرح الموثوق الحالي.\n\n")
+	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	_ = s.recordInteraction(auditCtx, actor, target.card, input, out, 0, ai.ProviderUsage{}, "cache_unavailable")
+	return out
 }
 
 func normalizeQuestionAssistInput(input ai.QuestionAssistInput) ai.QuestionAssistInput {
@@ -103,6 +121,7 @@ func normalizeQuestionAssistInput(input ai.QuestionAssistInput) ai.QuestionAssis
 type questionAssistTarget struct {
 	card     learning.ReviewCard
 	question question.ReviewProjection
+	trusted  bool
 }
 
 // resolveQuestionAssistTarget resolves the trusted question projection a
@@ -182,7 +201,7 @@ func (s *Service) resolveQuestionAssistTarget(
 			if err != nil {
 				return questionAssistTarget{}, err
 			}
-			if len(rows) != 1 {
+			if len(rows) != 1 || rows[0].ID != target.card.QuestionID || rows[0].Version != target.card.QuestionVersion {
 				return questionAssistTarget{}, ErrNotFound
 			}
 			target.question = rows[0]
@@ -212,10 +231,11 @@ func (s *Service) resolveQuestionAssistTarget(
 		}
 	}
 
+	target.trusted = resolved
 	return target, nil
 }
 
-// checkQuestionAssistGuards enforces the daily budget and per-minute attempt
+// checkQuestionAssistGuards enforces the per-minute attempt
 // limits after the cache lookup. It reports blocked=true with a trusted
 // fallback result when a guard stops provider generation.
 func (s *Service) checkQuestionAssistGuards(
@@ -226,18 +246,10 @@ func (s *Service) checkQuestionAssistGuards(
 	storyboard *ai.TeachingStoryboard,
 	now time.Time,
 ) (ai.QuestionAssistResult, bool, error) {
-	budgetScope, err := s.budgetScope(ctx, actor.ID)
-	if err != nil {
-		return ai.QuestionAssistResult{}, false, err
-	}
-	if budgetScope != "" {
-		out := questionAssistGuardFallback(target.question, input, storyboard, "تم الوصول إلى حد الاستخدام اليومي للمساعد. استخدم الشرح الموثوق الحالي ويمكنك العودة لاحقًا.\n\n")
-		_ = s.recordInteraction(ctx, actor, target.card, input, out, 0, ai.ProviderUsage{}, "daily_budget_limited:"+budgetScope)
-		return out, true, nil
-	}
 	count, err := s.repo.CountQuestionAssistSince(ctx, actor.ID, now.Add(-time.Minute))
 	if err != nil {
-		return ai.QuestionAssistResult{}, false, err
+		out := questionAssistGuardFallback(target.question, input, storyboard, "استخدم الشرح الموثوق الحالي.\n\n")
+		return out, true, nil
 	}
 	if count >= s.cfg.PerMinuteLimit {
 		out := questionAssistGuardFallback(target.question, input, storyboard, "تم الوصول إلى حد المحاولات القصير للمساعد. استخدم الشرح الموثوق الحالي ثم أعد المحاولة بعد قليل.\n\n")
@@ -274,12 +286,43 @@ func (s *Service) generateQuestionAssist(
 	q question.ReviewProjection,
 	input ai.QuestionAssistInput,
 	cacheKey string,
+	trusted bool,
 ) (ai.QuestionAssistResult, error) {
-	prompt := buildQuestionPrompt(card, q, input)
+	promptCard := card
+	if !trusted {
+		promptCard = learning.ReviewCard{}
+	}
+	prompt := buildQuestionPrompt(promptCard, q, input)
 	fallback := trustedFallback(q, input.HelpLevel)
 	started := time.Now()
 	now := s.now().UTC()
-	providerResponse, providerErr := s.callProviderChain(ctx, prompt)
+	store, ok := s.repo.(providerBudgetStore)
+	category := "budget_unavailable"
+	var reservation string
+	var reserveErr error
+	if ok {
+		request := ai.ProviderBudgetReservation{Capability: ai.BudgetQuestionTutor, UserID: actor.ID, GlobalLimit: s.cfg.GlobalDailyLimit, UserLimit: s.cfg.UserDailyLimit, RetentionUntil: now.Add(s.cfg.InteractionTTL)}
+		if trusted {
+			request.QuestionID = card.QuestionID
+			request.QuestionVersion = card.QuestionVersion
+			request.ReviewCardID = card.ID
+		}
+		reserveCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		reservation, reserveErr = store.ReserveProviderBudget(reserveCtx, request)
+		cancel()
+	}
+	if !ok || reserveErr != nil || reservation == "" {
+		message := "استخدم الشرح الموثوق الحالي.\n\n"
+		if errors.Is(reserveErr, ai.ErrProviderBudget) {
+			category = "daily_budget_limited"
+			message = "تم الوصول إلى حد الاستخدام اليومي للمساعد. استخدم الشرح الموثوق الحالي ويمكنك العودة لاحقًا.\n\n"
+		}
+		out := questionAssistGuardFallback(q, input, nil, message)
+		_ = s.recordInteraction(ctx, actor, card, input, out, 0, ai.ProviderUsage{}, category)
+		return out, nil
+	}
+	dispatched := false
+	providerResponse, providerErr := s.callProviderChain(ctx, prompt, func() { dispatched = true })
 	latency := int(time.Since(started).Milliseconds())
 
 	out := ai.QuestionAssistResult{
@@ -302,28 +345,32 @@ func (s *Service) generateQuestionAssist(
 		ttl = s.cfg.CacheTTL
 	} else {
 		out.Text = truncate(strings.TrimSpace(fallback), 4000)
-		errorName = errorCategory(providerErr)
+		errorName = "provider_chain_failed"
 		if out.Text == "" {
 			out.Text = "استخدم التلميح الموجود في السؤال وحاول تقسيم الحل إلى خطوة صغيرة واحدة قبل إعادة المحاولة."
 		}
 	}
 
-	if err := s.repo.PutCacheEntry(ctx, ai.CacheEntry{
-		CacheKey:        cacheKey,
-		UserID:          actor.ID,
-		ReviewCardID:    card.ID,
-		QuestionID:      card.QuestionID,
-		QuestionVersion: card.QuestionVersion,
-		HelpLevel:       input.HelpLevel,
-		PromptVersion:   PromptVersionQuestionTutor,
-		ResponseText:    out.Text,
-		Provider:        out.Provider,
-		Model:           out.Model,
-		ExpiresAt:       now.Add(ttl),
-	}); err != nil {
-		return ai.QuestionAssistResult{}, err
+	status := ai.InteractionSuccess
+	if out.UsedFallback {
+		status = ai.InteractionFallback
 	}
-	_ = s.recordInteraction(ctx, actor, card, input, out, latency, usage, errorName)
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	err := store.FinishProviderBudget(finishCtx, ai.ProviderBudgetFinish{Capability: ai.BudgetQuestionTutor, InteractionID: reservation, Dispatched: dispatched, Provider: out.Provider, Model: out.Model, Status: status, Usage: usage, LatencyMS: latency, ResponseLength: len([]rune(out.Text)), ErrorCategory: errorName})
+	cancel()
+	if err != nil {
+		slog.WarnContext(ctx, "AI question assist finalization failed; reserved budget retained")
+		return out, nil
+	}
+	if trusted && cacheKey != "" {
+		cacheCtx, cacheCancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		err := s.repo.PutCacheEntry(cacheCtx, ai.CacheEntry{
+			CacheKey: cacheKey, UserID: actor.ID, ReviewCardID: card.ID, QuestionID: card.QuestionID, QuestionVersion: card.QuestionVersion, HelpLevel: input.HelpLevel, PromptVersion: PromptVersionQuestionTutor, ResponseText: out.Text, Provider: out.Provider, Model: out.Model, ExpiresAt: now.Add(ttl)})
+		cacheCancel()
+		if err != nil {
+			slog.WarnContext(ctx, "AI question assist cache write failed")
+		}
+	}
 	return out, nil
 }
 

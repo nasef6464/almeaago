@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -34,12 +35,81 @@ type repoStub struct {
 	dailyUsers           map[string]ai.DailyUsage
 	usageSummary         ai.UsageSummary
 	insertErr            error
+	budgetMu             sync.Mutex
+	budgetSeq            int
+	cachePutErr          error
 }
 
 type failureRecord struct {
 	provider  ai.Provider
 	openUntil *time.Time
 	category  string
+}
+
+func (r *repoStub) ReserveProviderBudget(_ context.Context, req ai.ProviderBudgetReservation) (string, error) {
+	r.budgetMu.Lock()
+	defer r.budgetMu.Unlock()
+	if r.insertErr != nil {
+		return "", r.insertErr
+	}
+	if req.GlobalLimit <= 0 || r.dailyGlobal.RequestCount >= req.GlobalLimit || (req.UserID != "" && (req.UserLimit <= 0 || r.dailyUsers[req.UserID].RequestCount >= req.UserLimit)) {
+		return "", ai.ErrProviderBudget
+	}
+	r.budgetSeq++
+	id := fmt.Sprint(r.budgetSeq)
+	r.dailyGlobal.RequestCount++
+	if r.dailyUsers == nil {
+		r.dailyUsers = map[string]ai.DailyUsage{}
+	}
+	if req.UserID != "" {
+		v := r.dailyUsers[req.UserID]
+		v.RequestCount++
+		r.dailyUsers[req.UserID] = v
+	}
+	r.interactions = append(r.interactions, ai.Interaction{ID: id, UserID: req.UserID, Capability: string(req.Capability), QuestionID: req.QuestionID, QuestionVersion: req.QuestionVersion, ReviewCardID: req.ReviewCardID, Status: "pending", Metadata: map[string]any{"manualTest": req.Capability == ai.BudgetProviderHealth}})
+	return id, nil
+}
+func (r *repoStub) FinishProviderBudget(_ context.Context, req ai.ProviderBudgetFinish) error {
+	r.budgetMu.Lock()
+	defer r.budgetMu.Unlock()
+	for i := range r.interactions {
+		v := &r.interactions[i]
+		if v.ID != req.InteractionID || v.Capability != string(req.Capability) || v.Status != "pending" {
+			continue
+		}
+		v.Status = req.Status
+		v.Provider = req.Provider
+		v.Model = req.Model
+		v.ErrorCategory = req.ErrorCategory
+		if !req.Dispatched {
+			v.ErrorCategory = "provider_not_dispatched"
+		} else if req.Status != ai.InteractionSuccess && v.ErrorCategory == "" {
+			v.ErrorCategory = "provider_chain_failed"
+		}
+		v.UsedFallback = req.Status == ai.InteractionFallback
+		v.Metadata["billable"] = req.Dispatched
+		if req.Dispatched && req.Status == ai.InteractionError {
+			r.dailyGlobal.ErrorCount++
+			if v.UserID != "" {
+				usage := r.dailyUsers[v.UserID]
+				usage.ErrorCount++
+				r.dailyUsers[v.UserID] = usage
+			}
+		}
+		v.TotalTokens = req.Usage.TotalTokens
+		v.InputTokens = req.Usage.InputTokens
+		v.OutputTokens = req.Usage.OutputTokens
+		if !req.Dispatched {
+			r.dailyGlobal.RequestCount--
+			if v.UserID != "" {
+				usage := r.dailyUsers[v.UserID]
+				usage.RequestCount--
+				r.dailyUsers[v.UserID] = usage
+			}
+		}
+		return nil
+	}
+	return ai.ErrConflict
 }
 
 func (r *repoStub) ListProviderSettings(context.Context) ([]ai.ProviderSetting, error) {
@@ -81,6 +151,9 @@ func (r *repoStub) CacheEntry(_ context.Context, key string, now time.Time) (ai.
 	return row, nil
 }
 func (r *repoStub) PutCacheEntry(_ context.Context, row ai.CacheEntry) error {
+	if r.cachePutErr != nil {
+		return r.cachePutErr
+	}
 	if r.cache == nil {
 		r.cache = map[string]ai.CacheEntry{}
 	}
@@ -232,9 +305,9 @@ func TestQuestionAssistDirectIDCannotReadTrustedQuestionOrOldCache(t *testing.T)
 
 func TestQuestionAssistCacheKeyLiteralsStayStable(t *testing.T) {
 	card := reviewCard()
-	canonical := buildCacheKey("student-1", card, ai.QuestionAssistInput{HelpLevel: ai.HelpSteps, Message: "  explain   steps "})
+	canonical := buildCacheKey("student-1", card, ai.QuestionAssistInput{HelpLevel: ai.HelpSteps})
 	wantCanonical := cacheKeyDigest(
-		"canonical-q-v3", "question-1", "3", string(ai.HelpSteps), "explain steps", PromptVersionQuestionTutor,
+		"canonical-q-v3", "question-1", "3", string(ai.HelpSteps), "", PromptVersionQuestionTutor,
 	)
 	if canonical != wantCanonical {
 		t.Fatalf("canonical cache key drifted: got %s want %s", canonical, wantCanonical)

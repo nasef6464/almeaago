@@ -3132,13 +3132,15 @@ paths:
       operationId: aiAdminProviderTest
       description: >
         Platform-admin + CSRF fixed health probe. Uses the configured server-side provider
-        credential/runtime, records usage/latency evidence and updates the circuit breaker.
+        credential/runtime, reserves durable daily quota before contacting the provider,
+        records usage/latency evidence and updates health only after dispatch.
       parameters:
         - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai, ollama, lmstudio] } }
       responses:
         "200": { description: Provider test response and token usage }
         "403": { description: Platform admin and valid CSRF required }
-        "503": { description: Provider is not configured or test failed }
+        "429": { description: Daily AI quota reached; provider not contacted }
+        "503": { description: "Provider or durable quota storage is unavailable, or test failed" }
 
   /api/v1/ai/admin/providers/{provider}/credentials:
     get:

@@ -275,6 +275,9 @@ func (s *Service) recordInteraction(
 		status = ai.InteractionFallback
 	}
 	now := s.now().UTC()
+	if strings.HasPrefix(card.ID, "direct-") {
+		card = learning.ReviewCard{}
+	}
 	return s.repo.InsertInteraction(ctx, ai.Interaction{
 		UserID:          actor.ID,
 		Audience:        "student",
@@ -300,7 +303,7 @@ func (s *Service) recordInteraction(
 		Metadata: map[string]any{
 			"helpLevel":       input.HelpLevel,
 			"messageProvided": input.Message != "",
-			"billable":        !out.CacheHit && !strings.HasPrefix(errorName, "rate_limited") && !strings.HasPrefix(errorName, "daily_budget_limited"),
+			"billable":        false,
 		},
 		RetentionUntil: timePtr(now.Add(s.cfg.InteractionTTL)),
 	})
@@ -330,7 +333,7 @@ func buildCacheKey(
 
 	// Share canonical question-bank explanations across entitled students to eliminate
 	// redundant LLM token usage, while keeping untrusted direct-ID & custom chats per-user.
-	if !isDirect && input.HelpLevel != ai.HelpFollowUp {
+	if !isDirect && input.HelpLevel != ai.HelpFollowUp && normalizedMessage == "" {
 		parts := []string{
 			"canonical-q-v3",
 			card.QuestionID,

@@ -28,19 +28,19 @@ func (s *Service) StudentChat(
 	if s.providers == nil {
 		return s.offlineChat(ctx, studentID, msg, "provider_unavailable"), nil
 	}
-	store, ok := s.repo.(chatBudgetStore)
+	store, ok := s.repo.(providerBudgetStore)
 	if !ok {
 		return s.offlineChat(ctx, studentID, msg, "budget_unavailable"), nil
 	}
 	reserveCtx, reserveCancel := context.WithTimeout(ctx, 2*time.Second)
-	id, err := store.ReserveChatBudget(reserveCtx, ai.ChatBudgetReservation{
+	id, err := store.ReserveProviderBudget(reserveCtx, ai.ProviderBudgetReservation{Capability: ai.BudgetTutorChat,
 		UserID: studentID, GlobalLimit: s.cfg.GlobalDailyLimit, UserLimit: s.cfg.UserDailyLimit,
 		RetentionUntil: s.now().UTC().Add(s.cfg.InteractionTTL),
 	})
 	reserveCancel()
 	if err != nil || id == "" {
 		category := "budget_unavailable"
-		if errors.Is(err, ai.ErrChatBudget) {
+		if errors.Is(err, ai.ErrProviderBudget) {
 			category = "daily_budget_limited"
 		}
 		return s.offlineChat(ctx, studentID, msg, category), nil
@@ -51,7 +51,7 @@ func (s *Service) StudentChat(
 	prompt := fmt.Sprintf("أنت المعلم الذكي لمنصة المئة. أجب باللغة العربية بأسلوب تربوي مشجع وبخطوات واضحة.\nسؤال الطالب: %s", msg)
 	providerResp, providerErr := s.callProviderChain(ctx, prompt, func() { dispatched = true })
 	out := buildPersonalizedTutorFallback(msg, studentID != "")
-	finish := ai.ChatBudgetFinish{InteractionID: id, Dispatched: dispatched, Provider: ai.ProviderNone,
+	finish := ai.ProviderBudgetFinish{Capability: ai.BudgetTutorChat, InteractionID: id, Dispatched: dispatched, Provider: ai.ProviderNone,
 		Model: "trusted-fallback", Status: ai.InteractionFallback}
 	if providerErr == nil && strings.TrimSpace(providerResp.Text) != "" {
 		out = ai.StudentChatResult{Text: providerResp.Text, Reply: providerResp.Text, Suggestions: defaultChatSuggestions(msg),
@@ -61,16 +61,16 @@ func (s *Service) StudentChat(
 	finish.LatencyMS, finish.ResponseLength = int(time.Since(started).Milliseconds()), len([]rune(out.Text))
 	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	// If finalization cannot commit, the pending debit still bounds later spend.
-	if err := store.FinishChatBudget(finishCtx, finish); err != nil {
+	if err := store.FinishProviderBudget(finishCtx, finish); err != nil {
 		slog.WarnContext(finishCtx, "AI chat accounting finalization failed; reserved budget retained")
 	}
 	cancel()
 	return out, nil
 }
 
-type chatBudgetStore interface {
-	ReserveChatBudget(context.Context, ai.ChatBudgetReservation) (string, error)
-	FinishChatBudget(context.Context, ai.ChatBudgetFinish) error
+type providerBudgetStore interface {
+	ReserveProviderBudget(context.Context, ai.ProviderBudgetReservation) (string, error)
+	FinishProviderBudget(context.Context, ai.ProviderBudgetFinish) error
 }
 
 func (s *Service) offlineChat(ctx context.Context, studentID, msg, category string) ai.StudentChatResult {
