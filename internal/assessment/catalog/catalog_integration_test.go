@@ -144,4 +144,21 @@ func TestPublicMockCatalogPostgresVisibilityAndPublishedSnapshot(t *testing.T) {
 			t.Fatalf("restored %s: %+v %v", item.table, rows, err)
 		}
 	}
+	// A specialized subject mock is delivered via its material's placement, not
+	// as a path-wide public mock; the legacy Qudrat row above stays compatible.
+	if _, err = db.Exec(ctx, `UPDATE assessment_versions SET mock_category='specialized' WHERE assessment_id=$1 AND version=1`, wanted); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = NewPostgres(db).ListPublicMocks(ctx)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("subject mock leaked into path catalog: %+v %v", rows, err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE assessment_versions SET mock_category='qudrat' WHERE assessment_id=$1 AND version=1`, wanted); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = NewPostgres(db).ListPublicMocks(ctx)
+	if err != nil || len(rows) != 1 || rows[0].ID != wanted {
+		t.Fatalf("legacy path mock lost: %+v %v", rows, err)
+	}
+
 }

@@ -200,17 +200,24 @@ test('admin changes access from foundation, training and exam cards', async ({ p
   await setupAdminMocks(page);
   const subject = { pathId: 'p_qudrat', subjectId: 'sub_quant' };
   const prefix = '/admin-dashboard/taxonomy?path=p_qudrat&subject=sub_quant&subjectTab=';
-  let topic = { ...mockFoundation.items[0], status: 'active', revision: 7, skillIds: ['skill-1'] };
-  await page.route('**/api/v1/foundation/topics*', route => json(route, { items: [topic], hasMore: false }));
-  await page.route('**/api/v1/foundation/topics/top_1', async route => {
-    if (route.request().method() === 'PUT') {
-      expect(route.request().postDataJSON()).toMatchObject({
-        isLocked: !topic.isLocked, isVisible: true, expectedRevision: topic.revision, skillIds: ['skill-1'],
-      });
-      topic = { ...topic, isLocked: !topic.isLocked, revision: topic.revision + 1 };
-    }
-    return json(route, { topic });
-  });
+  const topics = mockFoundation.items.slice(0,2).map((item,i)=>({...item,status:'active',revision:7+i,skillIds:['skill-1']}));
+  await page.route('**/api/v1/foundation/topics*', route => json(route, { items: topics, hasMore: false }));
+  for(let i=0;i<topics.length;i++){
+    await page.route('**/api/v1/foundation/topics/'+topics[i].id, async route => {
+      const topic=topics[i];
+      if (route.request().method() === 'PUT') {
+        const data=route.request().postDataJSON();
+        const visibilityChange=data.isVisible!==topic.isVisible;
+        expect(data).toMatchObject({
+          isLocked: visibilityChange ? topic.isLocked : !topic.isLocked,
+          isVisible: visibilityChange ? !topic.isVisible : topic.isVisible,
+          expectedRevision: topic.revision, skillIds: ['skill-1'],
+        });
+        topics[i]={...topic,isVisible:data.isVisible,isLocked:data.isLocked,revision:topic.revision+1};
+      }
+      return json(route, { topic: topics[i] });
+    });
+  }
 
   const exams = [
     { id: 'drill-1', title: 'تدريب التجربة', normalMode: 'practice', slot: 'training' },
@@ -234,11 +241,14 @@ test('admin changes access from foundation, training and exam cards', async ({ p
   for (const exam of exams) {
     await page.route('**/api/v1/assessment-placements/' + placements[exam.id].id, route => {
       const placement = placements[exam.id];
-      const accessType = placement.accessType === 'free' ? 'package' : 'free';
-      expect(route.request().postDataJSON()).toEqual({
-        expectedUpdatedAt: placement.updatedAt, accessType, isVisible: false, sortOrder: 7,
+      const data = route.request().postDataJSON();
+      const visibilityChange = data.isVisible !== placement.isVisible;
+      const accessType = visibilityChange ? placement.accessType : placement.accessType === 'free' ? 'package' : 'free';
+      expect(data).toEqual({
+        expectedUpdatedAt: placement.updatedAt, accessType,
+        isVisible: visibilityChange ? !placement.isVisible : placement.isVisible, sortOrder: 7,
       });
-      placements[exam.id] = { ...placement, accessType };
+      placements[exam.id] = { ...placement, accessType, isVisible: data.isVisible };
       return json(route, { placement: placements[exam.id] });
     });
   }
@@ -258,6 +268,20 @@ test('admin changes access from foundation, training and exam cards', async ({ p
   }
   await makeFoundationFree.click();
   await expect(page.getByRole('button', { name: 'جعل الجبر والحساب ضمن باقة التأسيس' })).toBeVisible();
+  await page.getByRole('button',{name:'إخفاء الجبر والحساب',exact:true}).click();
+  await expect(page.getByRole('button',{name:'إظهار الجبر والحساب',exact:true})).toBeVisible();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:'إظهار الجبر والحساب',exact:true}).click();
+  await expect(page.getByRole('button',{name:'إخفاء الجبر والحساب',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'طي موضوع الجبر والحساب',exact:true}).click();
+  await page.getByRole('button',{name:'توسيع موضوع الجبر والحساب',exact:true}).click();
+  const childTitle=topics[1].title;
+  await page.getByRole('button',{name:`إخفاء ${childTitle}`,exact:true}).click();
+  await expect(page.getByRole('button',{name:`إظهار ${childTitle}`,exact:true})).toBeVisible();
+  await page.getByRole('button',{name:`إظهار ${childTitle}`,exact:true}).click();
+  await expect(page.getByRole('button',{name:`إخفاء ${childTitle}`,exact:true})).toBeVisible();
+  await page.getByRole('button',{name:`جعل ${childTitle} ضمن باقة التأسيس`,exact:true}).click();
+  await expect(page.getByRole('button',{name:`جعل ${childTitle} مجانيًا`,exact:true})).toBeVisible();
   for (const [tab, exam] of [['questions', exams[0]], ['exams', exams[1]]] as const) {
     await page.goto(prefix + tab, { waitUntil: 'domcontentloaded' });
     const card = page.getByRole('article').filter({ hasText: exam.title });
@@ -265,6 +289,14 @@ test('admin changes access from foundation, training and exam cards', async ({ p
     await card.getByRole('button', { name: `جعله ضمن باقة (${exam.title})` }).click();
     await expect(makeFree).toBeVisible();
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(card.getByText('ضمن باقة', { exact: true })).toBeVisible();
+    await card.getByRole('button', { name: `إظهار (${exam.title})` }).click();
+    await expect(card.getByText('ظاهر', { exact: true })).toBeVisible();
+    await expect(card.getByText('ضمن باقة', { exact: true })).toBeVisible();
+    await card.getByRole('button', { name: `إخفاء (${exam.title})` }).click();
+    await expect(card.getByText('مخفي', { exact: true })).toBeVisible();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await expect(card.getByText('مخفي', { exact: true })).toBeVisible();
     await expect(card.getByText('ضمن باقة', { exact: true })).toBeVisible();
     for (const width of [390, 820, 1440]) {
       await page.setViewportSize({ width, height: 900 });

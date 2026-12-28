@@ -505,3 +505,84 @@ test('subject course list uses exact scope and supports retry and pagination', a
   await expect(page).toHaveURL(url => url.pathname === '/admin-dashboard/content' && url.searchParams.get('pathId') === pathId && url.searchParams.get('subjectId') === subjectId);
   await expect(page.locator('select').filter({has:page.locator('option[value="'+subjectId+'"]')})).toHaveValue(subjectId);
 });
+
+test('path package composer combines whole subjects and selected sections without widening scope', async ({page}) => {
+  await setupMocks(page);
+  const pathId='018f0000-0000-7000-8000-000000000030', verbal='018f0000-0000-7000-8000-000000000031', quant='018f0000-0000-7000-8000-000000000032';
+  let body: any, posts=0;
+  const products:any[]=[];
+  await page.route('**/api/v1/commerce/products?**',route=>json(route,{items:products,hasMore:false,page:1,limit:100}));
+  await page.route('**/api/v1/commerce/products',async route=>{
+    expect(route.request().method()).toBe('POST');
+    body=route.request().postDataJSON();posts++;
+    const product={...body,id:'scope-product-'+posts,revision:1,package:{...body.package,id:'pkg-'+posts,productId:'scope-product-'+posts}};
+    products.push(product);return json(route,{product},201);
+  });
+  await page.goto('/admin-dashboard/taxonomy?path='+pathId+'&pathTab=packages');
+  await page.getByRole('button',{name:'إنشاء باقة مسار',exact:true}).click();
+  const editor=page.locator('.fixed.inset-0').filter({hasText:'إنشاء باقة جديدة لمسار'});
+  await expect(editor.getByRole('button',{name:'إضافة نطاق آخر',exact:true})).toBeVisible();
+  const rows=editor.getByTestId('package-scope-row');
+  await expect(rows).toHaveCount(1);
+  await rows.nth(0).getByRole('combobox').selectOption(verbal);
+  await rows.nth(0).getByLabel('التأسيس',{exact:true}).check();
+  await rows.nth(0).getByLabel('الاختبارات',{exact:true}).check();
+  await editor.getByRole('button',{name:'إضافة نطاق آخر',exact:true}).click();
+  await expect(rows).toHaveCount(2);
+  await rows.nth(1).getByRole('combobox').selectOption(quant);
+  await rows.nth(1).getByLabel('جميع المحتويات',{exact:true}).check();
+  await editor.getByRole('button',{name:'إضافة نطاق آخر',exact:true}).click();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(2).getByRole('combobox').locator('option')).toHaveCount(3);
+  // A new row deliberately grants nothing until the administrator selects a section.
+  await editor.getByRole('button',{name:'إنشاء وتفعيل الباقة',exact:true}).click();
+  expect(posts).toBe(0);
+  await rows.nth(2).getByLabel('المحاكيات',{exact:true}).check();
+  await editor.getByRole('button',{name:'إنشاء وتفعيل الباقة',exact:true}).click();
+  await expect.poll(()=>posts).toBe(1);
+  expect(body.package.items).toEqual(expect.arrayContaining([
+    {scopeType:'subject',courseId:'',pathId:'',subjectId:verbal,contentType:'foundation'},
+    {scopeType:'subject',courseId:'',pathId:'',subjectId:verbal,contentType:'tests'},
+    {scopeType:'subject',courseId:'',pathId:'',subjectId:quant,contentType:''},
+    {scopeType:'path',courseId:'',pathId,subjectId:'',contentType:'mock_exams'},
+  ]));
+  expect(body.package.items).toHaveLength(4);
+  await expect(editor).toHaveCount(0);
+  const original=products[0];
+  await page.route('**/api/v1/commerce/products/scope-product-1',async route=>{
+    if (route.request().method()==='GET')return json(route,{product:products[0]});
+    expect(route.request().method()).toBe('PUT');
+    const body=route.request().postDataJSON();
+    expect(body.expectedRevision).toBe(1);
+    const update=body.product;
+    expect(update.priceMinor).toBe(1499);
+    expect(update.package.items).toEqual(original.package.items);
+    products[0]={...original,...update,revision:2};
+    return json(route,{product:products[0]});
+  });
+  const card=page.getByTestId('path-package-admin-card').filter({hasText:original.name});
+  await card.getByRole('button',{name:'تعديل الباقة',exact:true}).click();
+  const edit=page.getByRole('dialog',{name:/تعديل باقة/});
+  await edit.getByLabel('السعر بالهللة').fill('1499');
+  await edit.getByRole('button',{name:'حفظ تعديلات الباقة',exact:true}).click();
+  await expect(edit).toHaveCount(0);
+  await expect(card).toContainText('14.99 SAR');
+  expect(posts).toBe(1);
+  await card.getByRole('button',{name:'إنشاء نسخة جديدة',exact:true}).click();
+  const clone=page.getByRole('dialog',{name:/إنشاء نسخة جديدة/});
+  await expect(clone.getByLabel('إظهار الباقة للبيع بعد الإنشاء')).not.toBeChecked();
+  await expect(clone.getByTestId('package-scope-row')).toHaveCount(3);
+  await clone.getByRole('button',{name:'إنشاء باقة مخفية',exact:true}).click();
+  await expect.poll(()=>posts).toBe(2);
+  expect(products[1].code).not.toBe(original.code);
+  expect(products[1].copiedFromProductId).toBe(original.id);
+  expect(products[1].copiedFromProductRevision).toBe(2);
+  expect(products[1].isVisible).toBe(false);
+  expect(products[1].package.items).toEqual(products[0].package.items);
+  expect(products[0].isVisible).toBe(true);
+  await expect(clone).toHaveCount(0);
+  for(const width of [390,820,1440]){
+    await page.setViewportSize({width,height:844});
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+  }
+});

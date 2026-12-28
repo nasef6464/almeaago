@@ -97,3 +97,12 @@ func TestValidateRefsRejectsOneInvalidQuestionInBatch(t *testing.T) {
 		t.Fatalf("want 3 batched queries before the conflict; got %d", len(tx.queries))
 	}
 }
+
+func TestSubjectSpecializedMockRejectsAnotherSubjectSection(t *testing.T) {
+	w := validateRefsBatchWrite()
+	w.Version.MockCategory = "specialized"
+	tx := &refsQueryCounterTx{}
+	if err := New(nil, nil).validateRefs(context.Background(), tx, w); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("subject-bound specialized mock accepted cross-subject section: %v", err)
+	}
+}

@@ -123,15 +123,16 @@ type StaffPlacementQuery struct {
 }
 
 type LearnerPlacementQuery struct {
-	CollectionID string
-	Page         int
-	Limit        int
-	Slot         PlacementSlot
-	PathID       string
-	SubjectID    string
-	CourseID     string
-	LessonID     string
-	TopicID      string
+	AssessmentKind Kind
+	CollectionID   string
+	Page           int
+	Limit          int
+	Slot           PlacementSlot
+	PathID         string
+	SubjectID      string
+	CourseID       string
+	LessonID       string
+	TopicID        string
 }
 
 type LearnerPlacement struct {

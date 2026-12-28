@@ -182,6 +182,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		Page: page, Limit: limit, PathID: query.Get("pathId"), SubjectID: query.Get("subjectId"),
 		NormalMode:     assessment.NormalMode(query.Get("normalMode")),
 		Kind:           assessment.Kind(query.Get("kind")),
+		MockCategory:   query.Get("mockCategory"),
 		WorkflowStatus: assessment.WorkflowStatus(query.Get("workflowStatus")), Search: query.Get("search"),
 		OwnerSchoolID: ownerSchoolID, OwnedByMe: ownedByMe,
 	})

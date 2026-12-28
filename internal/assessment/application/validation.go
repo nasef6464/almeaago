@@ -51,6 +51,10 @@ func normalizeList(actor identity.User, q *assessment.ListQuery) error {
 	if q.Kind != "" && q.Kind != assessment.KindNormal && q.Kind != assessment.KindMock {
 		return ErrInvalidInput
 	}
+	q.MockCategory = strings.TrimSpace(q.MockCategory)
+	if q.MockCategory != "" && ((q.Kind != "" && q.Kind != assessment.KindMock) || (q.MockCategory != "qudrat" && q.MockCategory != "tahsili" && q.MockCategory != "specialized") || q.NormalMode != "") {
+		return ErrInvalidInput
+	}
 	if q.NormalMode != "" && q.NormalMode != assessment.ModePractice && q.NormalMode != assessment.ModeExam {
 		return ErrInvalidInput
 	}

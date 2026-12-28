@@ -6,6 +6,8 @@ import { LearningPlacementCard } from './LearningPlacementCard';
 
 interface LearningSpaceExamsTabProps {
   effectivePathId: string;
+  mockOnly?: boolean;
+  showPathMockLink?: boolean;
   subjectName?: string;
   placementScope: string;
   loadedPlacementScope: string;
@@ -23,6 +25,8 @@ interface LearningSpaceExamsTabProps {
 
 export function LearningSpaceExamsTab({
   effectivePathId,
+  mockOnly = false,
+  showPathMockLink = true,
   subjectName,
   placementScope,
   loadedPlacementScope,
@@ -43,18 +47,18 @@ export function LearningSpaceExamsTab({
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 rounded-full bg-indigo-500/30 px-3 py-1 text-xs font-black text-indigo-100">
             <FileCheck size={14} className="text-emerald-300" />
-            اختبارات المادة الدورية
+            {mockOnly ? 'الاختبارات المحاكية للمادة' : 'اختبارات المادة الدورية'}
           </div>
           <h2 className="text-2xl font-black">
-            {subjectName ? `اختبارات تقييم ${subjectName}` : 'اختبارات المادة'}
+            {mockOnly ? 'محاكيات ' + (subjectName || 'المادة') : subjectName ? `اختبارات تقييم ${subjectName}` : 'اختبارات المادة'}
           </h2>
           <p className="max-w-xl text-sm font-medium text-indigo-200 leading-6">
-            اختبارات دورية وقصيرة لتقييم مدى استيعابك للمفاهيم والموضوعات الخاصة بهذه المادة أولاً بأول.
+            {mockOnly ? 'نماذج محاكاة مخصصة لمحتوى المادة والصف الدراسي.' : 'اختبارات دورية وقصيرة لتقييم مدى استيعابك للمفاهيم والموضوعات الخاصة بهذه المادة أولاً بأول.'}
           </p>
         </div>
       </article>
 
-      {effectivePathId ? (
+      {effectivePathId && showPathMockLink && !mockOnly ? (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-amber-900">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
@@ -111,9 +115,9 @@ export function LearningSpaceExamsTab({
           <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
             <FileCheck size={28} />
           </div>
-          <h3 className="text-lg font-black text-gray-900">لا توجد اختبارات منشورة لهذه المادة حالياً</h3>
+          <h3 className="text-lg font-black text-gray-900">{mockOnly ? 'لا توجد محاكيات منشورة لهذه المادة حاليًا' : 'لا توجد اختبارات منشورة لهذه المادة حالياً'}</h3>
           <p className="mx-auto mt-2 max-w-md text-xs font-bold leading-6 text-gray-500">
-            سيتم نشر اختبارات التقييم الدوري الخاصة بمادة {subjectName || 'هذه المادة'} قريباً.
+            {mockOnly ? 'ستظهر المحاكيات المنشورة الخاصة بمادة ' + (subjectName || 'هذه المادة') + ' هنا.' : 'سيتم نشر اختبارات التقييم الدوري الخاصة بمادة ' + (subjectName || 'هذه المادة') + ' قريباً.'}
           </p>
         </div>
       )}

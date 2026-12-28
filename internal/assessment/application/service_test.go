@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
@@ -190,5 +191,17 @@ func TestRejectingAssessmentRequiresReviewerNotes(t *testing.T) {
 	}
 	if _, err := s.SetWorkflow(context.Background(), admin(), id, 1, assessment.WorkflowRejected, "راجع صياغة السؤال الثاني"); err != nil {
 		t.Fatalf("rejecting with reviewer notes must succeed: %v", err)
+	}
+}
+
+func TestAssessmentListRejectsInvalidMockCategory(t *testing.T) {
+	admin := identity.User{Roles: []identity.Role{identity.RoleAdmin}}
+	q := assessment.ListQuery{MockCategory: "unknown", Kind: assessment.KindMock}
+	if err := normalizeList(admin, &q); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid mock category passed: %v", err)
+	}
+	q = assessment.ListQuery{MockCategory: "specialized", Kind: assessment.KindMock}
+	if err := normalizeList(admin, &q); err != nil {
+		t.Fatalf("specialized mock filter rejected: %v", err)
 	}
 }

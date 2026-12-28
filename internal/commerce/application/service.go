@@ -90,6 +90,12 @@ func normalizeProductWrite(w *commerce.ProductWrite) error {
 	w.Description = strings.TrimSpace(w.Description)
 	w.Currency = strings.ToUpper(strings.TrimSpace(w.Currency))
 	w.CourseID = strings.TrimSpace(w.CourseID)
+	w.CopiedFromProductID = strings.TrimSpace(w.CopiedFromProductID)
+	if w.CopiedFromProductID != "" || w.CopiedFromProductRevision != nil {
+		if w.ProductType == commerce.ProductCourse || !courseIDPattern.MatchString(w.CopiedFromProductID) || w.CopiedFromProductRevision == nil || *w.CopiedFromProductRevision < 1 {
+			return ErrInvalidInput
+		}
+	}
 	if !codePattern.MatchString(w.Code) || w.Name == "" || len(w.Name) > 200 || len(w.Description) > 12000 ||
 		!commerce.ValidProductType(w.ProductType) || !commerce.ValidProductStatus(w.Status) ||
 		!commerce.ValidAccessMode(w.AccessMode) || len(w.Currency) != 3 || w.PriceMinor < 0 {
@@ -298,6 +304,9 @@ func (s *Service) UpdateProduct(ctx context.Context, actor identity.User, id str
 	}
 	if err = normalizeProductWrite(&w); err != nil {
 		return commerce.Product{}, err
+	}
+	if w.CopiedFromProductID != "" || w.CopiedFromProductRevision != nil {
+		return commerce.Product{}, ErrInvalidInput
 	}
 	if current.ProductType != w.ProductType || current.CourseID != w.CourseID {
 		return commerce.Product{}, commerce.ErrConflict

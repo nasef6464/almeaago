@@ -8,6 +8,9 @@ async function openMockBuilder(page: import('@playwright/test').Page) {
   await page.goto('/tests/e2e/fixtures/assessment-save-workflow.html', { waitUntil: 'domcontentloaded' });
   const nav = page.getByRole('navigation', { name: 'أقسام منشئ الاختبارات' });
   await page.getByRole('button', { name: 'محاكاة تدريبية (أقسام ومؤقت)' }).click();
+  // The section exercises use a path-level simulation with selectable source subjects.
+  await page.getByLabel('تصنيف المحاكي').selectOption('tahsili');
+  await page.getByLabel('مادة الاختبار').selectOption('');
   await nav.getByRole('button', { name: 'الأقسام والمؤقت', exact: true }).click();
   await page.getByRole('button', { name: 'إضافة قسم مخصص' }).click();
   await nav.getByRole('button', { name: 'الأسئلة', exact: true }).click();

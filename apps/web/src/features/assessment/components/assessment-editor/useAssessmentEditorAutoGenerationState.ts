@@ -78,7 +78,7 @@ export function useAssessmentEditorAutoGenerationState(p: AssessmentEditorPanelP
     }
 
   async function handleAutoGenerate() {
-      const subjectId = version.kind === 'mock' ? questionSubjectId : version.subjectId;
+      const subjectId = sourceSubject;
       if (version.kind === 'mock' && (!autoGenSectionId || !sections.some((section) => section.id === autoGenSectionId))) {
         setError('أضف قسمًا للمحاكي واختره قبل توليد أسئلته.');
         return;

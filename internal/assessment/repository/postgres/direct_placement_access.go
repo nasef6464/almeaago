@@ -11,7 +11,9 @@ import (
 // count as placements, but cannot grant unrestricted direct access.
 func (r *Repository) DirectPlacementAccessContexts(ctx context.Context, assessmentID string) (bool, []assessment.AccessContext, error) {
 	var hasPlacements bool
-	if err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assessment_learning_placements WHERE assessment_id=$1::uuid)`, assessmentID).Scan(&hasPlacements); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assessment_learning_placements WHERE assessment_id=$1::uuid)
+OR EXISTS (SELECT 1 FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version
+WHERE a.id=$1::uuid AND v.assessment_kind='mock' AND v.mock_category='specialized' AND v.subject_id IS NOT NULL)`, assessmentID).Scan(&hasPlacements); err != nil {
 		return false, nil, err
 	}
 	if !hasPlacements {

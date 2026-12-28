@@ -19,7 +19,7 @@ WITH RECURSIVE public_paths AS (
  UNION ALL SELECT p.id FROM paths p JOIN public_paths parent ON p.parent_path_id=parent.id
  WHERE p.status='active' AND COALESCE(p.presentation->>'isVisible','true') <> 'false'
 )
-SELECT a.id::text,v.assessment_kind,v.access_type,v.path_id::text,COALESCE(v.subject_id::text,'')
+SELECT a.id::text,v.assessment_kind,v.access_type,v.path_id::text,COALESCE(v.subject_id::text,''),COALESCE(v.mock_category,'')
 FROM assessments a
 JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version
 JOIN public_paths p ON p.id=v.path_id
@@ -30,7 +30,7 @@ WHERE a.id=$1::uuid
   AND a.is_published=true
   AND a.is_visible=true
   AND (v.subject_id IS NULL OR (s.status='active' AND COALESCE(s.presentation->>'isVisible','true') <> 'false' AND (s.level_id IS NULL OR (l.status='active' AND COALESCE(l.presentation->>'isVisible','true') <> 'false'))))
-`, assessmentID).Scan(&out.AssessmentID, &out.AssessmentKind, &out.BaseAccess, &out.PathID, &out.SubjectID)
+`, assessmentID).Scan(&out.AssessmentID, &out.AssessmentKind, &out.BaseAccess, &out.PathID, &out.SubjectID, &out.MockCategory)
 	if err != nil {
 		return out, mapError(err)
 	}
@@ -123,7 +123,7 @@ func (r *Repository) startDirect(ctx context.Context, student, assessmentID, sta
 	}
 	var version, maxAttempts int
 	var limit *int
-	e = tx.QueryRow(ctx, `SELECT a.published_version,v.max_attempts,v.time_limit_seconds FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version WHERE a.id=$1::uuid AND a.workflow_status='approved' AND a.is_published AND a.is_visible FOR SHARE OF a`, assessmentID).Scan(&version, &maxAttempts, &limit)
+	e = tx.QueryRow(ctx, `SELECT a.published_version,v.max_attempts,v.time_limit_seconds FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version WHERE a.id=$1::uuid AND a.workflow_status='approved' AND a.is_published AND a.is_visible AND NOT (v.assessment_kind='mock' AND COALESCE(v.mock_category,'')='specialized' AND v.subject_id IS NOT NULL) FOR SHARE OF a`, assessmentID).Scan(&version, &maxAttempts, &limit)
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
 	}
@@ -226,7 +226,7 @@ func (r *Repository) GetAttempt(ctx context.Context, id string) (assessment.Atte
     CASE WHEN definition.owner_type='platform' AND x.assignment_id IS NULL AND x.session_id IS NULL
       AND (x.placement_id IS NULL OR p.is_visible) THEN
       attempt_question_bank_labels(aq.question_id,COALESCE(p.path_id,v.path_id),COALESCE(p.subject_id,v.subject_id),
-        CASE WHEN p.id IS NOT NULL THEN p.slot WHEN v.assessment_kind='mock' THEN 'mocks'
+        CASE WHEN p.slot='tests' AND v.assessment_kind='mock' THEN 'mocks' WHEN p.id IS NOT NULL THEN p.slot WHEN v.assessment_kind='mock' THEN 'mocks'
           WHEN v.normal_mode='practice' THEN 'training' ELSE 'tests' END)
       ELSE '[]'::jsonb END,COALESCE(path.code,'')
     FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq

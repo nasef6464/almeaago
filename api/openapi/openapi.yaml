@@ -1062,6 +1062,7 @@ paths:
         - { in: query, name: pathId, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, schema: { type: string, format: uuid } }
         - { in: query, name: normalMode, schema: { type: string, enum: [practice, exam] } }
+        - { in: query, name: mockCategory, schema: { type: string, enum: [qudrat, tahsili, specialized] } }
         - { in: query, name: ownedByMe, schema: { type: boolean, default: false } }
         - { in: query, name: workflowStatus, schema: { type: string } }
         - { in: query, name: search, schema: { type: string, maxLength: 160 } }
@@ -1429,11 +1430,12 @@ paths:
         and Foundation slots also require exact learner-safe Content context. Effective access
         is resolved from Version policy + placement override + current Commerce Entitlements;
         each item returns accessAllowed/accessReason and canStart is false when Commerce denies.
-        The optional normalMode (practice or exam) is read from the pinned published Assessment version.
+        The optional assessmentKind filters the pinned version before pagination. Specialized subject mocks are confined to exact platform-owned subject test placements. The normalMode (practice or exam) is read from the pinned published Assessment version.
         No broad Assessment or Content inventory is loaded.
       parameters:
         - { in: query, name: collectionId, schema: { type: string, format: uuid }, description: Filter table before pagination for training/tests/foundation; only explicit published bank labels qualify. Foundation requires showSkills and exact subject/topic. Course slot does not support collectionId. }
         - { in: query, name: slot, required: true, schema: { type: string, enum: [training, tests, foundation, course] } }
+        - { in: query, name: assessmentKind, schema: { type: string, enum: [normal, mock] } }
         - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: courseId, schema: { type: string, format: uuid } }
@@ -2099,6 +2101,10 @@ paths:
         approved/published/visible Course. Package/membership scope IDs are validated through
         Content/Taxonomy boundaries. Direct course targets are revalidated under course row locks before writing products.
         Client price is catalog configuration here, never payment proof.
+        Optional copiedFromProductId and copiedFromProductRevision form a creation-only pair
+        for an independent package/membership offer. The source revision is checked atomically,
+        and the source and exact package terms are recorded in the administrative audit log.
+        Existing entitlement rows and the source product remain unchanged.
       responses:
         "201": { description: Product created }
         "400": { description: Invalid product or unbounded package items }
@@ -2124,7 +2130,7 @@ paths:
       responses:
         "200": { description: Product updated }
         "403": { description: Platform admin or CSRF required }
-        "409": { description: Revision or catalog conflict }
+        "409": { description: "Revision or catalog conflict, including a package change that would narrow existing active or pending subscriber/code rights" }
 
   /api/v1/commerce/admin/courses/{courseId}/offer:
     put:
@@ -9914,7 +9920,7 @@ paths:
   /api/v1/assessment-placements/subject-access-guide:
     get:
       operationId: getSubjectAccessGuide
-      summary: "List available and unavailable categories with optional learner context"
+      summary: "List available and unavailable categories (including enabled subject mocks) with optional learner context"
       parameters:
         - {"in": "query", "name": "pathId", "required": true, "schema": {"type": "string", "format": "uuid"}}
         - {"in": "query", "name": "subjectId", "required": true, "schema": {"type": "string", "format": "uuid"}}
@@ -9939,6 +9945,7 @@ paths:
         - {"in": "query", "name": "pathId", "required": true, "schema": {"type": "string", "format": "uuid"}}
         - {"in": "query", "name": "subjectId", "required": true, "schema": {"type": "string", "format": "uuid"}}
         - {"in": "query", "name": "slot", "required": true, "schema": {"type": "string", "enum": ["training", "tests"]}}
+        - {"in": "query", "name": "assessmentKind", "schema": {"type": "string", "enum": ["normal", "mock"]}}
       responses:
         "200":
           description: "Success"

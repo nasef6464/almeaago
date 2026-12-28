@@ -2705,3 +2705,125 @@ test('subject path visibility and learner access policies are persisted and reve
     console.log('ACTUAL_PATH_VISIBILITY_AND_ACCESS_RESTORED');
   }finally{await student.close();}
 });
+
+test('subject mock actual independent visibility and lifecycle', async ({page,browser,baseURL})=>{
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_SKILL_FOLLOWUP !== '1' || process.env.PREPARED_SUBJECT_MOCKS !== '1' || !baseURL?.startsWith('http://127.0.0.1:'), 'isolated loopback-only audit');
+  test.setTimeout(120000);
+  const path='00000000-0000-4000-8000-000000000003',subject='00000000-0000-4000-8000-000000000004',sibling='00000000-0000-0000-0000-000000000007';
+  const question='00000000-0000-0000-0000-000000000005',title='محاكي مادة تجريبي مستقل';
+  const login=async(p:Page,email:string)=>{
+    await p.goto('/login');
+    await p.locator('#smart-login-input').fill(email);
+    await p.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+    const response=p.waitForResponse(r=>r.url().endsWith('/auth/login')&&r.request().method()==='POST');
+    await p.locator('#smart-login-submit').click();expect((await response).status()).toBe(200);
+    await expect(p).not.toHaveURL(/\/login(?:\?|$)/);
+  };
+  await login(page,process.env.PREPARED_ADMIN_EMAIL!);
+  const headers={'X-CSRF-Token':(await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken};
+  const patch=async(kind:string,id:string,data:unknown)=>{
+    const response=await page.request.patch('/api/v1/taxonomy/admin/'+kind+'/'+id,{headers,data});
+    expect(response.status(),await response.text()).toBe(200);
+  };
+  await patch('paths',path,{showSubjectCards:true,showMockExamCard:false});
+  await patch('subjects',subject,{settings:{showCourses:false,showSkills:false,showBanks:false,showTests:false,showLibrary:false,showSubjectMocks:false}});
+  const section=crypto.randomUUID();
+  const created=await page.request.post('/api/v1/assessments',{headers,data:{
+    code:'LIVE-SUBJECT-MOCK-INDEPENDENT',ownerType:'platform',isVisible:true,
+    version:{title,pathId:path,subjectId:subject,accessType:'free',kind:'mock',optionLayout:'auto',passingScore:50,maxAttempts:1,showResultsReport:true,showAnswers:true,showExplanations:true,allowQuestionReview:true,presentation:{},mockCategory:'specialized',mockPresentationMode:'flexible',mockStrictSectionLock:false,mockTargetScore:60},
+    sections:[{id:section,title:'قسم المادة',subjectId:subject,domain:'general',sortOrder:1}],
+    questions:[{questionId:question,questionVersion:1,sectionId:section,sortOrder:1,points:1}],
+  }});
+  expect(created.status(),await created.text()).toBe(201);
+  let def=(await created.json()).assessment;
+  for(const status of ['pending_review','approved']){
+    const res=await page.request.post('/api/v1/assessments/'+def.id+'/workflow',{headers,data:{expectedRevision:def.revision,status,reviewerNotes:''}});
+    expect(res.status(),await res.text()).toBe(200);def=(await res.json()).assessment;
+  }
+  const pub=await page.request.post('/api/v1/assessments/'+def.id+'/publication',{headers,data:{expectedRevision:def.revision,published:true}});
+  expect(pub.status(),await pub.text()).toBe(200);def=(await pub.json()).assessment;
+  const placed=await page.request.post('/api/v1/assessments/'+def.id+'/placements',{headers,data:{expectedPublishedVersion:def.publishedVersion,pathId:path,subjectId:subject,slot:'tests',accessType:'free',isVisible:true}});
+  expect(placed.status(),await placed.text()).toBe(201);
+  const placementId=(await placed.json()).placement.id;
+  const adminURL='/admin-dashboard/taxonomy?tab=subjects&subject='+subject+'&subjectTab=settings';
+  await page.goto(adminURL);
+  const toggle=page.getByLabel('تبويب "محاكيات المادة"',{exact:true});
+  const save=async()=>{
+    const persisted=page.waitForResponse(r=>r.url().endsWith('/taxonomy/admin/subjects/'+subject)&&r.request().method()==='PATCH');
+    await page.getByRole('button',{name:'حفظ التعديلات',exact:true}).click();
+    expect((await persisted).status()).toBe(200);
+    await expect(page.getByText('تم حفظ إعدادات المادة بنجاح')).toBeVisible();
+  };
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();await save();
+  const student=await browser.newContext({baseURL});const p=await student.newPage();
+  try{
+    await login(p,process.env.PREPARED_OWNER_EMAIL!);
+    const subjectURL='/category/'+path+'?subject='+subject+'&tab=mocks';
+    // Item-level controls use the exact current placement and preserve the other setting.
+    await page.goto('/admin-dashboard/taxonomy?tab=subjects&subject='+subject+'&subjectTab=exams');
+    const staffCard=page.getByRole('article').filter({hasText:title});
+    const availability='/api/v1/assessment-placements/available?pathId='+path+'&subjectId='+subject+'&slot=tests&assessmentKind=mock';
+    const row=async(current:Page)=>{
+      const response=await current.request.get(availability);expect(response.status(),await response.text()).toBe(200);
+      return ((await response.json()).items||[]).find((x:{placementId:string})=>x.placementId===placementId);
+    };
+    await staffCard.getByRole('button',{name:'إخفاء ('+title+')',exact:true}).click();
+    await expect(staffCard.getByText('مخفي',{exact:true})).toBeVisible();
+    expect(await row(p)).toBeUndefined();
+    await staffCard.getByRole('button',{name:'إظهار ('+title+')',exact:true}).click();
+    await expect(staffCard.getByText('ظاهر',{exact:true})).toBeVisible();
+    expect(await row(p)).toMatchObject({accessAllowed:true,accessType:'free'});
+    await staffCard.getByRole('button',{name:'جعله ضمن باقة ('+title+')',exact:true}).click();
+    await expect(staffCard.getByText('ضمن باقة',{exact:true})).toBeVisible();
+    expect(await row(p)).toMatchObject({accessAllowed:false,accessType:'package'});
+    const subscriber=await browser.newContext({baseURL});const subscriberPage=await subscriber.newPage();
+    try{
+      await login(subscriberPage,process.env.PREPARED_OTHER_EMAIL!);
+      expect(await row(subscriberPage)).toMatchObject({accessAllowed:true,accessType:'package'});
+    }finally{await subscriber.close();}
+    await page.reload();
+    await expect(staffCard.getByText('ضمن باقة',{exact:true})).toBeVisible();
+    await staffCard.getByRole('button',{name:'جعله مجانيًا ('+title+')',exact:true}).click();
+    await expect(staffCard.getByText('مجاني',{exact:true})).toBeVisible();
+    expect(await row(p)).toMatchObject({accessAllowed:true,accessType:'free'});
+
+    await p.goto('/category/'+path);
+    await expect(p.getByRole('heading',{name:'اختبارات محاكية',exact:true})).toHaveCount(0);
+    const catalog=await p.request.get('/api/v1/public/mock-exams');expect(catalog.status()).toBe(200);
+    expect((await catalog.json()).mocks.some((x:{id:string})=>x.id===def.id)).toBe(false);
+    const other=await p.request.get('/api/v1/assessment-placements/available?pathId='+path+'&subjectId='+sibling+'&slot=tests&assessmentKind=mock');
+    expect(other.status()).toBe(200);expect(((await other.json()).items||[]).some((x:{placementId:string})=>x.placementId===placementId)).toBe(false);
+    await p.goto(subjectURL);
+    const space=p.getByTestId('legacy-learning-space');
+    await expect(space.getByRole('button',{name:'المحاكيات',exact:true})).toBeVisible();
+    for(const name of ['الدورات','التأسيس','التدريب','الاختبارات','المكتبة'])await expect(space.getByRole('button',{name,exact:true})).toHaveCount(0);
+    const card=space.getByRole('article').filter({has:p.getByRole('heading',{name:title,exact:true})});
+    await expect(card).toBeVisible();
+    for(const width of [390,820,1440]){
+      await p.setViewportSize({width,height:900});
+      await expect.poll(()=>p.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+    }
+    const start=p.waitForResponse(r=>r.url().endsWith('/assessment-placements/'+placementId+'/start')&&r.request().method()==='POST');
+    await card.getByRole('button',{name:'ابدأ الاختبار',exact:true}).click();
+    const started=await start;expect([200,201]).toContain(started.status());
+    expect((await started.json()).attempt.assessmentId).toBe(def.id);
+    await p.getByRole('button',{name:'أ نعم',exact:true}).click();
+    await p.getByRole('button',{name:'إنهاء الاختبار',exact:true}).click();
+    await p.getByRole('button',{name:'نعم، قم بالتسليم',exact:true}).click();
+    await expect(p.getByRole('heading',{name:'نتيجة الاختبار',exact:true})).toBeVisible();
+    const resultURL=p.url();
+    await page.goto(adminURL);
+    await expect(toggle).toBeChecked();
+    await toggle.uncheck();
+    await page.getByLabel('تبويب "الاختبارات والتقييم"',{exact:true}).check();
+    await save();
+    await p.goto(subjectURL);
+    await expect(space.getByRole('button',{name:'المحاكيات',exact:true})).toHaveCount(0);
+    await expect(space.getByRole('button',{name:'الاختبارات',exact:true})).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await p.goto(resultURL);
+    await expect(p.getByRole('heading',{name:'نتيجة الاختبار',exact:true})).toBeVisible();
+    console.log('ACTUAL_SUBJECT_MOCK_VISIBILITY_AND_LIFECYCLE');
+  }finally{await student.close();}
+});

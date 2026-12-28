@@ -14,6 +14,7 @@ import { LearningSpaceLibraryTab } from '../components/LearningSpaceLibraryTab';
 import { LearningSpaceTrainingTab } from '../components/LearningSpaceTrainingTab';
 import { SubjectAccessGuide } from '../components/SubjectAccessGuide';
 import { useLearningSpace } from './useLearningSpace';
+import { pathCardVisible } from '../../../shared/pathCardVisibility';
 
 export function LearningSpacePage() {
   const vm = useLearningSpace();
@@ -229,7 +230,7 @@ export function LearningSpacePage() {
           </section>
         ) : vm.currentSubject && vm.tabs.length === 0 ? (
           <section role="status" className="rounded-2xl border bg-white p-10 text-center font-bold text-gray-500">لا توجد أقسام معروضة لهذه المادة حاليًا.</section>
-        ) : vm.visibleSpace ? (
+        ) : vm.visibleSpace && vm.tabAllowed ? (
           <section className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {vm.tab === 'courses' ? (
               <LearningSpaceCoursesTab courses={vm.coursePages.items} />
@@ -268,8 +269,10 @@ export function LearningSpacePage() {
                 onSelectTopicQuizzes={(id) => vm.updateQuery({ tab: 'skills', topic: id, content: 'quizzes' })}
                 foundationMore={foundationMore}
               />
-            ) : vm.tab === 'exams' ? (
+            ) : (vm.tab === 'exams' || vm.tab === 'mocks') ? (
               <LearningSpaceExamsTab
+                mockOnly={vm.tab === 'mocks'}
+                showPathMockLink={pathCardVisible(vm.currentPath, 'showMockExamCard')}
                 effectivePathId={vm.effectivePathId}
                 subjectName={vm.currentSubject?.name}
                 placementScope={vm.placementScope}
@@ -333,7 +336,7 @@ export function LearningSpacePage() {
         ) : null}
       </div>
 
-      {vm.tabs.length > 0 && vm.topicId && !vm.selectedTopic && vm.deepTopic?.key === vm.deepTopicKey && vm.deepTopic.error ? (
+      {vm.tabAllowed && vm.topicId && !vm.selectedTopic && vm.deepTopic?.key === vm.deepTopicKey && vm.deepTopic.error ? (
         <div role="alert" className="mx-auto max-w-5xl rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-800">
           {vm.deepTopic.error}{' '}
           <button type="button" onClick={() => vm.setDeepTopicRetry((value) => value + 1)} className="underline">
@@ -341,7 +344,7 @@ export function LearningSpacePage() {
           </button>
         </div>
       ) : null}
-      {vm.tabs.length > 0 && vm.selectedTopic && vm.visibleSpace ? (
+      {vm.tabAllowed && vm.selectedTopic && vm.visibleSpace ? (
         <FoundationTopicDialog
           key={vm.selectedTopic.id}
           pathId={vm.effectivePathId}

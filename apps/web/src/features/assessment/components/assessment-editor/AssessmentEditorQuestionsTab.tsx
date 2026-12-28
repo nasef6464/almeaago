@@ -146,7 +146,7 @@ export function AssessmentEditorQuestionsTab() {
               {version.kind === 'mock' ? (
                 <label className="block text-xs font-bold text-gray-700">
                   مادة البحث في بنك الأسئلة
-                  <select aria-label="مادة البحث في بنك الأسئلة" value={questionSubjectId} onChange={(e) => setQuestionSubjectId(e.target.value)} className="mt-1 w-full rounded-xl border p-2 text-xs font-bold">
+                  <select aria-label="مادة البحث في بنك الأسئلة" disabled={version.mockCategory === 'specialized' && Boolean(version.subjectId)} value={sourceSubject} onChange={(e) => setQuestionSubjectId(e.target.value)} className="mt-1 w-full rounded-xl border p-2 text-xs font-bold">
                     <option value="">اختر المادة للبحث عن أسئلتها</option>
                     {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
                   </select>

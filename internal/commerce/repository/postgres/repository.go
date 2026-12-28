@@ -209,6 +209,19 @@ func (r *Repository) CreateProduct(ctx context.Context, actor string, w commerce
 	if err := lockEligibleCourseTargetsTx(ctx, tx, w); err != nil {
 		return commerce.Product{}, err
 	}
+	if w.CopiedFromProductID != "" || w.CopiedFromProductRevision != nil {
+		if w.CopiedFromProductID == "" || w.CopiedFromProductRevision == nil || *w.CopiedFromProductRevision < 1 || w.ProductType == commerce.ProductCourse {
+			return commerce.Product{}, commerce.ErrConflict
+		}
+		var sourceType commerce.ProductType
+		var sourceRevision int
+		if err = tx.QueryRow(ctx, `SELECT product_type,revision FROM commerce_products WHERE id=$1::uuid FOR SHARE`, w.CopiedFromProductID).Scan(&sourceType, &sourceRevision); err != nil {
+			return commerce.Product{}, mapError(err)
+		}
+		if sourceType != w.ProductType || sourceRevision != *w.CopiedFromProductRevision {
+			return commerce.Product{}, commerce.ErrVersionConflict
+		}
+	}
 	var id string
 	err = tx.QueryRow(ctx, `
 INSERT INTO commerce_products(code,product_type,name,description,status,access_mode,price_minor,currency,course_id,is_visible,created_by)
@@ -221,7 +234,7 @@ RETURNING id::text
 	if err = insertPackage(ctx, tx, id, w); err != nil {
 		return commerce.Product{}, err
 	}
-	if err = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: "commerce.product.create", ResourceType: "commerce_product", ResourceID: id, Metadata: map[string]any{"type": w.ProductType, "courseId": w.CourseID}}); err != nil {
+	if err = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: "commerce.product.create", ResourceType: "commerce_product", ResourceID: id, Metadata: packageProductAuditMetadata(w, 1)}); err != nil {
 		return commerce.Product{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -231,12 +244,18 @@ RETURNING id::text
 }
 
 func (r *Repository) UpdateProduct(ctx context.Context, actor, id string, expected int, w commerce.ProductWrite) (commerce.Product, error) {
+	if w.CopiedFromProductID != "" || w.CopiedFromProductRevision != nil {
+		return commerce.Product{}, commerce.ErrConflict
+	}
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return commerce.Product{}, err
 	}
 	defer tx.Rollback(ctx)
 	if err := lockEligibleCourseTargetsTx(ctx, tx, w); err != nil {
+		return commerce.Product{}, err
+	}
+	if err := protectPackageTermsTx(ctx, tx, id, expected, w); err != nil {
 		return commerce.Product{}, err
 	}
 	tag, err := tx.Exec(ctx, `
@@ -271,7 +290,7 @@ VALUES($1::uuid,$2,NULLIF($3,'')::uuid,NULLIF($4,'')::uuid,NULLIF($5,'')::uuid,N
 			}
 		}
 	}
-	if err = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: "commerce.product.update", ResourceType: "commerce_product", ResourceID: id, Metadata: map[string]any{"revision": expected + 1, "status": w.Status, "accessMode": w.AccessMode}}); err != nil {
+	if err = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: "commerce.product.update", ResourceType: "commerce_product", ResourceID: id, Metadata: packageProductAuditMetadata(w, expected+1)}); err != nil {
 		return commerce.Product{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -431,6 +450,13 @@ func (r *Repository) GrantEntitlement(ctx context.Context, actor string, in comm
 		return commerce.Entitlement{}, err
 	}
 	defer tx.Rollback(ctx)
+	var productStatus commerce.ProductStatus
+	if err = tx.QueryRow(ctx, `SELECT status FROM commerce_products WHERE id=$1::uuid FOR SHARE`, in.ProductID).Scan(&productStatus); err != nil {
+		return commerce.Entitlement{}, mapError(err)
+	}
+	if productStatus != commerce.ProductActive {
+		return commerce.Entitlement{}, commerce.ErrConflict
+	}
 	var id string
 	err = tx.QueryRow(ctx, `
 INSERT INTO commerce_entitlements(subject_type,user_id,school_id,product_id,source_type,source_id,status,granted_by_user_id,starts_at,expires_at,idempotency_key)

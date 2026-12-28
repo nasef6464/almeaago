@@ -98,6 +98,7 @@ export function SubjectSettingsTab() {
             { key: 'showBanks', label: 'تبويب "التدريب وبنك الأسئلة"', desc: 'إظهار أو إخفاء تبويب التدريب بالكامل.', default: true },
             { key: 'lockBanksForNonSubscribers', label: 'قفل التدريب الموروث لغير المشتركين', desc: 'التدريب الذي يرث إعداد الوصول يحتاج باقة؛ التدريب المحدد مجانيًا والتدريب الذاتي يبقيان مجانيين.', default: false },
             { key: 'showTests', label: 'تبويب "الاختبارات والتقييم"', desc: 'إظهار أو إخفاء تبويب الاختبارات بالكامل.', default: true },
+            { key: 'showSubjectMocks', label: 'تبويب "محاكيات المادة"', desc: 'إظهار أو إخفاء المحاكيات المتخصصة داخل المادة بشكل مستقل عن الاختبارات العادية ومحاكيات المسار.', default: false },
             { key: 'lockTestsForNonSubscribers', label: 'قفل الاختبارات الموروثة لغير المشتركين', desc: 'الاختبار الذي يرث إعداد الوصول يحتاج باقة؛ الاختبار المحدد مجانيًا يبقى مجانيًا.', default: false },
             { key: 'showLibrary', label: 'تبويب "المكتبة والمراجع"', desc: 'إظهار أو إخفاء تبويب المكتبة بالكامل.', default: true },
             { key: 'lockLibraryForNonSubscribers', label: 'قفل المكتبة لغير المشتركين', desc: 'سيظهر الملف وعليه علامة 🔒 للطلاب غير المشتركين.', default: false },

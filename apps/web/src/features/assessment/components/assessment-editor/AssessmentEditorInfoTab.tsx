@@ -63,7 +63,7 @@ export function AssessmentEditorInfoTab() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700">المادة الأساسية {version.kind === 'mock' ? '(اختياري للمحاكي)' : '*'}</label>
+                <label className="block text-xs font-bold text-gray-700">المادة الأساسية {version.kind === 'mock' && !p.initialSubjectMock ? '(اختياري للمحاكي)' : '*'}</label>
                 <select
                   aria-label="مادة الاختبار"
                   disabled={p.lockScope && Boolean(p.initialSubjectId)}
@@ -122,7 +122,7 @@ export function AssessmentEditorInfoTab() {
                   <span>نمط تجربة المحاكي</span>
                 </div>
                 <label className="block text-xs font-bold text-indigo-900">تصنيف المحاكي
-                  <select aria-label="تصنيف المحاكي" value={version.mockCategory} onChange={(event) => setVersion((current) => ({ ...current, mockCategory: event.target.value }))} className="mt-1 w-full rounded-xl border border-indigo-200 bg-white p-2 text-sm">
+                  <select aria-label="تصنيف المحاكي" disabled={Boolean(p.initialSubjectMock)} value={version.mockCategory} onChange={(event) => setVersion((current) => ({ ...current, mockCategory: event.target.value }))} className="mt-1 w-full rounded-xl border border-indigo-200 bg-white p-2 text-sm">
                     <option value="qudrat">القدرات</option>
                     <option value="tahsili">التحصيلي</option>
                     <option value="specialized">مسار آخر، مثل نافس</option>

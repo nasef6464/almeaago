@@ -13,6 +13,7 @@ export interface CommerceProduct{
  package?:CommercePackage;createdAt:string;updatedAt:string;
 }
 export interface CommerceProductWrite{
+ copiedFromProductId?:string;copiedFromProductRevision?:number;
  code:string;productType:CommerceProductType;name:string;description:string;status:CommerceProductStatus;
  accessMode:CommerceAccessMode;priceMinor:number;currency:string;courseId:string;isVisible:boolean;
  package?:{packageKind:'bundle'|'membership'|'school';seatCapacity:number|null;validityDays:number|null;items:CommercePackageItem[]};

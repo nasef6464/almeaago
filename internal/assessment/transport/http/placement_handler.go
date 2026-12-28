@@ -47,7 +47,7 @@ func (h *PlacementHandler) subjectProgress(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	out, err := h.service.SubjectProgress(r.Context(), a.User, r.URL.Query().Get("pathId"), r.URL.Query().Get("subjectId"), assessment.PlacementSlot(r.URL.Query().Get("slot")))
+	out, err := h.service.SubjectProgress(r.Context(), a.User, r.URL.Query().Get("pathId"), r.URL.Query().Get("subjectId"), assessment.PlacementSlot(r.URL.Query().Get("slot")), assessment.Kind(r.URL.Query().Get("assessmentKind")))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -123,8 +123,9 @@ func (h *PlacementHandler) available(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := h.service.Learner(r.Context(), actor, assessment.LearnerPlacementQuery{
 		Page: page, Limit: limit, CollectionID: r.URL.Query().Get("collectionId"),
-		Slot:   assessment.PlacementSlot(r.URL.Query().Get("slot")),
-		PathID: r.URL.Query().Get("pathId"), SubjectID: r.URL.Query().Get("subjectId"),
+		AssessmentKind: assessment.Kind(r.URL.Query().Get("assessmentKind")),
+		Slot:           assessment.PlacementSlot(r.URL.Query().Get("slot")),
+		PathID:         r.URL.Query().Get("pathId"), SubjectID: r.URL.Query().Get("subjectId"),
 		CourseID: r.URL.Query().Get("courseId"), LessonID: r.URL.Query().Get("lessonId"), TopicID: r.URL.Query().Get("topicId"),
 	})
 	if err != nil {

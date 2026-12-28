@@ -456,6 +456,16 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("live commerce browser E2E failed: %v", err)
 	}
+	if os.Getenv("COMMERCE_ADMIN_PATH_DATA") == "1" {
+		var copies int
+		if err = db.QueryRow(ctx, `SELECT count(*) FROM audit_logs a JOIN commerce_products target ON target.id::text=a.resource_id JOIN commerce_products source ON source.id::text=a.metadata->>'copiedFromProductId'
+WHERE a.action='commerce.product.create' AND source.id<>target.id AND a.metadata->>'copiedFromProductRevision'=source.revision::text
+  AND NOT target.is_visible AND a.metadata->>'isVisible'='false' AND (a.metadata->>'priceMinor')::bigint=target.price_minor
+  AND jsonb_array_length(a.metadata->'scopeItems')=4`).Scan(&copies); err != nil || copies != 1 {
+			t.Fatalf("package copy lineage was not recorded: %d %v", copies, err)
+		}
+		t.Log("ACTUAL_PACKAGE_COPY_AUDIT_LINEAGE")
+	}
 	if videoMedia != nil && os.Getenv("COMMERCE_ADMIN_PATH_DATA") != "1" && videoReads.Load() == 0 {
 		t.Fatal("browser never retrieved signed private video bytes")
 	}

@@ -55,6 +55,12 @@ INSERT INTO assessment_learning_placements VALUES ('00000000-0000-0000-0000-0000
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(ctx, `ALTER TABLE assessment_versions ADD COLUMN mock_category text, ADD COLUMN path_id uuid, ADD COLUMN subject_id uuid`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `ALTER TABLE assessments ADD COLUMN owner_type text DEFAULT 'platform', ADD COLUMN school_draft_school_id uuid`); err != nil {
+		t.Fatal(err)
+	}
 	path, subject := "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
 	counts, err := contentpg.New(db, nil).CountSubjectAccessContent(ctx, path, subject)
 	if err != nil || counts.FoundationFree != 56 || counts.FoundationPaid != 1 || counts.LibraryPaid != 1 || counts.LibraryFree != 0 {

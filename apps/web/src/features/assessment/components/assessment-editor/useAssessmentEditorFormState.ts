@@ -15,7 +15,7 @@ export function useAssessmentEditorFormState(p: AssessmentEditorPanelProps) {
 
   const [code, setCode] = useState(p.initialCode || '');
 
-  const [version, setVersion] = useState<AssessmentVersion>(() => ({ ...baseVersion(p.initialPathId, p.initialSubjectId), ...(p.initialNormalMode ? { normalMode: p.initialNormalMode } : {}), ...(p.initialAccessType ? { accessType: p.initialAccessType } : {}) }));
+  const [version, setVersion] = useState<AssessmentVersion>(() => ({ ...baseVersion(p.initialPathId, p.initialSubjectId), ...(p.initialNormalMode ? { normalMode: p.initialNormalMode } : {}), ...(p.initialAccessType ? { accessType: p.initialAccessType } : {}), ...(p.initialSubjectMock && !p.assessmentId ? {kind:'mock' as const,normalMode:'' as const,mockCategory:'specialized',mockTargetScore:60,mockStrictSectionLock:false,mockPresentationMode:'flexible',timeLimitSeconds:null} : {}) }));
 
   const [sections, setSections] = useState<AssessmentSection[]>([]);
 

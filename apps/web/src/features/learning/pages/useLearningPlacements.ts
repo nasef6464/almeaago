@@ -13,6 +13,7 @@ interface UseLearningPlacementsOptions {
   effectiveSubjectId: string;
   subjectIsInScope: boolean;
   tab: LearningTab;
+  tabAllowed: boolean;
   placementScope: string;
 }
 
@@ -24,6 +25,7 @@ export function useLearningPlacements({
   effectiveSubjectId,
   subjectIsInScope,
   tab,
+  tabAllowed,
   placementScope,
   bankId,
 }: UseLearningPlacementsOptions & { bankId: string }) {
@@ -63,7 +65,8 @@ export function useLearningPlacements({
       !effectivePathId ||
       !effectiveSubjectId ||
       !subjectIsInScope ||
-      (tab !== 'questions' && tab !== 'exams')
+      !tabAllowed ||
+      (tab !== 'questions' && tab !== 'exams' && tab !== 'mocks')
     ) {
       setTrainingPlacements([]);
       setTestPlacements([]);
@@ -83,6 +86,7 @@ export function useLearningPlacements({
       .available(
         {
           slot,
+          assessmentKind: tab === 'mocks' ? 'mock' : 'normal',
           pathId: effectivePathId,
           subjectId: effectiveSubjectId,
           collectionId: bankId,
@@ -112,6 +116,7 @@ export function useLearningPlacements({
     effectivePathId,
     effectiveSubjectId,
     tab,
+    tabAllowed,
     placementsRetry,
     authLoading,
     user?.id,
@@ -127,7 +132,7 @@ export function useLearningPlacements({
       !effectivePathId ||
       !effectiveSubjectId ||
       !subjectIsInScope ||
-      tab !== 'questions'
+      !tabAllowed || tab !== 'questions'
     ) {
       return;
     }
@@ -167,12 +172,13 @@ export function useLearningPlacements({
     effectiveSubjectId,
     subjectIsInScope,
     tab,
+    tabAllowed,
     placementScope,
     progressRetry,
   ]);
 
   const handleStartPlacement = async (placement: LearnerAssessmentPlacement) => {
-    if (authLoading || loadedPlacementScope !== placementScope) return;
+    if (authLoading || !tabAllowed || loadedPlacementScope !== placementScope) return;
     if (
       !placement.accessAllowed &&
       (placement.accessReason === 'package_required' || placement.accessReason === 'paid_required')
@@ -181,7 +187,7 @@ export function useLearningPlacements({
         subjectPackagesURL(
           effectivePathId,
           effectiveSubjectId,
-          tab === 'questions' ? 'banks' : 'tests',
+          placement.assessmentKind === 'mock' ? 'mock_exams' : tab === 'questions' ? 'banks' : 'tests',
           window.location.pathname + window.location.search + window.location.hash,
         ),
       );

@@ -114,6 +114,7 @@ export function AssessmentEditorSectionsTab() {
                         <span className="text-gray-500 font-bold">المادة:</span>
                         <select
                           value={sec.subjectId}
+                          disabled={version.mockCategory==='specialized' && Boolean(version.subjectId)}
                           onChange={(e) => {
                             if (questions.some((question) => question.sectionId === sec.id)) {
                               setError('انقل أسئلة هذا القسم أو احذفها قبل تغيير مادته.');

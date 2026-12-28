@@ -2,13 +2,15 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
 var (
-	ErrNotFound        = errors.New("commerce record not found")
-	ErrConflict        = errors.New("commerce state conflict")
-	ErrVersionConflict = errors.New("commerce version conflict")
+	ErrNotFound              = errors.New("commerce record not found")
+	ErrConflict              = errors.New("commerce state conflict")
+	ErrVersionConflict       = errors.New("commerce version conflict")
+	ErrPackageTermsProtected = fmt.Errorf("%w: package terms protected", ErrConflict)
 )
 
 type ProductType string
@@ -112,17 +114,20 @@ type Product struct {
 }
 
 type ProductWrite struct {
-	Code        string        `json:"code"`
-	ProductType ProductType   `json:"productType"`
-	Name        string        `json:"name"`
-	Description string        `json:"description"`
-	Status      ProductStatus `json:"status"`
-	AccessMode  AccessMode    `json:"accessMode"`
-	PriceMinor  int64         `json:"priceMinor"`
-	Currency    string        `json:"currency"`
-	CourseID    string        `json:"courseId"`
-	IsVisible   bool          `json:"isVisible"`
-	Package     *PackageWrite `json:"package,omitempty"`
+	// Copy provenance is creation-only and written to the transactional audit log.
+	CopiedFromProductID       string        `json:"copiedFromProductId,omitempty"`
+	CopiedFromProductRevision *int          `json:"copiedFromProductRevision,omitempty"`
+	Code                      string        `json:"code"`
+	ProductType               ProductType   `json:"productType"`
+	Name                      string        `json:"name"`
+	Description               string        `json:"description"`
+	Status                    ProductStatus `json:"status"`
+	AccessMode                AccessMode    `json:"accessMode"`
+	PriceMinor                int64         `json:"priceMinor"`
+	Currency                  string        `json:"currency"`
+	CourseID                  string        `json:"courseId"`
+	IsVisible                 bool          `json:"isVisible"`
+	Package                   *PackageWrite `json:"package,omitempty"`
 }
 
 type CourseOfferWrite struct {

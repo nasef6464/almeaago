@@ -169,6 +169,7 @@ func (r *Repository) GetMockExamsCompletion(
 		  AND a.is_visible = true
 		  AND v.version_status = 'published'
 		  AND v.assessment_kind = 'mock'
+		  AND NOT (COALESCE(v.mock_category,'')='specialized' AND v.subject_id IS NOT NULL)
 		  AND v.path_id = $1::uuid
 	`, pathID, completedQuizIDs).Scan(&total, &completed)
 	if err != nil {

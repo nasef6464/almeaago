@@ -13,6 +13,13 @@ import {AssessmentPlacementPanel} from '../components/AssessmentPlacementPanel';
 import {AssessmentSessionPanel} from '../components/AssessmentSessionPanel';
 const labels:Record<AssessmentWorkflowStatus,string>={draft:'مسودة',pending_review:'بانتظار المراجعة',approved:'معتمد',rejected:'مرفوض',archived:'مؤرشف'};
 export function AssessmentAdminPage(){
+  const [params]=useSearchParams();
+  // A query-only navigation from another subject's cards must discard the old
+  // authoring/list state. Clearing editAssessment after a save keeps placements open.
+  const scopeKey=JSON.stringify(['pathId','subjectId','kind','mockCategory'].map(key=>params.get(key)||''));
+  return <AssessmentAdminPageContent key={scopeKey}/>;
+}
+function AssessmentAdminPageContent(){
   const [searchParams,setSearchParams] = useSearchParams();
   const location=useLocation();
   const isBarcodeTab = searchParams.get('tab') === 'barcode';
@@ -31,11 +38,19 @@ export function AssessmentAdminPage(){
   const[hasMore,setHasMore]=useState(false);
   const[busy,setBusy]=useState(false);
   const[error,setError]=useState('');
-  const[editing,setEditing]=useState<string|null>(()=>searchParams.get('editAssessment'));
-  const clearEdit=()=>setSearchParams(prev=>{const q=new URLSearchParams(prev);q.delete('editAssessment');return q;});
+  const mockCategory=kind==='mock'&&searchParams.get('mockCategory')==='specialized'?'specialized':undefined;
+  const subjectMockLaunch=searchParams.get('subjectMock')==='1'&&Boolean(searchParams.get('pathId')&&searchParams.get('subjectId'));
+  const[editing,setEditing]=useState<string|null>(()=>searchParams.get('editAssessment')??(subjectMockLaunch?'':null));
+  const clearEdit=()=>setSearchParams(prev=>{const q=new URLSearchParams(prev);q.delete('editAssessment');q.delete('subjectMock');return q;});
   const[draftRequest,setDraftRequest]=useState<BankDraftCommand>();
   const[placing,setPlacing]=useState<AssessmentSummary|null>(null);
   const[sessioning,setSessioning]=useState<AssessmentSummary|null>(null);
+  const requestedEdit=searchParams.get('editAssessment')??(subjectMockLaunch?'':null);
+  const [previousRequestedEdit,setPreviousRequestedEdit]=useState(requestedEdit);
+  if(requestedEdit!==previousRequestedEdit){
+    setPreviousRequestedEdit(requestedEdit);
+    if(requestedEdit!==null){setEditing(requestedEdit);setDraftRequest(undefined);setPlacing(null);setSessioning(null);}
+  }
   const[reload,setReload]=useState(0);
   const[selectedIds,setSelectedIds]=useState<string[]>([]);
   const[bulkDeleting,setBulkDeleting]=useState(false);
@@ -81,11 +96,11 @@ useEffect(()=>{const c=new AbortController();contentClient.taxonomyCore(c.signal
 useEffect(()=>{const t=window.setTimeout(()=>{setDebounced(search.trim());setPage(1)},280);return()=>window.clearTimeout(t)},[search]);
 const subjects=useMemo(()=>taxonomy.subjects.filter(s=>!pathId||s.pathId===pathId),[taxonomy,pathId]);useEffect(()=>{if(taxonomy.paths.length>0&&subjectId&&!subjects.some(s=>s.id===subjectId))setSubjectId('')},[subjects,subjectId]);
 const waiting=teacher&&!admin&&(!pathId||!subjectId);
-useEffect(()=>{if(authLoading||!user||(!admin&&!teacher)||waiting){setRows([]);return}const c=new AbortController();setBusy(true);setError('');assessmentClient.list({page,limit:50,pathId,subjectId,workflowStatus:status,kind,search:debounced},c.signal).then(r=>{setRows(r?.items||[]);setHasMore(Boolean(r?.hasMore))}).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل الاختبارات')}).finally(()=>{if(!c.signal.aborted)setBusy(false)});return()=>c.abort()},[admin,authLoading,debounced,kind,page,pathId,reload,status,subjectId,teacher,user,waiting]);
+useEffect(()=>{if(authLoading||!user||(!admin&&!teacher)||waiting){setRows([]);return}const c=new AbortController();setBusy(true);setRows([]);setSelectedIds([]);setError('');assessmentClient.list({page,limit:50,pathId,subjectId,workflowStatus:status,kind,mockCategory,search:debounced},c.signal).then(r=>{if(!c.signal.aborted){setRows(r?.items||[]);setHasMore(Boolean(r?.hasMore))}}).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل الاختبارات')}).finally(()=>{if(!c.signal.aborted)setBusy(false)});return()=>c.abort()},[admin,authLoading,debounced,kind,mockCategory,page,pathId,reload,status,subjectId,teacher,user,waiting]);
 if(authLoading)return <main className="p-10 text-center font-black">جاري التحقق من الجلسة...</main>;if(!user||(!admin&&!teacher))return <main className="p-10 text-center font-black text-rose-700">هذه الشاشة متاحة للإدارة والمعلمين المخولين فقط.</main>;
 if(sessioning)return <AssessmentSessionPanel assessment={sessioning} getCsrfToken={getCsrfToken} onBack={()=>setSessioning(null)}/>;
 if(placing)return <AssessmentPlacementPanel assessment={placing} getCsrfToken={getCsrfToken} onBack={()=>{setPlacing(null);setReload(x=>x+1)}}/>;
-if(editing!==null)return <AssessmentEditorPanel key={draftRequest?location.key:editing} bankDraftCommand={admin&&!editing?draftRequest:undefined} assessmentId={editing||undefined} taxonomy={taxonomy} initialPathId={pathId} initialSubjectId={subjectId} isAdmin={admin} lockScope={teacher&&!admin} getCsrfToken={getCsrfToken} onCancel={()=>{setDraftRequest(undefined);setEditing(null);clearEdit()}} onSaved={()=>{setDraftRequest(undefined);setEditing(null);clearEdit();setReload(x=>x+1)}} onManagePlacements={(assessment)=>{setDraftRequest(undefined);setEditing(null);clearEdit();setPlacing(assessment)}}/>;
+if(editing!==null)return <AssessmentEditorPanel key={draftRequest?location.key:editing} bankDraftCommand={admin&&!editing?draftRequest:undefined} assessmentId={editing||undefined} taxonomy={taxonomy} initialPathId={pathId} initialSubjectId={subjectId} initialSubjectMock={subjectMockLaunch&&!editing} isAdmin={admin} lockScope={(teacher&&!admin)||(subjectMockLaunch&&!editing)} getCsrfToken={getCsrfToken} onCancel={()=>{setDraftRequest(undefined);setEditing(null);clearEdit()}} onSaved={()=>{setDraftRequest(undefined);setEditing(null);clearEdit();setReload(x=>x+1)}} onManagePlacements={(assessment)=>{setDraftRequest(undefined);setEditing(null);clearEdit();setPlacing(assessment)}}/>;
 const safeRows = rows || [];
 return <main dir="rtl" className="mx-auto max-w-7xl space-y-4">
   <section className="rounded-3xl bg-slate-950 p-5 text-white shadow-sm">

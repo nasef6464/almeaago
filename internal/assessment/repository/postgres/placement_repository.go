@@ -15,14 +15,14 @@ import (
 
 // Keep all learner-facing consumers on the same pinned-version placement policy.
 // Course content intentionally accepts both modes; path mocks have their own catalog.
-const learnerPlacementModePredicate = `(p.slot='course' OR (v.assessment_kind='normal' AND ((p.slot IN ('training','foundation') AND v.normal_mode='practice') OR (p.slot='tests' AND v.normal_mode='exam'))))`
+const learnerPlacementModePredicate = `(p.slot='course' OR (v.assessment_kind='normal' AND ((p.slot IN ('training','foundation') AND v.normal_mode='practice') OR (p.slot='tests' AND v.normal_mode='exam'))) OR (p.slot='tests' AND v.assessment_kind='mock' AND v.mock_category='specialized' AND v.subject_id IS NOT NULL AND p.subject_id=v.subject_id AND p.path_id=v.path_id AND EXISTS (SELECT 1 FROM assessments scoped_mock WHERE scoped_mock.id=p.assessment_id AND scoped_mock.owner_type='platform' AND scoped_mock.school_draft_school_id IS NULL)))`
 
-func placementModeCompatible(slot assessment.PlacementSlot, kind assessment.Kind, mode assessment.NormalMode) bool {
+func placementModeCompatible(slot assessment.PlacementSlot, kind assessment.Kind, mode assessment.NormalMode, category, subjectID string) bool {
 	if slot == assessment.PlacementCourse {
 		return true
 	}
 	if kind != assessment.KindNormal {
-		return false
+		return slot == assessment.PlacementTests && assessment.IsSubjectScopedSpecializedMock(kind, category, subjectID)
 	}
 	return (slot == assessment.PlacementTests && mode == assessment.ModeExam) ||
 		((slot == assessment.PlacementTraining || slot == assessment.PlacementFoundation) && mode == assessment.ModePractice)
@@ -40,10 +40,12 @@ func (r *Repository) CreatePlacement(ctx context.Context, actor, assessmentID st
 
 	var version, definitionRevision int
 	var school bool
+	var platform bool
 	var kind assessment.Kind
 	var mode assessment.NormalMode
+	var category, subjectID string
 	err = tx.QueryRow(ctx, `
-		SELECT d.published_version,d.revision,d.owner_type='school' OR d.school_draft_school_id IS NOT NULL,v.assessment_kind,COALESCE(v.normal_mode,'')
+		SELECT d.published_version,d.revision,d.owner_type='school' OR d.school_draft_school_id IS NOT NULL,v.assessment_kind,COALESCE(v.normal_mode,''),COALESCE(v.mock_category,''),COALESCE(v.subject_id::text,''),d.owner_type='platform'
 		FROM assessments d
 		JOIN assessment_versions v
 		  ON v.assessment_id=d.id
@@ -55,7 +57,7 @@ func (r *Repository) CreatePlacement(ctx context.Context, actor, assessmentID st
 		  AND v.path_id=$2::uuid
 		  AND v.subject_id=$3::uuid
 		FOR UPDATE OF d
-	`, assessmentID, w.PathID, w.SubjectID).Scan(&version, &definitionRevision, &school, &kind, &mode)
+	`, assessmentID, w.PathID, w.SubjectID).Scan(&version, &definitionRevision, &school, &kind, &mode, &category, &subjectID, &platform)
 	if err != nil {
 		return assessment.Placement{}, mapError(err)
 	}
@@ -68,7 +70,10 @@ func (r *Repository) CreatePlacement(ctx context.Context, actor, assessmentID st
 			return assessment.Placement{}, assessment.ErrCoursePlacementSchoolScope
 		}
 	}
-	if !placementModeCompatible(w.Slot, kind, mode) {
+	if w.Slot == assessment.PlacementTests && assessment.IsSubjectScopedSpecializedMock(kind, category, subjectID) && (!platform || school) {
+		return assessment.Placement{}, assessment.ErrConflict
+	}
+	if !placementModeCompatible(w.Slot, kind, mode, category, subjectID) {
 		return assessment.Placement{}, assessment.ErrConflict
 	}
 
@@ -278,7 +283,7 @@ func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, 
 		JOIN assessment_versions v ON v.assessment_id=p.assessment_id AND v.version=p.assessment_version
 		CROSS JOIN LATERAL (
 			SELECT COALESCE(jsonb_agg(label.value ORDER BY label.ordinality),'[]'::jsonb) AS items
-			FROM jsonb_array_elements(assessment_bank_labels(v.presentation,p.path_id,p.slot)) WITH ORDINALITY AS label(value,ordinality)
+			FROM jsonb_array_elements(assessment_bank_labels(v.presentation,p.path_id,CASE WHEN p.slot='tests' AND v.assessment_kind='mock' THEN 'mocks' ELSE p.slot END)) WITH ORDINALITY AS label(value,ordinality)
 			WHERE p.slot<>'foundation' OR label.value->>'subjectId'=p.subject_id::text
 		) bank_labels
 		WHERE p.is_visible=true
@@ -294,9 +299,10 @@ func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, 
 		  AND ($4<>'course' OR ($6='' AND p.lesson_id IS NULL) OR p.lesson_id=NULLIF($6,'')::uuid)
 		  AND ($7='' OR p.topic_id=NULLIF($7,'')::uuid)
           AND ($10='' OR EXISTS (SELECT 1 FROM jsonb_array_elements(bank_labels.items) label WHERE label->>'id'=$10))
+          AND ($11='' OR v.assessment_kind=$11)
 		ORDER BY p.sort_order,p.id
 		LIMIT $8 OFFSET $9
-	`, student, q.PathID, q.SubjectID, string(q.Slot), q.CourseID, q.LessonID, q.TopicID, q.Limit+1, (q.Page-1)*q.Limit, q.CollectionID)
+	`, student, q.PathID, q.SubjectID, string(q.Slot), q.CourseID, q.LessonID, q.TopicID, q.Limit+1, (q.Page-1)*q.Limit, q.CollectionID, string(q.AssessmentKind))
 	if err != nil {
 		return assessment.LearnerPlacementPage{}, err
 	}
@@ -338,8 +344,8 @@ func (r *Repository) CountLearnerPlacementProgress(ctx context.Context, student 
 		WHERE p.is_visible=true AND d.workflow_status='approved' AND d.is_published=true AND d.is_visible=true AND p.assessment_version=d.published_version
 		  AND `+learnerPlacementModePredicate+`
 		  AND (p.slot<>'course' OR (d.owner_type<>'school' AND d.school_draft_school_id IS NULL))
-		  AND p.path_id=$2::uuid AND p.subject_id=$3::uuid AND p.slot=$4
-	`, student, q.PathID, q.SubjectID, string(q.Slot)).Scan(&out.Total, &out.Completed)
+		  AND p.path_id=$2::uuid AND p.subject_id=$3::uuid AND p.slot=$4 AND ($5='' OR v.assessment_kind=$5)
+	`, student, q.PathID, q.SubjectID, string(q.Slot), string(q.AssessmentKind)).Scan(&out.Total, &out.Completed)
 	return out, mapError(err)
 }
 

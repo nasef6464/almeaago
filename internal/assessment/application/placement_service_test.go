@@ -363,3 +363,17 @@ func TestListStaffTopicPlacementsEnforcesActorScope(t *testing.T) {
 		t.Fatalf("expected IsAdmin=true for admin, got %#v", repo.lastQuery)
 	}
 }
+
+func TestLearnerPlacementKindFilterValidatedAndPassedToRepository(t *testing.T) {
+	repo := &placementRepoStub{}
+	service := NewPlacementService(repo, NewService(&definitionRepoStub{a: placementDefinition("teacher-1")}), placementContentStub{ok: true})
+	student := identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}
+	q := assessment.LearnerPlacementQuery{Slot: assessment.PlacementTests, PathID: "path-1", SubjectID: "subject-1", AssessmentKind: assessment.KindMock}
+	if _, err := service.Learner(context.Background(), student, q); err != nil || repo.lastLearner.AssessmentKind != assessment.KindMock {
+		t.Fatalf("kind filter not forwarded: %+v %v", repo.lastLearner, err)
+	}
+	q.AssessmentKind = assessment.Kind("unknown")
+	if _, err := service.Learner(context.Background(), student, q); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid assessment kind accepted: %v", err)
+	}
+}

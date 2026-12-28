@@ -136,7 +136,7 @@ export function AssessmentEditorChrome() {
           <div>
             <div className="flex items-center gap-2">
               <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700">
-                {version.kind === 'mock' ? 'MOCK EXAM · محاكي قياس' : 'REGULAR EXAM · اختبار قياسي'}
+                {version.kind === 'mock' ? (version.mockCategory==='specialized'&&version.subjectId?'MOCK EXAM · محاكي المادة':'MOCK EXAM · محاكي قياس') : 'REGULAR EXAM · اختبار قياسي'}
               </span>
               {detail ? (
                 <span className="rounded-lg bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
@@ -154,6 +154,7 @@ export function AssessmentEditorChrome() {
           <div className="flex flex-wrap rounded-xl border border-gray-200 bg-gray-50 p-1">
             <button
               type="button"
+              disabled={Boolean(p.initialSubjectMock)}
               onClick={() => setVersion((v) => ({ ...v, kind: 'normal', normalMode: v.normalMode || 'exam', presentation: withoutMockStructureProfile(v.presentation), mockCategory: '', mockTargetScore: null, mockStrictSectionLock: null, mockPresentationMode: '' }))}
               className={`rounded-xl px-4 py-2 text-xs font-black transition ${
                 version.kind === 'normal'
@@ -174,8 +175,8 @@ export function AssessmentEditorChrome() {
                   practiceFeedbackMode: 'after_submission',
                   mockCategory: v.mockCategory || (isTahsili ? 'tahsili' : isQudrat ? 'qudrat' : 'specialized'),
                   mockTargetScore: v.mockTargetScore ?? v.passingScore,
-                  mockStrictSectionLock: v.mockStrictSectionLock ?? true,
-                  mockPresentationMode: v.mockPresentationMode || 'qiyas_strict',
+                  mockStrictSectionLock: v.mockStrictSectionLock ?? (isTahsili || isQudrat),
+                  mockPresentationMode: v.mockPresentationMode || (isTahsili || isQudrat ? 'qiyas_strict' : 'flexible'),
                 }))
               }
               className={`rounded-xl px-4 py-2 text-xs font-black transition ${

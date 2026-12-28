@@ -301,6 +301,9 @@ func canStartPlacement(a identity.User) bool {
 }
 
 func (s *PlacementService) Learner(ctx context.Context, actor identity.User, q assessment.LearnerPlacementQuery) (assessment.LearnerPlacementPage, error) {
+	if !validLearnerAssessmentKind(q.AssessmentKind) {
+		return assessment.LearnerPlacementPage{}, ErrInvalidInput
+	}
 	if q.CollectionID != "" && (len(q.CollectionID) != 36 || (q.Slot != assessment.PlacementTraining && q.Slot != assessment.PlacementTests && q.Slot != assessment.PlacementFoundation)) {
 		return assessment.LearnerPlacementPage{}, ErrInvalidInput
 	}
@@ -369,7 +372,20 @@ func (s *PlacementService) Learner(ctx context.Context, actor identity.User, q a
 
 // SubjectProgress counts only the signed-in student's submitted placements in
 // the exact visible subject and slot, across all pages.
-func (s *PlacementService) SubjectProgress(ctx context.Context, actor identity.User, pathID, subjectID string, slot assessment.PlacementSlot) (assessment.PlacementProgress, error) {
+
+func validLearnerAssessmentKind(kind assessment.Kind) bool {
+	return kind == "" || kind == assessment.KindNormal || kind == assessment.KindMock
+}
+
+func (s *PlacementService) SubjectProgress(ctx context.Context, actor identity.User, pathID, subjectID string, slot assessment.PlacementSlot, kinds ...assessment.Kind) (assessment.PlacementProgress, error) {
+	var kind assessment.Kind
+	if len(kinds) > 1 || (len(kinds) == 1 && !validLearnerAssessmentKind(kinds[0])) {
+		return assessment.PlacementProgress{}, ErrInvalidInput
+	}
+	if len(kinds) == 1 {
+		kind = kinds[0]
+	}
+
 	if strings.TrimSpace(actor.ID) == "" || !canAccessLearner(actor) {
 		return assessment.PlacementProgress{}, ErrForbidden
 	}
@@ -390,7 +406,7 @@ func (s *PlacementService) SubjectProgress(ctx context.Context, actor identity.U
 	if !ok {
 		return assessment.PlacementProgress{}, ErrForbidden
 	}
-	return repo.CountLearnerPlacementProgress(ctx, actor.ID, assessment.LearnerPlacementQuery{PathID: target.PathID, SubjectID: target.SubjectID, Slot: slot})
+	return repo.CountLearnerPlacementProgress(ctx, actor.ID, assessment.LearnerPlacementQuery{PathID: target.PathID, SubjectID: target.SubjectID, Slot: slot, AssessmentKind: kind})
 }
 
 func (s *PlacementService) Start(ctx context.Context, actor identity.User, placementID, startKey string) (assessment.Attempt, error) {

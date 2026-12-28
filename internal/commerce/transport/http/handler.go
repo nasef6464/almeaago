@@ -137,6 +137,8 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, 503, map[string]string{"message": "Payment provider unavailable"})
 	case errors.Is(err, commerce.ErrNotFound):
 		writeJSON(w, 404, map[string]string{"message": "Commerce record not found"})
+	case errors.Is(err, commerce.ErrPackageTermsProtected):
+		writeJSON(w, 409, map[string]string{"message": "لا يمكن تغيير حقوق المشتركين أو الطلبات والأكواد القائمة. أخفِ عرض الباقة أو أنشئ باقة جديدة مع الإبقاء على القديمة."})
 	case errors.Is(err, commerce.ErrConflict), errors.Is(err, commerce.ErrVersionConflict):
 		writeJSON(w, 409, map[string]string{"message": "Commerce state conflict"})
 	default:

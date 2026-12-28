@@ -66,6 +66,13 @@ func (r *Repository) CreateAccessCode(ctx context.Context, actor string, in comm
 		return commerce.AccessCode{}, err
 	}
 	defer tx.Rollback(ctx)
+	var active bool
+	if err = tx.QueryRow(ctx, `SELECT status='active' AND access_mode='paid' FROM commerce_products WHERE id=$1::uuid FOR SHARE`, in.ProductID).Scan(&active); err != nil {
+		return commerce.AccessCode{}, mapError(err)
+	}
+	if !active {
+		return commerce.AccessCode{}, commerce.ErrConflict
+	}
 	var id string
 	err = tx.QueryRow(ctx, `
 INSERT INTO commerce_access_codes(code,product_id,school_id,max_uses,starts_at,expires_at,created_by)
@@ -119,6 +126,11 @@ func (r *Repository) RedeemAccessCode(ctx context.Context, userID string, school
 	}
 	defer tx.Rollback(ctx)
 
+	// Lock product before code/package so an edit cannot interleave with a redeem.
+	var lockedProductID string
+	if err = tx.QueryRow(ctx, `SELECT p.id::text FROM commerce_access_codes c JOIN commerce_products p ON p.id=c.product_id WHERE c.code=$1 FOR SHARE OF p`, code).Scan(&lockedProductID); err != nil {
+		return commerce.AccessCodeRedemption{}, mapError(err)
+	}
 	var c commerce.AccessCode
 	var packageID string
 	var seatCapacity, validityDays *int
@@ -128,9 +140,9 @@ SELECT c.id::text,c.code,c.product_id::text,COALESCE(c.school_id::text,''),c.sta
 FROM commerce_access_codes c
 JOIN commerce_products p ON p.id=c.product_id
 JOIN commerce_packages pk ON pk.product_id=p.id
-WHERE c.code=$1 AND p.status='active' AND p.access_mode='paid'
+WHERE c.code=$1 AND p.id=$2::uuid AND p.status='active' AND p.access_mode='paid'
 FOR UPDATE OF c,pk
-`, code).Scan(&c.ID, &c.Code, &c.ProductID, &c.SchoolID, &c.Status, &c.MaxUses, &c.CurrentUses, &c.StartsAt, &c.ExpiresAt, &c.Revision, &c.CreatedAt, &c.UpdatedAt, &packageID, &seatCapacity, &validityDays)
+`, code, lockedProductID).Scan(&c.ID, &c.Code, &c.ProductID, &c.SchoolID, &c.Status, &c.MaxUses, &c.CurrentUses, &c.StartsAt, &c.ExpiresAt, &c.Revision, &c.CreatedAt, &c.UpdatedAt, &packageID, &seatCapacity, &validityDays)
 	if err != nil {
 		return commerce.AccessCodeRedemption{}, mapError(err)
 	}

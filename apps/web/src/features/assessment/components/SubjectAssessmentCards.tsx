@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Eye, Lock, Unlock } from 'lucide-react';
+import { Eye, EyeOff, Lock, Unlock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { assessmentClient } from '../api/assessment-client';
 import { assessmentPlacementClient } from '../api/assessment-placement-client';
@@ -9,6 +9,7 @@ interface Props {
   pathId: string;
   subjectId: string;
   slot: 'training' | 'tests';
+  kind?: 'normal' | 'mock';
   getCsrfToken: () => Promise<string>;
 }
 
@@ -24,17 +25,18 @@ function AssessmentCardAccess({ initial, title, getCsrfToken }: {
     || (placement.accessType === 'inherit' && placement.baseAccessType === 'free');
   const action = isFree ? 'جعله ضمن باقة' : 'جعله مجانيًا';
 
-  async function toggleAccess() {
+  const visibilityAction = placement.isVisible ? 'إخفاء' : 'إظهار';
+
+  async function savePlacement(accessType: SubjectPlacementAccess['accessType'], isVisible: boolean) {
     setBusy(true);
     setError('');
     try {
       const { placement: updated } = await assessmentPlacementClient.patch(
-        placement, isFree ? 'package' : 'free',
-        placement.isVisible, placement.sortOrder, await getCsrfToken(),
+        placement, accessType, isVisible, placement.sortOrder, await getCsrfToken(),
       );
       setPlacement({ ...updated, baseAccessType: placement.baseAccessType });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'تعذر تغيير الإتاحة.');
+      setError(cause instanceof Error ? cause.message : 'تعذر حفظ إعدادات الظهور أو الإتاحة.');
     } finally {
       setBusy(false);
     }
@@ -52,11 +54,22 @@ function AssessmentCardAccess({ initial, title, getCsrfToken }: {
           aria-label={`${action} (${title})`}
           title={action}
           disabled={busy}
-          onClick={() => void toggleAccess()}
+          onClick={() => void savePlacement(isFree ? 'package' : 'free', placement.isVisible)}
           className="inline-flex items-center gap-1 rounded-xl bg-indigo-50 px-3 py-1.5 font-black text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
         >
           {isFree ? <Unlock size={14} /> : <Lock size={14} />}
           {busy ? 'جارٍ الحفظ…' : action}
+        </button>
+        <button
+          type="button"
+          aria-label={`${visibilityAction} (${title})`}
+          title={visibilityAction}
+          disabled={busy}
+          onClick={() => void savePlacement(placement.accessType, !placement.isVisible)}
+          className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 font-black text-slate-700 hover:bg-slate-200 disabled:opacity-50"
+        >
+          {placement.isVisible ? <EyeOff size={14} /> : <Eye size={14} />}
+          {busy ? 'جارٍ الحفظ…' : visibilityAction}
         </button>
       </div>
       {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
@@ -65,24 +78,25 @@ function AssessmentCardAccess({ initial, title, getCsrfToken }: {
 }
 
 export function SubjectAssessmentCards(props: Props) {
-  const { pathId, subjectId, slot } = props;
+  const { pathId, subjectId, slot, kind = 'normal' } = props;
+  const mock = kind === 'mock';
   const training = slot === 'training';
   const normalMode = training ? 'practice' : 'exam';
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<AssessmentPage>();
   const [error, setError] = useState('');
-  const center = `/admin-dashboard/assessments?pathId=${pathId}&subjectId=${subjectId}`;
+  const center = `/admin-dashboard/assessments?pathId=${pathId}&subjectId=${subjectId}`+(mock?'&kind=mock&mockCategory=specialized':'');
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void assessmentClient.list({ pathId, subjectId, page, normalMode }, signal).then(data => {
+    void assessmentClient.list({ pathId, subjectId, page, ...(mock ? {kind:'mock' as const,mockCategory:'specialized' as const} : {normalMode}) }, signal).then(data => {
       if (!signal.aborted) setResult(data);
     }).catch(cause => {
       if (!signal.aborted) setError(cause instanceof Error ? cause.message : 'تعذر تحميل القائمة.');
     });
     return () => controller.abort();
-  }, [page, pathId, subjectId, normalMode]);
+  }, [page, pathId, subjectId, normalMode, mock]);
 
   function turnPage(next: number) {
     setResult(undefined);
@@ -91,10 +105,16 @@ export function SubjectAssessmentCards(props: Props) {
   }
 
   const cards = result?.items.filter(item => item.pathId === pathId && item.subjectId === subjectId
-    && item.kind === 'normal' && item.normalMode === normalMode);
+    && (mock ? item.kind === 'mock' : item.kind === 'normal' && item.normalMode === normalMode));
 
   return (
     <section className="space-y-3">
+      {mock && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-black text-slate-900">محاكيات المادة</h3>
+          <Link to={center + '&subjectMock=1'} className="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white">إنشاء محاكي للمادة</Link>
+        </div>
+      )}
       {training && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-black text-slate-900">تدريبات المادة</h3>
@@ -105,8 +125,8 @@ export function SubjectAssessmentCards(props: Props) {
       {!result && !error && <p role="status" className="text-sm text-slate-600">جارٍ التحميل…</p>}
       {cards?.length === 0 && (
         <div className="rounded-3xl border border-dashed bg-white p-8 text-center text-slate-600">
-          <p className="text-sm">{training ? 'لا توجد تدريبات في هذه الصفحة.' : 'لا توجد اختبارات في هذه الصفحة.'}</p>
-          {!training && page === 1 && !result?.hasMore && (
+          <p className="text-sm">{training ? 'لا توجد تدريبات في هذه الصفحة.' : mock ? 'لا توجد محاكيات في هذه الصفحة.' : 'لا توجد اختبارات في هذه الصفحة.'}</p>
+          {!training && !mock && page === 1 && !result?.hasMore && (
             <Link to={center} className="mt-3 inline-flex rounded-xl bg-indigo-50 px-4 py-2 text-xs font-black text-indigo-700">
               إنشاء أول اختبار للمادة ←
             </Link>
@@ -124,10 +144,11 @@ export function SubjectAssessmentCards(props: Props) {
                 <span className="font-mono text-xs text-slate-500">{assessment.code}</span>
               </div>
               <h4 className="text-sm font-black leading-snug text-slate-900">{assessment.title}</h4>
+              {mock && <p className="text-xs font-bold text-indigo-600">محاكي المادة</p>}
             </div>
             <div className="mt-4 flex flex-wrap items-start justify-between gap-2 border-t border-gray-100 pt-3">
-              <Link to={`/assessments/${assessment.id}/start`} target="_blank" className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200">
-                <Eye size={13} /> معاينة
+              <Link to={mock ? center + '&editAssessment=' + encodeURIComponent(assessment.id) : `/assessments/${assessment.id}/start`} target={mock ? undefined : "_blank"} className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200">
+                <Eye size={13} /> {mock ? 'فتح المحاكي' : 'معاينة'}
               </Link>
               {assessment.subjectPlacement ? (
                 <AssessmentCardAccess

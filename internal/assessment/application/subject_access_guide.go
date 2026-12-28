@@ -93,10 +93,18 @@ func (s *PlacementService) SubjectAccessGuide(ctx context.Context, actor identit
 	if err := applyContent(&categories[3], counts.LibraryFree, counts.LibraryPaid, false); err != nil {
 		return assessment.SubjectAccessGuide{}, err
 	}
+	mockIndex := -1
 	for _, group := range groups {
 		index := 1
 		if group.Slot == assessment.PlacementTests {
 			index = 2
+			if group.Kind == assessment.KindMock {
+				if mockIndex == -1 {
+					mockIndex = len(categories)
+					categories = append(categories, assessment.SubjectGuideCategory{Type: "mocks"})
+				}
+				index = mockIndex
+			}
 		} else if group.Slot != assessment.PlacementTraining {
 			return assessment.SubjectAccessGuide{}, assessment.ErrConflict
 		}

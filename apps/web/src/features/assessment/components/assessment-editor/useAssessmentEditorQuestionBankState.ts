@@ -32,7 +32,8 @@ export function useAssessmentEditorQuestionBankState(p: AssessmentEditorPanelPro
 
   const [qDifficulty, setQDifficulty] = useState<string>('all');
 
-  const sourceSubject = version.kind === 'mock' ? questionSubjectId : version.subjectId;
+  const subjectMock = version.kind === 'mock' && version.mockCategory === 'specialized' && !!version.subjectId;
+  const sourceSubject = version.kind === 'mock' && !subjectMock ? questionSubjectId : version.subjectId;
 
   const sourceBanks = useQuestionCollections(p.isAdmin ? version.pathId : '', sourceSubject, 0);
 
@@ -54,7 +55,7 @@ export function useAssessmentEditorQuestionBankState(p: AssessmentEditorPanelPro
 
   const selectedSource = bankFilter.subject === sourceSubject ? bankFilter.id : '';
 
-  const qScope = JSON.stringify([version.kind, version.pathId, version.subjectId, questionSubjectId, qSearch, qDifficulty, selectedSource]);
+  const qScope = JSON.stringify([version.kind, version.pathId, version.subjectId, version.mockCategory, sourceSubject, qSearch, qDifficulty, selectedSource]);
 
   function rememberSource(id: string) {
       if (!id) return;
@@ -73,7 +74,7 @@ export function useAssessmentEditorQuestionBankState(p: AssessmentEditorPanelPro
   const qPage = qPagination.scope === qScope ? qPagination.page : 1;
 
   useEffect(() => {
-      const searchSubject = version.kind === 'mock' ? questionSubjectId : version.subjectId;
+      const searchSubject = sourceSubject;
       if (!version.pathId || !searchSubject) {
         setQRows([]);
         setQHasMore(false);
@@ -98,7 +99,7 @@ export function useAssessmentEditorQuestionBankState(p: AssessmentEditorPanelPro
         window.clearTimeout(t);
         c.abort();
       };
-    }, [qSearch, qDifficulty, qReload, qPage, selectedSource, questionSubjectId, version.kind, version.pathId, version.subjectId, p.schoolDraftSchoolId]);
+    }, [qSearch, qDifficulty, qReload, qPage, selectedSource, sourceSubject, version.kind, version.pathId, version.subjectId, p.schoolDraftSchoolId]);
 
   return {
     qRows,

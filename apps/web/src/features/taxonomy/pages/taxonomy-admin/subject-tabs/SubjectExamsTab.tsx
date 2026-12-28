@@ -38,6 +38,14 @@ export function SubjectExamsTab() {
         slot="tests"
         getCsrfToken={getCsrfToken}
       />
+      <SubjectAssessmentCards
+        key={selectedPath.id+':'+selectedSubject.id+':mocks'}
+        pathId={selectedPath.id}
+        subjectId={selectedSubject.id}
+        slot="tests"
+        kind="mock"
+        getCsrfToken={getCsrfToken}
+      />
     </div>
   );
 }
