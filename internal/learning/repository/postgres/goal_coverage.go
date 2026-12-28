@@ -52,6 +52,7 @@ func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learnin
 		  ON aa.id = me.source_attempt_id AND aa.student_id = me.student_id
 		  AND aa.assessment_id = me.assessment_id AND aa.assessment_version = me.assessment_version
 		JOIN assessment_versions av ON av.assessment_id = aa.assessment_id AND av.version = aa.assessment_version
+		  AND av.path_id = me.path_id AND (av.subject_id IS NULL OR av.subject_id = me.subject_id)
 		JOIN assessments a ON a.id = aa.assessment_id
 		WHERE me.student_id = $1::uuid AND me.path_id = $2::uuid
 		  AND me.evidence_type = 'assessment' AND me.self_attempt_id IS NULL
