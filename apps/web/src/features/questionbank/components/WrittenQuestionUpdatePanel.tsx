@@ -8,6 +8,7 @@ import {
 import { questionStatusLabel } from '../questionLabels';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import { prepareDraftStemFigure } from '../utils/prepareDraftStemFigure';
+import { separateFigureSourceMeta } from '../utils/separateFigureRevision';
 import { resolveQuestionPresentationDefaults } from '../utils/questionPresentationDefaults';
 import {
   buildWrittenQuestionCreateVersion,
@@ -156,6 +157,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
           assertCurrent(); const current = (await questionBankClient.get(matches[0].id)).question; assertCurrent();
           const sourceMetaOk = current.version.sourceMeta == null || (typeof current.version.sourceMeta === 'object' && !Array.isArray(current.version.sourceMeta));
           const voiceOk = current.version.voiceExplanation == null || (typeof current.version.voiceExplanation === 'object' && !Array.isArray(current.version.voiceExplanation));
+          const conversionMetaOk = !current.version.optionsEmbeddedInImage || Boolean(separateFigureSourceMeta(current.version.sourceMeta));
           if (reclassifyExisting && !item.skillLinks && (!classificationReady||current.pathId!==createPathId||current.subjectId!==createSubjectId)) throw new Error('اختر تصنيفًا صالحًا في نفس مسار ومادة السؤال الموجود؛ لا يمكن نقله بين المواد.');
           const requested=item.skillLinks??(reclassifyExisting?selectedLinks:undefined);
           const targetSkillLinks=requested?replacePrimarySkillLinks(current.skillLinks,requested):undefined;
@@ -167,7 +169,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
             checked.push({ item, current, state: 'error', message: 'السؤال مؤرشف ولا يقبل إصدارًا جديدًا.', figureSha256, optionFigureSha256 });
           } else if (current.version.type !== 'mcq') {
             checked.push({ item, current, state: 'error', message: 'السؤال الحالي ليس اختيارًا من متعدد، فلن يُحوّل صامتًا.', figureSha256, optionFigureSha256 });
-          } else if (!sourceMetaOk || !voiceOk) {
+          } else if (!sourceMetaOk || !voiceOk || !conversionMetaOk) {
             checked.push({ item, current, state: 'error', message: 'بيانات المصدر أو الصوت الحالية غير صالحة للتحديث الآمن.', figureSha256, optionFigureSha256 });
           } else if (isWrittenQuestionAlreadyUpdated(item, current, figureSha256, await guarded(()=>currentFigureAssetSha256(current)), optionFigureSha256, await guarded(()=>currentOptionAssetSha256(current)),targetSkillLinks)) {
             checked.push({ item, current, state: 'already', targetSkillLinks, message: 'كل المحتوى المكتوب والرسم والحالة مطابقة للملف.', figureSha256, optionFigureSha256 });
@@ -298,6 +300,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
             }
             await submitForReview(row); assertCurrent();
           } else {
+            if (row.current.version.optionsEmbeddedInImage && !separateFigureSourceMeta(row.current.version.sourceMeta)) throw new Error('تعذر تحويل إعدادات العرض القديمة دون فقد بياناتها. راجع السؤال قبل التحديث.');
             const uploaded = await uploadAllFigures(row, row.current.id, row.current.currentVersion + 1); assertCurrent();
             const appended = await questionBankClient.appendVersion(
               row.current.id,

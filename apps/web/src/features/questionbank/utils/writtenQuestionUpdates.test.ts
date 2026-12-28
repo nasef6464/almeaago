@@ -70,7 +70,7 @@ test('version builder preserves taxonomy, source and existing learner presentati
   };
   const current = {
     pathId: 'path-1', subjectId: 'subject-1', skillLinks: [{ skillId: 'main-1', relationType: 'main' }],
-    version: { source: 'كتاب تجميعات يلو', examType: 'tahsili', videoUrl: 'https://example.test/v', voiceExplanation: { text: 'صوت' }, sourceMeta: { documentCode: 'COL26', learnerPresentation: preservedPresentation }, year: 2020 },
+    version: { optionsEmbeddedInImage: false, source: 'كتاب تجميعات يلو', examType: 'tahsili', videoUrl: 'https://example.test/v', voiceExplanation: { text: 'صوت' }, sourceMeta: { documentCode: 'COL26', learnerPresentation: preservedPresentation }, year: 2020 },
   };
   const version = buildWrittenQuestionVersion(item, current, 'asset-new', 'abc123', 'asset-sha');
   assert.equal(version.pathId, 'path-1');
@@ -90,10 +90,25 @@ test('version builder preserves taxonomy, source and existing learner presentati
   }, 'abc123', 'asset-sha'), true);
 });
 
+test('written bulk update converts combined scan flags and preserves source provenance', () => {
+  const legacy = { pathId: 'path-1', subjectId: 'subject-1', skillLinks: [], version: {
+    optionsEmbeddedInImage: true, source: 'كتاب', examType: 'qudrat', videoUrl: '', voiceExplanation: {}, year: 2026,
+    sourceMeta: { documentCode: 'COL26', learnerPresentation: { questionNumber: '٣', showOptionText: false, showOptionLabels: false, mathDirection: 'rtl' } },
+  } };
+  const version = buildWrittenQuestionVersion({ ...item, mathDirection: 'ltr' }, legacy, 'asset-new', 'abc123', 'asset-sha');
+  assert.equal(version.optionsEmbeddedInImage, false);
+  assert.deepEqual(version.sourceMeta.learnerPresentation, { questionNumber: '٣', showOptionText: true, showOptionLabels: true, mathDirection: 'ltr' });
+  assert.equal(version.sourceMeta.documentCode, 'COL26');
+  assert.equal(legacy.version.sourceMeta.learnerPresentation.showOptionText, false);
+  const noPresentation = buildWrittenQuestionVersion(item, { ...legacy, version: { ...legacy.version, sourceMeta: { documentCode: 'COL26' } } }, 'asset-new');
+  assert.deepEqual(noPresentation.sourceMeta.learnerPresentation, { showOptionText: true, showOptionLabels: true });
+  assert.throws(() => buildWrittenQuestionVersion(item, { ...legacy, version: { ...legacy.version, sourceMeta: 'legacy text' } }, 'asset-new'), /تعذر تحويل إعدادات العرض/);
+});
+
 test('version builder does not add a forced Latin presentation when an old question had none', () => {
   const current = {
     pathId: 'path-1', subjectId: 'subject-1', skillLinks: [],
-    version: { source: 'كتاب', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: { documentCode: 'COL26' }, year: 2020 },
+    version: { optionsEmbeddedInImage: false, source: 'كتاب', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: { documentCode: 'COL26' }, year: 2020 },
   };
   const version = buildWrittenQuestionVersion(item, current, 'asset-new', 'abc123', 'asset-sha');
   const sourceMeta = readWrittenSourceMeta(version.sourceMeta);
@@ -142,7 +157,7 @@ test('written update shares set, clear and inherit semantics between writes and 
   const clearYear = { ...withoutYear, year: null };
   const base = {
     pathId: 'path-1', subjectId: 'subject-1', skillLinks: [],
-    version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: 2026 },
+    version: { optionsEmbeddedInImage: false, source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: 2026 },
   };
   const oldWrite = buildWrittenQuestionVersion(withoutYear, base, 'asset-1', 'source-sha', 'asset-sha');
   const current = {
@@ -191,7 +206,7 @@ test('written update accepts figure-only options with math direction and builds 
   assert.equal(parsed.items[0].options[1].figure?.file, 'figures/q03-b.svg');
   const version = buildWrittenQuestionVersion(parsed.items[0], {
     pathId: 'p', subjectId: 's', skillLinks: [],
-    version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: null },
+    version: { optionsEmbeddedInImage: false, source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: null },
   }, '', '', '', ['asset-a', 'asset-b', 'asset-c', 'asset-d'],
   ['sha-a', 'sha-b', 'sha-c', 'sha-d'], ['asha-a', 'asha-b', 'asha-c', 'asha-d']);
   assert.deepEqual(version.options.map((o) => o.assetId), ['asset-a', 'asset-b', 'asset-c', 'asset-d']);
@@ -273,7 +288,7 @@ test('existing written update accepts explicit classification, preserves seconda
   assert.deepEqual(parsed.items[0]?.skillLinks,requested);
   assert.ok(parseWrittenQuestionUpdates(JSON.stringify([{...item,skillLinks:[{skillId:main,relationType:'sub'}]}]),['q03.png']).errors.length);
   const previous=[{skillId:'old-main',relationType:'main' as const},{skillId:'old-sub',relationType:'sub' as const},{skillId:'secondary',relationType:'secondary' as const}];
-  const current={pathId:'path-1',subjectId:'subject-1',skillLinks:previous,version:{source:'كتاب',examType:'',videoUrl:'',voiceExplanation:{},sourceMeta:{},year:2024}};
+  const current={pathId:'path-1',subjectId:'subject-1',skillLinks:previous,version:{optionsEmbeddedInImage:false,source:'كتاب',examType:'',videoUrl:'',voiceExplanation:{},sourceMeta:{},year:2024}};
   const legacy=buildWrittenQuestionVersion(item,current,'asset-new','abc123','asset-sha');
   const written=buildWrittenQuestionVersion(parsed.items[0],current,'asset-new','abc123','asset-sha');
   assert.deepEqual(written.skillLinks,[...requested,previous[2]]);
