@@ -41,6 +41,15 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
   await expect(page).toHaveURL(route);
   await visible('منح النقاط الجديدة متوقف');
   await expect(page.locator('a[href="/admin-dashboard/rewards"]').first()).toBeVisible();
+  const review = panel.getByRole('region', { name: 'مراجعة قواعد المكافآت' });
+  await expect(review).toContainText('الإيقاف العام يسري');
+  const rule = review.locator('details').filter({ hasText: 'attempt_finalized_90' }).first();
+  await rule.locator('summary').click();
+  await expect(rule.getByText('الحد الأدنى للدقة 90٪')).toBeVisible();
+  await expect(rule.getByText('50 XP')).toBeVisible();
+  await expect(rule.getByText('0 AP', { exact: true })).toBeVisible();
+  await rule.locator('summary').click();
+  await expect(rule.getByText('50 XP')).toBeHidden();
   const before = sql('SELECT count(*) FROM reward_ledger_entries');
   if (before === '0') await visible('لا توجد حركات مسجلة');
   await panel.getByLabel('اسم الحملة').fill('   ');
@@ -64,7 +73,19 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
   assert.equal(persisted(), 'draft|731');
   assert.equal(sql(`SELECT count(*) FROM audit_logs WHERE action='rewards.campaign.create' AND status='success' AND metadata->>'code'='${code}'`), '1');
   assert.equal(sql('SELECT count(*) FROM reward_ledger_entries'), before);
+  // Two historical versions in draft state only. The latest references the saved campaign.
+  sql(`INSERT INTO reward_rules(code,version,campaign_id,event_type,xp_amount,ap_amount,per_user_limit,status)
+    SELECT '${code}',v.n,c.id,'FixtureEvent',0,7,3,'draft' FROM reward_campaigns c
+    CROSS JOIN (VALUES (1),(2)) v(n) WHERE c.code='${code}'`);
   await page.reload();
+  const versions = review.locator('details').filter({ hasText: code });
+  await expect(versions).toHaveCount(2, { timeout: 30000 });
+  await expect(versions.first().locator('summary')).toContainText('الإصدار 2 · مسودة');
+  await versions.first().locator('summary').click();
+  await expect(versions.first()).toContainText(title);
+  await expect(versions.first()).toContainText('حد المستخدم · 3');
+  await expect(versions.first().getByText('7 AP')).toBeVisible();
+  assert.equal(sql('SELECT count(*) FROM reward_ledger_entries'), before);
   const campaign = panel.locator('article').filter({ hasText: title });
   await expect(campaign).toContainText('مسودة', { timeout: 30000 });
   await expect(campaign).toContainText('731');
@@ -99,6 +120,9 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
     await page.setViewportSize({ width, height: 950 });
     await expect(panel).toHaveCSS('direction', 'rtl');
     await expect(campaign).toBeVisible();
+    const latest = review.locator('details').filter({ hasText: code }).first();
+    if (!(await latest.evaluate(el => el.open))) await latest.locator('summary').click();
+    await expect(latest.getByText('7 AP')).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     if (process.env.RW3_SCREENSHOTS) {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
@@ -110,6 +134,7 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
   const forbidden = student.page;
   await forbidden.goto(route);
   await expect(forbidden.getByText('هذه اللوحة لمدير المنصة فقط.')).toBeVisible({ timeout: 30000 });
+  await expect(forbidden.getByText('attempt_finalized_90', { exact: false })).toHaveCount(0);
   await expect(forbidden.locator('a[href="/admin-dashboard/rewards"]')).toHaveCount(0);
   await expect(forbidden.getByText(title, { exact: false })).toHaveCount(0);
   const account = sql(`SELECT a.id FROM reward_accounts a JOIN users u ON a.user_id=u.id WHERE u.email='${student.email}'`);
@@ -122,5 +147,5 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
   })).status(), 403);
   assert.equal((await page.request.post(api + 'campaigns', { data: {} })).status(), 403);
   assert.equal(grants(), 'f');
-  console.log('PASS RW3 admin draft, persisted budget, read-only reconciliation, errors, RTL 390/820/1440, student denial, CSRF');
+  console.log('PASS RW3 rule versions and conditions, admin draft, persisted budget, read-only reconciliation, errors, RTL 390/820/1440, student denial, CSRF');
 }

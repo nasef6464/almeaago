@@ -6300,7 +6300,7 @@ paths:
       "operationId": "rewardsAdminCampaigns",
       "summary": "List campaigns",
       "parameters": [
-        {"in": "query", "name": "activity", "schema": {"type": "string", "enum": ["recent"]}, "description": "Include budgets and up to 30 latest ledger entries without event metadata."}
+        {"in": "query", "name": "activity", "schema": {"type": "string", "enum": ["recent"]}, "description": "Include rule versions, budgets and up to 30 latest ledger entries without event metadata."}
       ],
       "description": "Platform administrator only.  Response is private, no-store.",
       "security": [
@@ -6332,8 +6332,9 @@ paths:
                 "properties": {
                   "activity": {
                     "type": "object",
-                    "required": ["budgets", "entries"],
+                    "required": ["budgets", "entries", "rules"],
                     "properties": {
+                      "rules": {"type": "array", "items": {"$ref": "#/components/schemas/RewardRule"}},
                       "budgets": {"type": "array", "items": {"$ref": "#/components/schemas/RewardBudget"}},
                       "entries": {
                         "type": "array", "maxItems": 30,

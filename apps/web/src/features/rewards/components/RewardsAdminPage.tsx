@@ -109,8 +109,47 @@ function Campaigns({ data }: { data: RewardsOverview }) {
   </section>;
 }
 
+const ruleEvents: Record<string, string> = {
+  LessonQualified: 'تأهل الدرس',
+  SkillMasteryChanged: 'تغيّر إتقان المهارة',
+  AttemptFinalized: 'اكتمال المحاولة',
+};
+
+function conditionLabel(key: string, value: unknown) {
+  if (key === 'minAccuracyPct' && typeof value === 'number') return `الحد الأدنى للدقة ${value}٪`;
+  if (key === 'minEvidence' && value === true) return 'يشترط دليلًا على الإتقان';
+  if (key === 'source' && value === 'learning') return 'المصدر هو نظام التعلّم';
+  return `${key} = ${JSON.stringify(value)}`;
+}
+
+type DashboardData = Awaited<ReturnType<typeof rewardsClient.overview>>;
+
+function RuleReview({ data }: { data: DashboardData }) {
+  const campaigns = new Map(data.campaigns.map(item => [item.id, item.title]));
+  const labels = { draft: 'مسودة', active: 'نشطة', archived: 'مؤرشفة' };
+  return <section className={card} aria-label="مراجعة قواعد المكافآت">
+    <h2 className="text-lg font-bold">قواعد المكافآت وإصداراتها</h2>
+    <p className="mt-1 text-sm text-slate-600">هذه إعدادات القواعد المحفوظة. لا تعني أن الطالب حصل على النقاط.</p>
+    {!data.killSwitch.enabled && <p className="text-sm font-bold text-amber-800">الإيقاف العام يسري حتى على القواعد النشطة.</p>}
+    {!data.activity.rules.length && <p>لا توجد قواعد مسجلة.</p>}
+    {data.activity.rules.map(rule => <details key={rule.id} className="mt-3 break-words border-t pt-3">
+      <summary className="cursor-pointer font-bold">
+        <bdi>{rule.code}</bdi> · الإصدار {rule.version} · {labels[rule.status]}
+      </summary>
+      <div className="mt-2 space-y-1 rounded-xl bg-slate-50 p-3 text-sm">
+        <p>الحدث · <bdi>{ruleEvents[rule.eventType] ?? rule.eventType}</bdi></p>
+        <p>{rule.campaignId ? `الحملة · ${campaigns.get(rule.campaignId) ?? rule.campaignId}` : 'غير مرتبطة بحملة'}</p>
+        <p>القيمة المحددة · <bdi>{rule.xpAmount} XP</bdi> · <bdi>{rule.apAmount} AP</bdi></p>
+        <p>حد المستخدم · {rule.perUserLimit ?? 'غير محدد في القاعدة'}</p>
+        {Object.entries(rule.conditions ?? {}).map(([key, value]) =>
+          <p key={key} className="break-all"><bdi>{conditionLabel(key, value)}</bdi></p>)}
+      </div>
+    </details>)}
+  </section>;
+}
+
 function Dashboard() {
-  const [data, setData] = useState<Awaited<ReturnType<typeof rewardsClient.overview>>>();
+  const [data, setData] = useState<DashboardData>();
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState('');
@@ -143,6 +182,7 @@ function Dashboard() {
           <p>نقاط الخبرة XP ونقاط المكافآت AP منفصلة عن الدرجات الدراسية. فحص التسوية للقراءة فقط.</p>
         </div>
         <Campaigns data={data} />
+        <RuleReview data={data} />
         <DraftForm campaigns={data.campaigns} saved={() => reload('حُفظت المسودة دون تنشيط.')} />
         <section className={card}>
           <h2 className="text-lg font-bold">سجل XP وAP · آخر 30 حركة</h2>

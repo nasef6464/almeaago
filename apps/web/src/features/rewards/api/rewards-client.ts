@@ -102,6 +102,18 @@ export interface CampaignDraft {
 export interface RewardsOverview {
   campaigns: { id: string; title: string; code: string; status: string; scopeType: string }[];
   activity: {
+    rules: {
+      id: string;
+      code: string;
+      version: number;
+      campaignId?: string;
+      eventType: string;
+      xpAmount: number;
+      apAmount: number;
+      perUserLimit?: number;
+      status: 'draft' | 'active' | 'archived';
+      conditions?: Record<string, unknown>;
+    }[];
     budgets: { id: string; campaignId: string; apCap: number; apReserved: number; apSpent: number; fundingSource: string }[];
     entries: Pick<RewardLedgerEntry, 'id' | 'accountId' | 'entryType' | 'currency' | 'signedDelta' | 'createdAt'>[];
   };
@@ -116,7 +128,7 @@ export const rewardsClient = {
       request<{ killSwitch: { enabled: boolean; reason?: string } }>(admin + '/settings/kill-switch', { signal }),
     ]);
     if (!Array.isArray(data.campaigns) || !Array.isArray(data.activity?.budgets) ||
-        !Array.isArray(data.activity.entries) || typeof killSwitch?.enabled !== 'boolean') {
+        !Array.isArray(data.activity.rules) || !Array.isArray(data.activity.entries) || typeof killSwitch?.enabled !== 'boolean') {
       throw new Error('بيانات المكافآت غير مكتملة');
     }
     return { ...data, killSwitch };

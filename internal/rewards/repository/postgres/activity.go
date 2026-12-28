@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+
 	"github.com/jackc/pgx/v5"
 	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
 )
@@ -16,6 +17,22 @@ FROM reward_budgets ORDER BY campaign_id, id`)
 		return out, err
 	}
 	out.Budgets, err = pgx.CollectRows(rows, pgx.RowToStructByPos[rewards.Budget])
+	if err != nil {
+		return out, err
+	}
+	rows, err = r.db.Query(ctx, `
+SELECT id::text, code, version, COALESCE(campaign_id::text,''), event_type, xp_amount, ap_amount,
+       per_user_limit, status, conditions, created_at
+FROM reward_rules ORDER BY code, version DESC`)
+	if err != nil {
+		return out, err
+	}
+	out.Rules, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (rewards.Rule, error) {
+		var rule rewards.Rule
+		err := row.Scan(&rule.ID, &rule.Code, &rule.Version, &rule.CampaignID, &rule.EventType, &rule.XPAmount, &rule.APAmount,
+			&rule.PerUserLimit, &rule.Status, &rule.Conditions, &rule.CreatedAt)
+		return rule, err
+	})
 	if err != nil {
 		return out, err
 	}

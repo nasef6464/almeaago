@@ -13,6 +13,7 @@ type AdminEntry struct {
 }
 
 type AdminActivity struct {
+	Rules   []Rule       `json:"rules"`
 	Budgets []Budget     `json:"budgets"`
 	Entries []AdminEntry `json:"entries"`
 }
