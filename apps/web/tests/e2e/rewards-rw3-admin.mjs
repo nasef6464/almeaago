@@ -147,5 +147,81 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
   })).status(), 403);
   assert.equal((await page.request.post(api + 'campaigns', { data: {} })).status(), 403);
   assert.equal(grants(), 'f');
+  await verifyAppeals(page, forbidden, await login('other'), origin, csrf, sql, account, code);
   console.log('PASS RW3 rule versions and conditions, admin draft, persisted budget, read-only reconciliation, errors, RTL 390/820/1440, student denial, CSRF');
+}
+
+async function verifyAppeals(admin, student, other, origin, csrf, sql, account, code) {
+  const api = origin + '/api/v1/rewards/';
+  const entry = currency => sql(`SELECT id FROM reward_ledger_entries WHERE account_id='${account}' AND currency='${currency}'`);
+  const xp = entry('xp');
+  const ap = entry('ap');
+  const balances = () => sql(`SELECT xp_balance,ap_available,(SELECT count(*) FROM reward_ledger_entries WHERE account_id='${account}')
+    FROM reward_accounts WHERE id='${account}'`);
+  const before = balances();
+  const studentBox = student.getByRole('region', { name: 'اعتراضاتي على الحركات' });
+  const queue = admin.getByRole('region', { name: 'الاعتراضات بانتظار الرد' });
+  const openHistory = async () => {
+    await studentBox.getByRole('button', { name: /اعتراضاتي/ }).click({ timeout: 45000 });
+    await expect(studentBox.getByRole('button', { name: 'تحديث الاعتراضات' })).toBeEnabled({ timeout: 15000 });
+  };
+  await student.goto(origin + '/achievements');
+  await openHistory();
+  await expect(student.getByTestId('rewards-ledger-card')).toContainText('يتبقى 969 XP');
+  await studentBox.getByRole('combobox').selectOption(xp);
+  await studentBox.getByLabel('سبب الاعتراض').fill(' ');
+  await expect(studentBox.getByRole('button', { name: 'إرسال الاعتراض' })).toBeDisabled();
+  await studentBox.getByRole('button', { name: 'إلغاء' }).click();
+  await studentBox.getByRole('combobox').selectOption(xp);
+  const reason = 'مراجعة حركة الخبرة ' + code;
+  const reply = 'تمت مراجعة الحركة دون تغيير الرصيد';
+  await studentBox.getByLabel('سبب الاعتراض').fill(reason);
+  await student.route('**/rewards/appeals/' + xp, r => r.fulfill({ status: 503 }), { times: 1 });
+  await studentBox.getByRole('button', { name: 'إرسال الاعتراض' }).click();
+  await expect(studentBox.getByRole('alert')).toContainText('تعذر تأكيد الإرسال');
+  await expect(studentBox.getByLabel('سبب الاعتراض')).toHaveValue(reason);
+  await studentBox.getByRole('button', { name: 'إرسال الاعتراض' }).click();
+  await expect(studentBox.getByText('بانتظار المراجعة')).toBeVisible({ timeout: 15000 });
+  const id = sql(`SELECT id FROM reward_entry_appeals WHERE entry_id='${xp}'`);
+  assert.ok(id);
+  const post = async (page, route, text) => page.request.post(api + route, {
+    headers: { 'X-CSRF-Token': await csrf(page) }, data: { text },
+  });
+  assert.equal((await post(student, 'appeals/' + xp, reason)).status(), 409);
+  assert.equal((await post(other.page, 'appeals/' + xp, reason)).status(), 404);
+  assert.deepEqual((await (await other.page.request.get(api + 'appeals')).json()).appeals, []);
+  assert.equal((await student.request.get(api + 'admin/appeals')).status(), 403);
+  assert.equal((await post(student, 'admin/appeals/' + id + '/reply', reply)).status(), 403);
+  assert.equal((await student.request.post(api + 'appeals/' + ap, { data: { text: reason } })).status(), 403);
+  assert.equal((await post(student, 'appeals/' + ap, 'x'.repeat(501))).status(), 400);
+  await admin.reload();
+  await queue.getByRole('button', { name: /بانتظار الرد/ }).click();
+  const request = queue.locator('article').filter({ hasText: reason });
+  await request.getByRole('button', { name: 'كتابة رد' }).click();
+  await request.getByLabel('الرد على الطالب').fill(reply);
+  for (const width of [390, 820, 1440]) {
+    await admin.setViewportSize({ width, height: 900 });
+    await expect(queue).toHaveCSS('direction', 'rtl');
+    await expect.poll(() => admin.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
+  await request.getByRole('button', { name: 'إرسال الرد' }).click();
+  await expect(queue.getByText('تم إرسال الرد دون تعديل الرصيد.')).toBeVisible();
+  await expect(request).toHaveCount(0);
+  await queue.getByRole('button', { name: 'تحديث الاعتراضات' }).click();
+  await student.reload();
+  await openHistory();
+  await expect(studentBox.getByText(reply, { exact: false })).toBeVisible();
+  for (const width of [390, 820, 1440]) {
+    await student.setViewportSize({ width, height: 900 });
+    await expect(studentBox).toHaveCSS('direction', 'rtl');
+    await expect.poll(() => student.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
+  assert.equal((await post(student, 'appeals/' + ap, 'مراجعة الرصيد')).status(), 204);
+  const second = sql(`SELECT id FROM reward_entry_appeals WHERE entry_id='${ap}'`);
+  const results = await Promise.all(['رد أول', 'رد ثان'].map(text => post(admin, 'admin/appeals/' + second + '/reply', text)));
+  assert.deepEqual(results.map(r => r.status()).sort(), [204, 404]);
+  assert.equal(sql(`SELECT count(*) FROM audit_logs WHERE resource_type='reward_appeal' AND resource_id IN ('${id}','${second}') AND status='success'`), '4');
+  assert.equal(balances(), before);
+  assert.equal(sql("SELECT bool_value FROM reward_runtime_settings WHERE key='new_grants_enabled'"), 'f');
+  console.log('PASS RW3 appeals owner isolation, CSRF, validation, duplicate, reload, concurrent reply, 4 audit events, unchanged balances');
 }

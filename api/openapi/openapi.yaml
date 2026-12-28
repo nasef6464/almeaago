@@ -6065,6 +6065,88 @@ paths:
         "409": { description: A featured entity reference is missing or invalid; entire write rolled back }
         "413": { description: JSON payload exceeds source 5MiB transport limit }
         "500": { description: Storage or audit failure; entire write rolled back }
+  /api/v1/rewards/appeals:
+    get: {
+      "operationId": "rewardsMyAppeals",
+      "summary": "Student appeal history for the current account",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "parameters": [{"name": "before", "in": "query", "schema": {"type": "string", "format": "uuid"}, "description": "Exclusive last appeal ID from the previous page"}],
+      "responses": {
+        "200": {
+          "description": "Newest IDs first, private, no-store",
+          "content": {
+            "application/json": {"schema": {"type": "object", "required": ["appeals"], "properties": {"appeals": {"type": "array", "maxItems": 30, "items": {"$ref": "#/components/schemas/RewardAppeal"}}}}}
+          }
+        },
+        "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "403": {"description": "Wrong role or invalid CSRF", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "500": {"description": "Unexpected error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}
+      }
+    }
+  /api/v1/rewards/appeals/{entryId}:
+    post: {
+      "operationId": "rewardsSubmitAppeal",
+      "summary": "Student submits one appeal for an owned ledger entry",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "parameters": [{"name": "entryId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 500}}}}
+        }
+      },
+      "responses": {
+        "204": {"description": "Recorded and audited"},
+        "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "403": {"description": "Wrong role or invalid CSRF", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "404": {"description": "Entry not owned or appeal unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "409": {"description": "Duplicate appeal", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "500": {"description": "Unexpected error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}
+      }
+    }
+  /api/v1/rewards/admin/appeals:
+    get: {
+      "operationId": "rewardsPendingAppeals",
+      "summary": "Platform administrator pending appeal queue",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "parameters": [{"name": "before", "in": "query", "schema": {"type": "string", "format": "uuid"}, "description": "Exclusive last appeal ID from the previous page"}],
+      "responses": {
+        "200": {
+          "description": "Newest IDs first, private, no-store",
+          "content": {
+            "application/json": {"schema": {"type": "object", "required": ["appeals"], "properties": {"appeals": {"type": "array", "maxItems": 30, "items": {"$ref": "#/components/schemas/RewardAppeal"}}}}}
+          }
+        },
+        "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "403": {"description": "Wrong role or invalid CSRF", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "500": {"description": "Unexpected error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}
+      }
+    }
+  /api/v1/rewards/admin/appeals/{appealId}/reply:
+    post: {
+      "operationId": "rewardsReplyAppeal",
+      "summary": "Platform administrator replies once without changing points",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "parameters": [{"name": "appealId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 500}}}}
+        }
+      },
+      "responses": {
+        "204": {"description": "Recorded and audited"},
+        "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "403": {"description": "Wrong role or invalid CSRF", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "404": {"description": "Entry not owned or appeal unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "409": {"description": "Duplicate appeal", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "500": {"description": "Unexpected error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}
+      }
+    }
   /api/v1/rewards/me:
     get: {
       "operationId": "rewardsMySummary",
@@ -10717,6 +10799,22 @@ components:
           "type": "string",
           "format": "date-time"
         }
+      }
+    }
+    RewardAppeal: {
+      "type": "object",
+      "required": ["id", "entryId", "currency", "signedDelta", "entryType", "entryAt", "createdAt", "reason"],
+      "properties": {
+        "id": {"type": "string", "format": "uuid"},
+        "entryId": {"type": "string", "format": "uuid"},
+        "currency": {"type": "string", "enum": ["xp", "ap"]},
+        "signedDelta": {"type": "integer", "format": "int64"},
+        "entryType": {"type": "string"},
+        "entryAt": {"type": "string", "format": "date-time"},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 500},
+        "reply": {"type": "string", "minLength": 1, "maxLength": 500},
+        "reviewedAt": {"type": "string", "format": "date-time"}
       }
     }
     RewardRule: {

@@ -1,3 +1,4 @@
+import { AppealInbox } from './AppealInbox';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { rewardsClient, type CampaignDraft, type RewardsOverview } from '../api/rewards-client';
@@ -182,6 +183,7 @@ function Dashboard() {
           <p>نقاط الخبرة XP ونقاط المكافآت AP منفصلة عن الدرجات الدراسية. فحص التسوية للقراءة فقط.</p>
         </div>
         <Campaigns data={data} />
+        <AppealInbox review />
         <RuleReview data={data} />
         <DraftForm campaigns={data.campaigns} saved={() => reload('حُفظت المسودة دون تنشيط.')} />
         <section className={card}>

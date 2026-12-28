@@ -41,6 +41,12 @@ func (s *stubRepo) GetAccountSummary(_ context.Context, _ rewards.SubjectType, s
 		Entries: []rewards.LedgerEntry{},
 	}, nil
 }
+func (s *stubRepo) ListAppeals(context.Context, string, string, bool) ([]rewards.Appeal, error) {
+	return []rewards.Appeal{}, nil
+}
+func (s *stubRepo) SubmitAppeal(context.Context, string, string, string) error { return nil }
+func (s *stubRepo) ReplyAppeal(context.Context, string, string, string) error  { return nil }
+
 func (s *stubRepo) AdminActivity(context.Context) (rewards.AdminActivity, error) {
 	return rewards.AdminActivity{}, nil
 }
@@ -150,6 +156,44 @@ func TestAdminActivityRequiresAdminAndOptIn(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		if rec.Code != tt.status || rec.Header().Get("Cache-Control") != "private, no-store" || strings.Contains(rec.Body.String(), `"activity"`) != tt.activity {
 			t.Errorf("%s %s: status %d cache %q response %s", tt.role, tt.query, rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String())
+		}
+	}
+}
+
+func TestAppealRoutesValidateRoleScopeAndBody(t *testing.T) {
+	const id = "018f0000-0000-7000-8000-000000000001"
+	const message = `{"text":"طلب مراجعة"}`
+	for _, tc := range []struct {
+		role       identity.Role
+		path, body string
+		want       int
+	}{
+		{identity.RoleStudent, "/appeals", "", 200},
+		{identity.RoleStudent, "/appeals?before=bad", "", 400},
+		{identity.RoleStudent, "/appeals/" + id, message, 204},
+		{identity.RoleStudent, "/appeals/" + id, `{"text":" "}`, 400},
+		{identity.RoleStudent, "/appeals/" + id, `{"text":"test","actorId":"other"}`, 400},
+		{identity.RoleStudent, "/appeals/" + id, message + message, 400},
+		{identity.RoleStudent, "/appeals/" + id, `{"text":"` + strings.Repeat("س", 501) + `"}`, 400},
+		{identity.RoleStudent, "/appeals/not-an-id", message, 400},
+		{identity.RoleTeacher, "/appeals/" + id, message, 403},
+		{identity.RoleParent, "/appeals", "", 403},
+		{identity.RoleSchoolAdmin, "/admin/appeals", "", 403},
+		{identity.RoleSupervisor, "/admin/appeals/" + id + "/reply", message, 403},
+		{identity.RoleStudent, "/admin/appeals/" + id + "/reply", message, 403},
+		{identity.RoleAdmin, "/admin/appeals/" + id + "/reply", message, 204},
+	} {
+		method := http.MethodGet
+		if tc.body != "" {
+			method = http.MethodPost
+		}
+		h := New(rewardsapp.NewService(&stubRepo{}), stubAuth{user: identity.User{ID: "actor", Roles: []identity.Role{tc.role}}})
+		req := httptest.NewRequest(method, tc.path, strings.NewReader(tc.body))
+		req.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != tc.want || rec.Header().Get("Cache-Control") != "private, no-store" {
+			t.Errorf("%s %s: got %d want %d", tc.role, tc.path, rec.Code, tc.want)
 		}
 	}
 }

@@ -90,6 +90,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw Object.assign(new Error(message), { status: response.status });
   }
+  if (response.status === 204 && init?.method === 'POST') return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -119,9 +120,31 @@ export interface RewardsOverview {
   };
 }
 
+export interface RewardAppeal {
+  id: string;
+  entryId: string;
+  currency: 'xp' | 'ap';
+  signedDelta: number;
+  entryType: RewardEntryType;
+  entryAt: string;
+  createdAt: string;
+  reason: string;
+  reply?: string;
+  reviewedAt?: string;
+}
+
 const admin = '/api/v1/rewards/admin';
 
 export const rewardsClient = {
+  appeals(review: boolean, before: string, signal: AbortSignal) {
+    const url = review ? admin + '/appeals' : '/api/v1/rewards/appeals';
+    return request<{ appeals: RewardAppeal[] }>(url + (before ? '?before=' + encodeURIComponent(before) : ''), { signal });
+  },
+  sendAppeal(id: string, text: string, token: string, review: boolean) {
+    const url = review ? admin + '/appeals/' + encodeURIComponent(id) + '/reply'
+      : '/api/v1/rewards/appeals/' + encodeURIComponent(id);
+    return request<void>(url, { method: 'POST', headers: csrfHeaders(token), body: JSON.stringify({ text }) });
+  },
   async overview(signal: AbortSignal) {
     const [data, { killSwitch }] = await Promise.all([
       request<RewardsOverview>(admin + '/campaigns?activity=recent', { signal }),

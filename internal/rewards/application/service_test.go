@@ -20,6 +20,12 @@ func (s *stubRepo) EnsureAccount(context.Context, rewards.SubjectType, string) (
 func (s *stubRepo) GetAccountSummary(context.Context, rewards.SubjectType, string, int) (rewards.AccountSummary, error) {
 	return rewards.AccountSummary{}, nil
 }
+func (s *stubRepo) ListAppeals(context.Context, string, string, bool) ([]rewards.Appeal, error) {
+	return []rewards.Appeal{}, nil
+}
+func (s *stubRepo) SubmitAppeal(context.Context, string, string, string) error { return nil }
+func (s *stubRepo) ReplyAppeal(context.Context, string, string, string) error  { return nil }
+
 func (s *stubRepo) AdminActivity(context.Context) (rewards.AdminActivity, error) {
 	return rewards.AdminActivity{}, nil
 }

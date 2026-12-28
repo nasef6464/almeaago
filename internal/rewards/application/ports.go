@@ -43,7 +43,14 @@ type AchievementStore interface {
 	UnlockMatchingAchievements(ctx context.Context, accountID, ruleCode, sourceEventID string, xpBalance int64) error
 }
 
+type AppealStore interface {
+	ListAppeals(ctx context.Context, ownerID, before string, pending bool) ([]rewards.Appeal, error)
+	SubmitAppeal(ctx context.Context, actorID, entryID, reason string) error
+	ReplyAppeal(ctx context.Context, actorID, appealID, reply string) error
+}
+
 type Repository interface {
+	AppealStore
 	AccountStore
 	CampaignStore
 	LedgerStore
