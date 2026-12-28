@@ -1,5 +1,6 @@
 import { AppealInbox } from './AppealInbox';
 import { useEffect, useState } from 'react';
+import { normalizeArabicIndicDigits } from '../../auth/utils/identify-login-input';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { budgetSummary, rewardsClient, type BudgetReview, type CampaignDraft, type RewardsOverview } from '../api/rewards-client';
 
@@ -11,6 +12,45 @@ const funding: Record<string, string> = { platform: 'المنصة', school: 'ا�
 const kinds: Record<string, string> = {
   grant: 'منح', reserve: 'حجز', release: 'تحرير', spend: 'صرف', expire: 'انتهاء', reversal: 'عكس', adjustment: 'تعديل',
 };
+
+function wholeNumber(raw: string) {
+  const value = normalizeArabicIndicDigits(raw.trim());
+  return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
+}
+
+function BudgetEstimate({ cap }: { cap: number }) {
+  const [people, setPeople] = useState('');
+  const [awards, setAwards] = useState('');
+  const [points, setPoints] = useState('');
+  const count = wholeNumber(people);
+  const limit = wholeNumber(awards);
+  const amount = wholeNumber(points);
+  const total = count && limit && amount !== null
+    ? BigInt(count) * BigInt(limit) * BigInt(amount) : null;
+  const remaining = total === null ? null : BigInt(cap) - total;
+  return <details className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm">
+    <summary className="cursor-pointer font-bold text-indigo-900">تقدير كفاية الميزانية قبل الحفظ</summary>
+    <p className="my-2">أدخل تقديرك لقاعدة واحدة. لا نتحقق هنا من أهلية الطلاب ولا نحفظ هذه الأرقام.</p>
+    <div className="grid gap-3 sm:grid-cols-3">
+      <label>عدد المشاركين المتوقع<input className={field} inputMode="numeric" value={people}
+        onChange={event => setPeople(event.target.value)} /></label>
+      <label>أقصى مرات المنح للفرد<input className={field} inputMode="numeric" value={awards}
+        onChange={event => setAwards(event.target.value)} /></label>
+      <label>نقاط AP لكل مرة<input className={field} inputMode="numeric" value={points}
+        onChange={event => setPoints(event.target.value)} /></label>
+    </div>
+    <div role="status" className="mt-3 break-words">
+      {total !== null && remaining !== null ? <>
+        <p>أقصى تكلفة متوقعة · <bdi dir="ltr">{count} × {limit} × {amount} = {total.toString()} AP</bdi></p>
+        {remaining < 0n
+          ? <strong className="text-red-800">العجز المتوقع <bdi>{(-remaining).toString()} AP</bdi></strong>
+          : <strong>المتبقي المتوقع <bdi>{remaining.toString()} AP</bdi></strong>}
+      </> : people && awards && points
+        ? 'أدخل أعدادًا صحيحة موجبة للمشاركين والمرات، ونقاطًا صحيحة تبدأ من صفر ضمن النطاق المسموح.'
+        : 'أكمل الحقول الثلاثة لعرض التقدير.'}
+    </div>
+  </details>;
+}
 
 function DraftForm({ saved, campaigns }: { saved: () => void; campaigns: RewardsOverview['campaigns'] }) {
   const { getCsrfToken } = useAuth();
@@ -38,8 +78,8 @@ function DraftForm({ saved, campaigns }: { saved: () => void; campaigns: Rewards
     const data = new FormData(event.currentTarget);
     const title = String(data.get('title')).trim();
     const code = String(data.get('code')).trim();
-    const apCap = Number(data.get('cap'));
-    if (!title || !code || !Number.isSafeInteger(apCap) || apCap < 0) {
+    const apCap = wholeNumber(String(data.get('cap') ?? ''));
+    if (!title || !code || apCap === null) {
       setError('أدخل اسمًا ورمزًا وسقفًا صحيحًا غير سالب.');
       return;
     }
@@ -56,12 +96,13 @@ function DraftForm({ saved, campaigns }: { saved: () => void; campaigns: Rewards
       <div className="mb-4 grid gap-3 md:grid-cols-3">
         <label>اسم الحملة<input className={field} name="title" required maxLength={150} /></label>
         <label>رمز الحملة<input className={field} name="code" required maxLength={60} /></label>
-        <label>سقف الميزانية AP<input className={field} name="cap" type="number" min="0" step="1" required /></label>
+        <label>سقف الميزانية AP<input className={field} name="cap" inputMode="numeric" required /></label>
       </div>
       <button className={action} type="submit">معاينة المسودة</button>
     </fieldset>
     {draft && <div>
       <p className="mb-3 break-words">{draft.title} · <bdi>{draft.code}</bdi> · تمويل المنصة · السقف <bdi>{draft.apCap} AP</bdi></p>
+      <BudgetEstimate cap={draft.apCap} />
       <button className={action} type="button" disabled={busy} onClick={save}>{busy ? 'جارٍ الحفظ…' : 'حفظ المسودة'}</button>
       <button className="cursor-pointer p-3 text-indigo-700" type="button" disabled={busy}
         onClick={() => { setDraft(null); setError(''); }}>تعديل قبل الحفظ</button>

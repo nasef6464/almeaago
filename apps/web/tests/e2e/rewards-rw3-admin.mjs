@@ -60,8 +60,37 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
   await panel.getByLabel('اسم الحملة').fill(title);
   await button('معاينة المسودة').click();
   await button('تعديل قبل الحفظ').click();
-  await panel.getByLabel('سقف الميزانية AP').fill('731');
+  await panel.getByLabel('سقف الميزانية AP').fill('٧٣١');
   await button('معاينة المسودة').click();
+  const estimate = panel.locator('details').filter({ hasText: 'تقدير كفاية الميزانية' });
+  await estimate.locator('summary').click();
+  const people = estimate.getByLabel('عدد المشاركين المتوقع');
+  const awards = estimate.getByLabel('أقصى مرات المنح للفرد');
+  const points = estimate.getByLabel('نقاط AP لكل مرة');
+  await people.fill('١٧');
+  await awards.fill('١');
+  await points.fill('٤٣');
+  await expect(estimate).toContainText('المتبقي المتوقع 0 AP');
+  await people.fill('18');
+  await expect(estimate).toContainText('العجز المتوقع 43 AP');
+  await points.fill('1.5');
+  await expect(estimate).not.toContainText('العجز المتوقع');
+  await expect(estimate).toContainText('أعدادًا صحيحة');
+  await points.fill('0');
+  await expect(estimate).toContainText('المتبقي المتوقع 731 AP');
+  await awards.fill('3');
+  await points.fill('7');
+  await expect(estimate).toContainText('المتبقي المتوقع 353 AP');
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 950 });
+    await expect(estimate).toHaveCSS('direction', 'rtl');
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    if (process.env.RW3_SCREENSHOTS) {
+      await estimate.screenshot({ path: path.join(process.env.RW3_SCREENSHOTS, 'estimate-' + width + '.png') });
+    }
+  }
+  await estimate.locator('summary').click();
+  console.log('PASS RW3 estimate Arabic input, exact cap, shortfall, invalid fraction, zero, repeats, RTL');
   const persisted = () => sql(`SELECT status, ap_cap FROM reward_campaigns c JOIN reward_budgets b ON b.campaign_id=c.id WHERE c.code='${code}'`);
   assert.equal(persisted(), '');
   await page.route('**/admin/campaigns', r => r.fulfill({ status: 503 }), { times: 1 });
