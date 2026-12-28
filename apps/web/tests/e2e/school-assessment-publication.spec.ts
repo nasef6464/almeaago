@@ -56,7 +56,7 @@ test('teacher publishes a school-owned draft to selected classes', async ({ page
   await expect(ownedSection.getByText('اختبار المدرسة التجريبي')).toBeVisible();
   await ownedSection.getByRole('button', { name: 'نشر للفصول' }).click();
   await expect(page.getByRole('heading', { name: /نشر للفصول/ })).toBeVisible();
-  await page.getByLabel('الفصل الأول').check();
+  await page.getByRole('checkbox', { name: 'الفصل الأول', exact: true }).check();
   await page.getByRole('button', { name: 'تأكيد النشر' }).click();
 
   await expect.poll(() => publishBody).toEqual({ expectedRevision: 3, classIds: ['class-a'] });

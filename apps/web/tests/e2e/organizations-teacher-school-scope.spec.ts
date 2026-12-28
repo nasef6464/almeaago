@@ -245,13 +245,16 @@ test('teacher assessments load from server and learning evidence supports 5-stat
     const reqUrl = route.request().url();
     assessmentRequests.push(reqUrl);
     const query = new URL(reqUrl).searchParams;
-    if (query.get('limit') === '100') {
-      expect(query.get('ownerSchoolId')).toBe('school-a');
+    if (query.get('ownedByMe') === 'true') {
+      expect(query.has('schoolId')).toBe(false);
+      return json(route, { ownedByMe: true, items: [], page: 1, limit: 20, hasMore: false });
     }
+    expect(query.get('schoolId')).toBe('school-a');
+    expect(['100', '25']).toContain(query.get('limit'));
     return json(route, {
       items: [
-        { id: 'srv-1', code: 'TCH-1', title: 'اختبار خادمي موجه', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 10 },
-      ],
+        { id: 'srv-1', code: 'TCH-1', title: 'اختبار خادمي موجه', kind: 'normal', normalMode: 'exam', workflowStatus: 'draft', isPublished: false, totalQuestions: 10 },
+      ], page: 1, limit: Number(query.get('limit')), hasMore: false,
     });
   });
 
@@ -331,7 +334,7 @@ test('teacher assessments load from server and learning evidence supports 5-stat
     await expect(page.getByRole('button', { name: label, exact: true })).toHaveCount(0);
   }
   await expect(page.getByText('المسودات والتكليفات المحفوظة محلياً')).toHaveCount(0);
-  expect(assessmentRequests.some((u) => new URL(u).searchParams.get('ownerSchoolId') === 'school-a')).toBe(true);
+  expect(assessmentRequests.some((u) => { const query = new URL(u).searchParams; return query.get('schoolId') === 'school-a' && query.get('limit') === '25'; })).toBe(true);
 });
 
 test('teacher workspace A -> B -> A school switch discards delayed B assessment response', async ({ page }) => {
@@ -350,27 +353,31 @@ test('teacher workspace A -> B -> A school switch discards delayed B assessment 
   }));
   await page.route('**/api/v1/assessments*', async (route) => {
     const query = new URL(route.request().url()).searchParams;
-    if (query.get('limit') !== '100') {
-      return json(route, { items: [] });
+    if (query.get('ownedByMe') === 'true') {
+      expect(query.has('schoolId')).toBe(false);
+      return json(route, { ownedByMe: true, items: [], page: 1, limit: 20, hasMore: false });
     }
-    const ownerSchoolId = query.get('ownerSchoolId');
-    expect(ownerSchoolId).toBeTruthy();
-    if (ownerSchoolId === 'school-b') {
+    expect(['100', '25']).toContain(query.get('limit'));
+    const schoolId = query.get('schoolId');
+    expect(['school-a', 'school-b']).toContain(schoolId);
+    if (schoolId === 'school-b') {
       await new Promise((r) => setTimeout(r, 450));
       return json(route, {
-        items: [{ id: 'b-1', code: 'B-1', title: 'اختبار مدرسة باء المتأخر', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 5 }],
+        items: [{ id: 'b-1', code: 'B-1', title: 'اختبار مدرسة باء المتأخر', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 5 }], page: 1, limit: Number(query.get('limit')), hasMore: false,
       });
     }
     return json(route, {
-      items: [{ id: 'a-1', code: 'A-1', title: 'اختبار مدرسة ألف المعتمد', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 8 }],
+      items: [{ id: 'a-1', code: 'A-1', title: 'اختبار مدرسة ألف المعتمد', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 8 }], page: 1, limit: Number(query.get('limit')), hasMore: false,
     });
   });
 
   await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=assessments');
   await expect(page.getByText('اختبار مدرسة ألف المعتمد')).toBeVisible();
 
-  // Switch A -> B -> A rapidly while B is delayed
+  // Switch A -> B -> A while the delayed B list request is actually outstanding.
+  const requestedB = page.waitForRequest(req => { const url = new URL(req.url()); return url.pathname === '/api/v1/assessments' && url.searchParams.get('schoolId') === 'school-b' && url.searchParams.get('limit') === '25'; });
   await page.getByLabel('المدرسة الحالية').selectOption('school-b');
+  await requestedB;
   await page.getByLabel('المدرسة الحالية').selectOption('school-a');
   await page.waitForTimeout(600);
 
