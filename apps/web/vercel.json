@@ -6,6 +6,7 @@
     "deploymentEnabled": {
       "fix/ai-chat-budget-contract-20261228": false,
       "fix/ai-provider-budget-all-20261228": false,
+      "fix/identity-password-session-fence-20261228": false,
       "chore/web-compatible-maintenance-20261228": false,
       "chore/go-security-maintenance-20261228": false,
       "fix/path-learning-management-20261228": false,

@@ -106,6 +106,7 @@ func (r *Repository) UpdateSelfProfile(
 func (r *Repository) ChangeOwnPassword(
 	ctx context.Context,
 	userID string,
+	expectedPasswordHash string,
 	passwordHash string,
 	currentSessionID string,
 	changedAt time.Time,
@@ -116,6 +117,32 @@ func (r *Repository) ChangeOwnPassword(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if currentSessionID == "" {
+		return domain.ErrNotFound
+	}
+	var currentHash, status string
+	err = tx.QueryRow(ctx, `SELECT COALESCE(password_hash,''),status FROM users WHERE id=$1 FOR UPDATE`, userID).Scan(&currentHash, &status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if status == "disabled" {
+		return domain.ErrAccountDisabled
+	}
+	// Lock user first, then session, the same order as reset and admin revocation.
+	var sessionID string
+	err = tx.QueryRow(ctx, `SELECT id::text FROM auth_sessions WHERE user_id=$1 AND id=$2::uuid AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR UPDATE`, userID, currentSessionID).Scan(&sessionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if expectedPasswordHash == "" || currentHash != expectedPasswordHash {
+		return domain.ErrCredentialChanged
+	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE users
 		SET password_hash = $2,

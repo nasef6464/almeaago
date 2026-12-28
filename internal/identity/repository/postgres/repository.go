@@ -137,7 +137,15 @@ func (r *Repository) UserByID(ctx context.Context, id string) (domain.User, erro
 	return r.userBy(ctx, `id = $1`, id)
 }
 
+type identityReader interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
 func (r *Repository) userBy(ctx context.Context, predicate string, value any) (domain.User, error) {
+	return readUser(ctx, r.db, predicate, value, false)
+}
+func readUser(ctx context.Context, db identityReader, predicate string, value any, lock bool) (domain.User, error) {
 	query := `
 		SELECT id::text, COALESCE(email, ''), name, COALESCE(password_hash, ''), status, avatar_url,
 		       COALESCE(national_id, ''), COALESCE(phone, ''),
@@ -150,8 +158,11 @@ func (r *Repository) userBy(ctx context.Context, predicate string, value any) (d
 		LIMIT 1
 	`
 
+	if lock {
+		query += " FOR UPDATE"
+	}
 	var user domain.User
-	err := r.db.QueryRow(ctx, query, value).Scan(
+	err := db.QueryRow(ctx, query, value).Scan(
 		&user.ID,
 		&user.Email,
 		&user.Name,
@@ -176,7 +187,7 @@ func (r *Repository) userBy(ctx context.Context, predicate string, value any) (d
 		return domain.User{}, err
 	}
 
-	roles, err := r.roles(ctx, user.ID)
+	roles, err := readRoles(ctx, db, user.ID)
 	if err != nil {
 		return domain.User{}, err
 	}
@@ -185,7 +196,10 @@ func (r *Repository) userBy(ctx context.Context, predicate string, value any) (d
 }
 
 func (r *Repository) roles(ctx context.Context, userID string) ([]domain.Role, error) {
-	rows, err := r.db.Query(ctx, `SELECT role FROM user_roles WHERE user_id = $1 ORDER BY role`, userID)
+	return readRoles(ctx, r.db, userID)
+}
+func readRoles(ctx context.Context, db identityReader, userID string) ([]domain.Role, error) {
+	rows, err := db.Query(ctx, `SELECT role FROM user_roles WHERE user_id = $1 ORDER BY role`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +216,7 @@ func (r *Repository) roles(ctx context.Context, userID string) ([]domain.Role, e
 	return roles, rows.Err()
 }
 
-func (r *Repository) RecordFailedLogin(ctx context.Context, userID string, threshold int, lockFor time.Duration) error {
+func (r *Repository) RecordFailedLogin(ctx context.Context, userID, expectedPasswordHash string, threshold int, lockFor time.Duration) error {
 	_, err := r.db.Exec(ctx, `
 		UPDATE users
 		SET failed_login_attempts = failed_login_attempts + 1,
@@ -213,20 +227,8 @@ func (r *Repository) RecordFailedLogin(ctx context.Context, userID string, thres
 		      ELSE login_locked_until
 		    END,
 		    updated_at = now()
-		WHERE id = $1
-	`, userID, threshold, int(lockFor.Seconds()))
-	return err
-}
-
-func (r *Repository) ClearFailedLogin(ctx context.Context, userID string) error {
-	_, err := r.db.Exec(ctx, `
-		UPDATE users
-		SET failed_login_attempts = 0,
-		    last_failed_login_at = NULL,
-		    login_locked_until = NULL,
-		    updated_at = now()
-		WHERE id = $1
-	`, userID)
+		WHERE id = $1 AND password_hash=$4 AND status<>'disabled'
+	`, userID, threshold, int(lockFor.Seconds()), expectedPasswordHash)
 	return err
 }
 

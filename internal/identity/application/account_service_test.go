@@ -43,6 +43,7 @@ func (m *accountRepoMock) UpdateSelfProfile(
 func (m *accountRepoMock) ChangeOwnPassword(
 	_ context.Context,
 	userID string,
+	_ string,
 	passwordHash string,
 	currentSessionID string,
 	_ time.Time,

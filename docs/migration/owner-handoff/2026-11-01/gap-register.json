@@ -1,25 +1,82 @@
 {
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
-    "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "f83afae495799bbcab3473ceb9656b5b3a51c1ed",
+    "dateRiyadh": "2026-12-28",
+    "targetBaselineSha": "95d2d6a99c19e695d40b2efcf37043c3219c56c4",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
-    "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
+    "historicalBlocksNote": "Current tracked snapshot as of 2026-12-28. Earlier snapshot values and evidence preserved in Git; current20261123 and root 2026-11-01 blocks remain historical.",
     "inFlightOpenPrs": [],
     "items": [
+      {
+        "id": "IDENTITY-SESSION-FENCE-20261228",
+        "priority": "P0",
+        "owner": "identity",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL",
+        "baseSha": "95d2d6a99c19e695d40b2efcf37043c3219c56c4",
+        "scope": "Atomic verified-password session issuance and current-session password changes, failed counter fencing, fresh account status and roles. Isolated PostgreSQL 12 regression cases.",
+        "ownedFiles": [
+          "internal/identity/repository/postgres/password_fence_integration_test.go"
+        ],
+        "next": "Exact hosted CI and coordinated release pending as of this snapshot. No production account changes; nonpassword session issuance and identity identifier reassignment remain outside scope."
+      },
+      {
+        "id": "PATH-ADMIN-20261228",
+        "priority": "P0",
+        "owner": "content/commerce/taxonomy",
+        "status": "MERGED",
+        "evidenceType": "REAL_LOCAL_CI_RELEASE_SMOKE",
+        "pr": 683,
+        "mergeCommit": "39035aa1a39f9fc96d9d0774900c2930caf902bc",
+        "scope": "Path/subject visibility, direct entitlement gates, paginated scoped resources and pricing, admin create/edit/archive/restore; real isolated PostgreSQL/Chromium 390/820/1440 and staff scope.",
+        "ownedFiles": [
+          "docs/migration/evidence/path-admin-20261228/README_AR.md"
+        ],
+        "next": "Deployed. Preserve explicit free and historical entitlement; all institutional/legacy visual acceptance remains partial."
+      },
+      {
+        "id": "COMPATIBLE-DEPS-20261228",
+        "priority": "P0",
+        "owner": "engineering",
+        "status": "MERGED",
+        "evidenceType": "REAL_LOCAL_CI_RELEASE_SMOKE",
+        "pr": 685,
+        "mergeCommit": "15b6c04a920d21aef3794de65c49b29eb52452b4",
+        "scope": "#684 Go compatible security/reliability dependencies, #685 frontend compatible dependencies and additive Database CI triggers/timeout. No test removed.",
+        "next": "Both deployed; TypeScript/Tailwind major incompatible upgrades deferred until peer/runtime validation."
+      },
+      {
+        "id": "AI-DURABLE-BUDGET-20261228",
+        "priority": "P0",
+        "owner": "ai",
+        "status": "MERGED",
+        "evidenceType": "REAL_LOCAL_CI_RELEASE_SMOKE",
+        "pr": 687,
+        "mergeCommit": "95d2d6a99c19e695d40b2efcf37043c3219c56c4",
+        "scope": "#686 route coverage and durable chat quota; #687 shared durable logical request quota across generation, chat, tutor, admin copilot and manual provider probe, personal cache isolation, ownership, and safe offline fallback.",
+        "ownedFiles": [
+          "internal/ai/repository/postgres/chat_budget.go",
+          "internal/ai/repository/postgres/admin_provider_budget_integration_test.go",
+          "internal/ai/repository/postgres/question_tutor_budget_integration_test.go",
+          "api/openapi/coverage-gaps.txt"
+        ],
+        "next": "Deployed, exact CI and isolated PostgreSQL fake-provider proof. This is not a token/currency spending guarantee or live-provider certification; no paid activation."
+      },
       {
         "id": "QF-EDITOR-REVIEW-20261227",
         "priority": "P1",
         "owner": "Dot",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "REAL_LOCAL_AND_STATIC",
+        "status": "MERGED",
+        "evidenceType": "REAL_LOCAL_CI_RELEASE_SMOKE",
         "baseSha": "7c976669065b11966dfbb9ad7cabe4bcbe953f2c",
         "scope": "Comparison roundtrip, status-neutral queue and exact learner preview, visual math composer and independent choices; explicit existing-question taxonomy revisions (file, individual, selected), continuous admin and assigned-trainer review, scoped option projection, truthful partial bulk operations.",
         "ownedFiles": [
           "docs/migration/evidence/factory-editor-20261227/README_AR.md"
         ],
-        "next": "Exact #682 head must pass independent integrated review and PR/main CI before coordinated deployment. No production question/grade changes."
+        "next": "Deployed on 2026-12-28 after exact CI; no production question/grade changes. Remaining factory scope, external providers and manual accessibility are not certified.",
+        "pr": 682,
+        "mergeCommit": "50db9152011988f0b6c849c4827b5b6cb5ecc4d6"
       },
       {
         "id": "GOV-DOCS-20261220",
@@ -49,7 +106,7 @@
         "pr": 587,
         "mergeCommit": "be2a1600",
         "scope": "architecture-guard with Go AST parser (#584-#586), ADR-0010 zero module cycles, directFetch=0, oversizedAllowlist=0 (28->0 retired in #587), OpenAPI coverage-gaps.txt, bundle-budget (243,920 B total gzip / 27,709 B CSS after #574+#575).",
-        "next": "Close remaining documented gaps in api/openapi/coverage-gaps.txt as owning endpoints are edited."
+        "next": "Mounted route coverage now 468/468 at #687; 34 previous parameter/response findings remain, and semantic/role acceptance is still partial."
       },
       {
         "id": "SUPERVISOR-SAM-SCOPE-20261220",
@@ -132,10 +189,10 @@
         "id": "PROD-DEPLOY-AND-SMOKE",
         "priority": "RELEASE_GATE",
         "owner": "release",
-        "status": "UNVERIFIED",
-        "evidenceType": "NOT_EXECUTED",
-        "scope": "Authorized backup + Render deploy (with migration 000091) + Vercel deploy + /health/ready + 5-min smoke + rollback plan.",
-        "next": "Await explicit owner release authorization after #576/#579 merge."
+        "status": "PARTIAL",
+        "evidenceType": "RELEASE_SMOKE",
+        "scope": "Owner-authorized code releases through #687 deployed on Render/Vercel; exact main workflow results and direct live/ready, dormant guard and public pages verified.",
+        "next": "Do not equate smoke with full production role acceptance or backup/restore proof. No production data migration or live payment/AI calls in this batch."
       },
       {
         "id": "DATA-RECONCILIATION-AND-RESTORE",
@@ -220,7 +277,7 @@
           "internal/content/transport/http/courses.go",
           "api/openapi/coverage-gaps.txt"
         ],
-        "next": "Retain coordination for 17 deferred operations. Verify non-empty parent follow-up and cross-role legacy parity. No production restore claim."
+        "next": "Remaining 34 pre-existing OpenAPI parameter/response issues are not missing routes (468/468 mounted). Continue concrete scoped data-integrity, recovery, performance and role parity evidence; no production restore claim."
       },
       {
         "id": "QF-Q1B-COLLECTION-LIFECYCLE-20261220",
