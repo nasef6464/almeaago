@@ -21,8 +21,8 @@ function AssessmentCardAccess({ initial, title, getCsrfToken }: {
   const [placement, setPlacement] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const isFree = placement.accessType === 'free'
-    || (placement.accessType === 'inherit' && placement.baseAccessType === 'free');
+  const effectiveAccess = placement.effectiveAccessType ?? (placement.accessType === 'inherit' ? placement.baseAccessType : placement.accessType);
+  const isFree = effectiveAccess === 'free';
   const action = isFree ? 'جعله ضمن باقة' : 'جعله مجانيًا';
 
   const visibilityAction = placement.isVisible ? 'إخفاء' : 'إظهار';
@@ -34,7 +34,8 @@ function AssessmentCardAccess({ initial, title, getCsrfToken }: {
       const { placement: updated } = await assessmentPlacementClient.patch(
         placement, accessType, isVisible, placement.sortOrder, await getCsrfToken(),
       );
-      setPlacement({ ...updated, baseAccessType: placement.baseAccessType });
+      setPlacement({ ...updated, baseAccessType: placement.baseAccessType,
+        effectiveAccessType: updated.accessType === 'inherit' ? placement.effectiveAccessType : updated.accessType });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'تعذر حفظ إعدادات الظهور أو الإتاحة.');
     } finally {
@@ -46,7 +47,7 @@ function AssessmentCardAccess({ initial, title, getCsrfToken }: {
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
         <span role="status" className={`rounded-full px-2 py-1 ${isFree ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
-          {isFree ? 'مجاني' : placement.accessType === 'package' ? 'ضمن باقة' : 'مدفوع'}
+          {isFree ? 'مجاني' : effectiveAccess === 'package' ? 'ضمن باقة' : 'مدفوع'}
         </span>
         <span className="text-slate-500">{placement.isVisible ? 'ظاهر' : 'مخفي'}</span>
         <button
@@ -152,7 +153,7 @@ export function SubjectAssessmentCards(props: Props) {
               </Link>
               {assessment.subjectPlacement ? (
                 <AssessmentCardAccess
-                  key={assessment.subjectPlacement.updatedAt}
+                  key={`${assessment.subjectPlacement.updatedAt}:${assessment.subjectPlacement.effectiveAccessType ?? assessment.subjectPlacement.accessType}`}
                   initial={assessment.subjectPlacement}
                   title={assessment.title}
                   getCsrfToken={props.getCsrfToken}

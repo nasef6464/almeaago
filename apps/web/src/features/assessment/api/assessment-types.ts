@@ -17,6 +17,7 @@ export type AssessmentPlacementSlot='training'|'tests'|'foundation'|'course';
 export interface AssessmentPlacement{id:string;assessmentId:string;assessmentVersion:number;slot:AssessmentPlacementSlot;accessType:AssessmentPlacementAccessType;pathId:string;subjectId:string;courseId:string;lessonId:string;topicId:string;isVisible:boolean;sortOrder:number;createdAt:string;updatedAt:string}
 export type SubjectPlacementAccess = Pick<AssessmentPlacement, 'id' | 'accessType' | 'isVisible' | 'sortOrder' | 'updatedAt'> & {
   baseAccessType: 'free' | 'paid';
+  effectiveAccessType?: Exclude<AssessmentPlacementAccessType, 'inherit'>;
 };
 export interface AssessmentPlacementWrite{expectedPublishedVersion?:number;slot:AssessmentPlacementSlot;accessType:AssessmentPlacementAccessType;pathId:string;subjectId:string;courseId:string;lessonId:string;topicId:string;isVisible:boolean;sortOrder:number}
 export interface AssessmentPlacementPage{publishedVersion?:number|null;items:AssessmentPlacement[];page:number;limit:number;hasMore:boolean}

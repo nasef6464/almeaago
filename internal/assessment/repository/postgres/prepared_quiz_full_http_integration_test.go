@@ -128,9 +128,38 @@ INSERT INTO prepared_quiz_target_users VALUES ('00000000-0000-0000-0000-00000000
 			}
 			p := item.SubjectPlacement
 			if p == nil || p.ID != "00000000-0000-0000-0000-000000000008" ||
-				p.AccessType != assessment.PlacementAccessInherit || p.BaseAccessType != assessment.AccessFree ||
+				p.AccessType != assessment.PlacementAccessInherit || p.BaseAccessType != assessment.AccessFree || p.EffectiveAccessType != assessment.PlacementAccessFree ||
 				!p.IsVisible || p.UpdatedAt.IsZero() {
 				t.Fatalf("exam card missing public placement metadata: %+v", p)
+			}
+		}
+		// An inherited free exam is restricted by the subject policy, but an
+		// explicit free override remains free. Staff must see the same policy.
+		if _, err := db.Exec(ctx, `UPDATE subjects SET presentation='{"settings":{"lockTestsForNonSubscribers":true}}' WHERE id='00000000-0000-0000-0000-000000000004'`); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = db.Exec(context.Background(), `UPDATE subjects SET presentation='{}' WHERE id='00000000-0000-0000-0000-000000000004'; UPDATE assessment_learning_placements SET access_type='inherit' WHERE id='00000000-0000-0000-0000-000000000008'`)
+		})
+		for _, expected := range []struct {
+			raw, effective assessment.PlacementAccessType
+		}{
+			{assessment.PlacementAccessInherit, assessment.PlacementAccessPackage},
+			{assessment.PlacementAccessFree, assessment.PlacementAccessFree},
+		} {
+			if _, err := db.Exec(ctx, `UPDATE assessment_learning_placements SET access_type=$1 WHERE id='00000000-0000-0000-0000-000000000008'`, expected.raw); err != nil {
+				t.Fatal(err)
+			}
+			page, err := repo.List(ctx, query)
+			if err != nil || len(page.Items) != 2 {
+				t.Fatalf("subject card reload: %+v %v", page, err)
+			}
+			for _, item := range page.Items {
+				if item.Code == "PREPARED" {
+					if p := item.SubjectPlacement; p == nil || p.AccessType != expected.raw || p.EffectiveAccessType != expected.effective {
+						t.Fatalf("staff inherited policy: %+v want %+v", p, expected)
+					}
+				}
 			}
 		}
 		query.NormalMode = assessment.ModePractice
