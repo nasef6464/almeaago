@@ -2130,7 +2130,7 @@ paths:
       responses:
         "200": { description: Product updated }
         "403": { description: Platform admin or CSRF required }
-        "409": { description: Revision or catalog conflict, including a package change that would narrow existing active or pending subscriber/code rights }
+        "409": { description: "Revision or catalog conflict, including a package change that would narrow existing active or pending subscriber/code rights" }
 
   /api/v1/commerce/admin/courses/{courseId}/offer:
     put:
