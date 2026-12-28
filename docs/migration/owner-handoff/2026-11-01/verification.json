@@ -1055,5 +1055,28 @@
         "evidence": "Flag remains off; no production writes, no authorized calibration or new official score."
       }
     ]
+  },
+  "current20261229GoalCoverage": {
+    "dateRiyadh": "2026-12-29",
+    "targetBaselineSha": "4dd72bad051321d2564979437a8353f89e60e932",
+    "pr": 699,
+    "programStatus": "PARTIAL",
+    "checks": [
+      {
+        "command": "Go suite and isolated bounded readiness PostgreSQL tests",
+        "result": "PASS",
+        "evidence": "78 packages, 5 DB cases. Scope mismatch 2 to 0. Matching scope 2 to 2."
+      },
+      {
+        "command": "Local Go/PostgreSQL/Redis/Chromium goal-coverage-real-stack.mjs",
+        "result": "PASS",
+        "evidence": "Synthetic diagnostic, lesson, practice, independent recheck 0/1 to 1/1 before count refactor. No deployment."
+      },
+      {
+        "command": "student-goal-coverage.spec.ts, npm test, npm run build, scoped ESLint",
+        "result": "PASS",
+        "evidence": "8 browser cases, 390/820/1440 RTL, 352 unit tests, build and lint passed."
+      }
+    ]
   }
 }

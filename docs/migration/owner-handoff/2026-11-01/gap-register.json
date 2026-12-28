@@ -1003,5 +1003,27 @@
         "next": "Independent review and exact-head CI; no production goal publication or activation before educational policy acceptance."
       }
     ]
+  },
+  "current20261229GoalCoverage": {
+    "dateRiyadh": "2026-12-29",
+    "targetBaselineSha": "4dd72bad051321d2564979437a8353f89e60e932",
+    "pr": 699,
+    "programStatus": "PARTIAL",
+    "items": [
+      {
+        "id": "G1-G2-SCOPE-GUIDANCE-699",
+        "owner": "Codex",
+        "priority": "P1",
+        "status": "LOCAL_VERIFIED",
+        "pr": 699,
+        "branch": "engineering/g1-coverage-check",
+        "scope": "Verify source version scope and explain goal coverage gaps with one next step and bounded retry.",
+        "ownedFiles": [
+          "internal/learning/repository/postgres/goal_coverage.go",
+          "apps/web/src/features/learning/components/GoalCoverageCard.tsx"
+        ],
+        "next": "Review exact-head CI and remaining G1/G2 acceptance. Keep rollout disabled."
+      }
+    ]
   }
 }
