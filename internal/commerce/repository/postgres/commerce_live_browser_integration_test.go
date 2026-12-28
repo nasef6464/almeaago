@@ -49,6 +49,9 @@ import (
 	organizationshttp "github.com/nasef6464/almeaago/internal/organizations/transport/http"
 	"github.com/nasef6464/almeaago/internal/platform/httpserver"
 	"github.com/nasef6464/almeaago/internal/platform/security"
+	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
+	questionpg "github.com/nasef6464/almeaago/internal/questionbank/repository/postgres"
+	questionhttp "github.com/nasef6464/almeaago/internal/questionbank/transport/http"
 	taxonomyapp "github.com/nasef6464/almeaago/internal/taxonomy/application"
 	taxonomy "github.com/nasef6464/almeaago/internal/taxonomy/domain"
 	taxonomypg "github.com/nasef6464/almeaago/internal/taxonomy/repository/postgres"
@@ -395,6 +398,7 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		Identity:              identityhttp.New(auth, false),
 		Organizations:         organizationshttp.New(orgService, auth),
 		Taxonomy:              taxonomyhttp.New(taxService, auth),
+		QuestionBank:          questionhttp.New(questionapp.NewService(questionpg.New(db, audit)), auth),
 		Courses:               contenthttp.NewCourses(contentService, auth),
 		Lessons:               contenthttp.NewLessons(contentService, auth),
 		Foundation:            contenthttp.NewFoundation(contentService, auth),

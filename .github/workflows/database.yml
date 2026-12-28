@@ -526,6 +526,10 @@ jobs:
           grep -q 'ACTUAL_ADMIN_PATH_LEVEL_SUBJECT_CREATE_EDIT_ARCHIVE_RESTORE' /tmp/path-admin-browser.log
           grep -q 'ACTUAL_SUBJECT_PACKAGE_ENTITLEMENT_FOUNDATION_LIBRARY' /tmp/path-admin-browser.log
           grep -q 'ACTUAL_TRAINER_SCOPE_AND_UNASSIGNED_TEACHER_DENIAL' /tmp/path-admin-browser.log
+          grep -q 'ACTUAL_ADMIN_PATH_QUESTION_SCOPE_LINKS' /tmp/path-admin-browser.log
+          grep -q 'ACTUAL_ADMIN_SKILL_ARCHIVE_RESTORE_AND_SAFE_DELETE' /tmp/path-admin-browser.log
+          grep -q 'ACTUAL_ADMIN_TAXONOMY_DEPENDENCY_SAFE_DELETE' /tmp/path-admin-browser.log
+          grep -q 'ACTUAL_ADMIN_SKILL_SECTION_DEPENDENCY_SAFE_DELETE' /tmp/path-admin-browser.log
           grep -q '^--- PASS: TestCommerceLiveBrowserJourneyPostgres ' /tmp/path-admin-browser.log
 
       - name: Verify student report scope and truthful remedial controls with real browser

@@ -37,6 +37,37 @@ func seedAdminPathBrowserFixture(t *testing.T, ctx context.Context, db *pgxpool.
 		t.Fatal(err)
 	}
 	for _, spec := range []struct {
+		code, path, subject string
+		linked              bool
+	}{{"LINK-SKILL-A", path, subject, true}, {"LINK-SKILL-B", path, subject, false}, {"LINK-OUTSIDE", other, otherSubject, false}} {
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var id string
+		if err = tx.QueryRow(ctx, `INSERT INTO questions(question_code,path_id,subject_id) VALUES($1,$2::uuid,$3::uuid) RETURNING id::text`, spec.code, spec.path, spec.subject).Scan(&id); err != nil {
+			tx.Rollback(ctx)
+			t.Fatal(err)
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES($1::uuid,1,'mcq','Synthetic scope text',0)`, id); err != nil {
+			tx.Rollback(ctx)
+			t.Fatal(err)
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO question_options(question_id,version,option_index,option_text) VALUES($1::uuid,1,0,'one'),($1::uuid,1,1,'two')`, id); err != nil {
+			tx.Rollback(ctx)
+			t.Fatal(err)
+		}
+		if spec.linked {
+			if _, err = tx.Exec(ctx, `INSERT INTO question_skill_links(question_id,skill_id,relation_type) SELECT $1::uuid,id,'main' FROM skills WHERE subject_id=$2::uuid AND code='AUDIT-SKILL'`, id, spec.subject); err != nil {
+				tx.Rollback(ctx)
+				t.Fatal(err)
+			}
+		}
+		if err = tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, spec := range []struct {
 		path, prefix string
 		count        int
 	}{{path, "AP-A", 101}, {other, "AP-B", 105}} {
