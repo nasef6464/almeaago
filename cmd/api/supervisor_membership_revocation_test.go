@@ -55,7 +55,7 @@ func TestSupervisorSchoolMembershipRevocationHTTPPostgres(t *testing.T) {
 		}
 		return s
 	}
-	for _, table := range []string{"users", "user_roles", "auth_sessions", "schools", "classes", "school_memberships", "school_membership_permissions", "school_supervisor_scopes", "class_memberships", "teaching_assignments", "commerce_entitlements", "commerce_access_codes", "school_contracts", "school_contract_modules", "audit_logs", "assessments", "assessment_assignments", "assessment_assignment_classes", "assessment_assignment_users"} {
+	for _, table := range []string{"users", "user_roles", "auth_sessions", "schools", "classes", "school_memberships", "school_membership_permissions", "school_supervisor_scopes", "class_memberships", "teaching_assignments", "commerce_entitlements", "commerce_access_codes", "school_contracts", "school_contract_modules", "audit_logs", "paths", "assessments", "assessment_versions", "assessment_assignments", "assessment_assignment_classes", "assessment_assignment_users"} {
 		exec("CREATE TEMP TABLE " + table + " (LIKE public." + table + " INCLUDING ALL)")
 	}
 	user := func(name, role string) string {
@@ -131,7 +131,13 @@ func TestSupervisorSchoolMembershipRevocationHTTPPostgres(t *testing.T) {
 	// The same real supervisor session must not promote its class-only grant
 	// to a school-wide assignment privilege merely because membership is active.
 	foreignClassInSchool := value(`INSERT INTO classes(school_id,code,name,status) VALUES($1,'R-B2','Class B2','active') RETURNING id::text`, otherSchool)
+	// Exercise class-scoped assignment permission with an actual published
+	// definition, not a dangling assessment summary or missing contract.
+	pathID := value(`INSERT INTO paths(code,name,status) VALUES('REVOKE-P','Revocation path','active') RETURNING id::text`)
+	contractID := value(`INSERT INTO school_contracts(school_id,status) VALUES($1,'active') RETURNING id::text`, otherSchool)
+	exec(`INSERT INTO school_contract_modules(contract_id,module_code,enabled) VALUES($1,'SCHOOL_ASSESSMENTS',true)`, contractID)
 	assessmentID := value(`INSERT INTO assessments(assessment_code,owner_type,owner_school_id,created_by,workflow_status,current_version,published_version,is_published,is_visible) VALUES('REVOKE-ASM','school',$1,$2,'approved',1,1,true,true) RETURNING id::text`, otherSchool, supervisor)
+	exec(`INSERT INTO assessment_versions(assessment_id,version,title,path_id,assessment_kind,normal_mode,access_type,version_status,published_at) VALUES($1,1,'Revocation assessment',$2,'normal','exam','private','published',now())`, assessmentID, pathID)
 	assignmentCall := func(method, path, body string, want int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, "/api/v1/"+path, bytes.NewBufferString(body)).WithContext(ctx)

@@ -38,11 +38,11 @@ func TestPublicationRejectsUnscorableQuestionPostgres(t *testing.T) {
 	}
 	defer db.Close()
 	_, err = db.Exec(ctx, `
- CREATE TABLE assessments(id uuid PRIMARY KEY,revision int,current_version int,workflow_status text,is_published boolean,published_version int,updated_at timestamptz);
+ CREATE TABLE assessments(id uuid PRIMARY KEY,revision int,current_version int,workflow_status text,is_published boolean,published_version int,updated_at timestamptz,owner_type text NOT NULL DEFAULT 'platform',owner_school_id uuid);
  CREATE TABLE assessment_version_questions(assessment_id uuid,assessment_version int,question_id uuid,question_version int);
  CREATE TABLE question_versions(question_id uuid,version int,correct_option_index int);
  CREATE TABLE question_options(question_id uuid,version int,option_index int,option_text text);
- INSERT INTO assessments VALUES ('00000000-0000-0000-0000-000000000001',1,1,'approved',false,NULL,now());
+ INSERT INTO assessments(id,revision,current_version,workflow_status,is_published,published_version,updated_at) VALUES ('00000000-0000-0000-0000-000000000001',1,1,'approved',false,NULL,now());
  INSERT INTO assessment_version_questions VALUES ('00000000-0000-0000-0000-000000000001',1,'00000000-0000-0000-0000-000000000002',1);
  INSERT INTO question_versions VALUES ('00000000-0000-0000-0000-000000000002',1,NULL);`)
 	if err != nil {
@@ -88,11 +88,11 @@ func TestPublicationRejectsMissingCorrectOptionPostgres(t *testing.T) {
 	}
 	defer db.Close()
 	_, err = db.Exec(ctx, `
- CREATE TABLE assessments(id uuid PRIMARY KEY,revision int,current_version int,workflow_status text,is_published boolean,published_version int,updated_at timestamptz);
+ CREATE TABLE assessments(id uuid PRIMARY KEY,revision int,current_version int,workflow_status text,is_published boolean,published_version int,updated_at timestamptz,owner_type text NOT NULL DEFAULT 'platform',owner_school_id uuid);
  CREATE TABLE assessment_version_questions(assessment_id uuid,assessment_version int,question_id uuid,question_version int);
  CREATE TABLE question_versions(question_id uuid,version int,correct_option_index int);
  CREATE TABLE question_options(question_id uuid,version int,option_index int,option_text text);
- INSERT INTO assessments VALUES ('00000000-0000-0000-0000-000000000001',1,1,'approved',false,NULL,now());
+ INSERT INTO assessments(id,revision,current_version,workflow_status,is_published,published_version,updated_at) VALUES ('00000000-0000-0000-0000-000000000001',1,1,'approved',false,NULL,now());
  INSERT INTO assessment_version_questions VALUES ('00000000-0000-0000-0000-000000000001',1,'00000000-0000-0000-0000-000000000002',1);
  INSERT INTO question_versions VALUES ('00000000-0000-0000-0000-000000000002',1,1);`)
 	if err != nil {
