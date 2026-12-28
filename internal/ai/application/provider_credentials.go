@@ -301,8 +301,11 @@ func safeProviderRetry(err error) bool {
 
 // Re-read each credential at the dispatch boundary, then fence outcomes against
 // a newer claim/admin change. A disable cannot cancel an already-dispatched call.
-func (s *Service) callProviderWithCredentials(ctx context.Context, setting ai.ProviderSetting, prompt string, media *ai.ChatImageData, multimodal, jsonResponse bool) (ai.ProviderCallResult, error) {
+func (s *Service) callProviderWithCredentials(ctx context.Context, setting ai.ProviderSetting, prompt string, media *ai.ChatImageData, multimodal, jsonResponse bool, onDispatch ...func()) (ai.ProviderCallResult, error) {
 	call := func(callCtx context.Context, candidate ai.ProviderSetting) (ai.ProviderCallResult, error) {
+		if len(onDispatch) > 0 && onDispatch[0] != nil {
+			onDispatch[0]()
+		}
 		if multimodal {
 			return s.providers.CallMultimodal(callCtx, candidate, prompt, media, jsonResponse)
 		}

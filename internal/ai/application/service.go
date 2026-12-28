@@ -173,6 +173,7 @@ var storyboardLegacyQuestionImage = regexp.MustCompile(`(?i)^https?://.+\.(png|j
 func (s *Service) callProviderChain(
 	ctx context.Context,
 	prompt string,
+	onDispatch ...func(),
 ) (ai.ProviderResponse, error) {
 	if s.providers == nil {
 		return ai.ProviderResponse{}, ErrUnavailable
@@ -204,7 +205,7 @@ func (s *Service) callProviderChain(
 			errorsSeen = append(errorsSeen, string(setting.Provider)+":chain_deadline_exceeded")
 			break
 		}
-		result, callErr := s.callProviderWithCredentials(ctx, setting, prompt, nil, false, false)
+		result, callErr := s.callProviderWithCredentials(ctx, setting, prompt, nil, false, false, onDispatch...)
 		if callErr != nil {
 			errorsSeen = append(errorsSeen, string(setting.Provider)+":"+errorCategory(callErr))
 			// All claims busy means the provider was never called: ordinary

@@ -554,6 +554,121 @@ paths:
         "401": { description: Authentication required }
         "404": { description: Question unavailable or not approved }
 
+    delete:
+      operationId: questionBankDelete
+      description: Platform admin or staff with explicit scoped deletion permission. Dependent assessment or attempt references prevent deletion.
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Deletion committed
+          content:
+            application/json:
+              schema: { type: object, required: [deleted], properties: { deleted: { type: boolean, const: true } } }
+        "400": { description: Invalid ID }
+        "401": { description: Authentication required }
+        "403": { description: Deletion scope or CSRF denied }
+        "404": { description: Question not found }
+        "409": { description: Dependent records prevent deletion }
+        "500": { description: Internal server error }
+        "503": { description: Authentication service unavailable }
+
+  /api/v1/questions/bulk-delete:
+    post:
+      operationId: questionBankBulkDelete
+      description: >-
+        Delete up to 100 requested IDs with per-record authorization and dependency checks.
+        Platform admin or authorized teacher/trainer; IDs are trimmed, duplicates and blank entries skipped.
+        Partial success is reported by deletedIds and blocked, not by the HTTP status alone.
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ids], additionalProperties: false, properties: { ids: { type: array, minItems: 1, maxItems: 100, items: { type: string } } } }
+      responses:
+        "200":
+          description: Per-record deletion outcomes (blocked ID can be invalid input)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deletedIds, blocked]
+                properties:
+                  deletedIds: { type: array, items: { type: string, format: uuid } }
+                  blocked:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, reason]
+                      properties:
+                        id: { type: string }
+                        reason: { type: string }
+        "400": { description: Invalid payload or batch size }
+        "401": { description: Authentication required }
+        "403": { description: Staff role or CSRF denied }
+        "503": { description: Authentication service unavailable }
+
+  /api/v1/questions/{id}/section:
+    get:
+      operationId: questionBankGetSection
+      description: Platform-admin only. Reads the current question section; empty string means no section.
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Current section ID, or empty string
+          headers:
+            Cache-Control: { schema: { type: string, const: "private, no-store" } }
+          content:
+            application/json:
+              schema: { type: object, required: [sectionId], properties: { sectionId: { type: string } } }
+        "400": { description: Invalid question ID }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin required }
+        "404": { description: Question not found }
+        "409": { description: Section workflow unavailable }
+        "500": { description: Internal server error }
+        "503": { description: Authentication service unavailable }
+
+    put:
+      operationId: questionBankSetSection
+      description: Platform-admin only. Set an active section in the question subject; trim the input, and use an empty string to clear. Change and audit commit together.
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sectionId]
+              additionalProperties: false
+              properties:
+                sectionId: { type: string, description: Section UUID or empty string to clear }
+      responses:
+        "200":
+          description: Submitted section ID echoed after the change commits
+          headers:
+            Cache-Control: { schema: { type: string, const: "private, no-store" } }
+          content:
+            application/json:
+              schema: { type: object, required: [sectionId], properties: { sectionId: { type: string } } }
+        "400": { description: Invalid or missing section or question ID }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin or CSRF required }
+        "404": { description: Question not found }
+        "409": { description: Section is inactive or outside subject scope }
+        "500": { description: Internal server error }
+        "503": { description: Authentication service unavailable }
+
   /api/v1/questions/{id}/staff:
     get:
       operationId: questionBankStaffGet
@@ -858,6 +973,26 @@ paths:
         "500": {description: "Internal server error"}
         "503": {description: "Self quiz unavailable"}
 
+  /api/v1/assessment-attempts/self/current:
+    get:
+      operationId: resumeCurrentSelfQuiz
+      description: Returns the authenticated student's latest in-progress self quiz within its deadline, with persisted state. Does not create an attempt or reset its deadline.
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      responses:
+        "200":
+          description: Existing owned attempt
+          headers:
+            Cache-Control: { schema: { type: string, const: "private, no-store" } }
+          content:
+            application/json:
+              schema: { type: object, required: [attempt], properties: { attempt: { $ref: '#/components/schemas/SelfQuizResumeAttemptDTO' } } }
+        "401": { description: Authentication required }
+        "403": { description: Student role and ownership required }
+        "404": { description: No current self quiz }
+        "409": { description: Attempt state conflict }
+        "500": { description: Internal server error }
+        "503": { description: Self quiz or authentication service unavailable }
+
   /api/v1/assessment-attempts/{id}/review:
     get:
       operationId: assessmentLearnerResultReview
@@ -1011,6 +1146,65 @@ paths:
         "403": { description: Edit or question-authoring scope denied }
         "404": { description: Not found }
         "409": { description: "Revision, workflow or reference conflict" }
+
+    delete:
+      operationId: assessmentStaffDelete
+      description: Platform admin or staff with explicit scoped deletion permission. Dependent attempt, assignment or placement references prevent deletion.
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Deletion committed
+          content:
+            application/json:
+              schema: { type: object, required: [deleted], properties: { deleted: { type: boolean, const: true } } }
+        "400": { description: Invalid ID }
+        "401": { description: Authentication required }
+        "403": { description: Deletion scope or CSRF denied }
+        "404": { description: Assessment not found }
+        "409": { description: Dependent records prevent deletion }
+        "500": { description: Internal server error }
+        "503": { description: Authentication service unavailable }
+
+  /api/v1/assessments/bulk-delete:
+    post:
+      operationId: assessmentStaffBulkDelete
+      description: >-
+        Delete up to 100 requested IDs with per-record authorization and dependency checks.
+        Platform admin or authorized teacher/trainer; IDs are trimmed, duplicates and blank entries skipped.
+        Partial success is reported by deletedIds and blocked, not by the HTTP status alone.
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ids], additionalProperties: false, properties: { ids: { type: array, minItems: 1, maxItems: 100, items: { type: string } } } }
+      responses:
+        "200":
+          description: Per-record deletion outcomes (blocked ID can be invalid input)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deletedIds, blocked]
+                properties:
+                  deletedIds: { type: array, items: { type: string, format: uuid } }
+                  blocked:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, reason]
+                      properties:
+                        id: { type: string }
+                        reason: { type: string }
+        "400": { description: Invalid payload or batch size }
+        "401": { description: Authentication required }
+        "403": { description: Staff role or CSRF denied }
+        "503": { description: Authentication service unavailable }
 
   /api/v1/assessment-assignments/{id}/resume:
     post:
@@ -2827,6 +3021,85 @@ paths:
         "400": { description: Invalid backup schema or payload }
         "401": { description: Authentication required }
         "403": { description: Platform admin or CSRF required }
+
+  /api/v1/ai/chat:
+    post:
+      operationId: studentTutorChat
+      description: >-
+        Public tutor chat with optional authenticated identity. A valid session or bearer token
+        selects the authenticated user's quota; missing or invalid authentication uses guest
+        abuse throttles. The message is trimmed and capped at 2,000 characters. Optional image,
+        tutorSessionId, history and context fields are accepted for client compatibility but
+        do not currently contribute to the provider prompt. The request body is capped at 2 MiB.
+        When the durable daily logical request allowance cannot be reserved, no provider
+        request is sent and the trusted offline fallback is returned. Provider failure also
+        returns fallback; an attempted dispatch conservatively retains its reservation.
+        A logical reservation is shared with assessment generation across instances;
+        it is not a token or currency spending guarantee, and other AI capabilities have
+        their own accounting paths. Redis-backed HTTP rate limits may return 429.
+      security: [{}, {SessionCookie: []}, {BearerToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, minLength: 1 }
+                tutorSessionId: { type: string }
+                image:
+                  type: object
+                  properties:
+                    data: { type: string }
+                    mimeType: { type: string }
+                history:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sender: { type: string }
+                      text: { type: string }
+                context:
+                  type: object
+                  properties:
+                    pathId: { type: string }
+                    skillId: { type: string }
+                    examId: { type: string }
+      responses:
+        "200":
+          description: Provider or trusted offline reply; usedFallback distinguishes them
+          headers:
+            Cache-Control: { schema: { type: string, const: "private, no-store" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text, reply, suggestions, personalized, weaknessesCount, provider, model, usedFallback, recommendedLinks]
+                properties:
+                  text: { type: string }
+                  reply: { type: string }
+                  suggestions: { type: [array, "null"], items: { type: string } }
+                  personalized: { type: boolean, description: Valid authenticated identity; not a guarantee of personal learning evidence. }
+                  weaknessesCount: { type: integer, minimum: 0 }
+                  provider: { type: string }
+                  model: { type: string }
+                  usedFallback: { type: boolean }
+                  recommendedLinks:
+                    type: [array, "null"]
+                    items:
+                      type: object
+                      required: [label, href, skillId]
+                      properties:
+                        label: { type: string }
+                        href: { type: string }
+                        skillId: { type: string }
+        "400": { description: Missing or invalid message or malformed request body }
+        "429":
+          description: HTTP chat rate limit reached
+          headers:
+            Retry-After: { schema: { type: integer, minimum: 1 } }
+        "500": { description: Internal server error }
 
   /api/v1/ai/admin/providers:
     get:
@@ -8684,6 +8957,237 @@ paths:
         "500": { description: "Internal server error" }
         "503": { description: "Service unavailable" }
 
+  /api/school-access/director/schools/{schoolId}/academic/assessments:
+    get:
+      operationId: listSchoolDirectorAcademicAssessments
+      description: Active school admin with assessment-management permission and enabled contract module. Returns up to 100 assessments with explicit audiences in this school or untargeted school-owned central drafts, plus active classes.
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: School assessment workspace
+          headers:
+            Cache-Control: { schema: { type: string, const: "private, no-store" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assessments, classes]
+                properties:
+                  assessments:
+                    type: array
+                    maxItems: 100
+                    items:
+                      type: object
+                      required: [id, title, targetGroupIds, isPublished]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                        subjectId: { type: string, format: uuid }
+                        targetGroupIds: { type: array, items: { type: string, format: uuid } }
+                        isPublished: { type: boolean }
+                  classes:
+                    type: array
+                    items:
+                      type: object
+                      required: [classId, className]
+                      properties:
+                        classId: { type: string, format: uuid }
+                        className: { type: string }
+        "400": { description: Invalid school ID }
+        "401": { description: Authentication required }
+        "403": { description: School assessment management permission or module denied }
+        "404": { description: School unavailable }
+        "500": { description: Internal server error }
+        "503": { description: Authentication service unavailable }
+    post:
+      operationId: createSchoolDirectorAcademicAssessment
+      description: >-
+        Creates a school-owned assessment for an authorized active school director.
+        Required UUID Idempotency-Key replays the same normalized request and rejects conflicting reuse.
+        Ownership, author, school membership, active contract module, target audience, and question eligibility
+        are server validated. Normal requires a subject and 1–500 selected questions, without mock settings.
+        Mock requires category, 1–12 sections, and at most 500 distinct questions across all sections.
+        Target class requires classId; classes requires 2–50 distinct classIds; selected requires classIds
+        and/or studentIds (at most 50 classes and 200 students). School targets the whole school.
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, pathId]
+              properties:
+                title: { type: string, minLength: 2, maxLength: 240 }
+                classId: { type: string }
+                classIds: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+                studentIds: { type: array, maxItems: 200, items: { type: string, format: uuid } }
+                targetScope: { type: string, enum: [school, class, classes, selected], default: class }
+                pathId: { type: string, format: uuid }
+                subjectId: { type: string, description: Required subject UUID for normal assessment; optional or empty for a path-level mock. }
+                questionIds: { type: array, maxItems: 500, items: { type: string, format: uuid } }
+                settings: { $ref: '#/components/schemas/SchoolDirectorAssessmentSettings' }
+                assessmentKind: { type: string, enum: [normal, mock], default: normal }
+                mockCategory: { type: string, enum: [qudrat, tahsili, specialized] }
+                mockTargetScore: { type: number, minimum: 0, maximum: 100, description: Defaults to 80 for mock only. }
+                mockStrictSectionLock: { type: boolean, description: Defaults to true for mock only. }
+                mockPresentationMode: { type: string, enum: [qiyas_strict, flexible], description: Defaults to qiyas_strict for mock only. }
+                sections:
+                  type: array
+                  maxItems: 12
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [title, subjectId, questionIds]
+                    properties:
+                      title: { type: string, minLength: 2, maxLength: 120 }
+                      subjectId: { type: string, format: uuid }
+                      timeLimitMinutes: { type: integer, minimum: 1, maximum: 600 }
+                      domain: { type: string, maxLength: 64, default: general }
+                      strictLock: { type: boolean }
+                      questionIds: { type: array, minItems: 1, maxItems: 200, items: { type: string, format: uuid } }
+      responses:
+        "201":
+          description: Created or idempotently replayed school assessment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assessment]
+                properties:
+                  assessment:
+                    type: object
+                    required: [assessmentId, title, classId, targetScope]
+                    properties:
+                      assessmentId: { type: string, format: uuid }
+                      title: { type: string }
+                      classId: { type: string }
+                      classIds: { type: array, items: { type: string, format: uuid } }
+                      studentIds: { type: array, items: { type: string, format: uuid } }
+                      targetScope: { type: string, enum: [school, class, classes, selected] }
+                      assessmentKind: { type: string, enum: [normal, mock] }
+        "400": { description: Invalid creation payload or missing request key }
+        "401": { description: Authentication required }
+        "403": { description: CSRF or school scope permission denied }
+        "404": { description: Referenced record unavailable }
+        "409": { description: Conflicting idempotency key or assessment state }
+        "500": { description: Internal server error }
+        "503": { description: Authentication service unavailable }
+
+  /api/school-access/director/schools/{schoolId}/academic/assessments/{assessmentId}/definition:
+    get:
+      operationId: getSchoolDirectorAssessmentDefinition
+      description: >-
+        Restricted read-only definition for a managed school-owned assessment with an active or closed
+        school assignment. No query parameters. Membership and contract scope are rechecked in the read.
+        Returns pinned question IDs and versions, not answer keys, explanations or learner evidence.
+        The school management scope is confirmed; clone and content-edit flags remain false until the respective commands are available.
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: assessmentId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Restricted definition
+          headers:
+            Cache-Control: { schema: { type: string, const: "private, no-store" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assessmentId, title, pathId, subjectId, version, isPublished, targetScope, classIds, studentIds, questionIds, questionVersions, settings, canManage, canClone, canEditContent]
+                properties:
+                  assessmentId: { type: string, format: uuid }
+                  title: { type: string }
+                  pathId: { type: string, format: uuid }
+                  subjectId: { type: string }
+                  version: { type: integer, minimum: 1 }
+                  isPublished: { type: boolean }
+                  targetScope: { type: string, enum: [school, class, classes, selected] }
+                  classIds: { type: array, items: { type: string, format: uuid } }
+                  studentIds: { type: array, items: { type: string, format: uuid } }
+                  questionIds: { type: array, items: { type: string, format: uuid } }
+                  questionVersions: { type: array, items: { type: integer, minimum: 1 } }
+                  settings: { $ref: '#/components/schemas/SchoolDirectorAssessmentSettings' }
+                  assessmentKind: { type: string, enum: [normal, mock] }
+                  mockCategory: { type: string }
+                  mockTargetScore: { type: number }
+                  mockStrictSectionLock: { type: boolean }
+                  mockPresentationMode: { type: string }
+                  sections:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, sortOrder, domain, strictLock, questionIds]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                        subjectId: { type: string }
+                        sortOrder: { type: integer }
+                        timeLimitMinutes: { type: integer }
+                        domain: { type: string }
+                        strictLock: { type: boolean }
+                        questionIds: { type: array, items: { type: string, format: uuid } }
+                  canManage: { type: boolean }
+                  canClone: { type: boolean }
+                  canEditContent: { type: boolean }
+        "400": { description: Invalid IDs or unexpected query parameters }
+        "401": { description: Authentication required }
+        "403": { description: School assessment management permission or module denied }
+        "404": { description: School-owned assessment unavailable }
+        "500": { description: Internal server error }
+        "503": { description: Authentication service unavailable }
+
+  /api/school-access/director/schools/{schoolId}/academic/available-questions:
+    get:
+      operationId: listSchoolDirectorAvailableQuestions
+      description: School-scoped question picker of eligible published platform or same-school questions for the exact path and subject. Does not disclose answers or explanations.
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: search, schema: { type: string, maxLength: 120 } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 30 } }
+      responses:
+        "200":
+          description: Eligible question page with hasMore indicator
+          headers:
+            Cache-Control: { schema: { type: string, const: "private, no-store" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  hasMore: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, questionCode, text, type, imageUrl, imageAlt, currentVersion]
+                      properties:
+                        id: { type: string, format: uuid }
+                        questionCode: { type: string }
+                        text: { type: string }
+                        type: { type: string, enum: [mcq, true_false] }
+                        imageUrl: { type: string }
+                        imageAlt: { type: string }
+                        currentVersion: { type: integer, minimum: 1, description: Published revision number }
+        "400": { description: "Invalid path, subject or pagination" }
+        "401": { description: Authentication required }
+        "403": { description: School assessment management permission or module denied }
+        "500": { description: Internal server error }
+        "503": { description: Authentication service unavailable }
+
   /api/school-access/director/schools/{schoolId}/academic/assessments/{assessmentId}/context:
     get:
       operationId: getDirectorAssessmentContext
@@ -9724,6 +10228,110 @@ components:
             properties:
               kind: { const: normal }
               normalMode: { const: practice }
+    SelfQuizResumeAttemptDTO:
+      description: Persisted self-quiz attempt projection. No answer key, explanation or solution video is returned with an in-progress attempt.
+      type: object
+      required: [id, assessmentId, assessmentVersion, attemptNumber, status, title, startedAt, expiresAt, submittedAt, showProgressBar, requireAnswerBeforeNext, allowQuestionReview, showResultsReport, randomizeOptions, optionLayout, kind, sections, totalQuestions, questions, answers]
+      properties:
+        id: { type: string, format: uuid }
+        assessmentId: { type: string, description: Empty for self quiz }
+        assessmentVersion: { type: integer, description: Zero for self quiz }
+        attemptNumber: { type: integer, minimum: 1 }
+        status: { type: string, enum: [in_progress, submitted, expired, abandoned], description: Server state at read time; expiration can occur between selecting and reading the attempt. }
+        title: { type: string }
+        startedAt: { type: string, format: date-time }
+        expiresAt: { type: [string, "null"], format: date-time }
+        submittedAt: { type: [string, "null"], format: date-time }
+        serverTime: { type: string, format: date-time }
+        showProgressBar: { type: boolean }
+        requireAnswerBeforeNext: { type: boolean }
+        allowQuestionReview: { type: boolean }
+        showResultsReport: { type: boolean }
+        randomizeOptions: { type: boolean }
+        optionLayout: { type: string }
+        kind: { type: string, const: normal }
+        sections: { type: array, maxItems: 0 }
+        totalQuestions: { type: integer, minimum: 0 }
+        questions:
+          type: array
+          items:
+            type: object
+            required: [id, version, sectionId, sortOrder, points, type, text, imageAssetId, imageAlt, optionsEmbeddedInImage, videoUrl, difficulty, options]
+            properties:
+              id: { type: string, format: uuid }
+              version: { type: integer, minimum: 1 }
+              sectionId: { type: string }
+              sortOrder: { type: integer }
+              points: { type: number }
+              type: { type: string }
+              text: { type: string }
+              imageAssetId: { type: string }
+              imageUrl: { type: string }
+              imageAlt: { type: string }
+              optionsEmbeddedInImage: { type: boolean }
+              pathCode: { type: string }
+              learnerPresentation:
+                type: object
+                properties:
+                  questionNumber: { type: string }
+                  showQuestionNumber: { type: boolean }
+                  showOptionLabels: { type: boolean }
+                  showOptionText: { type: boolean }
+                  optionLabelStyle: { type: string, enum: [arabic, latin] }
+                  optionLabels: { type: array, items: { type: string } }
+                  mathDirection: { type: string, enum: [ltr, rtl] }
+              videoUrl: { type: string, const: "" }
+              passage: { type: string }
+              difficulty: { type: string }
+              banks:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, color, subjectId]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    color: { type: string }
+                    subjectId: { type: string }
+              options:
+                type: array
+                items:
+                  type: object
+                  required: [index, text, assetId]
+                  properties:
+                    index: { type: integer, minimum: 0 }
+                    text: { type: string }
+                    assetId: { type: string }
+                    imageUrl: { type: string }
+        answers:
+          type: array
+          items:
+            type: object
+            required: [questionId, selectedOptionIndex, textAnswer, timeSpentSeconds, markedForReview, lastSavedAt]
+            properties:
+              questionId: { type: string, format: uuid }
+              selectedOptionIndex: { type: [integer, "null"], minimum: 0 }
+              textAnswer: { type: string }
+              timeSpentSeconds: { type: integer, minimum: 0 }
+              markedForReview: { type: boolean }
+              lastSavedAt: { type: string, format: date-time }
+    SchoolDirectorAssessmentSettings:
+      description: Optional school assessment settings; absent values retain server defaults.
+      type: object
+      additionalProperties: false
+      properties:
+        maxAttempts: { type: integer, minimum: 1, maximum: 100 }
+        passingScore: { type: number, minimum: 0, maximum: 100 }
+        timeLimitMinutes: { type: integer, minimum: 0, maximum: 1440 }
+        optionLayout: { type: string, enum: [auto, horizontal, two_columns] }
+        randomizeQuestions: { type: boolean }
+        randomizeOptions: { type: boolean }
+        showProgressBar: { type: boolean }
+        requireAnswerBeforeNext: { type: boolean }
+        allowQuestionReview: { type: boolean }
+        showAnswers: { type: boolean }
+        showResultsReport: { type: boolean }
+        showExplanations: { type: boolean }
     PracticeAwareAttemptDTO:
       description: Existing learner attempt shape extended with the pinned normal mode, policy and owned committed-answer feedback fields. The other attempt fields are unchanged.
       type: object
