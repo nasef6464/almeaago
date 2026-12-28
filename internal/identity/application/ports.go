@@ -20,12 +20,12 @@ type UserStore interface {
 }
 
 type LoginSecurityStore interface {
-	RecordFailedLogin(ctx context.Context, userID string, threshold int, lockDuration time.Duration) error
-	ClearFailedLogin(ctx context.Context, userID string) error
+	RecordFailedLogin(ctx context.Context, userID, expectedPasswordHash string, threshold int, lockDuration time.Duration) error
 }
 
 type SessionStore interface {
 	CreateSession(ctx context.Context, userID, tokenHash, csrfHash string, expiresAt time.Time) (domain.Session, error)
+	CreatePasswordSession(ctx context.Context, userID, expectedPasswordHash, tokenHash, csrfHash string, expiresAt time.Time) (domain.User, error)
 	SessionByTokenHash(ctx context.Context, tokenHash string) (domain.Session, domain.User, error)
 	RotateSessionCSRF(ctx context.Context, sessionID, csrfHash string) error
 	RevokeSessionByTokenHash(ctx context.Context, tokenHash string) error

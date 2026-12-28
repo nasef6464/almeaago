@@ -487,19 +487,17 @@ func (s *Service) loginUser(ctx context.Context, user domain.User, password stri
 		return AuthResult{}, ErrPasswordUnavailable
 	}
 	if !security.VerifyPassword(user.PasswordHash, password) {
-		_ = s.repo.RecordFailedLogin(ctx, user.ID, maxFailedAttempts, lockDuration)
+		_ = s.repo.RecordFailedLogin(ctx, user.ID, user.PasswordHash, maxFailedAttempts, lockDuration)
 		return AuthResult{}, ErrInvalidCredentials
 	}
-	if err := s.repo.ClearFailedLogin(ctx, user.ID); err != nil {
-		return AuthResult{}, err
-	}
-
-	user.FailedLoginAttempts = 0
-	user.LoginLockedUntil = time.Time{}
-	return s.createSession(ctx, user)
+	return s.createSessionUsing(ctx, user, true)
 }
 
 func (s *Service) createSession(ctx context.Context, user domain.User) (AuthResult, error) {
+	return s.createSessionUsing(ctx, user, false)
+}
+
+func (s *Service) createSessionUsing(ctx context.Context, user domain.User, passwordVerified bool) (AuthResult, error) {
 	sessionToken, err := security.NewOpaqueToken(32)
 	if err != nil {
 		return AuthResult{}, err
@@ -510,13 +508,19 @@ func (s *Service) createSession(ctx context.Context, user domain.User) (AuthResu
 	}
 
 	expiresAt := s.now().Add(sessionTTL)
-	_, err = s.repo.CreateSession(
-		ctx,
-		user.ID,
-		security.DigestToken(sessionToken),
-		security.DigestToken(csrfToken),
-		expiresAt,
-	)
+	if passwordVerified {
+		user, err = s.repo.CreatePasswordSession(ctx, user.ID, user.PasswordHash, security.DigestToken(sessionToken), security.DigestToken(csrfToken), expiresAt)
+		switch {
+		case errors.Is(err, domain.ErrCredentialChanged), errors.Is(err, domain.ErrNotFound):
+			return AuthResult{}, ErrInvalidCredentials
+		case errors.Is(err, domain.ErrLoginLocked):
+			return AuthResult{}, ErrLoginLocked
+		case errors.Is(err, domain.ErrAccountDisabled):
+			return AuthResult{}, ErrAccountDisabled
+		}
+	} else {
+		_, err = s.repo.CreateSession(ctx, user.ID, security.DigestToken(sessionToken), security.DigestToken(csrfToken), expiresAt)
+	}
 	if err != nil {
 		return AuthResult{}, err
 	}

@@ -60,11 +60,7 @@ func (r *recoveryRepo) UserByID(context.Context, string) (domain.User, error) {
 	return r.userByEmail, nil
 }
 
-func (r *recoveryRepo) RecordFailedLogin(context.Context, string, int, time.Duration) error {
-	return nil
-}
-
-func (r *recoveryRepo) ClearFailedLogin(context.Context, string) error {
+func (r *recoveryRepo) RecordFailedLogin(context.Context, string, string, int, time.Duration) error {
 	return nil
 }
 
@@ -72,6 +68,15 @@ func (r *recoveryRepo) CreateSession(context.Context, string, string, string, ti
 	return domain.Session{}, nil
 }
 
+func (r *recoveryRepo) CreatePasswordSession(_ context.Context, _ string, expectedHash string, _, _ string, _ time.Time) (domain.User, error) {
+	user := r.userByEmail
+	if user.PasswordHash != expectedHash {
+		return domain.User{}, domain.ErrCredentialChanged
+	}
+	user.FailedLoginAttempts = 0
+	user.LoginLockedUntil = time.Time{}
+	return user, nil
+}
 func (r *recoveryRepo) SessionByTokenHash(context.Context, string) (domain.Session, domain.User, error) {
 	return domain.Session{}, domain.User{}, domain.ErrNotFound
 }

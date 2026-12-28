@@ -3,6 +3,9 @@ package domain
 import "errors"
 
 var (
+	ErrCredentialChanged  = errors.New("credential changed")
+	ErrLoginLocked        = errors.New("login locked")
+	ErrAccountDisabled    = errors.New("account disabled")
 	ErrNotFound           = errors.New("identity record not found")
 	ErrConflict           = errors.New("identity record conflict")
 	ErrLastAdmin          = errors.New("at least one active admin is required")

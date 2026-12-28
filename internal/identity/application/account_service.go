@@ -29,6 +29,7 @@ type PasswordChangeRepository interface {
 	ChangeOwnPassword(
 		ctx context.Context,
 		userID string,
+		expectedPasswordHash string,
 		passwordHash string,
 		currentSessionID string,
 		changedAt time.Time,
@@ -128,9 +129,12 @@ func (s *AccountService) ChangePassword(
 	if err != nil {
 		return err
 	}
-	err = pwRepo.ChangeOwnPassword(ctx, auth.User.ID, hash, auth.Session.ID, time.Now().UTC())
-	if errors.Is(err, domain.ErrNotFound) {
+	err = pwRepo.ChangeOwnPassword(ctx, auth.User.ID, auth.User.PasswordHash, hash, auth.Session.ID, time.Now().UTC())
+	if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrAccountDisabled) {
 		return ErrUnauthenticated
+	}
+	if errors.Is(err, domain.ErrCredentialChanged) {
+		return ErrInvalidCredentials
 	}
 	return err
 }

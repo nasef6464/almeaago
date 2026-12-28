@@ -49,7 +49,7 @@ func (r *httpAccountStubRepo) UpdateSelfProfile(_ context.Context, _ string, inp
 func (r *httpAccountStubRepo) UpdateSelfIdentity(context.Context, string, domain.SelfIdentityUpdate) (domain.User, error) {
 	return r.user, nil
 }
-func (r *httpAccountStubRepo) ChangeOwnPassword(_ context.Context, _ string, hash string, currentSessionID string, _ time.Time) error {
+func (r *httpAccountStubRepo) ChangeOwnPassword(_ context.Context, _, _ string, hash string, currentSessionID string, _ time.Time) error {
 	r.user.PasswordHash = hash
 	r.revokedSessionID = currentSessionID
 	return nil

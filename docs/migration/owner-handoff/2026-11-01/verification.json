@@ -1,29 +1,82 @@
 {
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
-    "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "f83afae495799bbcab3473ceb9656b5b3a51c1ed",
+    "dateRiyadh": "2026-12-28",
+    "targetBaselineSha": "95d2d6a99c19e695d40b2efcf37043c3219c56c4",
     "programStatus": "PARTIAL",
-    "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
+    "historicalBlocksNote": "Current static inventory on exact 2026-12-28 base; prior checks remain historical scoped evidence, not new reruns. Root and current20261123 blocks remain historical.",
     "measuredInventory": {
-      "migrationsUp": 89,
-      "migrationsDown": 89,
-      "highestMigration": "000092_question_collection_lifecycle",
-      "openApiPaths": 354,
-      "openApiOperations": 433,
-      "githubWorkflows": 24,
+      "migrationsUp": 103,
+      "migrationsDown": 103,
+      "highestMigration": "000107_foundation_assessment_bank_labels",
+      "openApiPaths": 380,
+      "openApiOperations": 468,
+      "githubWorkflows": 26,
       "canonicalSkills": 28,
-      "internalGoFiles": 928,
-      "internalGoTestFiles": 367,
-      "internalGoIntegrationTestFiles": 106,
-      "webNonTestTsFiles": 690,
+      "internalGoFiles": 1051,
+      "internalGoTestFiles": 432,
+      "internalGoIntegrationTestFiles": 134,
+      "webNonTestTsFiles": 777,
       "webPageFiles": 71,
-      "webE2eSpecFiles": 157,
+      "webE2eSpecFiles": 192,
       "directFetchAllowlist": 0,
       "oversizedAllowlistWeb": 0,
-      "oversizedAllowlistGo": 0
+      "oversizedAllowlistGo": 0,
+      "webPageDirectoryTsFiles": 208
     },
     "checks": [
+      {
+        "scope": "Identity password/session fence candidate",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "TestPasswordCredentialRevocationFencePostgres; go test ./internal/identity/...",
+        "detail": "12 isolated PostgreSQL cases, two pools; email/national ID/phone current-password login, reset/admin/self change, logout, disabled/locked/pending account policy, fresh roles and failure counter fencing. No production credentials. Exact hosted CI and release pending."
+      },
+      {
+        "scope": "#682–#683 question factory and learning/path management",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL_CI_RELEASE_SMOKE",
+        "detail": "#682 exact PR/main CI and deployed; #683 14 PR workflows, ready-event overlap, 5 main workflows. Real isolated PostgreSQL/Chromium; manager creation/archive/restore, staff scope and learner entitlement, 390/820/1440. Evidence path-admin-20261228 and factory-editor-20261227; not real production roles."
+      },
+      {
+        "scope": "#684–#685 compatible dependency maintenance",
+        "result": "PASS",
+        "evidenceType": "LOCAL_CI_RELEASE_SMOKE",
+        "detail": "Go updates proved local vulncheck zero and isolated concurrency/recovery; web npm audit zero and 342 units, exact hosted CI passed, both deployed. No redundant backend deploy for web-only update."
+      },
+      {
+        "scope": "#686 OpenAPI route coverage and durable chat reservation",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL_CI_RELEASE_SMOKE",
+        "command": "go test ./cmd/api -run TestMountedOpenAPI; TestStudentChatDurableBudgetPostgres",
+        "detail": "468 mounted operations matched, undocumented 0, previous parameter/response issues 34. Actual isolated migrated PostgreSQL 9 chat subtests; 30 concurrent mixed fake-provider requests capped. Exact 6 PR/5 main workflows, deployed."
+      },
+      {
+        "scope": "#687 cross-capability AI quota and cache resilience",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL_CI_RELEASE_SMOKE",
+        "command": "TestAdminProviderDurableBudgetPostgres; TestQuestionTutorDurableBudgetPostgres; TestStudentChatDurableBudgetPostgres; TestAssessmentGenerationDurableReservationPostgres; go test ./...; go vet ./internal/ai/...",
+        "detail": "Actual isolated PostgreSQL fake provider, two independent pools, 30 mixed concurrent logical requests capped; one reserved generation plus 4 fake client calls at cap5. Manual 429 before dispatch, failed dispatched debit/error retained, no-dispatch refund, trusted auth before cache, raw direct refs not persisted, cache read fallback and write failure response retained. Exact PR6/main5 and ready overlap PASS; both deployed."
+      },
+      {
+        "scope": "#687 release smoke and dormant G",
+        "result": "PASS",
+        "evidenceType": "RELEASE_SMOKE",
+        "detail": "Exact commit 95d2d6a99c19e695d40b2efcf37043c3219c56c4 on Render/Vercel verified. /health/live 200, /health/ready 200, /api/v1/mastery/goal-coverage 404 private,no-store, / /login /courses 200. No production content writes or paid calls in this release."
+      },
+      {
+        "scope": "Current isolated/static governance, not runtime parity",
+        "result": "PASS",
+        "evidenceType": "STATIC",
+        "command": "node scripts/engineering/agent-toolchain.mjs resume; node scripts/engineering/agent-toolchain.mjs maturity",
+        "detail": "330/330 valid docs links, 43/43 JSON ledgers, 28/28 canonical skills, 3282/3282 owned tracked files, no architecture violations on exact #687 baseline."
+      },
+      {
+        "scope": "Full production-class restore/reconciliation, paired all-role visual parity and paid/external-provider live proof",
+        "result": "UNVERIFIED",
+        "evidenceType": "NOT_EXECUTED",
+        "reason": "Not established by smoke/isolated tests; requires appropriate isolated/sanitized data, scoped certification, and no paid service without owner authorization."
+      },
       {
         "scope": "QF-EDITOR-REVIEW-20261227 actual local acceptance",
         "result": "PASS",
