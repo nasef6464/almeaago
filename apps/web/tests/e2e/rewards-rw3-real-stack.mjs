@@ -175,7 +175,21 @@ try {
   await waitForOk(`${API_URL}/health/live`);
   await waitForOk(`${WEB_URL}/`);
 
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
+  if (process.env.RW3_ADMIN_ONLY === '1') {
+    const { verifyAdmin } = await import('./rewards-rw3-admin.mjs');
+    await verifyAdmin(browser, WEB_URL, DB_URL, PSQL_BIN, freshCsrf);
+  } else {
+    await verifyAchievements();
+  }
+} finally {
+  if (browser) await browser.close();
+  apiProc.kill();
+  viteProc.kill();
+  redisServer.close();
+}
+
+async function verifyAchievements() {
   const adminPage = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ar-SA' })).newPage();
   const student1Page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ar-SA' })).newPage();
   const student2Page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ar-SA' })).newPage();
@@ -271,9 +285,4 @@ try {
     student2IsolatedEmpty: true,
     rtlViewportsVerified: [1440, 820, 390],
   }, null, 2));
-} finally {
-  if (browser) await browser.close();
-  apiProc.kill();
-  viteProc.kill();
-  redisServer.close();
 }

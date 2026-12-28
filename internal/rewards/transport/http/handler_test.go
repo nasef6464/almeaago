@@ -41,6 +41,9 @@ func (s *stubRepo) GetAccountSummary(_ context.Context, _ rewards.SubjectType, s
 		Entries: []rewards.LedgerEntry{},
 	}, nil
 }
+func (s *stubRepo) AdminActivity(context.Context) (rewards.AdminActivity, error) {
+	return rewards.AdminActivity{}, nil
+}
 func (s *stubRepo) ListCampaigns(context.Context) ([]rewards.Campaign, error) { return nil, nil }
 func (s *stubRepo) CreateCampaignWithBudget(context.Context, rewardsapp.CreateCampaignInput) (rewards.Campaign, rewards.Budget, error) {
 	return rewards.Campaign{}, rewards.Budget{}, nil
@@ -122,5 +125,31 @@ func TestRewardsHandlerScopeAndAuth(t *testing.T) {
 	h.ServeHTTP(recKS, reqKS)
 	if recKS.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for student on /admin/settings/kill-switch, got %d", recKS.Code)
+	}
+}
+
+func TestAdminActivityRequiresAdminAndOptIn(t *testing.T) {
+	for _, tt := range []struct {
+		role     identity.Role
+		query    string
+		status   int
+		activity bool
+	}{
+		{identity.RoleAdmin, "", 200, false},
+		{identity.RoleAdmin, "?activity=recent", 200, true},
+		{identity.RoleTeacher, "?activity=recent", 403, false},
+		{identity.RoleStudent, "?activity=recent", 403, false},
+		{identity.RoleParent, "?activity=recent", 403, false},
+		{identity.RoleSupervisor, "?activity=recent", 403, false},
+		{identity.RoleSchoolAdmin, "?activity=recent", 403, false},
+	} {
+		h := New(rewardsapp.NewService(&stubRepo{}), stubAuth{user: identity.User{ID: "actor", Roles: []identity.Role{tt.role}}})
+		req := httptest.NewRequest(http.MethodGet, "/admin/campaigns"+tt.query, nil)
+		req.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != tt.status || rec.Header().Get("Cache-Control") != "private, no-store" || strings.Contains(rec.Body.String(), `"activity"`) != tt.activity {
+			t.Errorf("%s %s: status %d cache %q response %s", tt.role, tt.query, rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String())
+		}
 	}
 }

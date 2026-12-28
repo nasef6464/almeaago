@@ -46,6 +46,7 @@ const StudyPlanPage = React.lazy(() => import('../features/learning/pages/StudyP
 const PublicBarcodeAssessmentPage = React.lazy(() => import('../features/assessment/pages/PublicBarcodeAssessmentPage').then(m => ({ default: m.PublicBarcodeAssessmentPage })));
 const CheckoutPage = React.lazy(() => import('../features/commerce/pages/CheckoutPage').then(m => ({ default: m.CheckoutPage })));
 const LiveAssessmentJoinPage = React.lazy(() => import('../features/assessment/pages/LiveAssessmentJoinPage').then(m => ({ default: m.LiveAssessmentJoinPage })));
+const RewardsAdminPage = React.lazy(() => import('../features/rewards/components/RewardsAdminPage'));
 const AdminDashboardShell = React.lazy(() => import('../features/content/components/AdminDashboardShell').then(m => ({ default: m.AdminDashboardShell })));
 const NotificationInboxPage = React.lazy(() => import('../features/notifications/pages/NotificationInboxPage').then(m => ({ default: m.NotificationInboxPage })));
 const CertificatePage = React.lazy(() => import('../features/organizations/pages/CertificatePage').then(m => ({ default: m.CertificatePage })));
@@ -379,6 +380,7 @@ export function App() {
         <Route path="/admin-dashboard/questions" element={<AdminDashboardShell><QuestionBankAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/assessments" element={<AdminDashboardShell><AssessmentAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/assessments/:assessmentId/prepared" element={<AdminDashboardShell><PreparedQuizAdminPage /></AdminDashboardShell>} />
+        <Route path="/admin-dashboard/rewards" element={<AdminDashboardShell><RewardsAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/commerce" element={<AdminDashboardShell><CommerceAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/users" element={<AdminDashboardShell><UsersAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/trainers" element={<AdminDashboardShell><UsersAdminPage defaultRoleFilter="platform_trainer" pageTitle="إدارة المدربين والمعلمين" /></AdminDashboardShell>} />

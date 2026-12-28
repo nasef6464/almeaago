@@ -115,7 +115,7 @@ RETURNING id::text, campaign_id::text, funding_source, COALESCE(school_id::text,
 		Action:       "rewards.campaign.create",
 		ResourceType: "reward_campaign",
 		ResourceID:   c.ID,
-		Status:       "succeeded",
+		Status:       "success",
 		Metadata:     map[string]any{"code": c.Code, "apCap": b.APCap},
 	}); err != nil {
 		return rewards.Campaign{}, rewards.Budget{}, err

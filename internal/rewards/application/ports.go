@@ -16,6 +16,7 @@ type AccountStore interface {
 }
 
 type CampaignStore interface {
+	AdminActivity(ctx context.Context) (rewards.AdminActivity, error)
 	ListCampaigns(ctx context.Context) ([]rewards.Campaign, error)
 	CreateCampaignWithBudget(ctx context.Context, in CreateCampaignInput) (rewards.Campaign, rewards.Budget, error)
 	CreateRule(ctx context.Context, in CreateRuleInput) (rewards.Rule, error)

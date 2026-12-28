@@ -105,7 +105,16 @@ func (h *Handler) listCampaigns(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"campaigns": items})
+	response := map[string]any{"campaigns": items}
+	if r.URL.Query().Get("activity") == "recent" {
+		activity, err := h.service.AdminActivity(r.Context())
+		if err != nil {
+			writeDomainError(w, err)
+			return
+		}
+		response["activity"] = activity
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (h *Handler) createCampaign(w http.ResponseWriter, r *http.Request) {

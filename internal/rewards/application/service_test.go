@@ -20,6 +20,9 @@ func (s *stubRepo) EnsureAccount(context.Context, rewards.SubjectType, string) (
 func (s *stubRepo) GetAccountSummary(context.Context, rewards.SubjectType, string, int) (rewards.AccountSummary, error) {
 	return rewards.AccountSummary{}, nil
 }
+func (s *stubRepo) AdminActivity(context.Context) (rewards.AdminActivity, error) {
+	return rewards.AdminActivity{}, nil
+}
 func (s *stubRepo) ListCampaigns(context.Context) ([]rewards.Campaign, error) { return nil, nil }
 func (s *stubRepo) CreateCampaignWithBudget(context.Context, CreateCampaignInput) (rewards.Campaign, rewards.Budget, error) {
 	return rewards.Campaign{}, rewards.Budget{}, nil

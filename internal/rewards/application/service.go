@@ -123,6 +123,10 @@ func (s *Service) GetMyAccountSummary(ctx context.Context, actor identity.User, 
 	return s.repo.GetAccountSummary(ctx, rewards.SubjectUser, actor.ID, limit)
 }
 
+func (s *Service) AdminActivity(ctx context.Context) (rewards.AdminActivity, error) {
+	return s.repo.AdminActivity(ctx)
+}
+
 func (s *Service) ListCampaigns(ctx context.Context) ([]rewards.Campaign, error) {
 	return s.repo.ListCampaigns(ctx)
 }

@@ -6299,6 +6299,9 @@ paths:
     get: {
       "operationId": "rewardsAdminCampaigns",
       "summary": "List campaigns",
+      "parameters": [
+        {"in": "query", "name": "activity", "schema": {"type": "string", "enum": ["recent"]}, "description": "Include budgets and up to 30 latest ledger entries without event metadata."}
+      ],
       "description": "Platform administrator only.  Response is private, no-store.",
       "security": [
         {
@@ -6327,6 +6330,28 @@ paths:
                   "campaigns"
                 ],
                 "properties": {
+                  "activity": {
+                    "type": "object",
+                    "required": ["budgets", "entries"],
+                    "properties": {
+                      "budgets": {"type": "array", "items": {"$ref": "#/components/schemas/RewardBudget"}},
+                      "entries": {
+                        "type": "array", "maxItems": 30,
+                        "items": {
+                          "type": "object",
+                          "required": ["id", "accountId", "currency", "entryType", "signedDelta", "createdAt"],
+                          "properties": {
+                            "id": {"type": "string"},
+                            "accountId": {"type": "string"},
+                            "currency": {"type": "string", "enum": ["xp", "ap"]},
+                            "entryType": {"type": "string"},
+                            "signedDelta": {"type": "integer", "format": "int64"},
+                            "createdAt": {"type": "string", "format": "date-time"}
+                          }
+                        }
+                      }
+                    }
+                  },
                   "campaigns": {
                     "type": [
                       "array",

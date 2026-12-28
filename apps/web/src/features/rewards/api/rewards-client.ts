@@ -1,4 +1,4 @@
-import { apiFetch } from '../../../shared/api/http';
+import { apiFetch, csrfHeaders } from '../../../shared/api/http';
 export type RewardLevelCode =
   | 'bronze'
   | 'silver'
@@ -93,7 +93,54 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+export interface CampaignDraft {
+  title: string;
+  code: string;
+  apCap: number;
+}
+
+export interface RewardsOverview {
+  campaigns: { id: string; title: string; code: string; status: string; scopeType: string }[];
+  activity: {
+    budgets: { id: string; campaignId: string; apCap: number; apReserved: number; apSpent: number; fundingSource: string }[];
+    entries: Pick<RewardLedgerEntry, 'id' | 'accountId' | 'entryType' | 'currency' | 'signedDelta' | 'createdAt'>[];
+  };
+}
+
+const admin = '/api/v1/rewards/admin';
+
 export const rewardsClient = {
+  async overview(signal: AbortSignal) {
+    const [data, { killSwitch }] = await Promise.all([
+      request<RewardsOverview>(admin + '/campaigns?activity=recent', { signal }),
+      request<{ killSwitch: { enabled: boolean; reason?: string } }>(admin + '/settings/kill-switch', { signal }),
+    ]);
+    if (!Array.isArray(data.campaigns) || !Array.isArray(data.activity?.budgets) ||
+        !Array.isArray(data.activity.entries) || typeof killSwitch?.enabled !== 'boolean') {
+      throw new Error('بيانات المكافآت غير مكتملة');
+    }
+    return { ...data, killSwitch };
+  },
+  saveDraft({ title, code, apCap }: CampaignDraft, token: string) {
+    return request(admin + '/campaigns', {
+      method: 'POST', headers: csrfHeaders(token),
+      body: JSON.stringify({ title, code, apCap, status: 'draft', scopeType: 'platform', fundingSource: 'platform' }),
+    });
+  },
+  async reconcileBudget(id: string) {
+    const { budgetReconciliation: r } = await request<{ budgetReconciliation: {
+      budgetApSpent: number; budgetApCap: number; ledgerGrantedAp: number; withinCap: boolean; consistent: boolean;
+    } }>(admin + '/reconcile-budget/' + encodeURIComponent(id));
+    return (r.consistent && r.withinCap ? 'متطابقة' : 'تحتاج مراجعة') +
+      ` · المصروف ${r.budgetApSpent} من ${r.budgetApCap} · سجل المنح ${r.ledgerGrantedAp} AP`;
+  },
+  async reconcileAccount(id: string) {
+    const { reconciliation: r } = await request<{ reconciliation: {
+      accountXpCached: number; ledgerXpSum: number; accountApNet: number; ledgerApSum: number; consistent: boolean;
+    } }>(admin + '/reconcile/' + encodeURIComponent(id));
+    return (r.consistent ? 'متطابقة' : 'تحتاج مراجعة') +
+      ` · الحساب والسجل · XP ${r.accountXpCached} / ${r.ledgerXpSum} · AP ${r.accountApNet} / ${r.ledgerApSum}`;
+  },
   mySummary(limit = 15, signal?: AbortSignal) {
     return request<RewardAccountSummary>(
       `/api/v1/rewards/me?limit=${encodeURIComponent(String(limit))}`,

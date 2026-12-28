@@ -1,0 +1,166 @@
+import { useEffect, useState } from 'react';
+import { useAuth } from '../../auth/state/AuthProvider';
+import { rewardsClient, type CampaignDraft, type RewardsOverview } from '../api/rewards-client';
+
+const card = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
+const action = 'cursor-pointer rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-60';
+const field = 'mt-1 block w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2';
+const status: Record<string, string> = { draft: 'مسودة', active: 'نشطة', paused: 'متوقفة', ended: 'منتهية' };
+const funding: Record<string, string> = { platform: 'المنصة', school: 'المدرسة', education: 'تعليمي', promo: 'ترويجي' };
+const kinds: Record<string, string> = {
+  grant: 'منح', reserve: 'حجز', release: 'تحرير', spend: 'صرف', expire: 'انتهاء', reversal: 'عكس', adjustment: 'تعديل',
+};
+
+function DraftForm({ saved, campaigns }: { saved: () => void; campaigns: RewardsOverview['campaigns'] }) {
+  const { getCsrfToken } = useAuth();
+  const [draft, setDraft] = useState<CampaignDraft | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function save() {
+    if (!draft || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await rewardsClient.saveDraft(draft, await getCsrfToken());
+      saved();
+    } catch {
+      setError('تعذر تأكيد الحفظ. حدّث القائمة للتحقق من الرمز قبل إعادة المحاولة.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <form className={card} onSubmit={event => {
+    event.preventDefault();
+    if (draft) return;
+    const data = new FormData(event.currentTarget);
+    const title = String(data.get('title')).trim();
+    const code = String(data.get('code')).trim();
+    const apCap = Number(data.get('cap'));
+    if (!title || !code || !Number.isSafeInteger(apCap) || apCap < 0) {
+      setError('أدخل اسمًا ورمزًا وسقفًا صحيحًا غير سالب.');
+      return;
+    }
+    if (campaigns.some(item => item.code === code)) {
+      setError('رمز الحملة مستخدم بالفعل.');
+      return;
+    }
+    setError('');
+    setDraft({ title, code, apCap });
+  }}>
+    <h2 className="text-lg font-bold">مسودة حملة للمنصة</h2>
+    <p className="my-2 text-sm text-slate-600">المعاينة والحفظ لا يفعّلان الحملة ولا يمنحان نقاطًا.</p>
+    <fieldset hidden={!!draft} disabled={!!draft}>
+      <div className="mb-4 grid gap-3 md:grid-cols-3">
+        <label>اسم الحملة<input className={field} name="title" required maxLength={150} /></label>
+        <label>رمز الحملة<input className={field} name="code" required maxLength={60} /></label>
+        <label>سقف الميزانية AP<input className={field} name="cap" type="number" min="0" step="1" required /></label>
+      </div>
+      <button className={action} type="submit">معاينة المسودة</button>
+    </fieldset>
+    {draft && <div>
+      <p className="mb-3 break-words">{draft.title} · <bdi>{draft.code}</bdi> · تمويل المنصة · السقف <bdi>{draft.apCap} AP</bdi></p>
+      <button className={action} type="button" disabled={busy} onClick={save}>{busy ? 'جارٍ الحفظ…' : 'حفظ المسودة'}</button>
+      <button className="cursor-pointer p-3 text-indigo-700" type="button" disabled={busy}
+        onClick={() => { setDraft(null); setError(''); }}>تعديل قبل الحفظ</button>
+    </div>}
+    {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
+  </form>;
+}
+
+function Reconcile({ id, budget = false }: { id: string; budget?: boolean }) {
+  const [result, setResult] = useState('');
+  const [busy, setBusy] = useState(false);
+  return <div>
+    <button className="cursor-pointer py-2 font-bold text-indigo-700" disabled={busy} onClick={async () => {
+      setBusy(true);
+      setResult('');
+      try {
+        setResult(await (budget ? rewardsClient.reconcileBudget(id) : rewardsClient.reconcileAccount(id)));
+      } catch {
+        setResult('تعذر فحص التسوية. أعد المحاولة.');
+      } finally {
+        setBusy(false);
+      }
+    }}>{busy ? 'جارٍ الفحص…' : budget ? 'فحص تسوية الميزانية' : 'فحص تسوية الحساب'}</button>
+    <p role="status">{result}</p>
+  </div>;
+}
+
+function Campaigns({ data }: { data: RewardsOverview }) {
+  const grouped = new Map<string, RewardsOverview['activity']['budgets']>();
+  for (const budget of data.activity.budgets) {
+    const items = grouped.get(budget.campaignId) ?? [];
+    items.push(budget);
+    grouped.set(budget.campaignId, items);
+  }
+  return <section className={card}>
+    <h2 className="text-lg font-bold">الحملات والميزانيات</h2>
+    {!data.campaigns.length && <p>لا توجد حملات مسجلة.</p>}
+    {data.campaigns.map(item => <article key={item.id} className="mt-3 break-words border-t pt-3">
+      <h3 className="font-bold">{item.title} · <bdi>{item.code}</bdi> · {status[item.status] ?? item.status}</h3>
+      {!grouped.has(item.id) && <p>لا توجد ميزانية مسجلة.</p>}
+      {grouped.get(item.id)?.map(b => <div key={b.id} className="mt-2 rounded-xl bg-slate-50 p-3 text-sm">
+        تمويل {funding[b.fundingSource] ?? b.fundingSource} · السقف {b.apCap} AP · المحجوز {b.apReserved} · المصروف {b.apSpent}
+        <Reconcile id={b.id} budget />
+      </div>)}
+    </article>)}
+  </section>;
+}
+
+function Dashboard() {
+  const [data, setData] = useState<Awaited<ReturnType<typeof rewardsClient.overview>>>();
+  const [failed, setFailed] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [notice, setNotice] = useState('');
+  function reload(message = '') {
+    setNotice(message);
+    setFailed(false);
+    setData(undefined);
+    setVersion(v => v + 1);
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    rewardsClient.overview(controller.signal).then(result => {
+      if (!controller.signal.aborted) setData(result);
+    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [version]);
+
+  return <div dir="rtl" data-testid="rw3-admin" className="mx-auto max-w-5xl space-y-5 p-3 text-slate-800 sm:p-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-2xl font-black">المكافآت ونادي التميز</h1>
+      <button className={action} disabled={!data && !failed} onClick={() => reload()}>تحديث القائمة</button>
+    </div>
+    {notice && <p role="status">{notice}</p>}
+    {failed ? <p role="alert">تعذر تحميل بيانات المكافآت. تحقق من صلاحياتك وأعد التحديث.</p> :
+      !data ? <p role="status">جارٍ تحميل المكافآت…</p> : <>
+        <div className="rounded-2xl bg-indigo-50 p-4">
+          <strong>{data.killSwitch.enabled ? 'منح النقاط الجديدة متاح' : 'منح النقاط الجديدة متوقف'}</strong>
+          {data.killSwitch.reason && <p className="break-words">{data.killSwitch.reason === 'pending owner activation authorization'
+            ? 'بانتظار موافقة المالك على التفعيل' : data.killSwitch.reason}</p>}
+          <p>نقاط الخبرة XP ونقاط المكافآت AP منفصلة عن الدرجات الدراسية. فحص التسوية للقراءة فقط.</p>
+        </div>
+        <Campaigns data={data} />
+        <DraftForm campaigns={data.campaigns} saved={() => reload('حُفظت المسودة دون تنشيط.')} />
+        <section className={card}>
+          <h2 className="text-lg font-bold">سجل XP وAP · آخر 30 حركة</h2>
+          {!data.activity.entries.length && <p>لا توجد حركات مسجلة.</p>}
+          {data.activity.entries.map(e => <article key={e.id} className="mt-3 border-t pt-3 text-sm">
+            <strong>{kinds[e.entryType] ?? e.entryType} <bdi dir="ltr">{e.signedDelta} {e.currency.toUpperCase()}</bdi></strong>
+            {' · '}{new Date(e.createdAt).toLocaleString('ar-EG')}
+            <p className="break-all text-slate-600">الحساب <bdi dir="ltr">{e.accountId}</bdi></p>
+            <Reconcile id={e.accountId} />
+          </article>)}
+        </section>
+      </>}
+  </div>;
+}
+
+export default function RewardsAdminPage() {
+  const { user, loading } = useAuth();
+  if (loading) return <p>جارٍ التحقق…</p>;
+  if (!user?.roles.includes('admin')) return <p role="alert">هذه اللوحة لمدير المنصة فقط.</p>;
+  return <Dashboard key={user.id} />;
+}
