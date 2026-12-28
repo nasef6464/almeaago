@@ -143,6 +143,8 @@ export function SubjectFoundationTab() {
                         <div className="flex items-center gap-3">
                           <button
                             type="button"
+                            aria-label={`${isExpanded ? 'طي' : 'توسيع'} موضوع ${mainTopic.title}`}
+                            aria-expanded={isExpanded}
                             onClick={() => {
                               setExpandedFoundationTopics((prev) => {
                                 const next = new Set(prev);
@@ -205,7 +207,7 @@ export function SubjectFoundationTab() {
                       {isExpanded && subTopics.length > 0 ? (
                         <div className="p-3 space-y-2 bg-slate-50/70 border-t border-gray-100">
                           {subTopics.map((sub) => (
-                            <div key={sub.id} className="flex items-center justify-between rounded-xl border border-gray-100 bg-white p-3 pr-6">
+                            <div key={sub.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 bg-white p-3 pr-6">
                               <div className="flex items-center gap-2">
                                 <div className="w-2 h-2 rounded-full bg-indigo-500"></div>
                                 <span className="font-bold text-xs text-slate-800">{sub.title}</span>
@@ -214,7 +216,12 @@ export function SubjectFoundationTab() {
                                   {sub.isVisible ? 'ظاهر' : 'مخفي'}
                                 </span>
                               </div>
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <FoundationCardAccess
+                                  topic={sub}
+                                  getCsrfToken={getCsrfToken}
+                                  onUpdated={updated => setFoundationTopics(items => items.map(item => item.id === updated.id ? updated : item))}
+                                />
                                 <button
                                   type="button"
                                   onClick={() => {

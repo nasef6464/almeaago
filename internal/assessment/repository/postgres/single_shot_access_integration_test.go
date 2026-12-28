@@ -47,6 +47,12 @@ INSERT INTO assessment_attempts (id,student_id,assessment_id,status,submission_k
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(ctx, `ALTER TABLE assessment_versions ADD COLUMN mock_category text`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `ALTER TABLE assessments ADD COLUMN owner_type text DEFAULT 'platform', ADD COLUMN school_draft_school_id uuid`); err != nil {
+		t.Fatal(err)
+	}
 	repo := New(db, nil)
 	scope, strict, err := repo.GetSingleShotAccessContext(ctx, "CODE-A")
 	if err != nil || scope.AssessmentID != "00000000-0000-0000-0000-000000000011" || !strict {

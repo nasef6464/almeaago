@@ -69,6 +69,9 @@ INSERT INTO assessment_attempts VALUES
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(ctx, `ALTER TABLE assessment_versions ADD COLUMN mock_category text, ADD COLUMN path_id uuid, ADD COLUMN subject_id uuid`); err != nil {
+		t.Fatal(err)
+	}
 	repo := New(db, nil)
 	q := assessment.LearnerPlacementQuery{PathID: "00000000-0000-0000-0000-000000000010", SubjectID: "00000000-0000-0000-0000-000000000011", Slot: assessment.PlacementTraining}
 	got, err := repo.CountLearnerPlacementProgress(ctx, "00000000-0000-0000-0000-000000000021", q)

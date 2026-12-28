@@ -59,6 +59,7 @@ func (s *singleShotSubmitStep) resolvePublishedAssessment() (singleShotAssessmen
 		  AND a.workflow_status = 'approved'
 		  AND a.is_published = true
 		  AND a.is_visible = true
+		  AND NOT (v.assessment_kind='mock' AND COALESCE(v.mock_category,'')='specialized' AND v.subject_id IS NOT NULL)
 		FOR UPDATE OF a
 	`, s.assessmentID).Scan(
 		&meta.assessmentID,

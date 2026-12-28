@@ -15,9 +15,9 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
   const { showPreparedDraft } = auto;
 
   async function promptForMissingPlacement(assessment: AssessmentDetail): Promise<boolean> {
-      if (!p.isAdmin || !p.onManagePlacements || assessment.ownerType !== 'platform' || assessment.kind !== 'normal') return false;
+      if (!p.isAdmin || !p.onManagePlacements || assessment.ownerType !== 'platform' || (assessment.kind !== 'normal' && !(assessment.kind==='mock' && assessment.version.mockCategory==='specialized' && assessment.subjectId))) return false;
       const placements = await assessmentPlacementClient.staffList(assessment.id, 1, 100).catch(() => null);
-      if (!placements?.items || placements.items.some((item) => item.assessmentVersion === assessment.currentVersion && item.isVisible)) return false;
+      if (!placements?.items || placements.items.some((item) => item.assessmentVersion === assessment.currentVersion && item.isVisible && (assessment.kind!=='mock'||(item.slot==='tests' && item.subjectId===assessment.subjectId && item.pathId===assessment.pathId)))) return false;
       if (!window.confirm('تم نشر الاختبار، لكنه لن يظهر للطلاب قبل إضافة مكان ظهور. هل تريد فتح أماكن الظهور الآن؟')) return false;
       p.onManagePlacements(assessment);
       return true;

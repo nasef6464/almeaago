@@ -10,6 +10,7 @@ export interface AssessmentEditorPanelProps {
   initialSubjectId: string;
   initialCode?: string;
   lockCode?: boolean;
+  initialSubjectMock?: boolean;
   initialNormalMode?: 'practice' | 'exam';
   initialAccessType?: AssessmentVersion['accessType'];
   embedded?: boolean;

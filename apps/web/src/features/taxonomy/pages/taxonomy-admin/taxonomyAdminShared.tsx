@@ -25,10 +25,10 @@ export function StatusSelect({
 }
 
 export function TaxonomyFeedbackBanners() {
-  const { error, notice, isPathModalOpen, isLevelModalOpen, isSubjectModalOpen, deleteConfirm } = useTaxonomyAdmin();
+  const { error, notice, isPathModalOpen, isLevelModalOpen, isSubjectModalOpen, isPackageModalOpen, deleteConfirm } = useTaxonomyAdmin();
   return (
     <>
-      {error && !isPathModalOpen && !isLevelModalOpen && !isSubjectModalOpen && !deleteConfirm?.open ? (
+      {error && !isPathModalOpen && !isLevelModalOpen && !isSubjectModalOpen && !isPackageModalOpen && !deleteConfirm?.open ? (
         <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 font-bold text-rose-700">{error}</div>
       ) : null}
       {notice ? <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 font-bold text-emerald-700">{notice}</div> : null}

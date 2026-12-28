@@ -14,6 +14,7 @@ function normalizeSummary(value:unknown):AssessmentSummary{
     pathId:(x.pathId??x.PathID??'') as string,
     subjectId:(x.subjectId??x.SubjectID??'') as string,
     kind:(x.kind??x.Kind??'normal') as AssessmentSummary['kind'],
+    ...(typeof x.mockCategory==='string' ? {mockCategory: x.mockCategory} : {}),
     normalMode:(x.normalMode??x.NormalMode??'') as AssessmentSummary['normalMode'],
     subjectPlacement:x.subjectPlacement as AssessmentSummary['subjectPlacement'],
     workflowStatus:(x.workflowStatus??x.WorkflowStatus??'draft') as AssessmentWorkflowStatus,
@@ -53,6 +54,7 @@ function normalizeDetail(value:unknown):AssessmentDetail{
     title:(a.title??a.Title??v.title??v.Title??'') as string,
     pathId:(a.pathId??a.PathID??v.pathId??v.PathID??'') as string,
     subjectId:(a.subjectId??a.SubjectID??v.subjectId??v.SubjectID??'') as string,
+    ...(typeof v.mockCategory==='string' ? {mockCategory: v.mockCategory} : {}),
     kind:(a.kind??a.Kind??v.kind??v.Kind??'normal') as AssessmentSummary['kind'],
     workflowStatus:(a.workflowStatus??a.WorkflowStatus??'draft') as AssessmentWorkflowStatus,
     ownerType:(a.ownerType??a.OwnerType??'platform') as AssessmentSummary['ownerType'],
@@ -76,7 +78,7 @@ export class AssessmentHttpError extends Error {
   constructor(status:number,message:string,body?:ErrorBody){super(message);this.name='AssessmentHttpError';this.status=status;this.body=body}
 }
 async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=await apiFetch(path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});if(!r.ok){let b:ErrorBody={};try{b=await r.json() as ErrorBody}catch{}throw new AssessmentHttpError(r.status,b.error?.message||b.message||'تعذر تنفيذ الطلب الآن.',b)}return await r.json() as T}
-function qs(f:AssessmentFilters){const p=new URLSearchParams();p.set('page',String(f.page||1));p.set('limit',String(f.limit||50));if(f.pathId)p.set('pathId',f.pathId);if(f.subjectId)p.set('subjectId',f.subjectId);if(f.schoolId)p.set('schoolId',f.schoolId);if(f.ownedByMe)p.set('ownedByMe','true');if(f.workflowStatus)p.set('workflowStatus',f.workflowStatus);if(f.kind)p.set('kind',f.kind);if(f.normalMode)p.set('normalMode',f.normalMode);if(f.search)p.set('search',f.search);return p.toString()}
+function qs(f:AssessmentFilters){const p=new URLSearchParams();p.set('page',String(f.page||1));p.set('limit',String(f.limit||50));if(f.pathId)p.set('pathId',f.pathId);if(f.subjectId)p.set('subjectId',f.subjectId);if(f.schoolId)p.set('schoolId',f.schoolId);if(f.ownedByMe)p.set('ownedByMe','true');if(f.workflowStatus)p.set('workflowStatus',f.workflowStatus);if(f.kind)p.set('kind',f.kind);if(f.mockCategory)p.set('mockCategory',f.mockCategory);if(f.normalMode)p.set('normalMode',f.normalMode);if(f.search)p.set('search',f.search);return p.toString()}
 export const assessmentClient={
  list:async(f:AssessmentFilters,s?:AbortSignal):Promise<AssessmentPage>=>{
    const raw=asRecord(await request<unknown>(`/api/v1/assessments?${qs(f)}`,{signal:s,cache:'no-store'}));

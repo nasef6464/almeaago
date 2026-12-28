@@ -105,6 +105,10 @@ export interface FoundationTopicSummary {
 }
 
 export interface TaxonomyPath {
+  showSubjectCards?: boolean;
+  showMockExamCard?: boolean;
+  showPackageCard?: boolean;
+  settings?: {showSubjectCards?: boolean; showMockExamCard?: boolean; showPackageCard?: boolean; [key:string]:unknown};
   color?: string;
   showInHome?: boolean;
   id: string;

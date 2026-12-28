@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BookOpen, FileCheck, FileText, HelpCircle, Target } from 'lucide-react';
+import { Award, BookOpen, FileCheck, FileText, HelpCircle, Target } from 'lucide-react';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import type { LearnerTopicSummary, LearningSpace, TaxonomyCore } from '../../content/api/content-types';
@@ -10,17 +10,9 @@ import {
   resolveCanonicalSubject,
 } from '../../taxonomy/utils/canonicalPathResolver';
 import type { TopicContentTab } from '../components/FoundationTopicDialog';
-import { parseLearningRoute, subjectsForSelection, type LearningTab } from './learningRouteSelection';
+import { parseLearningRoute, subjectsForSelection, isLearningTabVisible, type LearningTab, type SubjectVisibilitySettings } from './learningRouteSelection';
 import { useLearnerResourcePages } from './useLearnerResourcePages';
 import { useLearningPlacements } from './useLearningPlacements';
-
-interface SubjectVisibilitySettings {
-  showCourses?: boolean;
-  showSkills?: boolean;
-  showBanks?: boolean;
-  showTests?: boolean;
-  showLibrary?: boolean;
-}
 
 export function useLearningSpace() {
   const { user, loading: authLoading, getCsrfToken } = useAuth();
@@ -86,6 +78,13 @@ export function useLearningSpace() {
   const subjectIsInScope = subjects.some((item) => item.id === effectiveSubjectId);
   const legacySubjectScreen = Boolean(legacyPathId && currentSubject && subjectIsInScope);
   const currentLevel = taxonomy.levels?.find((level) => level.id === selectedLevelId);
+  const subjectSettings = useMemo<SubjectVisibilitySettings>(
+    () => ((currentSubject as (typeof currentSubject & { settings?: SubjectVisibilitySettings }) | undefined)?.settings || {}),
+    [currentSubject],
+  );
+  const isTabAllowed = useCallback((tabKey: LearningTab) => isLearningTabVisible(tabKey, subjectSettings), [subjectSettings]);
+  const tabAllowed = Boolean(currentSubject) && isTabAllowed(tab);
+
 
   const scopeKey = JSON.stringify([user?.id || '', effectivePathId, effectiveSubjectId]);
   const foundationScope = useRef(scopeKey);
@@ -102,9 +101,9 @@ export function useLearningSpace() {
   const bankKey = `${effectivePathId}:${effectiveSubjectId}:${tab}`;
   const bankID = bankSelection.key === bankKey ? bankSelection.id : '';
   const bankCatalog = useBankCatalog(
-    tab === 'questions' || tab === 'exams' || tab === 'library' ? effectivePathId : '',
+    tabAllowed && (tab === 'questions' || tab === 'exams' || tab === 'mocks' || tab === 'library') ? effectivePathId : '',
     effectiveSubjectId,
-    tab === 'library' ? 'library' : tab === 'exams' ? 'tests' : 'training',
+    tab === 'library' ? 'library' : tab === 'mocks' ? 'mocks' : tab === 'exams' ? 'tests' : 'training',
   );
   const bankPracticeURL = bankID
     ? `/quiz?${new URLSearchParams({
@@ -149,6 +148,7 @@ export function useLearningSpace() {
     effectiveSubjectId,
     subjectIsInScope,
     tab,
+    tabAllowed,
     placementScope,
     bankId: bankID,
   });
@@ -268,28 +268,12 @@ export function useLearningSpace() {
       ['foundation', 'التأسيس', Target],
       ['questions', 'التدريب', HelpCircle],
       ['exams', 'الاختبارات', FileCheck],
+      ['mocks', 'المحاكيات', Award],
       ['library', 'المكتبة', FileText],
     ],
     [],
   );
 
-  const subjectSettings = useMemo<SubjectVisibilitySettings>(
-    () =>
-      ((currentSubject as (typeof currentSubject & { settings?: SubjectVisibilitySettings }) | undefined)
-        ?.settings || {}),
-    [currentSubject],
-  );
-  const isTabAllowed = useCallback(
-    (tabKey: LearningTab) => {
-      if (tabKey === 'courses') return subjectSettings.showCourses ?? true;
-      if (tabKey === 'foundation') return subjectSettings.showSkills ?? true;
-      if (tabKey === 'questions') return subjectSettings.showBanks ?? true;
-      if (tabKey === 'exams') return subjectSettings.showTests ?? true;
-      if (tabKey === 'library') return subjectSettings.showLibrary ?? true;
-      return true;
-    },
-    [subjectSettings],
-  );
   const tabs = useMemo(() => allTabs.filter(([id]) => isTabAllowed(id)), [allTabs, isTabAllowed]);
 
   useEffect(() => {
@@ -424,6 +408,7 @@ export function useLearningSpace() {
     if (pathId) query.set('pathId', pathId);
     if (subjectId) query.set('subjectId', subjectId);
     query.set('slot', slot);
+    if (slot === 'tests') query.set('assessmentKind', tab === 'mocks' ? 'mock' : 'normal');
     return `/assessments?${query.toString()}`;
   };
 
@@ -434,6 +419,7 @@ export function useLearningSpace() {
     pathId,
     subjectId,
     tab,
+    tabAllowed,
     selectedLevelId,
     topicId,
     contentTab,

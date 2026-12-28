@@ -108,6 +108,7 @@ export function PathWorkspaceModals() {
                 pkgForm={pkgForm}
                 setPkgForm={setPkgForm}
                 pending={pending}
+                error={error}
                 onClose={() => setIsPackageModalOpen(false)}
                 onSave={createPathPackage}
               />

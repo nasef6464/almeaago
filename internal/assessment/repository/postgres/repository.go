@@ -54,6 +54,7 @@ func (r *Repository) CanAuthor(ctx context.Context, userID, pathID, subjectID st
 }
 
 func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.Write) error {
+	subjectMock := assessment.IsSubjectScopedSpecializedMock(w.Version.Kind, w.Version.MockCategory, w.Version.SubjectID)
 	var ok bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM paths p WHERE p.id=$1::uuid AND p.status='active' AND (($2 = '' AND $3 = 'mock') OR EXISTS (SELECT 1 FROM subjects s WHERE s.path_id=p.id AND s.id=NULLIF($2,'')::uuid AND s.status='active')))`, w.Version.PathID, w.Version.SubjectID, string(w.Version.Kind)).Scan(&ok); err != nil {
 		return mapError(err)
@@ -78,7 +79,7 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 		if section.SubjectID == "" {
 			continue
 		}
-		if w.Version.Kind == assessment.KindNormal && section.SubjectID != w.Version.SubjectID {
+		if (w.Version.Kind == assessment.KindNormal || subjectMock) && section.SubjectID != w.Version.SubjectID {
 			return assessment.ErrConflict
 		}
 		subjectIDs = append(subjectIDs, section.SubjectID)
@@ -107,6 +108,16 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 			questionVersions[i] = int32(q.QuestionVersion)
 			sectionSubjectsByQuestion[i] = sectionSubjects[q.SectionID]
 		}
+		// Only material-bound specialized mocks require exact pinned taxonomy.
+		// Standalone path simulations retain the existing mixed/legacy question contract.
+		taxonomyJoin := ""
+		taxonomyPredicate := `AND (q.path_id=$7::uuid OR (q.path_id IS NULL AND EXISTS (SELECT 1 FROM subjects qs WHERE qs.id=q.subject_id AND qs.path_id=$7::uuid AND qs.status='active')) OR ($9='mock' AND q.path_id IS NULL AND q.subject_id IS NULL))
+				  AND CASE WHEN $9='normal' THEN q.subject_id=NULLIF($8,'')::uuid
+				      ELSE (q.subject_id IS NULL OR COALESCE(NULLIF(requested.section_subject,''),NULLIF($8,'')) IS NULL OR q.subject_id=COALESCE(NULLIF(requested.section_subject,''),NULLIF($8,''))::uuid) END`
+		if subjectMock {
+			taxonomyJoin = " LEFT JOIN question_version_taxonomy saved ON saved.question_id=q.id AND saved.question_version=requested.version "
+			taxonomyPredicate = `AND $9='mock' AND ((saved.question_id IS NOT NULL AND saved.path_id=$7::uuid AND saved.subject_id=NULLIF($8,'')::uuid) OR (saved.question_id IS NULL AND q.current_version=requested.version AND q.path_id=$7::uuid AND q.subject_id=NULLIF($8,'')::uuid))`
+		}
 		if err := tx.QueryRow(ctx, `
 			SELECT NOT EXISTS(
 				SELECT 1
@@ -115,11 +126,10 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 				  SELECT 1
 				  FROM questions q
 				  JOIN question_versions v ON v.question_id=q.id AND v.version=requested.version
+                  `+taxonomyJoin+`
 				  WHERE q.id=requested.question_id
 				    AND q.workflow_status<>'archived'
-				  AND (q.path_id=$7::uuid OR (q.path_id IS NULL AND EXISTS (SELECT 1 FROM subjects qs WHERE qs.id=q.subject_id AND qs.path_id=$7::uuid AND qs.status='active')) OR ($9='mock' AND q.path_id IS NULL AND q.subject_id IS NULL))
-				  AND CASE WHEN $9='normal' THEN q.subject_id=NULLIF($8,'')::uuid
-				      ELSE (q.subject_id IS NULL OR COALESCE(NULLIF(requested.section_subject,''),NULLIF($8,'')) IS NULL OR q.subject_id=COALESCE(NULLIF(requested.section_subject,''),NULLIF($8,''))::uuid) END
+				  `+taxonomyPredicate+`
 				  AND (
 					CASE $4
 					  WHEN 'school' THEN (
@@ -460,6 +470,10 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	if q.Kind != "" {
 		add("v.assessment_kind=$%d", string(q.Kind))
 	}
+	if q.MockCategory != "" {
+		parts = append(parts, "v.assessment_kind='mock'")
+		add("v.mock_category=$%d", q.MockCategory)
+	}
 	if q.NormalMode != "" {
 		parts = append(parts, "v.assessment_kind='normal'")
 		add("v.normal_mode=$%d", string(q.NormalMode))
@@ -524,7 +538,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 		add("a.owner_school_id=$%d::uuid", q.OwnerSchoolID)
 	}
 	subjectPlacement := "NULL::jsonb"
-	if q.NormalMode != "" && q.PathID != "" && q.SubjectID != "" {
+	if (q.NormalMode != "" || q.Kind == assessment.KindMock || q.MockCategory != "") && q.PathID != "" && q.SubjectID != "" {
 		subjectPlacement = `(
 			SELECT jsonb_build_object(
 				'id', p.id, 'accessType', p.access_type, 'baseAccessType', v.access_type,
@@ -536,6 +550,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 			  AND v.version = a.published_version AND v.access_type IN ('free','paid')
 			  AND p.assessment_id = a.id AND p.assessment_version = v.version
 			  AND p.slot = CASE v.normal_mode WHEN 'practice' THEN 'training' ELSE 'tests' END
+              AND (v.assessment_kind='normal' OR (v.assessment_kind='mock' AND v.mock_category='specialized' AND v.subject_id IS NOT NULL))
 			  AND p.path_id = v.path_id AND p.subject_id = v.subject_id
 			  AND p.course_id IS NULL AND p.lesson_id IS NULL AND p.topic_id IS NULL
 		)`
@@ -551,7 +566,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 		schoolContext = "COALESCE(a.school_draft_school_id::text,'')"
 	}
 	args = append(args, q.Limit+1, (q.Page-1)*q.Limit)
-	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.assessment_code,v.title,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,COALESCE(v.normal_mode,''),a.workflow_status,a.owner_type,a.revision,a.current_version,a.is_published,`+cardFields+`,a.updated_at,a.is_visible,`+placementCount+`,`+subjectPlacement+`,`+schoolContext+`,v.access_type FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE `+strings.Join(parts, " AND ")+` ORDER BY a.updated_at DESC,a.id DESC LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
+	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.assessment_code,v.title,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,COALESCE(v.normal_mode,''),COALESCE(v.mock_category,''),a.workflow_status,a.owner_type,a.revision,a.current_version,a.is_published,`+cardFields+`,a.updated_at,a.is_visible,`+placementCount+`,`+subjectPlacement+`,`+schoolContext+`,v.access_type FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE `+strings.Join(parts, " AND ")+` ORDER BY a.updated_at DESC,a.id DESC LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
 	if err != nil {
 		return assessment.Page{}, mapError(err)
 	}
@@ -559,7 +574,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	items := make([]assessment.Summary, 0, q.Limit+1)
 	for rows.Next() {
 		var x assessment.Summary
-		if err = rows.Scan(&x.ID, &x.Code, &x.Title, &x.PathID, &x.SubjectID, &x.Kind, &x.NormalMode, &x.WorkflowStatus, &x.OwnerType, &x.Revision, &x.CurrentVersion, &x.IsPublished, &x.QuestionCount, &x.TimeLimitSeconds, &x.TargetClassNames, &x.UpdatedAt, &x.IsVisible, &x.PlacementCount, &x.SubjectPlacement, &x.SchoolDraftSchoolID, &x.AccessType); err != nil {
+		if err = rows.Scan(&x.ID, &x.Code, &x.Title, &x.PathID, &x.SubjectID, &x.Kind, &x.NormalMode, &x.MockCategory, &x.WorkflowStatus, &x.OwnerType, &x.Revision, &x.CurrentVersion, &x.IsPublished, &x.QuestionCount, &x.TimeLimitSeconds, &x.TargetClassNames, &x.UpdatedAt, &x.IsVisible, &x.PlacementCount, &x.SubjectPlacement, &x.SchoolDraftSchoolID, &x.AccessType); err != nil {
 			return assessment.Page{}, err
 		}
 		items = append(items, x)

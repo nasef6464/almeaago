@@ -26,6 +26,7 @@ func ValidPlacementAccessType(v PlacementAccessType) bool {
 type AccessContext struct {
 	AssessmentID    string
 	AssessmentKind  Kind
+	MockCategory    string
 	BaseAccess      AccessType
 	PlacementID     string
 	PlacementSlot   PlacementSlot

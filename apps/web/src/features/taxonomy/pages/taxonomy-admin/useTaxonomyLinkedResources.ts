@@ -2,19 +2,15 @@ import { useCallback, useLayoutEffect, useReducer, useRef, type SetStateAction }
 
 import { assessmentClient } from '../../../assessment/api/assessment-client';
 import { commerceClient } from '../../../commerce/api/commerce-client';
-import type { CommerceContentType, CommerceProduct } from '../../../commerce/api/commerce-types';
+import type { CommerceProduct, CommerceProductWrite } from '../../../commerce/api/commerce-types';
 import { contentClient } from '../../../content/api/content-client';
 import type { AdminTaxonomyPath, AdminTaxonomySubject } from '../../api/taxonomy-admin-client';
 import { resolveSetStateAction } from './taxonomyStateUtils';
+import type { TaxonomyPackageForm } from '../../taxonomyModalForms';
+import { buildPathPackageItems, pathPackageFormFromProduct } from '../../pathPackageScope';
 import type { TaxonomyRunFn } from './taxonomyStatusActionExecutor';
 
-export interface PackageFormState {
-  code: string;
-  name: string;
-  priceMinor: number;
-  subjectId: string;
-  contentTypes: CommerceContentType[];
-}
+export type PackageFormState = TaxonomyPackageForm;
 
 export interface MockFormState {
   title: string;
@@ -42,7 +38,7 @@ interface LinkedResourcesState {
 
 const initialState: LinkedResourcesState = {
   isPackageModalOpen: false,
-  pkgForm: { code: '', name: '', priceMinor: 9900, subjectId: '', contentTypes: ['all'] },
+  pkgForm: { mode:'create', code: '', name: '', priceMinor: 9900, description:'', validityDays:null, isVisible:true, scopes:[{id:'initial',subjectId:'',contentTypes:['all']}] },
   mockExamSearch: '',
   isMockModalOpen: false,
   mockForm: { title: '', code: '', durationMinutes: 120, passingScore: 60 },
@@ -107,45 +103,40 @@ export function useTaxonomyLinkedResources({
   const createPathPackage = async () => {
     const { pkgForm } = state;
     if (!selectedPath || !pkgForm.code.trim() || !pkgForm.name.trim()) return setError('أدخل كود واسم الباقة.');
-    if (pkgForm.contentTypes.length === 0) return setError('اختر نوع محتوى واحدًا على الأقل.');
     if (!Number.isSafeInteger(pkgForm.priceMinor) || pkgForm.priceMinor<=0) return setError('أدخل سعرًا صحيحًا موجبًا بالهللة.');
-    if(pkgForm.subjectId&&!subjects.some(subject=>subject.id===pkgForm.subjectId&&subject.pathId===selectedPath.id&&subject.status==='active'))return setError('اختر مادة نشطة داخل المسار الحالي.');
+    if(pkgForm.validityDays!==null&&(!Number.isSafeInteger(pkgForm.validityDays)||pkgForm.validityDays<1||pkgForm.validityDays>3650))return setError('أدخل مدة صلاحية صحيحة بين يوم و3650 يومًا.');
+    let items;
+    try { items=buildPathPackageItems(selectedPath.id,subjects,pkgForm.scopes); }
+    catch (cause) { return setError(cause instanceof Error ? cause.message : 'نطاق الباقة غير صالح.'); }
     const generation=scopeRef.current.generation;
+    const editing=pkgForm.mode==='edit';
     const saved = await run(
-      'create-package',
-      (csrf) => {
+      editing?'edit-package':'create-package',
+      async (csrf) => {
         if(scopeRef.current.generation!==generation)throw new Error('تغير نطاق المسار؛ أعد فتح النموذج.');
-        return commerce
-          .createProduct(
-            {
-              code: pkgForm.code.trim().toUpperCase(),
-              productType: 'package',
-              name: pkgForm.name.trim(),
-              description: `باقة خاصة بمسار ${selectedPath.name}`,
-              status: 'active',
-              accessMode: 'paid',
-              priceMinor: pkgForm.priceMinor,
-              currency: 'SAR',
-              courseId: '',
-              isVisible: true,
-              package: {
-                packageKind: 'bundle',
-                seatCapacity: null,
-                validityDays: null,
-                items: pkgForm.contentTypes.map((contentType) => ({
-                  scopeType: pkgForm.subjectId ? 'subject' : 'path',
-                  courseId: '',
-                  pathId: pkgForm.subjectId ? '' : selectedPath.id,
-                  subjectId: pkgForm.subjectId,
-                  contentType: contentType === 'all' ? '' : contentType,
-                })),
-              },
-            },
-            csrf,
-          )
-          .then(() => undefined);
+        const write: CommerceProductWrite = {
+          code:pkgForm.code.trim().toUpperCase(),productType:'package',name:pkgForm.name.trim(),
+          description:editing?pkgForm.description.trim():pkgForm.description.trim()||`باقة خاصة بمسار ${selectedPath.name}`,
+          status:'active',accessMode:'paid',priceMinor:pkgForm.priceMinor,currency:'SAR',courseId:'',
+          isVisible:pkgForm.isVisible,
+          package:{packageKind:'bundle',seatCapacity:null,validityDays:pkgForm.validityDays,items},
+        };
+        if(editing){
+          if(!pkgForm.expected)throw new Error('تعذر تحديد إصدار الباقة.');
+          const {product}=await commerce.product(pkgForm.expected.id);
+          if(scopeRef.current.generation!==generation)throw new Error('تغير نطاق المسار؛ أعد فتح النموذج.');
+          if(product.revision!==pkgForm.expected.revision||!pathPackageFormFromProduct(product,selectedPath.id,subjects,'edit'))throw new Error('تغيرت الباقة؛ حدّث القائمة ثم افتحها من جديد.');
+          await commerce.updateProduct(product,{...write,status:product.status},csrf);
+        }else{
+          if(pkgForm.mode==='copy'){
+            if(!pkgForm.copySource)throw new Error('تعذر تحديد أصل الباقة للنسخة الجديدة.');
+            write.copiedFromProductId=pkgForm.copySource.id;
+            write.copiedFromProductRevision=pkgForm.copySource.revision;
+          }
+          await commerce.createProduct(write,csrf);
+        }
       },
-      'تم إنشاء باقة المسار بنجاح.',
+      editing?'تم حفظ تعديلات الباقة بنجاح.':pkgForm.mode==='copy'?'تم إنشاء نسخة مستقلة من الباقة.':'تم إنشاء باقة المسار بنجاح.',
     );
     if (saved && scopeRef.current.generation===generation) setIsPackageModalOpen(false);
   };

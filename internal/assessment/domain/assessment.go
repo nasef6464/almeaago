@@ -169,6 +169,7 @@ type Write struct {
 }
 
 type ListQuery struct {
+	MockCategory       string
 	Kind               Kind
 	Page               int
 	Limit              int
@@ -183,6 +184,7 @@ type ListQuery struct {
 }
 
 type Summary struct {
+	MockCategory        string         `json:"mockCategory,omitempty"`
 	AccessType          AccessType     `json:"accessType"`
 	SchoolDraftSchoolID string         `json:"schoolDraftSchoolId,omitempty"`
 	ID                  string         `json:"id"`
@@ -226,4 +228,10 @@ type Page struct {
 	Limit     int       `json:"limit"`
 	HasMore   bool      `json:"hasMore"`
 	OwnedByMe bool      `json:"ownedByMe,omitempty"`
+}
+
+// IsSubjectScopedSpecializedMock distinguishes material-bound mocks from
+// full-path simulations. It does not grant access or select a placement.
+func IsSubjectScopedSpecializedMock(kind Kind, category, subjectID string) bool {
+	return kind == KindMock && category == "specialized" && subjectID != ""
 }

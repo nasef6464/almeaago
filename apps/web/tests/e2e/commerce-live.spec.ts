@@ -487,10 +487,29 @@ test('admin path inventory exact scope and canonical creation journeys', async (
   await page.getByRole('button',{name:'إنشاء وتفعيل الباقة'}).click();
   await expect(page.getByText('أدخل سعرًا صحيحًا موجبًا بالهللة.')).toBeVisible();expect(posts).toBe(0);
   await page.getByLabel('السعر بالهللة').fill('1299');
+  const scopeRows=page.getByTestId('package-scope-row');
+  await scopeRows.nth(0).getByRole('combobox').selectOption(subject);
+  await scopeRows.nth(0).getByLabel('التأسيس',{exact:true}).check();
+  await scopeRows.nth(0).getByLabel('المكتبة',{exact:true}).check();
+  await page.getByRole('button',{name:'إضافة نطاق آخر',exact:true}).click();
+  await scopeRows.nth(1).getByRole('combobox').selectOption({label:'مادة شقيقة تجريبية'});
+  const sibling=await scopeRows.nth(1).getByRole('combobox').inputValue();
+  await scopeRows.nth(1).getByLabel('جميع المحتويات',{exact:true}).check();
+  await page.getByRole('button',{name:'إضافة نطاق آخر',exact:true}).click();
+  await scopeRows.nth(2).getByLabel('المحاكيات',{exact:true}).check();
+  await expect(scopeRows.nth(2).getByRole('combobox').locator('option').filter({hasText:'مادة خارج المسار'})).toHaveCount(0);
   const create=page.waitForResponse(r=>r.url().endsWith('/api/v1/commerce/products')&&r.request().method()==='POST');
   await page.getByRole('button',{name:'إنشاء وتفعيل الباقة'}).click();
   const response=await create;expect(response.status()).toBe(201);
   const created=(await response.json()).product;expect(created.priceMinor).toBe(1299);
+  expect(created.package.items).toEqual(expect.arrayContaining([
+    expect.objectContaining({scopeType:'subject',subjectId:subject,contentType:'foundation'}),
+    expect.objectContaining({scopeType:'subject',subjectId:subject,contentType:'library'}),
+    expect.objectContaining({scopeType:'subject',subjectId:sibling,contentType:''}),
+    expect.objectContaining({scopeType:'path',pathId:path,contentType:'mock_exams'})
+  ]));
+  expect(created.package.items).toHaveLength(4);
+  console.log('ACTUAL_PACKAGE_COMPOSER_MULTI_SCOPE');
   await page.goto(pathUrl('subjects','library'));
   await expect(page.getByText('ملف A 1',{exact:true})).toBeVisible();
   await expect(page.getByText('ملف A 101',{exact:true})).toBeVisible();
@@ -549,6 +568,41 @@ test('admin path inventory exact scope and canonical creation journeys', async (
     const downloadAllowed=await learner.request.get(download,{maxRedirects:0});
     expect(downloadAllowed.status()).toBe(302);expect(downloadAllowed.headers().location).toBe('https://example.invalid/library');
     console.log('ACTUAL_SUBJECT_PACKAGE_ENTITLEMENT_FOUNDATION_LIBRARY');
+    // The same administrator may alter future pricing, but cannot take away an
+    // already-granted section. A new hidden offer can be prepared separately.
+    await page.goto(pathUrl('packages'));
+    const packageCard=page.getByTestId('path-package-admin-card').filter({hasText:created.name});
+    await packageCard.getByRole('button',{name:'تعديل الباقة',exact:true}).click();
+    const edit=page.getByRole('dialog',{name:/تعديل باقة/});
+    await edit.getByLabel('السعر بالهللة').fill('1599');
+    const editResponse=page.waitForResponse(r=>r.url().endsWith('/api/v1/commerce/products/'+created.id)&&r.request().method()==='PUT');
+    await edit.getByRole('button',{name:'حفظ تعديلات الباقة',exact:true}).click();
+    expect((await editResponse).status()).toBe(200);
+    await expect(edit).toHaveCount(0);
+    await expect(packageCard).toContainText('15.99 SAR');
+    expect((await learner.request.get(lessonURL)).status()).toBe(200);
+    await packageCard.getByRole('button',{name:'تعديل الباقة',exact:true}).click();
+    // Find the exact original subject rule, not the whole sibling or path rule.
+    const exactRow=edit.getByTestId('package-scope-row').filter({has:page.locator('select').filter({has:page.locator('option:checked[value="'+subject+'"]')})});
+    await expect(exactRow).toHaveCount(1);
+    await exactRow.getByLabel('التأسيس',{exact:true}).uncheck();
+    const deny=page.waitForResponse(r=>r.url().endsWith('/api/v1/commerce/products/'+created.id)&&r.request().method()==='PUT');
+    await edit.getByRole('button',{name:'حفظ تعديلات الباقة',exact:true}).click();
+    expect((await deny).status()).toBe(409);
+    await expect(edit.getByRole('alert')).toContainText('حقوق المشتركين');
+    expect((await learner.request.get(lessonURL)).status()).toBe(200);
+    await edit.getByRole('button',{name:'إلغاء',exact:true}).click();
+    await packageCard.getByRole('button',{name:'إنشاء نسخة جديدة',exact:true}).click();
+    const copy=page.getByRole('dialog',{name:/إنشاء نسخة جديدة/});
+    await expect(copy.getByLabel('إظهار الباقة للبيع بعد الإنشاء')).not.toBeChecked();
+    const newVersion=page.waitForResponse(r=>r.url().endsWith('/api/v1/commerce/products')&&r.request().method()==='POST');
+    await copy.getByRole('button',{name:'إنشاء باقة مخفية',exact:true}).click();
+    const copied=await newVersion;expect(copied.status()).toBe(201);
+    const newProduct=(await copied.json()).product;
+    expect(newProduct.id).not.toBe(created.id);expect(newProduct.isVisible).toBe(false);
+    expect(newProduct.package.items).toEqual(expect.arrayContaining(created.package.items));
+    expect((await learner.request.get(lessonURL)).status()).toBe(200);
+    console.log('ACTUAL_PACKAGE_EDIT_PROTECTED_AND_COPY_HIDDEN');
   } finally {await context.close();}
   await page.goto('/admin-dashboard/taxonomy');
   await page.getByRole('button',{name:'إضافة مسار جديد',exact:true}).click();

@@ -102,6 +102,12 @@ INSERT INTO assessment_results VALUES
 `); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(ctx, `ALTER TABLE assessment_versions ADD COLUMN mock_category text`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `ALTER TABLE assessments ADD COLUMN school_draft_school_id uuid`); err != nil {
+		t.Fatal(err)
+	}
 	repo := New(db, zeroScoreAudit{})
 
 	t.Run("parent snapshots filter student_id uuid[]", func(t *testing.T) {

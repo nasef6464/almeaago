@@ -199,6 +199,9 @@ func (s *AttemptService) startDirect(ctx context.Context, a identity.User, asses
 }
 
 func (s *AttemptService) canAccessDirectAssessment(ctx context.Context, studentID string, scope assessment.AccessContext) (bool, string, error) {
+	if assessment.IsSubjectScopedSpecializedMock(scope.AssessmentKind, scope.MockCategory, scope.SubjectID) {
+		return false, "unavailable", nil
+	}
 	hasPlacements, scopes, err := s.repo.DirectPlacementAccessContexts(ctx, scope.AssessmentID)
 	if err != nil {
 		return false, "", err

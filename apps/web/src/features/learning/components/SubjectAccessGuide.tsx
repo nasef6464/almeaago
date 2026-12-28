@@ -6,7 +6,7 @@ import { assessmentPlacementClient, type SubjectAccessGuide as GuideData } from 
 import { useAuth } from '../../auth/state/AuthProvider';
 import { subjectPackagesURL } from '../../commerce/navigation/subjectPackages';
 
-const labels: Record<string, string> = { foundation: 'التأسيس', banks: 'التدريب', tests: 'الاختبارات', library: 'المكتبة', courses: 'الدورات' };
+const labels: Record<string, string> = { foundation: 'التأسيس', banks: 'التدريب', tests: 'الاختبارات', mocks: 'المحاكيات', library: 'المكتبة', courses: 'الدورات' };
 type State = { scope: string; guide: GuideData | null; error: string };
 
 export function SubjectAccessGuide({ pathId, subjectId, visibleTypes }: { pathId: string; subjectId: string; visibleTypes?: string[] }) {
@@ -23,7 +23,7 @@ export function SubjectAccessGuide({ pathId, subjectId, visibleTypes }: { pathId
     setState(null);
     assessmentPlacementClient.subjectAccessGuide(pathId, subjectId, controller.signal).then(guide => {
       if (controller.signal.aborted) return;
-      if (!guide || guide.pathId !== pathId || guide.subjectId !== subjectId || !Array.isArray(guide.categories) || !Array.isArray(guide.unavailable) || typeof guide.complete !== 'boolean' || guide.complete !== (guide.unavailable.length === 0) || guide.unavailable.some(type => typeof type !== 'string') || guide.categories.some(row => !row || !['foundation', 'banks', 'tests', 'library', 'courses'].includes(row.type) || ['hasContent', 'hasFree', 'hasOpen', 'hasLocked', 'hasRestricted'].some(key => typeof row[key as keyof typeof row] !== 'boolean'))) throw new Error('invalid guide');
+      if (!guide || guide.pathId !== pathId || guide.subjectId !== subjectId || !Array.isArray(guide.categories) || !Array.isArray(guide.unavailable) || typeof guide.complete !== 'boolean' || guide.complete !== (guide.unavailable.length === 0) || guide.unavailable.some(type => typeof type !== 'string') || guide.categories.some(row => !row || !['foundation', 'banks', 'tests', 'mocks', 'library', 'courses'].includes(row.type) || ['hasContent', 'hasFree', 'hasOpen', 'hasLocked', 'hasRestricted'].some(key => typeof row[key as keyof typeof row] !== 'boolean'))) throw new Error('invalid guide');
       setState({ scope, guide, error: '' });
     }).catch(() => { if (!controller.signal.aborted) setState({ scope, guide: null, error: 'تعذر التحقق من حالة الوصول للمادة.' }); });
     return () => controller.abort();
@@ -31,11 +31,11 @@ export function SubjectAccessGuide({ pathId, subjectId, visibleTypes }: { pathId
 
   if (!current) return <div role="status" className="mb-6 rounded-2xl border border-slate-100 bg-white p-4 text-xs font-bold text-slate-500">جاري التحقق من حالة الوصول للمادة...</div>;
   if (current.error || !current.guide) return <div role="alert" className="mb-6 rounded-2xl border border-rose-100 bg-rose-50 p-4 text-xs font-bold text-rose-700">{current.error} <button type="button" onClick={() => setRetry(value => value + 1)} className="underline">إعادة المحاولة</button></div>;
-  const order = ['courses', 'foundation', 'banks', 'tests', 'library'];
+  const order = ['courses', 'foundation', 'banks', 'tests', 'mocks', 'library'];
   const rows = current.guide.categories.filter(row => row.hasContent && (!visibleTypes||visibleTypes.includes(row.type)) && !current.guide!.unavailable.includes(row.type)).sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
   const locked = rows.filter(row => row.hasLocked);
   const returnTo = location.pathname + location.search + location.hash;
-  const packagesURL = locked.length === 1 && locked[0].type !== 'courses' ? subjectPackagesURL(pathId, subjectId, locked[0].type, returnTo) : `/category/${encodeURIComponent(pathId)}?${new URLSearchParams({ tab: 'packages', returnTo })}`;
+  const packagesURL = locked.length === 1 && locked[0].type !== 'courses' ? subjectPackagesURL(pathId, subjectId, locked[0].type === 'mocks' ? 'mock_exams' : locked[0].type, returnTo) : `/category/${encodeURIComponent(pathId)}?${new URLSearchParams({ tab: 'packages', returnTo })}`;
   const unavailable = current.guide.unavailable.filter(type=>!visibleTypes||visibleTypes.includes(type)).map(type => labels[type] || type).join('، ');
 
   return <section aria-label="حالة الوصول لهذه المادة" className="mb-6 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-5">

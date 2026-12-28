@@ -47,12 +47,22 @@ export type TaxonomySkillForm = {
   sortOrder: number;
 };
 
+export type TaxonomyPackageScope = {
+  id: string;
+  subjectId: string;
+  contentTypes: CommerceContentType[];
+};
 export type TaxonomyPackageForm = {
+  mode: 'create' | 'edit' | 'copy';
+  expected?: {id:string;revision:number};
+  copySource?: {id:string;revision:number};
   code: string;
   name: string;
   priceMinor: number;
-  subjectId: string;
-  contentTypes: CommerceContentType[];
+  description: string;
+  validityDays: number | null;
+  isVisible: boolean;
+  scopes: TaxonomyPackageScope[];
 };
 
 export type TaxonomyMockForm = {

@@ -21,6 +21,7 @@ export interface SubjectDisplaySettings {
   showBanks?: boolean;
   lockBanksForNonSubscribers?: boolean;
   showTests?: boolean;
+  showSubjectMocks?: boolean;
   lockTestsForNonSubscribers?: boolean;
   showLibrary?: boolean;
   lockLibraryForNonSubscribers?: boolean;

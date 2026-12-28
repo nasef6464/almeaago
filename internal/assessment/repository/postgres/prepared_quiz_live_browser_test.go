@@ -639,7 +639,7 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	}
 	router.Mount("/api/v1/questions", questionhttp.New(questionService, auth))
 	router.Mount("/api/v1/public-assessments", assessmenthttp.NewPublicSessions(sessions))
-	if os.Getenv("PREPARED_FULL_MOCK_PROFILE") == "1" || os.Getenv("PREPARED_BANK_FILTERS") == "1" || os.Getenv("PREPARED_FOUNDATION_BANK_FILTERS") == "1" {
+	if os.Getenv("PREPARED_FULL_MOCK_PROFILE") == "1" || os.Getenv("PREPARED_BANK_FILTERS") == "1" || os.Getenv("PREPARED_FOUNDATION_BANK_FILTERS") == "1" || os.Getenv("PREPARED_SUBJECT_MOCKS") == "1" {
 		router.Handle("/api/v1/public/mock-exams", assessmentcatalog.NewHandler(assessmentcatalog.NewService(assessmentcatalog.NewPostgres(db))))
 	}
 	router.Mount("/api/v1/taxonomy", taxonomyhttp.New(taxonomyapp.NewService(taxonomypg.New(db)), auth))
@@ -651,10 +651,23 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 		router.Mount("/api/v1/content", contenthttp.NewManagement(contentService, auth, contentapp.NewFontService(contentRepo)))
 	}
 	placementService := assessmentapp.NewPlacementService(repo, defs, contentRepo).WithCoursePlacementAuthority(contentService)
-	if os.Getenv("PREPARED_MODE_GUARD") == "1" || os.Getenv("PREPARED_FOUNDATION_BANK_FILTERS") == "1" {
+	if os.Getenv("PREPARED_MODE_GUARD") == "1" || os.Getenv("PREPARED_FOUNDATION_BANK_FILTERS") == "1" || os.Getenv("PREPARED_SUBJECT_MOCKS") == "1" {
 		commerceRepo := commercepg.New(db, operationspg.NewAuditWriter())
 		commerceService := commerceapp.NewService(commerceRepo, contentRepo, taxonomypg.New(db), nil)
 		placementService = assessmentapp.NewPlacementServiceWithCommerce(repo, defs, contentRepo, commerceService).WithCoursePlacementAuthority(contentService)
+		if os.Getenv("PREPARED_SUBJECT_MOCKS") == "1" {
+			var otherID string
+			if e := db.QueryRow(ctx, "SELECT id::text FROM users WHERE email='prepared-other@example.invalid'").Scan(&otherID); e != nil {
+				t.Fatal(e)
+			}
+			product, e := commerceService.CreateProduct(ctx, adminUser, commerce.ProductWrite{Code: "LIVE-MATERIAL-MOCK-PACKAGE", ProductType: commerce.ProductPackage, Name: "باقة محاكي مادة تجريبية", Status: commerce.ProductActive, AccessMode: commerce.AccessPaid, PriceMinor: 1000, Currency: "SAR", IsVisible: true, Package: &commerce.PackageWrite{PackageKind: commerce.PackageBundle, Items: []commerce.PackageItem{{ScopeType: commerce.ScopeSubject, SubjectID: "00000000-0000-4000-8000-000000000004", ContentType: commerce.ContentMockExams}}}})
+			if e != nil {
+				t.Fatal(e)
+			}
+			if _, e = commerceService.GrantManual(ctx, adminUser, commerce.EntitlementGrant{SubjectType: commerce.SubjectUser, UserID: otherID, ProductID: product.ID, IdempotencyKey: "material-mock-isolated-grant"}); e != nil {
+				t.Fatal(e)
+			}
+		}
 		if os.Getenv("PREPARED_FOUNDATION_BANK_FILTERS") == "1" {
 			var otherID string
 			if e := db.QueryRow(ctx, "SELECT id::text FROM users WHERE email='prepared-other@example.invalid'").Scan(&otherID); e != nil {

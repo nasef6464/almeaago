@@ -37,6 +37,9 @@ INSERT INTO paths VALUES ('00000000-0000-0000-0000-000000000001',NULL,'active','
 INSERT INTO subjects VALUES ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','active','{}',NULL);
 INSERT INTO assessments VALUES ('00000000-0000-0000-0000-000000000003',2,'approved',true,true);
 INSERT INTO assessment_versions VALUES ('00000000-0000-0000-0000-000000000003',1,'normal','free','practice'),('00000000-0000-0000-0000-000000000003',2,'normal','free','exam');
+ALTER TABLE assessment_versions ADD COLUMN mock_category text, ADD COLUMN path_id uuid, ADD COLUMN subject_id uuid;
+ALTER TABLE assessments ADD COLUMN owner_type text DEFAULT 'platform', ADD COLUMN school_draft_school_id uuid;
+
 INSERT INTO assessment_learning_placements VALUES
  ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000003',1,'training','free','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',NULL,true,1),
  ('00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000003',2,'tests','package','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',NULL,true,2),
@@ -80,4 +83,43 @@ INSERT INTO assessment_learning_placements VALUES
 	if err != nil || has || len(scopes) != 0 {
 		t.Fatalf("standalone assessment: has=%v scopes=%+v err=%v", has, scopes, err)
 	}
+	// Specialized material mocks require a visible current placement; an
+	// assessment's nominal free base never exposes an unplaced mock by ID.
+	if _, err = db.Exec(ctx, `UPDATE paths SET presentation='{}'; UPDATE assessment_versions SET assessment_kind='mock',normal_mode='',mock_category='specialized',path_id='00000000-0000-0000-0000-000000000001',subject_id='00000000-0000-0000-0000-000000000002' WHERE version=2;`); err != nil {
+		t.Fatal(err)
+	}
+	has, scopes, err = repo.DirectPlacementAccessContexts(ctx, id)
+	if err != nil || !has || len(scopes) != 0 {
+		t.Fatalf("unplaced subject mock may fall back to free base: has=%v scopes=%+v err=%v", has, scopes, err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO assessment_learning_placements VALUES ('00000000-0000-0000-0000-000000000016','00000000-0000-0000-0000-000000000003',2,'tests','inherit','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',NULL,true,1)`); err != nil {
+		t.Fatal(err)
+	}
+	has, scopes, err = repo.DirectPlacementAccessContexts(ctx, id)
+	if err != nil || !has || len(scopes) != 1 || scopes[0].PlacementAccess != "package" {
+		t.Fatalf("subject mock exact inherited lock: has=%v scopes=%+v err=%v", has, scopes, err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE assessment_learning_placements SET is_visible=false`); err != nil {
+		t.Fatal(err)
+	}
+	has, scopes, err = repo.DirectPlacementAccessContexts(ctx, id)
+	if err != nil || !has || len(scopes) != 0 {
+		t.Fatalf("hidden subject mock granted access: has=%v scopes=%+v err=%v", has, scopes, err)
+	}
+
+	if _, err = db.Exec(ctx, `UPDATE assessment_learning_placements SET is_visible=true,access_type='free'; UPDATE assessments SET owner_type='school'`); err != nil {
+		t.Fatal(err)
+	}
+	has, scopes, err = repo.DirectPlacementAccessContexts(ctx, id)
+	if err != nil || !has || len(scopes) != 0 {
+		t.Fatalf("school specialized mock escaped its tenant: has=%v scopes=%+v err=%v", has, scopes, err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE assessments SET owner_type='platform',school_draft_school_id='00000000-0000-0000-0000-000000000020'`); err != nil {
+		t.Fatal(err)
+	}
+	has, scopes, err = repo.DirectPlacementAccessContexts(ctx, id)
+	if err != nil || !has || len(scopes) != 0 {
+		t.Fatalf("school draft specialized mock escaped its tenant: has=%v scopes=%+v err=%v", has, scopes, err)
+	}
+
 }
