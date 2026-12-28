@@ -2,7 +2,9 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -23,49 +25,69 @@ func (s *Service) StudentChat(
 	}
 
 	started := time.Now()
-	if s.providers != nil {
-		prompt := fmt.Sprintf("أنت المعلم الذكي لمنصة المئة. أجب باللغة العربية بأسلوب تربوي مشجع وبخطوات واضحة.\nسؤال الطالب: %s", msg)
-		providerResp, err := s.callProviderChain(ctx, prompt)
-		if err == nil && strings.TrimSpace(providerResp.Text) != "" {
-			_ = s.repo.InsertInteraction(ctx, ai.Interaction{
-				UserID:         studentID,
-				Audience:       "student",
-				Endpoint:       "/ai/chat",
-				Capability:     "tutor_chat",
-				Provider:       providerResp.Provider,
-				Model:          providerResp.Model,
-				Status:         ai.InteractionSuccess,
-				LatencyMS:      int(time.Since(started).Milliseconds()),
-				InputTokens:    providerResp.Usage.InputTokens,
-				OutputTokens:   providerResp.Usage.OutputTokens,
-				TotalTokens:    providerResp.Usage.TotalTokens,
-				ResponseLength: len([]rune(providerResp.Text)),
-			})
-			return ai.StudentChatResult{
-				Text:         providerResp.Text,
-				Reply:        providerResp.Text,
-				Suggestions:  defaultChatSuggestions(msg),
-				Personalized: studentID != "",
-				Provider:     providerResp.Provider,
-				Model:        providerResp.Model,
-				UsedFallback: false,
-			}, nil
-		}
+	if s.providers == nil {
+		return s.offlineChat(ctx, studentID, msg, "provider_unavailable"), nil
 	}
-
-	fallback := buildPersonalizedTutorFallback(msg, studentID != "")
-	_ = s.repo.InsertInteraction(ctx, ai.Interaction{
-		UserID:         studentID,
-		Audience:       "student",
-		Endpoint:       "/ai/chat",
-		Capability:     "tutor_chat",
-		Provider:       ai.ProviderNone,
-		Model:          "trusted-fallback",
-		Status:         ai.InteractionFallback,
-		UsedFallback:   true,
-		ResponseLength: len([]rune(fallback.Text)),
+	store, ok := s.repo.(chatBudgetStore)
+	if !ok {
+		return s.offlineChat(ctx, studentID, msg, "budget_unavailable"), nil
+	}
+	reserveCtx, reserveCancel := context.WithTimeout(ctx, 2*time.Second)
+	id, err := store.ReserveChatBudget(reserveCtx, ai.ChatBudgetReservation{
+		UserID: studentID, GlobalLimit: s.cfg.GlobalDailyLimit, UserLimit: s.cfg.UserDailyLimit,
+		RetentionUntil: s.now().UTC().Add(s.cfg.InteractionTTL),
 	})
-	return fallback, nil
+	reserveCancel()
+	if err != nil || id == "" {
+		category := "budget_unavailable"
+		if errors.Is(err, ai.ErrChatBudget) {
+			category = "daily_budget_limited"
+		}
+		return s.offlineChat(ctx, studentID, msg, category), nil
+	}
+	// A failure before entering any provider client is known not-dispatched.
+	// Once a client is entered, retain the debit even on timeout or cancellation.
+	dispatched := false
+	prompt := fmt.Sprintf("أنت المعلم الذكي لمنصة المئة. أجب باللغة العربية بأسلوب تربوي مشجع وبخطوات واضحة.\nسؤال الطالب: %s", msg)
+	providerResp, providerErr := s.callProviderChain(ctx, prompt, func() { dispatched = true })
+	out := buildPersonalizedTutorFallback(msg, studentID != "")
+	finish := ai.ChatBudgetFinish{InteractionID: id, Dispatched: dispatched, Provider: ai.ProviderNone,
+		Model: "trusted-fallback", Status: ai.InteractionFallback}
+	if providerErr == nil && strings.TrimSpace(providerResp.Text) != "" {
+		out = ai.StudentChatResult{Text: providerResp.Text, Reply: providerResp.Text, Suggestions: defaultChatSuggestions(msg),
+			Personalized: studentID != "", Provider: providerResp.Provider, Model: providerResp.Model}
+		finish.Provider, finish.Model, finish.Status, finish.Usage = providerResp.Provider, providerResp.Model, ai.InteractionSuccess, providerResp.Usage
+	}
+	finish.LatencyMS, finish.ResponseLength = int(time.Since(started).Milliseconds()), len([]rune(out.Text))
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	// If finalization cannot commit, the pending debit still bounds later spend.
+	if err := store.FinishChatBudget(finishCtx, finish); err != nil {
+		slog.WarnContext(finishCtx, "AI chat accounting finalization failed; reserved budget retained")
+	}
+	cancel()
+	return out, nil
+}
+
+type chatBudgetStore interface {
+	ReserveChatBudget(context.Context, ai.ChatBudgetReservation) (string, error)
+	FinishChatBudget(context.Context, ai.ChatBudgetFinish) error
+}
+
+func (s *Service) offlineChat(ctx context.Context, studentID, msg, category string) ai.StudentChatResult {
+	out := buildPersonalizedTutorFallback(msg, studentID != "")
+	audience := "student"
+	if studentID == "" {
+		audience = "guest"
+	}
+	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	_ = s.repo.InsertInteraction(auditCtx, ai.Interaction{
+		UserID: studentID, Audience: audience, Endpoint: "/ai/chat", Capability: "tutor_chat",
+		Provider: ai.ProviderNone, Model: "trusted-fallback", Status: ai.InteractionFallback,
+		UsedFallback: true, ResponseLength: len([]rune(out.Text)), ErrorCategory: category,
+		Metadata: map[string]any{"billable": false}, RetentionUntil: timePtr(s.now().UTC().Add(s.cfg.InteractionTTL)),
+	})
+	return out
 }
 
 func buildPersonalizedTutorFallback(message string, isAuthenticated bool) ai.StudentChatResult {

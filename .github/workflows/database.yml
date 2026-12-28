@@ -890,6 +890,8 @@ jobs:
           grep -q '^--- PASS: TestProviderCredentialIdempotencyAndFencingPostgres ' /tmp/qf11-credential-postgres.log
           go test ./internal/ai/repository/postgres -run '^TestAssessmentGenerationDurableReservationPostgres$' -count=1 -v | tee /tmp/ai-generation-postgres.log
           grep -q '^--- PASS: TestAssessmentGenerationDurableReservationPostgres ' /tmp/ai-generation-postgres.log
+          go test ./internal/ai/repository/postgres -run '^TestStudentChatDurableBudgetPostgres$' -count=1 -v | tee /tmp/ai-chat-budget-postgres.log
+          grep -q '^--- PASS: TestStudentChatDurableBudgetPostgres ' /tmp/ai-chat-budget-postgres.log
           go test ./internal/operations/transport/http -run '^TestObservabilityHTTPPostgresIntegration$' -count=1 -v
 
       - name: Verify Spec 35 shared collections, PDF media upload, ordering, and library entitlement against PostgreSQL

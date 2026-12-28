@@ -85,26 +85,12 @@ func (r *Repository) ReserveGeneration(ctx context.Context, req ai.GenerationRes
 		return false, empty, err
 	}
 	day := req.Day.UTC().Format("2006-01-02")
-	for _, scope := range []struct {
-		kind, id string
-		limit    int
-	}{
-		{"global", "*", req.GlobalLimit}, {"user", req.ActorID, req.UserLimit}, {"capability", "assessment_generator", 0},
-	} {
-		// Atomic, conditional reservation in the existing accounting rows.
-		// Other requests see the reserved count before dispatch. A denied
-		// second limit rolls back the first update in the same transaction.
-		tag, e := tx.Exec(ctx, `INSERT INTO ai_usage_daily(day_key,scope_type,scope_id,request_count)
-            VALUES($1::date,$2,$3,1)
-            ON CONFLICT(day_key,scope_type,scope_id) DO UPDATE
-            SET request_count=ai_usage_daily.request_count+1, updated_at=now()
-            WHERE $4=0 OR ai_usage_daily.request_count<$4`, day, scope.kind, scope.id, scope.limit)
-		if e != nil {
-			return false, empty, e
-		}
-		if tag.RowsAffected() != 1 {
-			return false, empty, ai.ErrGenerationBudget
-		}
+	reserved, err := reserveDailyUsage(ctx, tx, day, dailyUsageScopes(req.ActorID, "assessment_generator", req.GlobalLimit, req.UserLimit))
+	if err != nil {
+		return false, empty, err
+	}
+	if !reserved {
+		return false, empty, ai.ErrGenerationBudget
 	}
 	// Existing interaction log is the sole billing/audit record. No prompt,
 	// uploaded bytes, model output or secrets are included in its metadata.
