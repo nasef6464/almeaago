@@ -4,7 +4,7 @@ package postgres
 // Training/tests inherit the subject's default package policy only when the
 // placement does not explicitly override access. Private/directed or course
 // policies and paid placements retain their existing meaning.
-// This expression is used on learner reads only; never rewrite definitions,
+// Reuse this expression for learner reads and staff effective-policy projections; never rewrite definitions,
 // pinned versions, staff edit values, or historical attempts.
 const learnerPlacementAccessType = `CASE
  WHEN p.slot='foundation'

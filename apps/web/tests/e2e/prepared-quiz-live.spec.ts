@@ -2708,7 +2708,7 @@ test('subject path visibility and learner access policies are persisted and reve
 
 test('subject mock actual independent visibility and lifecycle', async ({page,browser,baseURL})=>{
   test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_SKILL_FOLLOWUP !== '1' || process.env.PREPARED_SUBJECT_MOCKS !== '1' || !baseURL?.startsWith('http://127.0.0.1:'), 'isolated loopback-only audit');
-  test.setTimeout(120000);
+  test.setTimeout(180000);
   const path='00000000-0000-4000-8000-000000000003',subject='00000000-0000-4000-8000-000000000004',sibling='00000000-0000-0000-0000-000000000007';
   const question='00000000-0000-0000-0000-000000000005',title='محاكي مادة تجريبي مستقل';
   const login=async(p:Page,email:string)=>{
@@ -2720,14 +2720,15 @@ test('subject mock actual independent visibility and lifecycle', async ({page,br
     await expect(p).not.toHaveURL(/\/login(?:\?|$)/);
   };
   await login(page,process.env.PREPARED_ADMIN_EMAIL!);
-  const headers={'X-CSRF-Token':(await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken};
+  const adminHeaders=async()=>({'X-CSRF-Token':(await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken});
   const patch=async(kind:string,id:string,data:unknown)=>{
-    const response=await page.request.patch('/api/v1/taxonomy/admin/'+kind+'/'+id,{headers,data});
+    const response=await page.request.patch('/api/v1/taxonomy/admin/'+kind+'/'+id,{headers:await adminHeaders(),data});
     expect(response.status(),await response.text()).toBe(200);
   };
   await patch('paths',path,{showSubjectCards:true,showMockExamCard:false});
-  await patch('subjects',subject,{settings:{showCourses:false,showSkills:false,showBanks:false,showTests:false,showLibrary:false,showSubjectMocks:false}});
+  await patch('subjects',subject,{settings:{showCourses:false,showSkills:false,showBanks:false,showTests:false,showLibrary:false,showSubjectMocks:false,lockTestsForNonSubscribers:true}});
   const section=crypto.randomUUID();
+  const headers=await adminHeaders();
   const created=await page.request.post('/api/v1/assessments',{headers,data:{
     code:'LIVE-SUBJECT-MOCK-INDEPENDENT',ownerType:'platform',isVisible:true,
     version:{title,pathId:path,subjectId:subject,accessType:'free',kind:'mock',optionLayout:'auto',passingScore:50,maxAttempts:1,showResultsReport:true,showAnswers:true,showExplanations:true,allowQuestionReview:true,presentation:{},mockCategory:'specialized',mockPresentationMode:'flexible',mockStrictSectionLock:false,mockTargetScore:60},
@@ -2742,7 +2743,7 @@ test('subject mock actual independent visibility and lifecycle', async ({page,br
   }
   const pub=await page.request.post('/api/v1/assessments/'+def.id+'/publication',{headers,data:{expectedRevision:def.revision,published:true}});
   expect(pub.status(),await pub.text()).toBe(200);def=(await pub.json()).assessment;
-  const placed=await page.request.post('/api/v1/assessments/'+def.id+'/placements',{headers,data:{expectedPublishedVersion:def.publishedVersion,pathId:path,subjectId:subject,slot:'tests',accessType:'free',isVisible:true}});
+  const placed=await page.request.post('/api/v1/assessments/'+def.id+'/placements',{headers,data:{expectedPublishedVersion:def.publishedVersion,pathId:path,subjectId:subject,slot:'tests',accessType:'inherit',isVisible:true}});
   expect(placed.status(),await placed.text()).toBe(201);
   const placementId=(await placed.json()).placement.id;
   const adminURL='/admin-dashboard/taxonomy?tab=subjects&subject='+subject+'&subjectTab=settings';
@@ -2768,6 +2769,12 @@ test('subject mock actual independent visibility and lifecycle', async ({page,br
       const response=await current.request.get(availability);expect(response.status(),await response.text()).toBe(200);
       return ((await response.json()).items||[]).find((x:{placementId:string})=>x.placementId===placementId);
     };
+    // Staff cannot mislabel an inherited paid policy as free.
+    await expect(staffCard.getByText('ضمن باقة',{exact:true})).toBeVisible();
+    expect(await row(p)).toMatchObject({accessAllowed:false,accessType:'package'});
+    await staffCard.getByRole('button',{name:'جعله مجانيًا ('+title+')',exact:true}).click();
+    await expect(staffCard.getByText('مجاني',{exact:true})).toBeVisible();
+    expect(await row(p)).toMatchObject({accessAllowed:true,accessType:'free'});
     await staffCard.getByRole('button',{name:'إخفاء ('+title+')',exact:true}).click();
     await expect(staffCard.getByText('مخفي',{exact:true})).toBeVisible();
     expect(await row(p)).toBeUndefined();
@@ -2825,5 +2832,83 @@ test('subject mock actual independent visibility and lifecycle', async ({page,br
     await p.goto(resultURL);
     await expect(p.getByRole('heading',{name:'نتيجة الاختبار',exact:true})).toBeVisible();
     console.log('ACTUAL_SUBJECT_MOCK_VISIBILITY_AND_LIFECYCLE');
+
+    // Two distinct trainings in the same subject: the faulty one can be
+    // paused without affecting its sibling or a submitted learner result.
+    await patch('subjects',subject,{settings:{showBanks:true,lockBanksForNonSubscribers:true}});
+    const makeTraining=async(code:string,trainingTitle:string,accessType:'inherit'|'free')=>{
+      const headers=await adminHeaders();
+      const created=await page.request.post('/api/v1/assessments',{headers,data:{code,ownerType:'platform',isVisible:true,
+        version:{title:trainingTitle,pathId:path,subjectId:subject,accessType:'free',kind:'normal',normalMode:'practice',practiceFeedbackMode:'after_submission',optionLayout:'auto',passingScore:50,maxAttempts:5,showResultsReport:true,showAnswers:true,showExplanations:true,allowQuestionReview:true,presentation:{}},
+        questions:[{questionId:question,questionVersion:1,sortOrder:1,points:1}]}});
+      expect(created.status(),await created.text()).toBe(201);
+      let assessment=(await created.json()).assessment;
+      for(const status of ['pending_review','approved']){
+        const workflow=await page.request.post('/api/v1/assessments/'+assessment.id+'/workflow',{headers,data:{expectedRevision:assessment.revision,status,reviewerNotes:''}});
+        expect(workflow.status(),await workflow.text()).toBe(200);assessment=(await workflow.json()).assessment;
+      }
+      const publication=await page.request.post('/api/v1/assessments/'+assessment.id+'/publication',{headers,data:{expectedRevision:assessment.revision,published:true}});
+      expect(publication.status(),await publication.text()).toBe(200);assessment=(await publication.json()).assessment;
+      const placed=await page.request.post('/api/v1/assessments/'+assessment.id+'/placements',{headers,data:{expectedPublishedVersion:assessment.publishedVersion,pathId:path,subjectId:subject,slot:'training',accessType,isVisible:true}});
+      expect(placed.status(),await placed.text()).toBe(201);
+      return {id:assessment.id,placementId:(await placed.json()).placement.id,title:trainingTitle};
+    };
+    const faulty=await makeTraining('LIVE-TRAINING-PAUSE','تدريب قابل للإيقاف','inherit');
+    const otherTraining=await makeTraining('LIVE-TRAINING-SIBLING','تدريب مستقل مجاور','free');
+    const staffTrainingURL='/admin-dashboard/taxonomy?tab=subjects&subject='+subject+'&subjectTab=questions';
+    await page.goto(staffTrainingURL);
+    const faultyCard=page.getByRole('article').filter({hasText:faulty.title});
+    const siblingCard=page.getByRole('article').filter({hasText:otherTraining.title});
+    const trainingRows=async()=>{
+      const response=await p.request.get('/api/v1/assessment-placements/available?pathId='+path+'&subjectId='+subject+'&slot=training');
+      expect(response.status(),await response.text()).toBe(200);return (await response.json()).items;
+    };
+    const trainingRow=async(id:string)=>(await trainingRows()).find((x:{placementId:string})=>x.placementId===id);
+    await expect(faultyCard.getByText('ضمن باقة',{exact:true})).toBeVisible();
+    expect(await trainingRow(faulty.placementId)).toMatchObject({accessAllowed:false,accessType:'package'});
+    await expect(siblingCard.getByText('مجاني',{exact:true})).toBeVisible();
+    expect(await trainingRow(otherTraining.placementId)).toMatchObject({accessAllowed:true,accessType:'free'});
+    await faultyCard.getByRole('button',{name:'جعله مجانيًا ('+faulty.title+')',exact:true}).click();
+    await expect(faultyCard.getByText('مجاني',{exact:true})).toBeVisible();
+    const trainingURL='/category/'+path+'?subject='+subject+'&tab=questions';
+    await p.goto(trainingURL);
+    const learnerTraining=p.getByRole('article').filter({has:p.getByRole('heading',{name:faulty.title,exact:true})});
+    await expect(learnerTraining).toBeVisible();
+    const trainingStarted=p.waitForResponse(r=>r.url().endsWith('/assessment-placements/'+faulty.placementId+'/start')&&r.request().method()==='POST');
+    await learnerTraining.getByRole('button',{name:'ابدأ التدريب',exact:true}).click();
+    expect([200,201]).toContain((await trainingStarted).status());
+    await p.getByRole('button',{name:'أ نعم',exact:true}).click();
+    await p.getByRole('button',{name:'إنهاء الاختبار',exact:true}).click();
+    await p.getByRole('button',{name:'نعم، قم بالتسليم',exact:true}).click();
+    await expect(p.getByRole('heading',{name:'نتيجة الاختبار',exact:true})).toBeVisible();
+    const trainingResult=p.url();
+    await faultyCard.getByRole('button',{name:'إخفاء ('+faulty.title+')',exact:true}).click();
+    await expect(faultyCard.getByText('مخفي',{exact:true})).toBeVisible();
+    await page.reload();
+    await expect(faultyCard.getByText('مخفي',{exact:true})).toBeVisible();
+    expect(await trainingRow(faulty.placementId)).toBeUndefined();
+    expect(await trainingRow(otherTraining.placementId)).toMatchObject({accessAllowed:true,canStart:true});
+    const learnerHeaders={'X-CSRF-Token':(await(await p.request.get('/api/v1/auth/csrf')).json()).csrfToken};
+    for(const url of ['/api/v1/assessment-placements/'+faulty.placementId+'/start','/api/v1/assessments/'+faulty.id+'/attempts']){
+      const blocked=await p.request.post(url,{headers:learnerHeaders,data:{startKey:crypto.randomUUID()}});
+      expect([403,404,409]).toContain(blocked.status());
+    }
+    await p.goto(trainingURL);
+    await expect(learnerTraining).toHaveCount(0);
+    await expect(p.getByRole('heading',{name:otherTraining.title,exact:true})).toBeVisible();
+    await p.goto(trainingResult);
+    await expect(p.getByRole('heading',{name:'نتيجة الاختبار',exact:true})).toBeVisible();
+    await faultyCard.getByRole('button',{name:'إظهار ('+faulty.title+')',exact:true}).click();
+    await expect(faultyCard.getByText('ظاهر',{exact:true})).toBeVisible();
+    expect(await trainingRow(faulty.placementId)).toMatchObject({accessAllowed:true,canStart:true});
+    await page.goto(adminURL);
+    await page.getByLabel('تبويب "التدريب وبنك الأسئلة"',{exact:true}).uncheck();
+    await save();
+    await p.goto(trainingURL);
+    await expect(space.getByRole('button',{name:'التدريب',exact:true})).toHaveCount(0);
+    await expect(learnerTraining).toHaveCount(0);
+    // Tab visibility is presentation only, not a revocation of valid access.
+    expect(await trainingRow(otherTraining.placementId)).toMatchObject({accessAllowed:true});
+    console.log('ACTUAL_TRAINING_INHERITED_ACCESS_HIDE_RESTORE_AND_HISTORY');
   }finally{await student.close();}
 });

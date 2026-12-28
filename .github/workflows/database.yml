@@ -556,6 +556,7 @@ jobs:
           grep -q 'ACTUAL_SUBJECT_MOCK_PLACEMENT_LIFECYCLE_POSTGRES' /tmp/subject-mock-db.log
           go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/subject-mock-browser.log
           grep -q 'ACTUAL_SUBJECT_MOCK_VISIBILITY_AND_LIFECYCLE' /tmp/subject-mock-browser.log
+          grep -q 'ACTUAL_TRAINING_INHERITED_ACCESS_HIDE_RESTORE_AND_HISTORY' /tmp/subject-mock-browser.log
           grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/subject-mock-browser.log
 
       - name: Verify student report scope and truthful remedial controls with real browser

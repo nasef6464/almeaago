@@ -542,6 +542,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 		subjectPlacement = `(
 			SELECT jsonb_build_object(
 				'id', p.id, 'accessType', p.access_type, 'baseAccessType', v.access_type,
+				'effectiveAccessType', COALESCE(NULLIF((` + learnerPlacementAccessType + `), 'inherit'), v.access_type),
 				'isVisible', p.is_visible, 'sortOrder', p.sort_order, 'updatedAt', p.updated_at
 			)
 			FROM assessment_learning_placements p

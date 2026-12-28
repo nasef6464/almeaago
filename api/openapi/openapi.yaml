@@ -1054,7 +1054,8 @@ paths:
         This filter uses the signed-in teacher, not a supplied owner, and cannot be combined with a school filter.
         Successful owner-only responses include ownedByMe=true.
         With pathId, subjectId and normalMode, a current published platform version
-        may include subjectPlacement for its matching public training or tests slot.
+        may include subjectPlacement for its matching public training or tests slot, including raw
+        accessType and effectiveAccessType after applying the inherited subject package policy.
         Each summary also carries questionCount (current version), timeLimitSeconds
         (nullable) and targetClassNames (distinct active-assignment class names
         restricted to the owner school; empty when not targeted to a class).
