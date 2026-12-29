@@ -272,3 +272,44 @@ test('math preflight warns before import, cancellation writes nothing, and Unico
   await page.getByRole('button',{name:'استيراد الدفعة للمراجعة'}).click();
   await expect.poll(()=>calls).toEqual([true,false]);
 });
+
+test('authoring allocation offers precise child skills and excludes a parent with active children', async ({page})=>{
+  await openQuestionBank(page,'export');
+  const branched = {...adminTaxonomy,skills:[...adminTaxonomy.skills,{id:'child-1',subjectId:'subject-1',code:'ALG-SUB',name:'مهارة فرعية',description:'',kind:'sub',parentSkillId:'skill-1',sortOrder:2,status:'active'}]};
+  await page.route('**/api/v1/taxonomy/admin/bootstrap',r=>json(r,branched));
+  const panel=page.getByRole('region',{name:'طلب تأليف دفعة أسئلة'});
+  await panel.getByRole('button',{name:'تحميل المهارات للتوزيع'}).click();
+  await expect(panel.getByRole('checkbox',{name:/مهارة فرعية/})).toBeVisible();
+  await expect(panel.getByRole('checkbox',{name:/الجبر/})).toHaveCount(0);
+  await panel.getByRole('button',{name:'اختيار الكل'}).click();
+  await expect(panel.getByRole('checkbox',{name:/مهارة فرعية/})).toBeChecked();
+  await expect(panel.getByText(/المهارات المحددة: 1 — مجموع التوزيع: 20/)).toBeVisible();
+});
+
+test('51-question valid batch and a bounded unscanned field remain distinct from syntax errors', async ({page})=>{
+  const calls:boolean[]=[];
+  await page.route('**/api/v1/questions/import-batches',r=>{
+    const data=r.request().postDataJSON() as {dryRun:boolean;batchId:string;items:unknown[]};
+    calls.push(data.dryRun);
+    return json(r,{status:data.dryRun?'PASS':'IMPORTED',mode:data.dryRun?'DRY_RUN':'WRITE',batchId:data.batchId,requested:data.items.length,prepared:data.items.length,inserted:data.dryRun?0:data.items.length,questionCodes:[],issues:[],conflicts:[]});
+  });
+  await openQuestionBank(page);
+  const manifest=Array.from({length:51},(_,i)=>({questionCode:'MATH-'+i,version:{pathId:'path-1',subjectId:'subject-1',type:'mcq',text:'$x$ $y$ $z$',correctOptionIndex:0,options:[{text:'$x$'},{text:'5'}],skillLinks:[{skillId:'skill-1',relationType:'main'}]}}));
+  await page.getByLabel('معرف دفعة الاستيراد').fill('BATCH_51');
+  const jsonField=page.getByLabel('عناصر الدفعة بصيغة JSON');
+  await jsonField.fill(JSON.stringify(manifest));
+  await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
+  await expect(page.getByRole('button',{name:'استيراد الدفعة للمراجعة'})).toBeEnabled();
+  await expect(page.getByTestId('question-authoring-math-warnings')).toHaveCount(0);
+  manifest[50].version.text='$'+'x'.repeat(2500)+'$';
+  await jsonField.fill(JSON.stringify(manifest));
+  await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
+  await expect(page.getByTestId('question-authoring-math-warnings')).toContainText('سؤال 51');
+  await expect(page.getByTestId('question-authoring-math-warnings')).toContainText('ليست نتيجة خطأ');
+  await expect(page.getByRole('button',{name:'استيراد الدفعة للمراجعة'})).toBeEnabled();
+  let dialogs=0;
+  page.on('dialog',d=>{dialogs++;void d.dismiss();});
+  await page.getByRole('button',{name:'استيراد الدفعة للمراجعة'}).click();
+  await expect.poll(()=>calls).toEqual([true,true,false]);
+  expect(dialogs).toBe(0);
+});

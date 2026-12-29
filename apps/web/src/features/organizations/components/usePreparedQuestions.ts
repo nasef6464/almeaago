@@ -1,3 +1,4 @@
+import { normalizeQuestionDifficulty } from '../../../shared/questionDifficulty';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { classroomClient } from '../../classroom/api/classroom-client';
@@ -218,7 +219,7 @@ export function usePreparedQuestions({ schoolId, classId, subjectId }: { schoolI
 
   const filteredQuestions = useMemo(() => {
     return questions.filter((q) => {
-      if (difficultyFilter !== 'all' && q.difficulty !== difficultyFilter) return false;
+      if (difficultyFilter !== 'all' && normalizeQuestionDifficulty(q.difficulty) !== difficultyFilter) return false;
       return true;
     });
   }, [questions, difficultyFilter]);

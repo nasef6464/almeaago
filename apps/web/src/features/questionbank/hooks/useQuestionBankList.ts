@@ -235,6 +235,9 @@ export function useQuestionBankList({
     reload,
     setReload,
     hasCurrentResults,
+    resultCount: hasCurrentResults
+      ? { rowsCount: rows.length, filteredTotal: coverage.questionsTotal, hasMore }
+      : null,
     currentRequestFailed,
     bulkBankId,
     setBulkBankId,

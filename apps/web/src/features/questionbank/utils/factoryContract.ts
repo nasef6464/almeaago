@@ -189,6 +189,21 @@ export interface FactoryPackageAdaptResult {
   issues: FactoryPackageIssue[];
 }
 
+export type FactorySkillLink = { skillId: string; relationType: 'main' | 'sub' };
+
+/** Canonical direct main/sub branch; never treat a subskill as main. */
+export function factorySkillLinks(scope: Pick<FactoryTaxonomyScope, 'skills'>, skillCode: string): FactorySkillLink[] | null {
+  const skill = scope.skills.find(entry => entry.code === skillCode);
+  if (!skill) return null;
+  if (skill.kind === 'main' && !skill.parentSkillId) {
+    if (scope.skills.some(child => child.kind === 'sub' && child.parentSkillId === skill.id)) return null;
+    return [{ skillId: skill.id, relationType: 'main' }];
+  }
+  if (skill.kind !== 'sub' || !skill.parentSkillId) return null;
+  const parent = scope.skills.find(entry => entry.id === skill.parentSkillId && entry.kind === 'main' && !entry.parentSkillId);
+  return parent ? [{ skillId: parent.id, relationType: 'main' }, { skillId: skill.id, relationType: 'sub' }] : null;
+}
+
 const padNumber = (value: number, width: number) => String(value).padStart(width, '0');
 const validDocumentCode = (value: string) => value.length > 0 && value.length <= 80 && /^[A-Z0-9_-]+$/.test(value);
 
@@ -211,16 +226,17 @@ export function adaptFactoryPackageToImportItems(
     .map((value) => value.trim().toUpperCase().replace(/[^A-Z0-9_-]+/g, '_'))
     .filter(Boolean)
     .join('-') || 'QDR-QNT';
-  const skillsByCode = new Map(scope.skills.map((skill) => [skill.code, skill]));
   const issues: FactoryPackageIssue[] = [];
   const codes = new Set<string>();
   const sourceIDs = new Set<string>();
   const items: FactoryImportManifestItem[] = [];
 
   data.items.forEach((item, index) => {
-    const skill = skillsByCode.get(item.skillCode);
-    if (!skill) {
-      issues.push({ index, field: 'skillCode', code: 'unknown_skill' });
+    const skillLinks = factorySkillLinks(scope, item.skillCode);
+    if (!skillLinks) {
+      const selected = scope.skills.find(entry => entry.code === item.skillCode);
+      const needsSub = selected?.kind === 'main' && scope.skills.some(child => child.kind === 'sub' && child.parentSkillId === selected.id);
+      issues.push({ index, field: 'skillCode', code: needsSub ? 'skill_requires_subskill' : 'invalid_skill_branch' });
       return;
     }
     const documentCode = item.source.documentCode.trim().toUpperCase();
@@ -267,7 +283,7 @@ export function adaptFactoryPackageToImportItems(
         correctOptionIndex: item.correctOptionIndex,
         options: item.options.map((text) => ({ text, assetId: '' })),
         explanation: item.explanation,
-        skillLinks: [{ skillId: skill.id, relationType: 'main' }],
+        skillLinks,
         sourceMeta: {
           documentCode,
           sourceItemId,
@@ -282,9 +298,13 @@ export function adaptFactoryPackageToImportItems(
   return { items: issues.length > 0 ? [] : items, issues };
 }
 
-export function formatFactoryIssues(issues: FactoryPackageIssue[]): string {
-  return issues
+export function formatFactoryIssues(issues: FactoryPackageIssue[], currentSnapshot?: string): string {
+  const details = issues
     .slice(0, 4)
-    .map((issue) => `${issue.index >= 0 ? '#' + (issue.index + 1) + ' ' : ''}${issue.field}:${issue.code}`)
+    .map((issue) => `${issue.index >= 0 ? '#' + (issue.index + 1) + ' ' : ''}${issue.field}:${issue.code}${issue.code === 'skill_requires_subskill' ? ' (اختر مهارة فرعية نشطة من هذه الرئيسية)' : ''}`)
     .join('، ');
+  if (currentSnapshot && issues.some(issue => issue.code === 'snapshot_mismatch')) {
+    return details + ' — البصمة الحالية: ' + currentSnapshot + '. نزّل حزمة التأليف الجديدة وراجع رموز المهارات ثم أعد تجهيز الملف؛ لا تستبدل البصمة فقط.';
+  }
+  return details;
 }

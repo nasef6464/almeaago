@@ -1,3 +1,4 @@
+import { questionDifficultyLabel } from '../../../../../shared/questionDifficulty';
 import { useState } from 'react';
 import { TrainerQuestionReview } from './TrainerQuestionReview';
 import { Copy, Eye, Loader2, Plus, Trash2 } from 'lucide-react';
@@ -48,7 +49,7 @@ export function TrainerQuestionsTab() {
                 <div className="flex flex-wrap items-center gap-2 mt-2 text-[10px] font-bold text-slate-500">
                   <span className="rounded-md bg-slate-100 px-2 py-0.5" dir="ltr">{q.questionCode}</span>
                   <span className="rounded-md bg-slate-100 px-2 py-0.5">
-                    صعوبة: {q.difficulty === 'hard' ? 'صعب' : q.difficulty === 'easy' ? 'سهل' : 'متوسط'}
+                    صعوبة: {questionDifficultyLabel(q.difficulty)}
                   </span>
                   <span className="rounded-md bg-slate-100 px-2 py-0.5">الإصدار {q.currentVersion}</span>
                   {q.assignedTeacherId === user?.id ? (

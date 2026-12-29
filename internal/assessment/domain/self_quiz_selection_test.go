@@ -130,3 +130,17 @@ func TestSelfQuizDrawsOnlyRequestedCountWithoutReplacement(t *testing.T) {
 		t.Fatalf("partial draw: %+v calls=%d err=%v", got, calls, err)
 	}
 }
+
+func TestSelfQuizDifficultyMatchingRecognizesLegacyAndCanonicalCase(t *testing.T) {
+	in := validSelfQuiz()
+	in.Difficulty = "easy"
+	in.QuestionCount = 2
+	pool := []EligibleSelfQuizQuestion{
+		{Version: 1, ID: "legacy", PathID: selfPath, SubjectID: selfSubject, Difficulty: "Easy"},
+		{Version: 1, ID: "canonical", PathID: selfPath, SubjectID: selfSubject, Difficulty: "easy"},
+	}
+	got, err := SelectSelfQuizQuestions(in, nil, pool, false, func(int) int { return 0 })
+	if err != nil || len(got) != 2 {
+		t.Fatalf("difficulty casing excluded a question: %+v %v", got, err)
+	}
+}

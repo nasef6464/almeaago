@@ -160,6 +160,37 @@ test('real legacy scan conversion retains old revision and exposes separate figu
     expect((await learner(bulk.id)).optionsEmbeddedInImage).toBe(true);
     const bulkApproved=await page.request.patch('/api/v1/questions/'+bulk.id+'/workflow',{headers:await csrf(page),data:{expectedCurrentVersion:2,status:'approved',reviewerNotes:''}});expect(bulkApproved.status(),await bulkApproved.text()).toBe(200);
     expect((await learner(bulk.id)).optionsEmbeddedInImage).toBe(false);
+    // A new written item can include a private figure in its very first
+    // revision; it need not be imported as text and patched afterward.
+    // Start a fresh UI journey after the direct API approval above, which
+    // requested a new CSRF token outside the browser auth provider.
+    await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
+    await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();await page.getByRole('button',{name:'تحديث الأسئلة'}).click();
+    const newCode='FIGURE-WRITTEN-FIRST-'+Date.now();
+    const newStem='ما مساحة المستطيل التجريبي الجديد؟';
+    const firstFigure=await picture(page,'#2255aa');
+    const newItem={...item,existingQuestionCode:newCode,number:2,text:newStem,
+      aiContext:{...item.aiContext,readableText:newStem,speechText:newStem},
+      figure:{file:'first.webp',alt:'رسمة مستقلة للإصدار الأول',description:'رسم هندسي منفصل'}};
+    await panel.getByLabel('مسار الأسئلة الجديدة').selectOption(pathId);
+    await panel.getByLabel('مادة الأسئلة الجديدة').selectOption(subjectId);
+    await panel.getByLabel('المهارة الرئيسية للأسئلة الجديدة').selectOption(skillId);
+    await panel.getByLabel('ملف تحديثات الأسئلة JSON').setInputFiles({name:'first.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([newItem]))});
+    await panel.getByLabel('ملفات رسوم الأسئلة').setInputFiles({name:'first.webp',mimeType:'image/webp',buffer:firstFigure});
+    const searchNew=async()=>{const r=await page.request.get('/api/v1/questions?search='+encodeURIComponent(newCode)+'&page=1&limit=20');expect(r.status()).toBe(200);return (await r.json()).items.filter((q:{questionCode:string})=>q.questionCode===newCode);};
+    await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();await expect(panel.getByText('سيُنشأ',{exact:true})).toBeVisible();
+    expect(await searchNew()).toHaveLength(0);
+    await panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'}).click();await expect(panel.getByText(/اكتمل تحديث الأسئلة: 1 من 1/)).toBeVisible();
+    const firstRows=await searchNew();expect(firstRows).toHaveLength(1);
+    const firstHead=(await(await page.request.get('/api/v1/questions/'+firstRows[0].id+'/staff')).json()).question;
+    expect(firstHead.currentVersion).toBe(1);expect(firstHead.workflowStatus).toBe('pending_review');
+    expect(firstHead.version.text).toBe(newStem);expect(firstHead.version.imageAssetId).toBeTruthy();
+    expect(firstHead.version.optionsEmbeddedInImage).toBe(false);expect(firstHead.version.correctOptionIndex).toBe(2);
+    expect(firstHead.options.map((o:{text:string})=>o.text)).toEqual(choices);
+    expect((await student.request.get('/api/v1/questions/'+firstRows[0].id)).status()).toBe(404);
+    await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();await expect(panel.getByText('محفوظ للمراجعة',{exact:true})).toBeVisible();
+    expect(await searchNew()).toHaveLength(1);
+    console.log('ACTUAL_NEW_WRITTEN_FIGURE_REVISION_ONE_PENDING');
     console.log('ACTUAL_LEGACY_FIGURE_CONVERSION_RETAIN_AND_REPLACE');
     console.log('ACTUAL_LEGACY_FIGURE_BULK_WRITTEN_CONVERSION');
   }finally{await student.close();}

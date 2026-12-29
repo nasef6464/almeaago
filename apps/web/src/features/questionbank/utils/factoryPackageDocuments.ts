@@ -126,6 +126,18 @@ export const FACTORY_PACKAGE_SCHEMA_TEXT = [
 
 export const FACTORY_PACKAGE_VALIDATOR_CORE_SOURCE = [
   "// Reference prototype only. No network, persistence or authorization.",
+  "export function selectableSkillCodes(skills) {",
+  "  if (!Array.isArray(skills)) return new Set();",
+  "  const byId = new Map(skills.map(skill => [skill?.id, skill]));",
+  "  if (byId.size !== skills.length) return new Set();",
+  "  const branches = new Set(skills.filter(skill => skill?.kind === 'sub' && skill.parentSkillId).map(skill => skill.parentSkillId));",
+  "  return new Set(skills.filter(skill => {",
+  "    if (!skill || typeof skill.id !== 'string' || typeof skill.code !== 'string') return false;",
+  "    if (skill.kind === 'main') return !skill.parentSkillId && !branches.has(skill.id);",
+  "    const parent = byId.get(skill.parentSkillId);",
+  "    return skill.kind === 'sub' && !!skill.parentSkillId && parent?.kind === 'main' && !parent.parentSkillId;",
+  "  }).map(skill => skill.code));",
+  "}",
   "export function validatePackage(pkg, snapshot) {",
   "  const issues = [];",
   "  const add = (index, field, code) => issues.push({index, field, code});",
@@ -187,7 +199,7 @@ export const FACTORY_PACKAGE_VALIDATOR_SOURCE = FACTORY_PACKAGE_VALIDATOR_CORE_S
   "    const taxonomy = JSON.parse(readFileSync(new URL('./taxonomy.json', import.meta.url), 'utf8'));",
   "    const snapshot = {",
   "      id: taxonomy.taxonomySnapshot,",
-  "      skillCodes: new Set((taxonomy.skills || []).map((skill) => skill.code)),",
+  "      skillCodes: selectableSkillCodes(taxonomy.skills),",
   "    };",
   "    const issues = validatePackage(pkg, snapshot);",
   "    if (issues.length > 0) {",
@@ -354,10 +366,11 @@ async function main() {
     JSON.stringify(taxonomy.skills) === JSON.stringify(kit.skills), 'kit_snapshot_mismatch');
   check(Array.isArray(taxonomy.skills) && taxonomy.skills.length > 0 && taxonomy.skills.length <= 5000 &&
     taxonomy.skills.every(s => ownObject(s) && boundedText(s.code,128)), 'invalid_taxonomy');
-  const codes = new Set(taxonomy.skills.map(s => s.code));
-  check(codes.size === taxonomy.skills.length, 'ambiguous_taxonomy');
+  const allCodes = new Set(taxonomy.skills.map(s => s.code));
+  check(allCodes.size === taxonomy.skills.length, 'ambiguous_taxonomy');
+  const codes = selectableSkillCodes(taxonomy.skills);
   const skill = taxonomy.skills.find(s => s.code === skillCode);
-  check((extract||skill&&boundedText(skill.name,400)) && boundedText(taxonomy.scope.subjectName,400) && boundedText(taxonomy.scope.pathName,400), 'unknown_skill');
+  check((extract||skill&&codes.has(skillCode)&&boundedText(skill.name,400)) && boundedText(taxonomy.scope.subjectName,400) && boundedText(taxonomy.scope.pathName,400), 'unknown_skill');
   const packet=extract?await loadBookPacket(skillOrFile,taxonomy):null;
 
   const tags = await jsonRequest(port,'/api/tags',undefined,timeout);

@@ -21,7 +21,7 @@
     "dateRiyadh": "2026-12-29",
     "targetBaselineSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178",
     "programStatus": "PARTIAL",
-    "historicalBlocksNote": "Original dd10 scopes and checks retained as historical; appended #705 exact-head and local preventive candidate evidence reflect e63. No all-product parity claim.",
+    "historicalBlocksNote": "Original dd10 scopes and checks retained as historical; appended #705 exact-head and local preventive candidate evidence reflect e63. No all-product parity claim. Later main #706 preserves English content display; #707 draft first CI 5/6, one obsolete student-report fixture locally corrected. NAFES follow-up is locally verified, combined-head CI and approval pending.",
     "measuredInventory": {
       "migrationsUp": 108,
       "migrationsDown": 108,
@@ -787,6 +787,20 @@
         "evidenceType": "CI",
         "command": "Await owner approval on exact integrated candidate",
         "detail": "No remote upload/deploy, no new migration, no activation, no live load, no user data writes."
+      },
+      {
+        "scope": "NAFES factory import, written private figure v1 and LTR learner rendering local slice",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "question-rich-package-live.spec.ts; question-legacy-figure-conversion-live.spec.ts",
+        "detail": "Fresh isolated Go API, 109 migrations PostgreSQL 18 UTF8, Redis, loopback media stub and Chromium 2/2. ACTUAL_FACTORY_SUBSKILL_IMPORT, ACTUAL_NAFES_MATH_IMPORT_PREVIEW_LEARNER, ACTUAL_NEW_WRITTEN_FIGURE_REVISION_ONE_PENDING. Student 404 pending; synthetic approved learner exam 390/820/1440 exact glyph order. 408 FE units, TS/build, architecture ratchet on standalone #706 candidate. No real records, no hosted R2, no capacity claim. Repeated on combined local source: 2 actual journeys PASS, 408 FE units, TypeScript/build, static guard and focused 3 Go packages PASS. Exact hosted CI and deployment pending. The subsequent offline-validator refinement rejects a branched main before any local model call; downloaded template/examples and validator tested, no AI invocation."
+      },
+      {
+        "scope": "Arabic NAFES canonical import and proactive renderer grammar",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "question-rich-package-live.spec.ts; question-legacy-figure-conversion-live.spec.ts; math-grammar-audit.spec.ts; nafes-direction-audit.spec.ts",
+        "detail": "Combined product source actual two Go/PG18/Redis/Chromium journeys, 109 isolated migrations, proof ACTUAL_NAFES_CANONICAL_RTL_IMPORT_LEARNER: default RTL + Arabic, version 1 text intact, lowercased difficulty and explicit LTR preserved, visual checks 390/820/1440. Loopback media substitute, no production or data rewrite. Strict renderer validation and category matrix document unsupported advanced Arabic syntax rather than certifying all math. No new runtime library; library prototypes tested in isolation. Final local 421/421 units, TypeScript/build, static guard, 108 targeted Chromium checks and 44/44 affected rerun after defensive parser checks; actual two journeys rerun PASS 39.7s. R&D native MathML test-only in Chromium; WebKit/Firefox and advanced RTL remain unverified. Hosted CI and release pending."
       }
     ],
     "localFollowupInventory": {

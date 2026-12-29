@@ -580,3 +580,31 @@ test('full Tahsili mock with generic title retains per-version labels across fou
     }
   }
 });
+
+test('authenticated learner wide table remains full card, separate and contained in both themes',async({page},testInfo)=>{
+  await auth(page);
+  const stem='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="240"><rect width="1320" height="240" fill="#fff"/><path d="M2 2H1318V238H2ZM330 2V238M660 2V238M990 2V238M2 120H1318" stroke="#243045" stroke-width="4" fill="none"/><text x="100" y="85" font-size="44">120</text><text x="760" y="205" font-size="44">360</text></svg>');
+  const question={...imageQuestion,optionsEmbeddedInImage:false,text:'اقرأ الجدول وحدد الإجابة الصحيحة.',passage:'',imageUrl:stem,learnerPresentation:{optionLabelStyle:'arabic',showOptionText:true,showOptionLabels:true},options:['١٢٠','٢٤٠','٣٦٠','٤٨٠'].map((text,index)=>({index,text,assetId:''}))};
+  await page.route('**/api/v1/assessments/a1/attempts',r=>r.fulfill({json:{attempt:{id:'attempt-1',assessmentId:'a1',assessmentVersion:1,attemptNumber:1,status:'in_progress',title:'اختبار',startedAt:new Date().toISOString(),expiresAt:null,questions:[question],answers:[]}}}));
+  await page.goto('/assessments/a1/start',{waitUntil:'domcontentloaded'});
+  const layout=page.locator('.learner-stem-layout');
+  const image=layout.getByRole('img',{name:'صورة السؤال'});
+  await expect.poll(()=>image.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBe(1320);
+  for(const theme of ['light','dark']){
+    if(theme==='dark')await page.getByTitle('تبديل الوضع الليلي / النهاري').click();
+    for(const width of [390,820,1440]){
+      await page.setViewportSize({width,height:900});
+      await expect(layout).toHaveCSS('flex-direction','column');
+      const size=await image.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,container:el.closest('.learner-stem-container')!.getBoundingClientRect().width,scroll:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth}));
+      expect(size.width).toBeGreaterThan(size.container*0.85);
+      expect(size.width/size.height).toBeCloseTo(1320/240,1);
+      expect(size.scroll).toBeLessThanOrEqual(size.viewport+1);
+      await expect(page.getByRole('group',{name:'الاختيارات'})).toBeVisible();
+      await layout.screenshot({path:testInfo.outputPath(`wide-table-${theme}-${width}.png`)});
+    }
+  }
+  await image.click();
+  await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toHaveCount(0);
+});

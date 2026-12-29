@@ -434,6 +434,15 @@ button,
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+/* Only tokenizer-recognized simple math atoms use the override. In an Arabic
+   paragraph, ordinary bidi isolation still permits mirrored inequalities. */
+.question-ltr-notation {
+  direction: ltr;
+  unicode-bidi: isolate-override;
+}
+.question-repeating-digits {
+  text-decoration-line: overline;
+}
 /* Authored text keeps its own direction. English question text is laid out
    left-to-right inside the Arabic interface, so its words, numbers and
    punctuation keep the stored order; Arabic text is unchanged because the

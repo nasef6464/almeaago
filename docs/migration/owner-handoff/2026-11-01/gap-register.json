@@ -26,7 +26,7 @@
     "targetBaselineSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
-    "historicalBlocksNote": "Previous scopes and evidence preserved in Git at dd10f025 and e63bf408; release #705 verified, subsequent preventive candidate local only.",
+    "historicalBlocksNote": "Previous scopes and evidence preserved in Git at dd10f025 and e63bf408; release #705 verified, subsequent preventive candidate local only. Later main #706 preserves English content display; #707 draft first CI 5/6, one obsolete student-report fixture locally corrected. NAFES follow-up is locally verified, combined-head CI and approval pending.",
     "inFlightOpenPrs": [
       618,
       504,
@@ -34,7 +34,8 @@
       499,
       496,
       495,
-      494
+      494,
+      707
     ],
     "items": [
       {
@@ -843,6 +844,39 @@
         ],
         "next": "Benchmark informs Plan03; no proof of parity, no new roadmap/paid integration. Verify each feature and prioritize proven gaps.",
         "baseSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178"
+      },
+      {
+        "id": "QF-NAFES-IMPORT-20261229",
+        "priority": "P0",
+        "owner": "questionbank",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL",
+        "baseSha": "6b0ea23e1c9acd2c4dfe6067156bfccffa7376cf",
+        "scope": "Canonical active main+sub, no parent-only branch, bulk preserves scope, stale snapshot guidance, narrow LTR inequalities, negative values and repeating decimal overline; existing written private figure first version without duplicate. Synthetic actual admin import, review and learner exam; no data change or new schema.",
+        "ownedFiles": [
+          "apps/web/src/features/questionbank/utils/factoryContract.ts",
+          "apps/web/src/lib/questionHtml.ts",
+          "apps/web/src/features/questionbank/hooks/useFactoryImportTaxonomy.ts",
+          "apps/web/tests/e2e/question-rich-package-live.spec.ts",
+          "apps/web/tests/e2e/question-legacy-figure-conversion-live.spec.ts"
+        ],
+        "next": "Combined head must pass exact CI; no publication without owner approval. Retain existing 16 live items pending; no claim of live retest."
+      },
+      {
+        "id": "QF-ARABIC-MATH-AND-AUTHORING-20261229",
+        "priority": "P0",
+        "owner": "questionbank",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL",
+        "baseSha": "5a6be30501bbaa7f699f77b942b613e1d6d5f02f",
+        "scope": "New Arabic NAFES math RTL default; explicit existing LTR preserved. Bounded RTL grammar shared lint/composer, unsupported makes source visible and warns. Greek/geometry/basic sets, signed comparisons, repeating decimal, arrow, mixed fractions and exponents. Bidi fields, bounded per-item lint, difficulty canonical write/legacy display, wide image and count/overlay. No mass mutation.",
+        "ownedFiles": [
+          "docs/engineering/RTL_MATH_GRAMMAR_AR.md",
+          "apps/web/src/lib/rtlMath/arabicRtlMath.ts",
+          "apps/web/src/lib/questionMathAuthoring.ts",
+          "apps/web/tests/e2e/question-rich-package-live.spec.ts"
+        ],
+        "next": "Exact expanded candidate local acceptance and hosted CI; no publication until approval. Advanced Arabic RTL matrix/cases/integrals not certified; evaluate standards-based MathML across browsers separately. Authors individually correct prior workaround content."
       }
     ]
   },

@@ -18,12 +18,13 @@ var questionRichTextPolicy = newQuestionRichTextPolicy()
 func newQuestionRichTextPolicy() *bluemonday.Policy {
 	p := bluemonday.NewPolicy()
 	p.AllowElements(
-		"p", "br", "div", "span", "strong", "b", "em", "i", "u", "s", "sub", "sup", "mark", "small",
+		"p", "br", "div", "span", "bdi", "strong", "b", "em", "i", "u", "s", "sub", "sup", "mark", "small",
 		"ul", "ol", "li", "blockquote", "code", "pre", "hr",
 		"h2", "h3", "h4", "h5", "h6",
 		"table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption",
 	)
 	p.AllowAttrs("dir", "lang", "title").OnElements("p", "div", "span", "blockquote", "h2", "h3", "h4", "h5", "h6", "table", "th", "td", "caption")
+	p.AllowAttrs("dir").Matching(regexp.MustCompile(`^(ltr|rtl|auto)$`)).OnElements("bdi")
 	p.AllowAttrs("colspan", "rowspan", "scope", "align").OnElements("th", "td")
 	p.AllowAttrs("start").Matching(bluemonday.Integer).OnElements("ol")
 	p.AllowAttrs("href", "title").OnElements("a")

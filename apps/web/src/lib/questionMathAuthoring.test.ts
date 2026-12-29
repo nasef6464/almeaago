@@ -43,3 +43,14 @@ test('authoring checks report field labels and bounded local batch work without 
   const many = Array.from({length: 250}, (_,index) => ({label:String(index+1), value:'$x$'}));
   assert.deepEqual(lintQuestionMathFields(many).map(x=>x.warning), ['limit']);
 });
+
+test('renderer-aware syntax gate distinguishes advanced RTL notation from valid LTR and malformed TeX',()=>{
+ for(const source of ['$٢٣\\frac{٣}{٤}$','$٣^{٥}$','$س < −٦$','$\\overleftarrow{\\text{س ص}}$','$\\text{جا}(س)$','$\\angle أ ب ج = ٦٠^{\\circ}$']){
+   assert.deepEqual(lintQuestionMathText(source,'rtl'),[],source);
+ }
+ for(const source of ['$\\int_0^1 x^2\\,dx$','$\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}$']){
+   assert.deepEqual(lintQuestionMathText(source,'rtl'),['unsupported_rtl'],source);
+   assert.deepEqual(lintQuestionMathText(source,'ltr'),[],source);
+ }
+ assert.deepEqual(lintQuestionMathText('$\\frac{١}{$','rtl'),['invalid_tex']);
+});

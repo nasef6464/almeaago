@@ -154,6 +154,7 @@ export function QuestionAuthoringPanel({
           <>
           <QuestionFormulaButton field="passage" formula={formula}/>
           <textarea ref={formula.registerField('passage')}
+            dir="auto"
             rows={4}
             value={create.passage}
             onFocus={registerFocus('passage')}

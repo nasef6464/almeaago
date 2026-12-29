@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { allocateAuthoringRequest, buildFactoryAuthoringRequest, type AuthoringRequestOptions, type AuthoringSourceDeclaration } from '../utils/factoryAuthoringRequest';
 import type { QuestionFactoryKit } from '../utils/questionFactoryKit';
+import { factorySkillLinks } from '../utils/factoryContract';
 import { downloadQuestionFactoryBundle } from '../utils/questionFactoryExportBundle';
 
 export function QuestionAuthoringRequestPanel({loadKit,canExport}:{loadKit:()=>Promise<QuestionFactoryKit|null>;canExport:boolean}) {
@@ -21,6 +22,7 @@ export function QuestionAuthoringRequestPanel({loadKit,canExport}:{loadKit:()=>P
   const allocation=useMemo(()=>{
     try{return allocateAuthoringRequest(Number(count),selection);}catch{return [];}
   },[count,selection]);
+  const selectableSkills=kit?.skills.filter(skill=>factorySkillLinks(kit,skill.code))??[];
   const byCode=new Map(allocation.map(item=>[item.skillCode,item.count]));
 
   async function loadSkills() {
@@ -75,12 +77,13 @@ export function QuestionAuthoringRequestPanel({loadKit,canExport}:{loadKit:()=>P
         </div>
         <fieldset disabled={busy}>
           <legend className="mb-2 font-bold">المهارات المراد التأليف فيها</legend>
+          <p className="mb-2 text-xs text-slate-600">اختر المهارة الفرعية الدقيقة عند وجود فروع نشطة؛ تُعرض للتأليف المهارات الرئيسية التي لا فروع لها والمهارات الفرعية فقط.</p>
           <div className="mb-2 flex flex-wrap gap-2">
-            <button type="button" onClick={()=>{setSelection(kit.skills.map(s=>s.code));changed();}} className="rounded-lg border px-2 py-1">اختيار الكل</button>
+            <button type="button" onClick={()=>{setSelection(selectableSkills.map(s=>s.code));changed();}} className="rounded-lg border px-2 py-1">اختيار الكل</button>
             <button type="button" onClick={()=>{setSelection([]);changed();}} className="rounded-lg border px-2 py-1">إلغاء الاختيار</button>
           </div>
           <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2">
-            {kit.skills.map(skill=><label key={skill.id} className="flex items-center gap-2 rounded px-1 py-1">
+            {selectableSkills.map(skill=><label key={skill.id} className="flex items-center gap-2 rounded px-1 py-1">
               <input type="checkbox" checked={selection.includes(skill.code)} onChange={e=>{setSelection(prev=>e.target.checked?[...prev,skill.code]:prev.filter(c=>c!==skill.code));changed();}}/>
               <span className="min-w-0 flex-1 break-words">{skill.name} <span dir="ltr" className="text-xs text-slate-500">({skill.code})</span></span>
               {selection.includes(skill.code)?<span className="font-black">{byCode.get(skill.code)??'—'} سؤال</span>:null}

@@ -2,7 +2,7 @@
 
 ## خارطة الاستلام النشطة — 29 ديسمبر 2026
 
-**مرجع مثبت:** `e63bf408f48b0da9285de076c7cd8b9be6ef4178`، [#705](https://github.com/nasef6464/almeaago/pull/705) بعد الإصدار الموحّد #704؛ 6/6 PR و5/5 main، Render/Vercel مطابقان. هذه خريطة قراءة وملكية للنسخة الحالية وليست خطة منافسة أو شهادة قبول كامل. مصدر الحالة [نقطة الاستئناف](../migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md)، [Plan03](../migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md) وسجلا الفجوات والتحقق. تفاصيل المواصفات: [فهرس المنتج](../blueprint/00_MASTER_INDEX_AR.md)، [الأدوار والعلاقات](../blueprint/02_ROLES_SCOPES_RELATIONSHIPS_AR.md)، [خريطة الشاشات](../blueprint/17_UI_SCREEN_WORKFLOW_MAP_AR.md)، [العقود](../blueprint/18_MODULE_API_BOUNDARY_MAP_AR.md)، [ERD](../blueprint/15_TARGET_RELATIONSHIP_ERD_AR.md). عند اختلاف الوثائق القديمة تعلو الأدلة على SHA الفعلي.
+**مرجع مثبت:** `e63bf408f48b0da9285de076c7cd8b9be6ef4178`، [#705](https://github.com/nasef6464/almeaago/pull/705) بعد الإصدار الموحّد #704؛ 6/6 PR و5/5 main، Render/Vercel مطابقان. هذه خريطة قراءة وملكية للنسخة الحالية وليست خطة منافسة أو شهادة قبول كامل. مصدر الحالة [نقطة الاستئناف](../migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md)، [Plan03](../migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md) وسجلا الفجوات والتحقق. تفاصيل المواصفات: [فهرس المنتج](../blueprint/00_MASTER_INDEX_AR.md)، [الأدوار والعلاقات](../blueprint/02_ROLES_SCOPES_RELATIONSHIPS_AR.md)، [خريطة الشاشات](../blueprint/17_UI_SCREEN_WORKFLOW_MAP_AR.md)، [العقود](../blueprint/18_MODULE_API_BOUNDARY_MAP_AR.md)، [ERD](../blueprint/15_TARGET_RELATIONSHIP_ERD_AR.md). عند اختلاف الوثائق القديمة تعلو الأدلة على SHA الفعلي. بعد هذه اللقطة main #706 (عرض الإنجليزية) ومسودة #707 قيد الفحص؛ إصلاح نافس المحلي موثق في Plan03 ولا يُعد منشورًا.
 
 ### البنية والاعتماديات
 

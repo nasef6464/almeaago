@@ -179,3 +179,23 @@ test('staff source displays math quotes/comparators without globally decoding ri
   assert.equal(editableQuestionSource('f&#39;(x) و &#34;نص&#34;'),"f'(x) و \"نص\"");
   for (const text of ['&lt;script&gt;alert(1)&lt;/script&gt;', '<p>س &lt; ٥</p>', '&amp;lt;script&amp;gt;', '$\\text{&amp;#34;abc&amp;#34;}$']) assert.equal(editableQuestionSource(text),text);
 });
+
+test('simple LTR comparisons stay isolated while decimal overlines and lone signs work in both modes', () => {
+  for (const value of ['س < −٦', '٦ > س > −٤', 'س ≤ −٦', 'س ≥ ٥', '-٤', '−٤', 'x > -5']) {
+    assert.deepEqual(splitQuestionText(value, 'ltr'), [{ kind: 'ltr-notation', value }]);
+    assert.deepEqual(splitQuestionText(value, 'rtl'), [{ kind: 'text', value }]);
+  }
+  const value = '٠,٠٥̅';
+  assert.deepEqual(splitQuestionText(value, 'ltr'), [{ kind: 'repeating-decimal', value }]);
+  assert.deepEqual(splitQuestionText(value, 'rtl'), [{ kind: 'repeating-decimal', value }]);
+});
+
+test('ambiguous formulas, dates and words stay literal rather than changing part of the expression', () => {
+  for (const value of ['2026-12-29', 'س + ١ < ٦', 'س < ٦ + ١', 'س < ٦/٣', 'كلام - ٤', '١-٤', 'abc < ٣']) {
+    assert.deepEqual(splitQuestionText(value, 'ltr'), [{ kind: 'text', value }], value);
+  }
+});
+
+test('literal comparator choices are not mirrored', () => {
+  for (const direction of ['rtl','ltr'] as const) for (const value of ['<','>','≤','≥']) assert.deepEqual(splitQuestionText(value,direction),[{kind:'ltr-notation',value}]);
+});

@@ -1828,3 +1828,98 @@ test('admin existing invalid unchanged primary classification disables content s
   await page.getByRole('region',{name:'تعديل تصنيف السؤال'}).getByLabel('النسب',{exact:true}).check();
   await expect(page.getByRole('button',{name:'حفظ التعديل كإصدار جديد'})).toBeEnabled();expect(writes).toBe(0);
 });
+
+test('review preview keeps wide source artwork readable and keyboard zoomable in all frame sizes',async({page},testInfo)=>{
+  await page.setViewportSize({width:1440,height:1000});
+  await auth(page,admin);await mockBase(page);
+  const stem='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="240"><rect width="1320" height="240" fill="#fff"/><path d="M2 2H1318V238H2ZM330 2V238M660 2V238M990 2V238M2 120H1318" stroke="#243045" stroke-width="4" fill="none"/><text x="100" y="85" font-size="44">120</text><text x="760" y="205" font-size="44">360</text></svg>');
+  const question={...detail('pending_review'),version:{...detail().version,text:'اقرأ الجدول ثم حدد الإجابة الصحيحة.',imageAssetId:'',imageUrl:stem,correctOptionIndex:1},options:['١٢٠','٢٤٠','٣٦٠','٤٨٠'].map((text,index)=>({index,text,assetId:''}))};
+  await page.route('**/api/v1/questions/question-1/staff',r=>json(r,{question}));
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('button',{name:'فتح',exact:true}).first().click();
+  const preview=page.locator('[data-preview-width]');
+  const image=preview.locator('.learner-stem-figure img');
+  await expect.poll(()=>image.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBe(1320);
+  for(const [label,mode] of [['كمبيوتر','wide'],['تابلت','tablet'],['جوال','phone']]){
+    await page.getByRole('button',{name:label,exact:true}).click();
+    await expect(preview).toHaveAttribute('data-preview-width',mode);
+    await expect(preview.locator('.learner-stem-layout')).toHaveCSS('flex-direction','column');
+    const sizes=await image.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,card:el.closest('.learner-stem-container')!.getBoundingClientRect().width}));
+    expect(sizes.width).toBeGreaterThan(sizes.card*0.85);
+    expect(sizes.width/sizes.height).toBeCloseTo(1320/240,1);
+    await expect(preview.getByRole('group',{name:'الاختيارات'})).toBeVisible();
+    await preview.screenshot({path:testInfo.outputPath(`wide-source-${mode}.png`)});
+  }
+  await image.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toHaveCount(0);
+});
+
+test('difficulty labels and list filters retain both persisted casing conventions', async ({page})=>{
+ await auth(page,admin);await mockBase(page);
+ const rows=[{...summary(),id:'legacy-e',questionCode:'LEGACY-E',difficulty:'Easy'},{...summary(),id:'new-e',questionCode:'NEW-E',difficulty:'easy'},{...summary(),id:'legacy-h',questionCode:'LEGACY-H',difficulty:'Hard'},{...summary(),id:'unknown',questionCode:'UNKNOWN-D',difficulty:'legacy'}];
+ await page.route('**/api/v1/questions?**',r=>{
+   const difficulty=new URL(r.request().url()).searchParams.get('difficulty')?.toLowerCase();
+   return json(r,{items:rows.filter(row=>!difficulty||row.difficulty.toLowerCase()===difficulty),page:1,limit:50,hasMore:false});
+ });
+ await page.goto('/admin-dashboard/questions');
+ for(const [code,label] of [['LEGACY-E','سهل'],['NEW-E','سهل'],['LEGACY-H','صعب'],['UNKNOWN-D','غير محدد']]){
+   await expect(page.getByRole('row').filter({hasText:code}).getByRole('cell',{name:label,exact:true})).toBeVisible();
+ }
+ await page.getByRole('button',{name:'سهل',exact:true}).click();
+ await expect(page.getByRole('row').filter({hasText:'LEGACY-E'})).toBeVisible();
+ await expect(page.getByRole('row').filter({hasText:'NEW-E'})).toBeVisible();
+ await expect(page.getByRole('row').filter({hasText:'LEGACY-H'})).toHaveCount(0);
+});
+
+test('filtered question count uses current coverage without inventing totals on failed or inconsistent reads',async({page})=>{
+  await auth(page,admin);await mockBase(page);
+  await page.route('**/api/v1/questions?**',r=>{
+    const search=new URL(r.request().url()).searchParams.get('search');
+    return json(r,{items:search==='empty'?[]:[summary()],page:1,limit:50,hasMore:!search||search==='inconsistent'});
+  });
+  await page.route('**/api/v1/questions/coverage?**',r=>{
+    const search=new URL(r.request().url()).searchParams.get('search');
+    if(search==='failed')return json(r,{message:'failed'},503);
+    const questionsTotal=search==='empty'?0:search==='small'||search==='inconsistent'?1:714;
+    return json(r,{questionsTotal,approved:0,pendingReview:questionsTotal,unlinked:0,mainSkillCoverage:1,subSkillCoverage:0,skills:[],skillPage:1,skillLimit:50,skillsHasMore:false});
+  });
+  await page.goto('/admin-dashboard/questions');
+  const count=page.getByTestId('question-filter-result-count');
+  await expect(count).toHaveText('1 سؤال معروض من 714 نتيجة');
+  const search=page.getByLabel('بحث بنك الأسئلة');
+  await search.fill('small');await expect(count).toHaveText('1 سؤال معروض من 1 نتيجة');
+  await search.fill('empty');await expect(count).toHaveText('0 سؤال معروض من 0 نتيجة');
+  await search.fill('inconsistent');await expect(count).toHaveText('1 + سؤال معروض');
+  await search.fill('failed');await expect(count).toHaveText('عدد النتائج غير متاح');
+});
+
+test('admin assistant remains available outside review and never overlays its modal',async({page})=>{
+  await auth(page,admin);await mockBase(page);
+  await page.route('**/api/v1/questions/question-1/staff',r=>json(r,{question:{...detail('pending_review'),version:{...detail().version,imageAssetId:'',imageUrl:''}}}));
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/admin-dashboard/questions');
+  const launcher=page.getByRole('button',{name:'المساعد الذكي الصوتي'});
+  await expect(launcher).toBeVisible();
+  await launcher.click();
+  const chat=page.locator('[data-tutor-shell]').getByRole('dialog');
+  await expect(chat).toBeVisible();
+  await chat.getByRole('button',{name:'إغلاق',exact:true}).click();
+  await page.getByRole('button',{name:'فتح',exact:true}).first().click();
+  const overlay=page.getByRole('dialog',{name:'مراجعة وتعديل عرض السؤال'}).locator('..');
+  for(const width of [390,820,1440]){
+    await page.setViewportSize({width,height:900});
+    const hit=await overlay.evaluate(el=>{
+      const button=document.querySelector('[data-tutor-shell] button')!;
+      const r=button.getBoundingClientRect();
+      const target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      return {modalOwnsPoint:Boolean(target&&el.contains(target)),assistantOwnsPoint:Boolean(target?.closest('[data-tutor-shell]'))};
+    });
+    expect(hit).toEqual({modalOwnsPoint:true,assistantOwnsPoint:false});
+  }
+  await overlay.getByRole('button',{name:'إغلاق تفاصيل السؤال'}).click();
+  await launcher.click();
+  await expect(chat).toBeVisible();
+});
