@@ -1023,6 +1023,21 @@
           "apps/web/src/features/learning/components/GoalCoverageCard.tsx"
         ],
         "next": "Review exact-head CI and remaining G1/G2 acceptance. Keep rollout disabled."
+      },
+      {
+        "id": "G2-REVIEW-ISOLATION-699",
+        "owner": "Codex",
+        "priority": "P1",
+        "status": "LOCAL_VERIFIED",
+        "pr": 699,
+        "branch": "engineering/g1-coverage-check",
+        "scope": "Review cards, learning indicators and personal goals recover independently and stay scoped to learner/path/subject.",
+        "ownedFiles": [
+          "apps/web/src/features/learning/pages/ReviewLibraryPage.tsx",
+          "apps/web/src/features/learning/components/ReviewReadinessPanel.tsx",
+          "apps/web/src/features/learning/pages/useReviewLibrary.ts"
+        ],
+        "next": "Check CI on latest revision and independent review. No policy activation."
       }
     ]
   }

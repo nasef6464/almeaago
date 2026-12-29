@@ -5,8 +5,7 @@ import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyCore } from '../../content/api/content-types';
 import { learningClient, type MasteryGoal, type MasteryGoalHorizon, type MasteryReadiness, type ReviewItem, type ReviewTab, type SkillProgress } from '../api/learning-client';
 
-export function useReviewLibrary(auth: ReturnType<typeof useAuth>) {
-  const { user, loading: authLoading, getCsrfToken } = auth;
+export function useReviewScope() {
   const [searchParams] = useSearchParams();
   const [taxonomy, setTaxonomy] = useState<TaxonomyCore>({ paths: [], subjects: [] });
   const [pathId, setPathId] = useState(searchParams.get('pathId') || '');
@@ -15,23 +14,6 @@ export function useReviewLibrary(auth: ReturnType<typeof useAuth>) {
   const [tab, setTab] = useState<ReviewTab>(
     requestedTab === 'saved' || requestedTab === 'mistakes' ? requestedTab : 'saved',
   );
-  const [page, setPage] = useState(1);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [showAnswer, setShowAnswer] = useState(false);
-  const [items, setItems] = useState<ReviewItem[]>([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [nextAction, setNextAction] = useState<SkillProgress | null>(null);
-  const [progress, setProgress] = useState<SkillProgress[]>([]);
-  const [readiness,setReadiness]=useState<MasteryReadiness|null>(null);
-  const [goals, setGoals] = useState<MasteryGoal[]>([]);
-  const [goalsHasMore, setGoalsHasMore] = useState(false);
-  const [goalsBusy, setGoalsBusy] = useState(false);
-  const [goalSaving, setGoalSaving] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [saving, setSaving] = useState('');
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-
   useEffect(() => {
     const controller = new AbortController();
     contentClient.taxonomyCore(controller.signal).then(setTaxonomy).catch(() => {});
@@ -53,83 +35,99 @@ export function useReviewLibrary(auth: ReturnType<typeof useAuth>) {
     }
   }, [subjectId, subjects, taxonomy.subjects.length]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [pathId, subjectId, tab]);
+  return { searchParams, taxonomy, pathId, setPathId, subjectId, setSubjectId, subjects, tab, setTab };
+}
+
+// The caller keys this hook's component by student, path and subject. A late
+// save or response therefore cannot populate a different learner's view.
+export function useReviewLibrary(scope: ReturnType<typeof useReviewScope>, getCsrfToken: ReturnType<typeof useAuth>['getCsrfToken']) {
+  const { pathId, subjectId, tab, taxonomy } = scope;
+  const [page, setPage] = useState(1);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [items, setItems] = useState<ReviewItem[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextAction, setNextAction] = useState<SkillProgress | null>(null);
+  const [progress, setProgress] = useState<SkillProgress[]>([]);
+  const [readiness, setReadiness] = useState<MasteryReadiness | null>(null);
+  const [goals, setGoals] = useState<MasteryGoal[]>([]);
+  const [goalsHasMore, setGoalsHasMore] = useState(false);
+  const [goalState, setGoalState] = useState<'loading' | 'failed' | 'loaded'>('loading');
+  const [goalSaving, setGoalSaving] = useState('');
+  const [busy, setBusy] = useState(Boolean(pathId));
+  const [saving, setSaving] = useState('');
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+
+  const [reviewFailed, setReviewFailed] = useState(false);
+  const [metricsFailed, setMetricsFailed] = useState(false);
+  const [metricsRetry, setMetricsRetry] = useState(0);
+  const [goalsRetry, setGoalsRetry] = useState(0);
 
   useEffect(() => {
-    if (authLoading || !user || !user.roles.includes('student') || !pathId) {
-      setItems([]);
-      setProgress([]);
-      setNextAction(null);
-      setReadiness(null);
-      setHasMore(false);
-      return;
-    }
+    if (!pathId) return;
     const controller = new AbortController();
     setBusy(true);
-    setNextAction(null);
+    setReviewFailed(false);
+    setItems([]);
+    setHasMore(false);
     setError('');
-    Promise.all([
-      learningClient.reviewLibrary(tab, pathId, subjectId, page, 20, controller.signal),
-      learningClient.progress(pathId, subjectId, 1, 8, controller.signal),
-      learningClient.nextAction(pathId, subjectId, controller.signal),
-      learningClient.readiness(pathId,subjectId,controller.signal),
-    ])
-      .then(([review, mastery, action,ready]) => {
+    learningClient.reviewLibrary(tab, pathId, subjectId, page, 20, controller.signal)
+      .then((review) => {
         if (controller.signal.aborted) return;
         setItems(review.items ?? []);
         setCurrentIndex(0);
         setShowAnswer(false);
         setHasMore(review.hasMore);
-        setProgress(mastery.items ?? []);
-        setNextAction(action.item);
-        setReadiness(ready.readiness);
       })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(cause instanceof Error ? cause.message : 'تعذر تحميل مكتبة المراجعة');
-        }
+      .catch(() => {
+        if (!controller.signal.aborted) setReviewFailed(true);
       })
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [authLoading, page, pathId, reload, subjectId, tab, user]);
+  }, [page, pathId, reload, subjectId, tab]);
+
+  // Paging through cards does not change the student's learning evidence.
+  useEffect(() => {
+    if (!pathId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setMetricsFailed(false);
+    const failed = () => { if (!signal.aborted) setMetricsFailed(true); };
+    learningClient.progress(pathId, subjectId, 1, 8, signal)
+      .then(result => { if (!signal.aborted) setProgress(result.items ?? []); }).catch(failed);
+    learningClient.nextAction(pathId, subjectId, signal)
+      .then(result => { if (!signal.aborted) setNextAction(result.item); }).catch(failed);
+    learningClient.readiness(pathId, subjectId, signal)
+      .then(result => { if (!signal.aborted) setReadiness(result.readiness); }).catch(failed);
+    return () => controller.abort();
+  }, [pathId, subjectId, metricsRetry]);
 
   useEffect(() => {
-    if (authLoading || !user || !user.roles.includes('student') || !pathId) {
-      setGoals([]);
-      setGoalsHasMore(false);
-      setGoalsBusy(false);
-      return;
-    }
+    if (!pathId) return;
     const controller = new AbortController();
-    setGoalsBusy(true);
-    learningClient
-      .goals(pathId, subjectId, 'active', 1, 20, controller.signal)
+    setGoalState('loading');
+    learningClient.goals(pathId, subjectId, 'active', 1, 20, controller.signal)
       .then((response) => {
         if (controller.signal.aborted) return;
         setGoals(response.items ?? []);
         setGoalsHasMore(response.hasMore);
+        setGoalState('loaded');
       })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(cause instanceof Error ? cause.message : 'تعذر تحميل أهداف الإتقان');
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setGoalsBusy(false);
+      .catch(() => {
+        if (!controller.signal.aborted) setGoalState('failed');
       });
     return () => controller.abort();
-  }, [authLoading, pathId, subjectId, user]);
+  }, [pathId, subjectId, goalsRetry]);
 
   const currentReview = items[currentIndex] || null;
-  const canCreateShort = pathId !== '' && !goals.some((goal) => goal.horizon === 'short');
-  const canCreateLong = pathId !== '' && !goals.some((goal) => goal.horizon === 'long');
+  const canCreateShort = goalState === 'loaded' && !goals.some((goal) => goal.horizon === 'short');
+  const canCreateLong = goalState === 'loaded' && !goals.some((goal) => goal.horizon === 'long');
 
   async function createGoal(horizon: MasteryGoalHorizon) {
-    if (!pathId || goalSaving) return;
+    if (!pathId || goalSaving || !(horizon === 'short' ? canCreateShort : canCreateLong)) return;
     setGoalSaving(`create:${horizon}`);
     setError('');
     try {
@@ -194,14 +192,15 @@ export function useReviewLibrary(auth: ReturnType<typeof useAuth>) {
 
 
   return {
-    user, authLoading, searchParams, taxonomy,
-    pathId, setPathId, subjectId, setSubjectId,
-    tab, setTab, page, setPage,
+    page, setPage, reviewFailed, metricsFailed, goalState,
+    retryReview: () => setReload(value => value + 1),
+    retryMetrics: () => setMetricsRetry(value => value + 1),
+    retryGoals: () => setGoalsRetry(value => value + 1),
     currentIndex, setCurrentIndex, showAnswer, setShowAnswer,
     items, hasMore, nextAction, progress,
-    readiness, goals, goalsHasMore, goalsBusy,
+    readiness, goals, goalsHasMore,
     goalSaving, busy, saving, error,
-    subjects, currentReview, canCreateShort, canCreateLong,
+    currentReview, canCreateShort, canCreateLong,
     createGoal, setGoalStatus, toggleSaved,
   };
 }
