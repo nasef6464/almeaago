@@ -6,11 +6,26 @@
 }
 
 .automatic-choice-grid > * { min-inline-size: 0; }
+/* A choice in an English question reads left to right like its question: its
+   label comes before its text and both start at the left edge of the tile.
+   Arabic questions keep the Arabic tile layout; the grid's direction comes
+   from its own stem (see AutomaticChoiceGrid). */
+.automatic-choice-grid[data-choice-direction='ltr'] :has(> .question-rich-content) {
+  direction: ltr;
+  text-align: start;
+}
 .automatic-choice-grid .choice-fit-text { overflow-wrap: anywhere; min-inline-size: 0; max-inline-size: 100%; }
 .automatic-choice-grid .choice-fit-text:has(table) { display: block; position: relative; z-index: 1; overflow-x: auto; overscroll-behavior-inline: contain; }
 .automatic-choice-grid .choice-fit-text :is(.katex-inline-wrapper, .katex-display-wrapper, .almeaa-rtl-math, .almeaa-rtl-math-block) {
   max-inline-size: 100%;
   overflow-x: auto;
+  /* A scroll container is auto on both axes, and KaTeX glyphs sit a pixel or
+     two outside the line box, which showed as tiny vertical scroll arrows on
+     fraction choices. The padding keeps that overflow inside the box and the
+     matching negative margin keeps the line height unchanged. */
+  overflow-y: clip;
+  padding-block: 0.12em;
+  margin-block: -0.12em;
   overscroll-behavior-inline: contain;
 }
 

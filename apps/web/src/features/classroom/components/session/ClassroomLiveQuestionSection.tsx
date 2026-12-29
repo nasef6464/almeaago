@@ -1,3 +1,4 @@
+import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { ClassroomPresentation, ClassroomQuestionAggregate } from '../../api/classroom-types';
 
 interface ClassroomLiveQuestionSectionProps {
@@ -19,7 +20,7 @@ export function ClassroomLiveQuestionSection({
             السؤال المباشر #{activeQuestion.ordinal + 1}
           </div>
           <h2 className="mt-2 text-xl font-black">
-            {activeQuestion.text || 'سؤال بصري'}
+            <QuestionRichContent as="div" value={activeQuestion.text || 'سؤال بصري'} mathDirection={activeQuestion.learnerPresentation?.mathDirection} />
           </h2>
         </div>
         <div className="rounded-2xl bg-slate-50 px-4 py-3 text-center">
@@ -43,7 +44,7 @@ export function ClassroomLiveQuestionSection({
             }
           >
             <div className="flex items-center justify-between gap-3">
-              <span>{o.text || 'الخيار ' + (o.index + 1)}</span>
+              <span className="min-w-0"><QuestionRichContent value={o.text || 'الخيار ' + (o.index + 1)} mathDirection={activeQuestion.learnerPresentation?.mathDirection} /></span>
               <span className="rounded-full bg-gray-100 px-2 py-1 text-xs">
                 {activeAggregate?.distribution[String(o.index)] || 0}
               </span>
@@ -53,7 +54,7 @@ export function ClassroomLiveQuestionSection({
       </div>
       {activeQuestion.revealed && activeQuestion.explanation ? (
         <div className="mt-4 rounded-2xl bg-emerald-50 p-4 text-sm font-bold leading-7 text-emerald-800">
-          {activeQuestion.explanation}
+          <QuestionRichContent as="div" value={activeQuestion.explanation} mathDirection={activeQuestion.learnerPresentation?.mathDirection} />
         </div>
       ) : null}
     </section>

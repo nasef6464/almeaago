@@ -434,6 +434,19 @@ button,
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+/* Authored text keeps its own direction. English question text is laid out
+   left-to-right inside the Arabic interface, so its words, numbers and
+   punctuation keep the stored order; Arabic text is unchanged because the
+   page direction already matches it. */
+.question-rich-content[dir='ltr'] {
+  text-align: start;
+}
+/* A heading that carries nothing but English question text starts from the
+   left like the question's own page, instead of hugging the right edge. */
+:is(h1, h2, h3, h4, h5, h6, p):has(> .question-rich-content[dir='ltr']:only-child) {
+  direction: ltr;
+  text-align: start;
+}
 /* A real semantic table may have a larger intrinsic minimum than the stem,
    passage, or option. Scroll its rich-content boundary horizontally instead of
    clipping it in an outer card or forcing the table itself to display:block. */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assessmentOptionLabel, optionLabel, resolveOptionLabelIndex } from './questionPresentation.ts';
+import { assessmentOptionLabel, optionLabel, resolveContentDirection, resolveOptionLabelIndex } from './questionPresentation.ts';
 
 test('resolveOptionLabelIndex uses display order for default labels and original index for custom labels', () => {
   assert.equal(resolveOptionLabelIndex(undefined, 2, 0), 0);
@@ -28,4 +28,25 @@ test('path convention overrides a stored wrong label style', () => {
   const options = [{ index: 0, text: 'x' }, { index: 1, text: 'y' }];
   assert.equal(assessmentOptionLabel(undefined, { pathCode: 'tahsili', learnerPresentation: { optionLabelStyle: 'arabic' }, optionsEmbeddedInImage: false, options }, options[1], 1), 'B');
   assert.equal(assessmentOptionLabel(undefined, { pathCode: 'qudurat', learnerPresentation: { optionLabelStyle: 'latin' }, optionsEmbeddedInImage: false, options }, options[1], 1), 'ب');
+});
+
+
+test('authored English text keeps its own left-to-right direction', () => {
+  assert.equal(resolveContentDirection('Find the m∠y.'), 'ltr');
+  assert.equal(resolveContentDirection('70 degrees'), 'ltr');
+  assert.equal(resolveContentDirection('<p>In the figure below, AB is a straight line.</p>'), 'ltr');
+});
+
+test('Arabic question text keeps the Arabic page direction', () => {
+  assert.equal(resolveContentDirection('إذا كان ٥/٣ من عدد يساوي ١٥ فما العدد؟'), 'rtl');
+  assert.equal(resolveContentDirection('حل المعادلة: $2x+3=7$'), 'rtl');
+  assert.equal(resolveContentDirection('Choose الإجابة الصحيحة'), 'rtl');
+});
+
+test('content without letters inherits the page direction and LaTeX never decides it', () => {
+  assert.equal(resolveContentDirection('70'), undefined);
+  assert.equal(resolveContentDirection('$\\frac{2}{5}$'), undefined);
+  assert.equal(resolveContentDirection('$$\\sqrt{x+1}$$'), undefined);
+  assert.equal(resolveContentDirection(''), undefined);
+  assert.equal(resolveContentDirection(null), undefined);
 });

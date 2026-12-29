@@ -171,7 +171,7 @@ export function QuestionReviewDetailModal({
                     <div key={i} className={`min-w-0 rounded-xl border p-2 text-sm font-bold ${hasChoiceImages ? 'choice-artwork-tile' : ''} ${
                       isCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-gray-100 bg-gray-50 text-gray-700'}`}>
                       <div className="min-w-0">
-                        {showOptionLabels(presentation, embedded) ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
+                        {showOptionLabels(presentation, embedded) ? <span className="me-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
                         {showsOptionText && visibleText ? (
                           <QuestionRichContent className="choice-fit-text" value={visibleText} mathDirection={mathDirection} />
                         ) : null}

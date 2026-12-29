@@ -58,6 +58,19 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
   useLayoutEffect(() => {
     const grid = ref.current;
     if (!grid) return;
+    // The question's own text decides the choice layout: an English question
+    // lays its choices out left-to-right even when a choice is only a number
+    // or a formula. Read the stem rendered outside this grid, never an option.
+    let directionHost: HTMLElement | null = grid.parentElement;
+    while (directionHost) {
+      const stem = Array.from(directionHost.querySelectorAll<HTMLElement>('.question-rich-content[dir]'))
+        .find(element => !grid.contains(element));
+      if (stem) {
+        grid.dataset.choiceDirection = stem.getAttribute('dir') === 'ltr' ? 'ltr' : 'rtl';
+        break;
+      }
+      directionHost = directionHost.parentElement;
+    }
     const card = grid.closest<HTMLElement>('[data-learner-figure-fit]');
     let chrome = 70;
     let widestText = 0;
