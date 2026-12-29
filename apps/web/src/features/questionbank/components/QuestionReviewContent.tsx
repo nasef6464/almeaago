@@ -17,13 +17,13 @@ export function QuestionReviewContent({row, pathDescriptor, onZoom}: {row: Quest
   return (
       <div className="min-w-0 learner-question-preview" data-learner-figure-fit={hasChoiceImages || undefined}>
         <QuestionStemLayout text={!embedded && (media.displayText || !hasStemFigure) ? (
-          <QuestionRichContent as="div" className="min-w-0 text-base font-bold leading-relaxed" value={media.displayText || 'سؤال بصري / صورة'} mathDirection={presentation?.mathDirection} />
+          <QuestionRichContent as="div" className="min-w-0 text-base font-bold leading-relaxed" value={media.displayText || 'سؤال بصري / صورة'} mathDirection={presentation?.mathDirection} presentation={presentation} />
         ) : null} figure={hasStemFigure ? (
           media.resolvedImage ? <button type="button" className="block w-full cursor-zoom-in" aria-label={`تكبير صورة السؤال ${row.questionCode}`} onClick={()=>onZoom(media.resolvedImage || "")}>
             <img loading="lazy" decoding="async" src={media.resolvedImage} alt={row.questionCode} className="mx-auto block max-w-full object-contain" />
           </button> : <QuestionAssetImage assetId={row.imageAssetId || ''} alt={row.questionCode} onZoom={url=>onZoom(url)}/>
         ) : null}/>
-        {options.length > 0 && <AutomaticChoiceGrid stemText={!embedded ? media.displayText : null} className="mt-4 gap-2" count={options.length} hasImages={hasChoiceImages} separatesStemArtwork={hasStemFigure&&hasChoiceImages} changeKey={JSON.stringify([row.id,row.currentVersion,options])}>
+        {options.length > 0 && <AutomaticChoiceGrid stemText={!embedded ? media.displayText : null} presentation={presentation} className="mt-4 gap-2" count={options.length} hasImages={hasChoiceImages} separatesStemArtwork={hasStemFigure&&hasChoiceImages} changeKey={JSON.stringify([row.id,row.currentVersion,options])}>
           {options.map(opt=>{
             const label = optionLabel(opt.index,presentation);
             const visible = stripDuplicateOptionLabel(opt.text,label,Boolean(opt.assetId),showOptionLabels(presentation,embedded));

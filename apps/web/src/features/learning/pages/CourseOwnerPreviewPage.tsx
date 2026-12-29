@@ -76,10 +76,10 @@ function InteractiveQuestionPreview({ question, index }: { question: ReturnType<
       <legend className="px-1 text-xs font-black text-indigo-700">سؤال {index + 1} — عند {question.timestamp} ثانية (معاينة قراءة فقط)</legend>
       {!embedded && question.passage ? <QuestionRichContent as="div" value={question.passage} mathDirection={presentation?.mathDirection} className="mb-2 rounded-lg bg-slate-50 p-2 text-xs font-bold leading-7 text-slate-600" /> : null}
       <QuestionStemLayout
-        text={!embedded ? <QuestionRichContent as="div" value={question.text} mathDirection={presentation?.mathDirection} className="mb-2 text-sm font-bold text-slate-900" /> : null}
+        text={!embedded ? <QuestionRichContent as="div" value={question.text} mathDirection={presentation?.mathDirection} presentation={presentation} className="mb-2 text-sm font-bold text-slate-900" /> : null}
         figure={question.imageAssetId ? <QuestionAssetImage assetId={question.imageAssetId} alt={question.imageAlt || 'صورة السؤال'} onZoom={setZoom} /> : null}
       />
-      <AutomaticChoiceGrid stemText={!embedded ? question.text : null} className="gap-1.5" count={options.length} hasImages={hasImages}
+      <AutomaticChoiceGrid stemText={!embedded ? question.text : null} presentation={presentation} className="gap-1.5" count={options.length} hasImages={hasImages}
         separatesStemArtwork={hasImages && Boolean(question.imageAssetId)}
         changeKey={JSON.stringify([question.id, options, question.optionAssetIds, presentation])}>
         {options.map(option => {

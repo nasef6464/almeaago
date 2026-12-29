@@ -102,11 +102,12 @@ export function VideoQuestionOverlay({
           as="div"
           value={activeQuestion.text}
           mathDirection={activeQuestion.learnerPresentation?.mathDirection}
+          presentation={activeQuestion.learnerPresentation}
           className="question-html mb-5 text-base font-bold leading-relaxed text-slate-900 sm:text-lg dark:text-white"
         />}
 
         {/* Options Grid */}
-        <AutomaticChoiceGrid stemText={!activeQuestion.optionsEmbeddedInImage ? activeQuestion.text : null} className="gap-2.5" count={activeQuestion.options.length} hasImages={hasImages}
+        <AutomaticChoiceGrid stemText={!activeQuestion.optionsEmbeddedInImage ? activeQuestion.text : null} presentation={activeQuestion.learnerPresentation} className="gap-2.5" count={activeQuestion.options.length} hasImages={hasImages}
           changeKey={JSON.stringify([activeQuestion.id, activeQuestion.options, activeQuestion.optionAssetIds, activeQuestion.learnerPresentation])}>
           {activeQuestion.options.map((option, idx) => {
             const isSelected = selectedOptionIndex === idx;

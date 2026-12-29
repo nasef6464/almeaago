@@ -9,7 +9,8 @@ import type { QuestionFilters, QuestionSummary, QuestionWorkflowStatus } from '.
 import { questionStatusLabel as statusLabel,normalizeQuestionDifficulty,questionDifficultyLabel } from '../questionLabels';
 import { resolveQuestionMedia } from '../utils/questionMedia';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, pathPresentation, showOptionText } from '../../../shared/questionPresentation';
+import { optionLabel, pathPresentation, resolveQuestionDirection, showOptionText } from '../../../shared/questionPresentation';
+import { choiceGridDirection } from '../../../shared/choiceGridLayout';
 
 type QuestionBankTableProps = {
   rows: QuestionSummary[];
@@ -148,6 +149,7 @@ export function QuestionBankTable({
                             className="text-sm font-semibold text-gray-800 leading-relaxed max-w-[560px]"
                             value={displayText}
                             mathDirection={presentation?.mathDirection}
+                            presentation={presentation}
                           />
                         ) : null}
 
@@ -189,7 +191,10 @@ export function QuestionBankTable({
 
                         {/* خيارات السؤال أ، ب، ج، د المطابقة للشكل القديم */}
                         {row.options && row.options.length > 0 && !row.optionsEmbeddedInImage && (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 max-w-[560px]">
+                          <div
+                            className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 max-w-[560px]"
+                            dir={choiceGridDirection(resolveQuestionDirection(displayText, presentation))}
+                          >
                             {row.options.map((opt) => {
                               const letter = optionLabel(opt.index, presentation);
                               const showLabels = presentation?.showOptionLabels !== false;

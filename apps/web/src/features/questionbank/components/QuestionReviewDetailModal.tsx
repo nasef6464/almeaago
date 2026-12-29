@@ -143,7 +143,7 @@ export function QuestionReviewDetailModal({
             <QuestionStemLayout
               text={!embedded && (media.displayText || !hasStemFigure) ? (
                 <h3 className="text-base font-black leading-relaxed">
-                  <QuestionRichContent value={media.displayText || 'سؤال بصري / صورة'} mathDirection={mathDirection} />
+                  <QuestionRichContent value={media.displayText || 'سؤال بصري / صورة'} mathDirection={mathDirection} presentation={presentation} />
                 </h3>
               ) : null}
               figure={hasStemFigure ? (
@@ -167,7 +167,7 @@ export function QuestionReviewDetailModal({
               ) : null}
             />
             {detail.options.length > 0 ? (
-              <AutomaticChoiceGrid stemText={!embedded ? media.displayText : null} className="mt-4 gap-2" count={detail.options.length} hasImages={hasChoiceImages}
+              <AutomaticChoiceGrid stemText={!embedded ? media.displayText : null} presentation={presentation} className="mt-4 gap-2" count={detail.options.length} hasImages={hasChoiceImages}
                 separatesStemArtwork={hasChoiceImages && hasStemFigure}
                 changeKey={JSON.stringify([detail.id, detail.currentVersion, previewWidth, detail.options])}>
                 {detail.options.map((opt, i) => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assessmentOptionLabel, optionLabel, resolveContentDirection, resolveOptionLabelIndex } from './questionPresentation.ts';
+import { assessmentOptionLabel, optionLabel, resolveContentDirection, resolveDeclaredDirection, resolveOptionLabelIndex, resolveQuestionDirection } from './questionPresentation.ts';
 
 test('resolveOptionLabelIndex uses display order for default labels and original index for custom labels', () => {
   assert.equal(resolveOptionLabelIndex(undefined, 2, 0), 0);
@@ -49,4 +49,26 @@ test('content without letters inherits the page direction and LaTeX never decide
   assert.equal(resolveContentDirection('$$\\sqrt{x+1}$$'), undefined);
   assert.equal(resolveContentDirection(''), undefined);
   assert.equal(resolveContentDirection(null), undefined);
+});
+
+test('declared direction comes from the label style, then a stored math direction', () => {
+  assert.equal(resolveDeclaredDirection({ optionLabelStyle: 'latin' }), 'ltr');
+  assert.equal(resolveDeclaredDirection({ optionLabelStyle: 'arabic' }), 'rtl');
+  assert.equal(resolveDeclaredDirection({ mathDirection: 'rtl' }), 'rtl');
+  assert.equal(resolveDeclaredDirection({ mathDirection: 'ltr' }), 'ltr');
+  assert.equal(resolveDeclaredDirection({ optionLabelStyle: 'latin', mathDirection: 'rtl' }), 'ltr');
+  assert.equal(resolveDeclaredDirection({}), undefined);
+  assert.equal(resolveDeclaredDirection(undefined), undefined);
+});
+
+test('a value with no letters takes the question language, and letters still win', () => {
+  const english = { optionLabelStyle: 'latin' as const, mathDirection: 'ltr' as const };
+  const arabic = { optionLabelStyle: 'arabic' as const, mathDirection: 'rtl' as const };
+  assert.equal(resolveQuestionDirection('$\\frac{2}{5}$', english), 'ltr');
+  assert.equal(resolveQuestionDirection('70', english), 'ltr');
+  assert.equal(resolveQuestionDirection('$\\frac{2}{5}$', arabic), 'rtl');
+  assert.equal(resolveQuestionDirection('أوجد الناتج', english), 'rtl');
+  assert.equal(resolveQuestionDirection('Find x.', arabic), 'ltr');
+  assert.equal(resolveQuestionDirection('70', undefined), undefined);
+  assert.equal(resolveQuestionDirection('', undefined), undefined);
 });
