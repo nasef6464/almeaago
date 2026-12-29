@@ -22,10 +22,11 @@ type Authenticator interface {
 }
 
 type Handler struct {
-	service      *learningapp.Service
-	goals        *learningapp.MasteryGoalService
-	auth         Authenticator
-	goalCoverage *learningapp.GoalCoverageService
+	service         *learningapp.Service
+	goals           *learningapp.MasteryGoalService
+	auth            Authenticator
+	goalCoverage    *learningapp.GoalCoverageService
+	goalPolicyDraft *learningapp.GoalPolicyDraftService
 }
 
 func NewReview(service *learningapp.Service, auth Authenticator) http.Handler {
@@ -47,8 +48,11 @@ func NewMasteryWithGoals(service *learningapp.Service, goals *learningapp.Master
 	return NewMasteryWithGoalCoverage(service, goals, nil, auth)
 }
 
-func NewMasteryWithGoalCoverage(service *learningapp.Service, goals *learningapp.MasteryGoalService, coverage *learningapp.GoalCoverageService, auth Authenticator) http.Handler {
+func NewMasteryWithGoalCoverage(service *learningapp.Service, goals *learningapp.MasteryGoalService, coverage *learningapp.GoalCoverageService, auth Authenticator, draft ...*learningapp.GoalPolicyDraftService) http.Handler {
 	h := &Handler{service: service, goals: goals, goalCoverage: coverage, auth: auth}
+	if len(draft) > 0 {
+		h.goalPolicyDraft = draft[0]
+	}
 	r := chi.NewRouter()
 	r.Get("/progress", h.progress)
 	r.Get("/next-action", h.nextAction)
@@ -57,6 +61,9 @@ func NewMasteryWithGoalCoverage(service *learningapp.Service, goals *learningapp
 	r.Post("/goals", h.goalsCreate)
 	r.Patch("/goals/{goalId}", h.goalsUpdate)
 	r.Get("/goal-coverage", h.readGoalCoverage)
+	r.Get("/admin/item-statistics", h.adminItemStatistics)
+	r.Post("/admin/content-priority-preview", h.adminContentGapPreview)
+	r.Post("/goal-policy-drafts", h.createGoalPolicyDraft)
 	return r
 }
 

@@ -12,6 +12,12 @@ export interface SchoolSetup {
   directorId: string;
   validFrom: string;
   validUntil: string;
+  contractMetadata?: {
+    packageTier: string;
+    allowedPaths: string[];
+    maxSeats: number;
+    maxClasses: number;
+  };
 }
 
 export const schoolSetupStages = {
@@ -74,7 +80,15 @@ function contractMatches(contract: SchoolContractData, setup: SchoolSetup) {
     Date.parse(contract.validFrom ?? '') === Date.parse(setup.validFrom) &&
     Date.parse(contract.validUntil ?? '') === Date.parse(setup.validUntil) &&
     contract.modules.length === setup.modules.length &&
-    setup.modules.every(module => contract.modules.includes(module));
+    setup.modules.every(module => contract.modules.includes(module)) &&
+    (!setup.contractMetadata || (
+      contract.metadata?.packageTier === setup.contractMetadata.packageTier &&
+      contract.metadata?.maxSeats === setup.contractMetadata.maxSeats &&
+      contract.metadata?.maxClasses === setup.contractMetadata.maxClasses &&
+      Array.isArray(contract.metadata?.allowedPaths) &&
+      contract.metadata.allowedPaths.length === setup.contractMetadata.allowedPaths.length &&
+      setup.contractMetadata.allowedPaths.every(path => contract.metadata?.allowedPaths?.includes(path))
+    ));
 }
 
 async function ensureContract(schoolId: string, setup: SchoolSetup, csrf: string) {
@@ -87,6 +101,7 @@ async function ensureContract(schoolId: string, setup: SchoolSetup, csrf: string
   if (!saved) {
     await organizationsClient.updateContract(schoolId, {
       status: 'active', modules: setup.modules, validFrom: setup.validFrom, validUntil: setup.validUntil, expectedRevision: 0,
+      ...(setup.contractMetadata ? { metadata: setup.contractMetadata } : {}),
     }, csrf);
     saved = (await organizationsClient.contract(schoolId)).contract;
   }

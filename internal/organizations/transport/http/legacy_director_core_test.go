@@ -242,6 +242,13 @@ func TestLegacyDirectorCreateAssessmentEnforcesScopePermissionAndCSRF(t *testing
 	if created := request(authStub{auth: schoolAdminAuth()}, schoolA, schoolPayload, key); created.Code != http.StatusCreated || !strings.Contains(created.Body.String(), `"targetScope":"school"`) {
 		t.Fatalf("whole-school explicit target failed: %d %s", created.Code, created.Body.String())
 	}
+	practiceBody := strings.TrimSuffix(body, "}") + `,"normalMode":"practice","practiceFeedbackMode":"after_answer"}`
+	if created := request(authStub{auth: schoolAdminAuth()}, schoolA, practiceBody, key); created.Code != http.StatusCreated {
+		t.Fatalf("practice JSON contract: %d %s", created.Code, created.Body)
+	}
+	if denied := request(authStub{auth: schoolAdminAuth()}, schoolA, strings.Replace(practiceBody, `"practice"`, `"exam"`, 1), key); denied.Code != http.StatusBadRequest {
+		t.Fatalf("exam cannot reveal immediate answer: %d", denied.Code)
+	}
 	repo.contexts[0].Modules = nil
 	if denied := request(authStub{auth: schoolAdminAuth()}, schoolA, body, key); denied.Code != http.StatusForbidden {
 		t.Fatalf("module gate bypassed: %d", denied.Code)

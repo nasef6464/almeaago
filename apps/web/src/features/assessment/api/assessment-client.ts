@@ -1,5 +1,5 @@
 import { apiFetch } from '../../../shared/api/http';
-import type {AssessmentDetail,AssessmentFilters,AssessmentPage,AssessmentSummary,AssessmentWorkflowStatus,AssessmentWriteInput,QuestionPage} from './assessment-types';
+import type {AssessmentDetail,AssessmentFilters,AssessmentPage,AssessmentSummary,AssessmentWorkflowStatus,AssessmentWriteInput,QuestionPage,ATAPreviewInput,ATAPreview} from './assessment-types';
 type ErrorBody={message?:string;error?:{message?:string};assessment?:AssessmentDetail;authorNotified?:boolean};
 type UnknownRecord=Record<string,unknown>;
 function asRecord(value:unknown):UnknownRecord{return value!==null&&typeof value==='object'?value as UnknownRecord:{}}
@@ -78,8 +78,9 @@ export class AssessmentHttpError extends Error {
   constructor(status:number,message:string,body?:ErrorBody){super(message);this.name='AssessmentHttpError';this.status=status;this.body=body}
 }
 async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=await apiFetch(path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});if(!r.ok){let b:ErrorBody={};try{b=await r.json() as ErrorBody}catch{}throw new AssessmentHttpError(r.status,b.error?.message||b.message||'تعذر تنفيذ الطلب الآن.',b)}return await r.json() as T}
-function qs(f:AssessmentFilters){const p=new URLSearchParams();p.set('page',String(f.page||1));p.set('limit',String(f.limit||50));if(f.pathId)p.set('pathId',f.pathId);if(f.subjectId)p.set('subjectId',f.subjectId);if(f.schoolId)p.set('schoolId',f.schoolId);if(f.ownedByMe)p.set('ownedByMe','true');if(f.workflowStatus)p.set('workflowStatus',f.workflowStatus);if(f.kind)p.set('kind',f.kind);if(f.mockCategory)p.set('mockCategory',f.mockCategory);if(f.normalMode)p.set('normalMode',f.normalMode);if(f.search)p.set('search',f.search);return p.toString()}
+function qs(f:AssessmentFilters){const p=new URLSearchParams();p.set('page',String(f.page||1));p.set('limit',String(f.limit||50));if(f.pathId)p.set('pathId',f.pathId);if(f.subjectId)p.set('subjectId',f.subjectId);if(f.classId)p.set('classId',f.classId);if(f.schoolId)p.set('schoolId',f.schoolId);if(f.ownedByMe)p.set('ownedByMe','true');if(f.workflowStatus)p.set('workflowStatus',f.workflowStatus);if(f.kind)p.set('kind',f.kind);if(f.mockCategory)p.set('mockCategory',f.mockCategory);if(f.normalMode)p.set('normalMode',f.normalMode);if(f.search)p.set('search',f.search);return p.toString()}
 export const assessmentClient={
+ ataPreview:(input:ATAPreviewInput,csrf:string,signal?:AbortSignal)=>request<ATAPreview>('/api/v1/assessments/ata-preview',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(input),signal}),
  list:async(f:AssessmentFilters,s?:AbortSignal):Promise<AssessmentPage>=>{
    const raw=asRecord(await request<unknown>(`/api/v1/assessments?${qs(f)}`,{signal:s,cache:'no-store'}));
    // An older server may ignore the filter. Never show that broader list as personal.
@@ -105,5 +106,5 @@ export const assessmentClient={
  visibility:(id:string,expectedRevision:number,isVisible:boolean,csrf:string)=>request<{assessment:AssessmentDetail}>(`/api/v1/assessments/${encodeURIComponent(id)}/visibility`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision,isVisible})}),
  deleteAssessment:(id:string,csrf:string)=>request<{deleted:boolean}>(`/api/v1/assessments/${encodeURIComponent(id)}`,{method:'DELETE',headers:{'X-CSRF-Token':csrf}}),
  bulkDelete:(ids:string[],csrf:string)=>request<{deletedIds:string[];blocked:Array<{id:string;reason:string}>}>('/api/v1/assessments/bulk-delete',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({ids})}),
- questions:(pathId:string,subjectId:string,search:string,difficulty?:string,limit=50,s?:AbortSignal,page=1,collectionId?:string,schoolId?:string)=>{const p=new URLSearchParams({page:String(page),limit:String(Math.min(limit,50)),pathId,subjectId,workflowStatus:'approved',picker:'true'});if(collectionId)p.set('collectionId',collectionId);if(schoolId)p.set('schoolId',schoolId);if(search)p.set('search',search);if(difficulty&&difficulty!=='all')p.set('difficulty',difficulty);return request<QuestionPage>(`/api/v1/questions?${p}`,{signal:s})}
+ questions:(pathId:string,subjectId:string,search:string,difficulty?:string,limit=50,s?:AbortSignal,page=1,collectionId?:string,schoolId?:string,skillIds?:string[],surface?:string)=>{const p=new URLSearchParams({page:String(page),limit:String(Math.min(limit,50)),pathId,subjectId,workflowStatus:'approved',picker:'true'});if(collectionId)p.set('collectionId',collectionId);if(surface)p.set('surface',surface);if(schoolId)p.set('schoolId',schoolId);for(const id of skillIds||[])if(id)p.append('skillId',id);if(search)p.set('search',search);if(difficulty&&difficulty!=='all')p.set('difficulty',difficulty);return request<QuestionPage>(`/api/v1/questions?${p}`,{signal:s})}
 };

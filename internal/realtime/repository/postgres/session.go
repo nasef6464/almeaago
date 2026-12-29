@@ -129,8 +129,8 @@ func (r *Repository) ListTeacherSessions(
 	limit int,
 ) ([]realtime.Session, error) {
 	rows, err := r.db.Query(ctx, sessionSelect+`
-		WHERE teacher_id=$1::uuid
-		  AND ($2 = '' OR school_id=$2::uuid)
+		WHERE `+teacherRealtimeScopeSQL("classroom_sessions")+`
+		AND ($2 = '' OR school_id=$2::uuid)
 		ORDER BY created_at DESC,id DESC
 		LIMIT $3
 	`, teacherID, strings.TrimSpace(schoolID), limit)
@@ -147,17 +147,7 @@ func (r *Repository) ListSupervisorSessions(
 	limit int,
 ) ([]realtime.Session, error) {
 	rows, err := r.db.Query(ctx, sessionSelect+`
-		WHERE EXISTS (
-			SELECT 1
-			FROM school_supervisor_scopes ss
-			WHERE ss.supervisor_user_id=$1::uuid
-			  AND ss.school_id=classroom_sessions.school_id
-			  AND ss.status='active'
-			  AND (
-				ss.scope_type='school'
-				OR (ss.scope_type='class' AND ss.class_id=classroom_sessions.class_id)
-			  )
-		)
+		WHERE `+supervisorRealtimeScopeSQL("classroom_sessions")+`
 		AND ($2 = '' OR school_id=$2::uuid)
 		ORDER BY created_at DESC,id DESC
 		LIMIT $3
@@ -175,20 +165,7 @@ func (r *Repository) ListSchoolAdminSessions(
 	limit int,
 ) ([]realtime.Session, error) {
 	rows, err := r.db.Query(ctx, sessionSelect+`
-		WHERE EXISTS (
-			SELECT 1
-			FROM school_memberships sm
-			WHERE sm.user_id=$1::uuid
-			  AND sm.school_id=classroom_sessions.school_id
-			  AND sm.role='school_admin'
-			  AND sm.status='active'
-			  AND EXISTS (
-				SELECT 1
-				FROM school_membership_permissions p
-				WHERE p.membership_id=sm.id
-				  AND p.permission='SCHOOL_SMART_CLASSROOM_VIEW'
-			  )
-		)
+		WHERE `+directorRealtimeScopeSQL("classroom_sessions")+`
 		AND ($2 = '' OR school_id=$2::uuid)
 		ORDER BY created_at DESC,id DESC
 		LIMIT $3

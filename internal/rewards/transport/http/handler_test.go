@@ -41,6 +41,15 @@ func (s *stubRepo) GetAccountSummary(_ context.Context, _ rewards.SubjectType, s
 		Entries: []rewards.LedgerEntry{},
 	}, nil
 }
+func (s *stubRepo) ListAppeals(context.Context, string, string, bool) ([]rewards.Appeal, error) {
+	return []rewards.Appeal{}, nil
+}
+func (s *stubRepo) SubmitAppeal(context.Context, string, string, string) error { return nil }
+func (s *stubRepo) ReplyAppeal(context.Context, string, string, string) error  { return nil }
+
+func (s *stubRepo) AdminActivity(context.Context) (rewards.AdminActivity, error) {
+	return rewards.AdminActivity{}, nil
+}
 func (s *stubRepo) ListCampaigns(context.Context) ([]rewards.Campaign, error) { return nil, nil }
 func (s *stubRepo) CreateCampaignWithBudget(context.Context, rewardsapp.CreateCampaignInput) (rewards.Campaign, rewards.Budget, error) {
 	return rewards.Campaign{}, rewards.Budget{}, nil
@@ -68,6 +77,15 @@ func (s *stubRepo) RecordAdjustment(context.Context, rewardsapp.AdjustmentInput)
 }
 func (s *stubRepo) ReconcileAccount(context.Context, string) (rewards.ReconciliationReport, error) {
 	return rewards.ReconciliationReport{}, nil
+}
+func (s *stubRepo) PendingBudgets(context.Context, string) ([]rewards.ReviewBudget, error) {
+	return nil, rewards.ErrReviewForbidden
+}
+func (s *stubRepo) ApproveBudget(context.Context, string, string, int, int64) error {
+	return rewards.ErrReviewForbidden
+}
+func (s *stubRepo) ReconcileBudgets(context.Context) ([]rewards.BudgetReconciliationReport, error) {
+	return []rewards.BudgetReconciliationReport{}, nil
 }
 func (s *stubRepo) ReconcileBudget(context.Context, string) (rewards.BudgetReconciliationReport, error) {
 	return rewards.BudgetReconciliationReport{}, nil
@@ -122,5 +140,105 @@ func TestRewardsHandlerScopeAndAuth(t *testing.T) {
 	h.ServeHTTP(recKS, reqKS)
 	if recKS.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for student on /admin/settings/kill-switch, got %d", recKS.Code)
+	}
+}
+
+func TestAdminActivityRequiresAdminAndOptIn(t *testing.T) {
+	for _, tt := range []struct {
+		role     identity.Role
+		query    string
+		status   int
+		activity bool
+	}{
+		{identity.RoleAdmin, "", 200, false},
+		{identity.RoleAdmin, "?activity=recent", 200, true},
+		{identity.RoleTeacher, "?activity=recent", 403, false},
+		{identity.RoleStudent, "?activity=recent", 403, false},
+		{identity.RoleParent, "?activity=recent", 403, false},
+		{identity.RoleSupervisor, "?activity=recent", 403, false},
+		{identity.RoleSchoolAdmin, "?activity=recent", 403, false},
+	} {
+		h := New(rewardsapp.NewService(&stubRepo{}), stubAuth{user: identity.User{ID: "actor", Roles: []identity.Role{tt.role}}})
+		req := httptest.NewRequest(http.MethodGet, "/admin/campaigns"+tt.query, nil)
+		req.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != tt.status || rec.Header().Get("Cache-Control") != "private, no-store" || strings.Contains(rec.Body.String(), `"activity"`) != tt.activity {
+			t.Errorf("%s %s: status %d cache %q response %s", tt.role, tt.query, rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String())
+		}
+	}
+}
+
+func TestAppealRoutesValidateRoleScopeAndBody(t *testing.T) {
+	const id = "018f0000-0000-7000-8000-000000000001"
+	const message = `{"text":"طلب مراجعة"}`
+	for _, tc := range []struct {
+		role       identity.Role
+		path, body string
+		want       int
+	}{
+		{identity.RoleStudent, "/appeals", "", 200},
+		{identity.RoleStudent, "/appeals?before=bad", "", 400},
+		{identity.RoleStudent, "/appeals/" + id, message, 204},
+		{identity.RoleStudent, "/appeals/" + id, `{"text":" "}`, 400},
+		{identity.RoleStudent, "/appeals/" + id, `{"text":"test","actorId":"other"}`, 400},
+		{identity.RoleStudent, "/appeals/" + id, message + message, 400},
+		{identity.RoleStudent, "/appeals/" + id, `{"text":"` + strings.Repeat("س", 501) + `"}`, 400},
+		{identity.RoleStudent, "/appeals/not-an-id", message, 400},
+		{identity.RoleTeacher, "/appeals/" + id, message, 403},
+		{identity.RoleParent, "/appeals", "", 403},
+		{identity.RoleSchoolAdmin, "/admin/appeals", "", 403},
+		{identity.RoleSupervisor, "/admin/appeals/" + id + "/reply", message, 403},
+		{identity.RoleStudent, "/admin/appeals/" + id + "/reply", message, 403},
+		{identity.RoleAdmin, "/admin/appeals/" + id + "/reply", message, 204},
+	} {
+		method := http.MethodGet
+		if tc.body != "" {
+			method = http.MethodPost
+		}
+		h := New(rewardsapp.NewService(&stubRepo{}), stubAuth{user: identity.User{ID: "actor", Roles: []identity.Role{tc.role}}})
+		req := httptest.NewRequest(method, tc.path, strings.NewReader(tc.body))
+		req.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != tc.want || rec.Header().Get("Cache-Control") != "private, no-store" {
+			t.Errorf("%s %s: got %d want %d", tc.role, tc.path, rec.Code, tc.want)
+		}
+	}
+}
+
+func TestBudgetReviewIsAdminOnly(t *testing.T) {
+	for _, role := range []identity.Role{identity.RoleAdmin, identity.RoleStudent, identity.RoleTeacher, identity.RoleSupervisor, identity.RoleParent, identity.RoleSchoolAdmin} {
+		h := New(rewardsapp.NewService(&stubRepo{}), stubAuth{user: identity.User{ID: "actor", Roles: []identity.Role{role}}})
+		req := httptest.NewRequest(http.MethodGet, "/admin/reconcile-budgets", nil)
+		req.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		want := http.StatusForbidden
+		if role == identity.RoleAdmin {
+			want = http.StatusOK
+		}
+		if rec.Code != want || rec.Header().Get("Cache-Control") != "private, no-store" || strings.Contains(rec.Body.String(), `"budgets"`) != (role == identity.RoleAdmin) {
+			t.Errorf("%s: got %d %s", role, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestPlatformRolesDoNotImplyBudgetApproval(t *testing.T) {
+	for _, role := range []identity.Role{identity.RoleAdmin, identity.RoleStudent, identity.RoleParent, identity.RoleSupervisor, identity.RoleTeacher, identity.RoleSchoolAdmin} {
+		h := New(rewardsapp.NewService(&stubRepo{}), stubAuth{user: identity.User{ID: "actor", Roles: []identity.Role{role}}})
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			path := "/finance/budgets"
+			if method == http.MethodPost {
+				path += "/018f0000-0000-7000-8000-000000000001/approve"
+			}
+			req := httptest.NewRequest(method, path, strings.NewReader(`{"revision":1,"apCap":0}`))
+			req.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden || rec.Header().Get("Cache-Control") != "private, no-store" {
+				t.Errorf("%s %s: %d", role, method, rec.Code)
+			}
+		}
 	}
 }

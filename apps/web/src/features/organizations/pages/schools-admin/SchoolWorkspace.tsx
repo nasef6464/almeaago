@@ -10,7 +10,7 @@ import { SchoolReportsTab } from './tabs/SchoolReportsTab';
 import { SchoolContractTab } from './tabs/SchoolContractTab';
 
 export function SchoolWorkspace() {
-  const { selectedSchool, setSelectedSchool, activeTab, setActiveTab, workspaceLoading, classes, students, teachers, directorsList, setIsRenameOpen, setIsDeleteConfirmOpen, activeAccessCodesCount, workspaceReadiness, openAssignDirectorModal } = useSchoolsAdmin();
+  const { selectedSchool, setSelectedSchool, activeTab, setActiveTab, workspaceLoading, classes, studentActiveCount, teachers, directorsList, setIsRenameOpen, setIsDeleteConfirmOpen, activeAccessCodesCount, workspaceReadiness, openAssignDirectorModal, isImporting, contractSaving, codeActionBusy } = useSchoolsAdmin();
 
   if (!selectedSchool) return null;
 
@@ -24,6 +24,7 @@ export function SchoolWorkspace() {
             <button
               type="button"
               onClick={() => setSelectedSchool(null)}
+              disabled={isImporting || contractSaving || codeActionBusy}
               className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-600 hover:text-indigo-800"
             >
               <ArrowRight size={14} />
@@ -36,7 +37,7 @@ export function SchoolWorkspace() {
                 {selectedSchool.code}
               </span>
               <span className="rounded-full bg-emerald-50 border border-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-700">
-                نشط تشغيلياً
+                {selectedSchool.status === "active" ? "نشطة" : selectedSchool.status === "archived" ? "مؤرشفة" : "غير نشطة"}
               </span>
             </div>
           </div>
@@ -71,6 +72,7 @@ export function SchoolWorkspace() {
             <button
               type="button"
               onClick={() => setIsDeleteConfirmOpen(true)}
+              disabled={isImporting || contractSaving || codeActionBusy}
               className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
             >
               <Trash2 size={14} />
@@ -87,7 +89,7 @@ export function SchoolWorkspace() {
           </div>
           <div className="p-2">
             <span className="text-gray-400 font-bold">الطلاب: </span>
-            <span className="font-black text-gray-800">{students.length}</span>
+            <span className="font-black text-gray-800">{studentActiveCount ?? "غير متاح"}</span>
           </div>
           <div className="p-2">
             <span className="text-gray-400 font-bold">المعلمون: </span>
@@ -117,7 +119,7 @@ export function SchoolWorkspace() {
       </div>
 
       {/* Workspace Tabs Navigation */}
-      <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-gray-100 bg-white p-1.5 shadow-sm">
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-gray-100 bg-white p-1.5 shadow-sm">
         {(
           [
             { id: 'overview', label: '🏠 نظرة عامة والعمليات' },
@@ -163,7 +165,7 @@ export function SchoolWorkspace() {
       {activeTab === 'overview' && <SchoolOverviewTab />}
 
       {/* ── Workspace Tab 2: Classes & Student Roster ── */}
-      {activeTab === 'classes' && <SchoolClassesTab />}
+      {activeTab === 'classes' && <SchoolClassesTab key={selectedSchool.id} />}
 
       {/* ── Workspace Tab 3: Packages & Access Codes ── */}
       {activeTab === 'packages' && <SchoolPackagesTab />}

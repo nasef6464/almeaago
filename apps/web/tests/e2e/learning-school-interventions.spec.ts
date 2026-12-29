@@ -79,6 +79,7 @@ async function staffFoundation(page: Page, user: typeof schoolAdmin | typeof sup
         permissions: user.role === 'school_admin'
           ? ['SCHOOL_INTERVENTIONS_VIEW', 'SCHOOL_INTERVENTIONS_MANAGE']
           : [],
+        modules:['SCHOOL_CORE','INTERVENTION_CENTER'],
         source: 'membership',
       }],
     }),
@@ -178,7 +179,7 @@ test('school director creates intervention, measures outcome and completes it', 
 
   await page.getByRole('button', { name: 'قياس النتيجة' }).click();
   await expect.poll(() => measureCalls).toBe(1);
-  await expect(page.getByText(/التحسن 35.0 نقطة/)).toBeVisible();
+  await expect(page.getByText(/فرق وصفي 35.0 نقطة/)).toBeVisible();
 
   await page.getByRole('button', { name: 'إكمال' }).click();
   await expect.poll(() => patchCalls).toBe(1);
@@ -294,4 +295,18 @@ test('mobile student sees school intervention linked to generated study plan', a
   await page.reload();
   await expect(page.getByRole('alert').filter({ hasText: 'تعذر فتح الخطة المطلوبة' })).toBeVisible();
   await expect(page.getByText(plan.name, { exact: true })).toHaveCount(0);
+});
+
+test('supervisor opens only exact class teaching options and previews without booking',async({page})=>{
+ await staffFoundation(page,supervisor);
+ await page.route('**/api/v1/interventions/staff?**',route=>json(route,{items:[baseIntervention],page:1,limit:50,hasMore:false}));
+ let options=0,previews=0;
+ await page.route('**/api/v1/interventions/staff/schedule-options?*',route=>{options++;const q=new URL(route.request().url()).searchParams;expect(Object.fromEntries(q)).toEqual({schoolId:'school-1',classId:'class-1',pathId:'path-1',subjectId:'subject-1',skillId:'skill-1'});return json(route,{options:[{assignmentId:'assign-1',teacherId:'teacher-1',teacherName:'معلم النسبة'}],hasMore:false})});
+ await page.route('**/api/v1/interventions/staff/schedule-preview',route=>{previews++;const b=route.request().postDataJSON();expect(b.interventionIds).toEqual(['intervention-1']);expect(b.slots[0].assignmentId).toBe('assign-1');expect(route.request().headers()['x-csrf-token']).toBe('csrf-intervention');return json(route,{previewOnly:true,availabilitySource:'staff_supplied_unconfirmed',conflictScope:'recorded_same_school_remedial_only',sessions:[{...b.slots[0],teacherId:'teacher-1',interventionIds:b.interventionIds}],deferred:[]})});
+ await page.goto('/supervisor-dashboard/interventions');await page.getByRole('button',{name:'فتح معاينة حصص الدعم'}).click();expect(options).toBe(0);
+ await page.getByLabel('نطاق تنسيق الدعم').selectOption('school-1:class-1:path-1:subject-1:skill-1');await page.getByRole('checkbox',{name:/طالب مستهدف/}).check();await page.getByLabel('تكليف معلم الدعم').selectOption('assign-1');expect(options).toBe(1);
+ const [start,end]=await page.evaluate(()=>{const local=(ms:number)=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16)};return [local(Date.now()+86400000),local(Date.now()+86400000+3600000)]});
+ await page.getByLabel('بداية موعد الدعم').fill(start);await page.getByLabel('نهاية موعد الدعم').fill(end);await page.getByLabel('سعة موعد الدعم').fill('3');await page.getByRole('button',{name:'إضافة وقت مقترح'}).click();expect(previews).toBe(0);
+ await page.getByRole('button',{name:'معاينة تنسيق الحصص'}).click();await expect(page.getByRole('region',{name:'نتيجة معاينة حصص الدعم'})).toContainText('معلم النسبة');expect(previews).toBe(1);
+ await page.getByLabel('حالة التدخل').selectOption('completed');await expect(page.getByRole('region',{name:'نتيجة معاينة حصص الدعم'})).toHaveCount(0);
 });

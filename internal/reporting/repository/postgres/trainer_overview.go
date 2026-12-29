@@ -11,6 +11,9 @@ func (r *ReportRepository) TrainerOverview(
 	ctx context.Context,
 	actor identity.User,
 ) (reporting.TrainerOverview, error) {
+	return r.TrainerOverviewWithSkillPreview(ctx, actor, false)
+}
+func (r *ReportRepository) TrainerOverviewWithSkillPreview(ctx context.Context, actor identity.User, preview bool) (reporting.TrainerOverview, error) {
 	out := reporting.TrainerOverview{
 		Skills: []reporting.TrainerSkillMastery{},
 		Revenue: reporting.TrainerRevenueSummary{
@@ -100,41 +103,25 @@ func (r *ReportRepository) TrainerOverview(
 		return reporting.TrainerOverview{}, err
 	}
 
-	rows, err := r.db.Query(ctx, `
-		SELECT
-			s.id::text,
-			s.name,
-			count(me.id)::int AS evidence_count,
-			COALESCE(avg(CASE WHEN me.is_correct THEN 100.0 ELSE 0.0 END), 0)::float8 AS mastery
-		FROM mastery_evidence me
-		JOIN mastery_evidence_skills mes ON mes.evidence_id = me.id
-		JOIN skills s ON s.id = mes.skill_id
-		JOIN subjects sub ON sub.id = s.subject_id
-		WHERE me.answered AND (EXISTS (
-			SELECT 1 FROM content_trainer_path_scopes ps
-			WHERE ps.user_id = $1::uuid AND ps.path_id = sub.path_id
-		) OR EXISTS (
-			SELECT 1 FROM content_trainer_subject_scopes ss
-			WHERE ss.user_id = $1::uuid AND ss.subject_id = sub.id
-		))
-		GROUP BY s.id, s.name
-		ORDER BY count(me.id) DESC, mastery ASC, s.id
-		LIMIT 12
-	`, actor.ID)
-	if err != nil {
-		return reporting.TrainerOverview{}, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var item reporting.TrainerSkillMastery
-		if err = rows.Scan(&item.SkillID, &item.SkillName, &item.EvidenceCount, &item.Mastery); err != nil {
+	if preview {
+		rows, err := r.db.Query(ctx, trainerScopedSkillSampleSQL, actor.ID, reporting.EvidenceMinimumAnswers, reporting.IntelligenceMinimumCohort)
+		if err != nil {
 			return reporting.TrainerOverview{}, err
 		}
-		item.Status = reporting.ClassifySkillEvidence(item.EvidenceCount, item.Mastery)
-		out.Skills = append(out.Skills, item)
-	}
-	if err = rows.Err(); err != nil {
-		return reporting.TrainerOverview{}, err
+		defer rows.Close()
+		for rows.Next() {
+			var item reporting.TrainerSkillMastery
+			if err = rows.Scan(&item.SkillID, &item.SkillName, &item.EvidenceCount, &item.Mastery, &item.QualifiedStudents); err != nil {
+				return reporting.TrainerOverview{}, err
+			}
+			item.Status = reporting.ClassifySkillEvidence(item.EvidenceCount, item.Mastery)
+			item.Source = "platform_direct_exam"
+			out.Skills = append(out.Skills, item)
+		}
+		if err = rows.Err(); err != nil {
+			return reporting.TrainerOverview{}, err
+		}
+
 	}
 
 	var revenueCount int

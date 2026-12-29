@@ -274,6 +274,7 @@ INSERT INTO question_skill_links(question_id,skill_id,relation_type) VALUES
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("admin ATA preview from canonical pins", func(t *testing.T) { verifyATAPreviewHTTPPostgres(t, ctx, db) })
 	// Draft source quotas are checked with real membership rows, not trusted
 	// client allocation. Roll back this fixture to leave other cases unchanged.
 	t.Run("bank mix needs a unique allocation", func(t *testing.T) {

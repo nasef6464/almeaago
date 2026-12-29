@@ -16,6 +16,7 @@ type AccountStore interface {
 }
 
 type CampaignStore interface {
+	AdminActivity(ctx context.Context) (rewards.AdminActivity, error)
 	ListCampaigns(ctx context.Context) ([]rewards.Campaign, error)
 	CreateCampaignWithBudget(ctx context.Context, in CreateCampaignInput) (rewards.Campaign, rewards.Budget, error)
 	CreateRule(ctx context.Context, in CreateRuleInput) (rewards.Rule, error)
@@ -29,6 +30,7 @@ type LedgerStore interface {
 	ReverseEntry(ctx context.Context, entryID, idempotencyKey, reason, actorUserID string) (rewards.LedgerEntry, error)
 	RecordAdjustment(ctx context.Context, in AdjustmentInput) (rewards.LedgerEntry, error)
 	ReconcileAccount(ctx context.Context, accountID string) (rewards.ReconciliationReport, error)
+	ReconcileBudgets(ctx context.Context) ([]rewards.BudgetReconciliationReport, error)
 	ReconcileBudget(ctx context.Context, budgetID string) (rewards.BudgetReconciliationReport, error)
 }
 
@@ -42,7 +44,20 @@ type AchievementStore interface {
 	UnlockMatchingAchievements(ctx context.Context, accountID, ruleCode, sourceEventID string, xpBalance int64) error
 }
 
+type AppealStore interface {
+	ListAppeals(ctx context.Context, ownerID, before string, pending bool) ([]rewards.Appeal, error)
+	SubmitAppeal(ctx context.Context, actorID, entryID, reason string) error
+	ReplyAppeal(ctx context.Context, actorID, appealID, reply string) error
+}
+
+type BudgetApprovalStore interface {
+	PendingBudgets(ctx context.Context, actorID string) ([]rewards.ReviewBudget, error)
+	ApproveBudget(ctx context.Context, actorID, budgetID string, revision int, apCap int64) error
+}
+
 type Repository interface {
+	BudgetApprovalStore
+	AppealStore
 	AccountStore
 	CampaignStore
 	LedgerStore

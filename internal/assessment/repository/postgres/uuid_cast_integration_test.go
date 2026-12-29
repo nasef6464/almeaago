@@ -185,6 +185,10 @@ INSERT INTO assessment_results VALUES
 			t.Fatalf("locked foundation topics = %v", locked)
 		}
 	})
+	t.Run("read-only study plan preview catalog and HTTP", func(t *testing.T) {
+		verifyStudyPlanPreviewHTTPPostgres(t, ctx, db, repo)
+	})
+
 }
 
 func quote(value string) string { return "'" + value + "'" }

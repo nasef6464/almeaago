@@ -40,7 +40,7 @@ func (s *Service) Questions(
 	if s.questions == nil {
 		return question.ClassroomQuestionPage{}, ErrUnavailable
 	}
-	return s.questions.List(ctx, subjectID, search, page, limit)
+	return s.questions.List(ctx, subjectID, search, page, limit, question.ClassroomScope{SchoolID: schoolID, TeacherID: actor.ID})
 }
 
 func (s *Service) Create(
@@ -56,7 +56,7 @@ func (s *Service) Create(
 		input.PublishedMode = realtime.PublishedSingle
 	}
 	if input.SchoolID == "" || input.ClassID == "" || input.SubjectID == "" ||
-		len(input.QuestionIDs) < 1 || len(input.QuestionIDs) > 30 ||
+		len(input.QuestionIDs) > 30 ||
 		len(input.Day) > 40 ||
 		(input.PublishedMode != realtime.PublishedSingle && input.PublishedMode != realtime.PublishedBatch) ||
 		(input.Period != nil && (*input.Period < 1 || *input.Period > 12)) {
@@ -82,9 +82,13 @@ func (s *Service) Create(
 			return CreateResult{}, ErrForbidden
 		}
 	}
-	rows, err := s.questions.Resolve(ctx, input.QuestionIDs, input.SubjectID)
-	if err != nil {
-		return CreateResult{}, err
+	var rows []question.ClassroomQuestion
+	if len(input.QuestionIDs) > 0 {
+		var err error
+		rows, err = s.questions.Resolve(ctx, input.QuestionIDs, input.SubjectID, question.ClassroomScope{SchoolID: input.SchoolID, TeacherID: actor.ID})
+		if err != nil {
+			return CreateResult{}, err
+		}
 	}
 	if len(input.ChallengeQuestionIDs) > len(rows) ||
 		(len(input.ChallengeQuestionIDs) == 0 && input.ChallengeDurationSeconds != nil) {
@@ -247,23 +251,30 @@ func (s *Service) StudentState(
 	actor identity.User,
 	sessionID string,
 ) (realtime.StudentState, error) {
+	session, err := s.authorizedStudentSession(ctx, actor, sessionID)
+	if err != nil {
+		return realtime.StudentState{}, err
+	}
+	return s.studentStateForSession(ctx, actor, session)
+}
+
+func (s *Service) authorizedStudentSession(ctx context.Context, actor identity.User, sessionID string) (realtime.Session, error) {
 	if !actor.HasRole(identity.RoleStudent) {
-		return realtime.StudentState{}, ErrForbidden
+		return realtime.Session{}, ErrForbidden
 	}
 	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
 	if err != nil {
-		return realtime.StudentState{}, err
+		return realtime.Session{}, err
 	}
-	participant, participantErr := s.repo.Participant(ctx, session.ID, actor.ID)
-	if participantErr != nil || participant.JoinedAt == nil {
-		return realtime.StudentState{}, ErrForbidden
+	if err := s.canStudentAccessSession(ctx, actor, session); err != nil {
+		return realtime.Session{}, err
 	}
-	enabled, err := s.moduleEnabled(ctx, session.SchoolID)
-	if err != nil {
-		return realtime.StudentState{}, err
-	}
-	if !enabled && session.Status == realtime.SessionLive {
-		return realtime.StudentState{}, ErrForbidden
+	return session, nil
+}
+
+func (s *Service) studentStateForSession(ctx context.Context, actor identity.User, session realtime.Session) (realtime.StudentState, error) {
+	if session.Status == realtime.SessionEnded || session.Status == realtime.SessionArchived {
+		return realtime.StudentState{SessionID: session.ID, Status: session.Status, PublishedMode: session.PublishedMode, Questions: []realtime.StudentQuestion{}, ServerNow: s.now().UTC()}, nil
 	}
 	pinned, err := s.repo.SessionQuestions(ctx, session.ID)
 	if err != nil {
@@ -457,7 +468,7 @@ func (s *Service) Report(
 	if err = s.canView(ctx, actor, session); err != nil {
 		return realtime.ReportSnapshot{}, err
 	}
-	return s.repo.GetReport(ctx, session.ID)
+	return s.scopedReport(ctx, actor, session)
 }
 
 func (s *Service) StreamSnapshot(
@@ -487,8 +498,34 @@ func (s *Service) canStudentAccessSession(
 	if err != nil {
 		return err
 	}
-	if !enabled && session.Status == realtime.SessionLive {
-		return ErrForbidden
+	if session.Status == realtime.SessionLive {
+		if !enabled || s.org == nil {
+			return ErrForbidden
+		}
+		allowed, err := s.org.CanStudentJoinSmartClassroom(ctx, actor.ID, session.SchoolID, session.ClassID)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return ErrForbidden
+		}
 	}
 	return nil
+}
+
+// ProjectorProgress uses exactly the same current staff scope as other live
+// classroom views; learners cannot access the joined class roster.
+func (s *Service) ProjectorProgress(ctx context.Context, actor identity.User, sessionID string) ([]realtime.ProjectorProgressRow, realtime.SessionStatus, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return nil, "", err
+	}
+	if err = s.canView(ctx, actor, session); err != nil {
+		return nil, "", err
+	}
+	if session.Status != realtime.SessionLive {
+		return []realtime.ProjectorProgressRow{}, session.Status, nil
+	}
+	rows, err := s.repo.ProjectorProgress(ctx, session.ID)
+	return rows, session.Status, err
 }

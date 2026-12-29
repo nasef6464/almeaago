@@ -40,7 +40,7 @@ export function ClassroomQuestionPickerSection({
             {session?.status === 'live' ? 'أسئلة الدفعة التالية' : 'بناء الحصة'}
           </h2>
           <p className="mt-1 text-xs font-bold text-gray-500">
-            اختر حتى 30 سؤالًا معتمدًا من المادة المعيّنة.
+            يمكنك إنشاء الحصة أولًا ثم إرسال الأسئلة المعتمدة عند الحاجة.
           </p>
         </div>
         <div className="relative w-full sm:w-80">
@@ -95,7 +95,7 @@ export function ClassroomQuestionPickerSection({
             <button
               type="button"
               onClick={onCreateSession}
-              disabled={!selected.length || busy !== ''}
+              disabled={busy !== ''}
               className="inline-flex items-center gap-2 rounded-xl bg-slate-950 px-4 py-2.5 font-black text-white disabled:opacity-40"
             >
               <ChevronLeft size={17} />

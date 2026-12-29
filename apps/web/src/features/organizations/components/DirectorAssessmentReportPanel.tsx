@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { organizationsClient, type DirectorAssessmentReport } from '../api/organizations-client';
+import { DirectorAssessmentBreakdown } from './DirectorAssessmentBreakdown';
 import { DirectorAssessmentLearnersPanel } from './DirectorAssessmentLearnersPanel';
 
 export function DirectorAssessmentReportPanel({schoolId,assessmentId,title,canViewLearners,onClose}:{
@@ -55,6 +56,7 @@ export function DirectorAssessmentReportPanel({schoolId,assessmentId,title,canVi
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="ملخص نتائج الاختبار">
             {[
               {label:'الطلاب المستهدفون',value:format(report.audience.targeted)},
+              ...(report.participation.started===null?[]:[{label:'بدأوا الاختبار',value:format(report.participation.started)}]),
               {label:'أكملوا الاختبار',value:format(report.participation.completed)},
               {label:'لم يكملوا الاختبار',value:format(report.participation.notCompleted)},
               {label:'متوسط الدرجات',value:format(report.scores.average,'%')},
@@ -73,7 +75,7 @@ export function DirectorAssessmentReportPanel({schoolId,assessmentId,title,canVi
             <button type="button" onClick={()=>openLearners('not_completed')} className="rounded-xl border bg-white px-3 py-2 text-sm font-bold">من لم يسلّم؟</button>
             <button type="button" onClick={()=>openLearners('needs_support')} className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-800">من يحتاج دعمًا في هذا الاختبار؟</button>
           </div>:null}
-          {!report.coverage.complete?<p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-900">التقرير يعرض النتائج المحفوظة فقط. بيانات من بدأوا الاختبار وتحليل المواد والمهارات ليست مكتملة بعد؛ لذلك لا نعرض أرقامًا تقديرية لها.</p>:null}
+          {!report.coverage.complete?<p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-900">التقرير يعرض الأدلة المحفوظة فقط. {report.participation.started===null?'بيانات من بدأوا الاختبار وتحليل المواد والمهارات ليست مكتملة بعد؛ لذلك لا نعرض أرقامًا تقديرية لها.':'بعض أبعاد الأدلة غير مكتملة؛ النتائج الناقصة لا تُحسب صفرًا.'}</p>:null}
           <p className="text-xs leading-6 text-slate-500">{canViewLearners?'نتائج الطلاب متاحة عبر التبويب الخاص بها. إجراءات تعديل أو نسخ أو إعادة فتح الاختبار تُنقل في الدفعة التالية.':'تفاصيل الطلاب وإجراءات تعديل أو نسخ أو إعادة فتح الاختبار تُنقل في الدفعة التالية بعد اعتماد صلاحياتها.'}</p>
         </>:null}
         </>:tab==='learners'&&canViewLearners?
@@ -81,11 +83,7 @@ export function DirectorAssessmentReportPanel({schoolId,assessmentId,title,canVi
         :tab==='analysis'?<>
           {loading?<p role="status" className="p-4">جارٍ حساب نتائج جميع المستهدفين…</p>:null}
           {error?<div role="alert" className="rounded-xl bg-rose-50 p-4">تعذر تحميل ملخص الاختبار أو لا تملك صلاحية عرضه. <button type="button" className="underline" onClick={()=>setRevision(value=>value+1)}>إعادة المحاولة</button></div>:null}
-          {report&&!loading&&!error?<div className="min-w-0 space-y-4" dir="rtl">
-            <p className="text-sm text-slate-600">المادة أولًا، ثم أقسامها ومهاراتها. القسم الواحد قد يضم أسئلة من أكثر من مادة.</p>
-            {report.subjects.length===0&&report.subjectBreakdowns.length===0?<p className="rounded-xl border border-dashed p-4 text-sm text-slate-500">لا توجد بيانات مواد مصنفة في النتائج المحفوظة.</p>:<p className="rounded-xl border border-dashed p-4 text-sm text-slate-500">تفاصيل المواد المحفوظة تتطلب استكمال عقد بيانات التحليل المدرسي قبل عرضها.</p>}
-            {!report.coverage.subjects.complete?<p className="text-xs text-amber-800">الأدلة المصنفة متاحة لـ {report.coverage.subjects.withEvidence} من {report.coverage.subjects.completed} نتيجة مدرسية؛ الأدلة الناقصة لا تُحسب صفرًا ولا تنسب لمادة افتراضية.</p>:null}
-          </div>:null}
+          {report&&!loading&&!error?<DirectorAssessmentBreakdown report={report}/>:null}
         </>:null}
       </div>
     </section>

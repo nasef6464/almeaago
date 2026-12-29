@@ -41,12 +41,31 @@ func (d *SchoolDirectorDirectory) ListDirectorStudents(
 		where += " AND (lower(u.name) LIKE $" + n + " OR (u.email IS NOT NULL AND lower(u.email) LIKE $" + n + "))"
 	}
 
+	currentClass := `
+		LEFT JOIN LATERAL (
+			SELECT c.id::text AS class_id, c.name AS class_name
+			FROM class_memberships cm
+			JOIN classes c ON c.id = cm.class_id
+			WHERE cm.user_id = u.id
+			  AND cm.status = 'active'
+			  AND c.school_id = sm.school_id
+			  AND c.status = 'active'
+			ORDER BY cm.joined_at DESC, c.id
+			LIMIT 1
+		) current_class ON true
+ `
+	countJoin := ""
+	if query.ClassID != "" {
+		args = append(args, query.ClassID)
+		where += " AND current_class.class_id = $" + strconv.Itoa(len(args))
+		countJoin = currentClass
+	}
 	var total int
 	if err := d.db.QueryRow(ctx, `
-		SELECT count(*)::int
-		FROM school_memberships sm
-		JOIN users u ON u.id = sm.user_id
-	`+where, args...).Scan(&total); err != nil {
+  SELECT count(*)::int
+  FROM school_memberships sm
+  JOIN users u ON u.id = sm.user_id
+ `+countJoin+where, args...).Scan(&total); err != nil {
 		return org.DirectorStudentPage{}, err
 	}
 
@@ -60,23 +79,12 @@ func (d *SchoolDirectorDirectory) ListDirectorStudents(
 			u.name,
 			COALESCE(u.email, ''),
 			COALESCE(u.phone, ''),
-			(u.status = 'active'),
+			(u.status = 'active' AND sm.status = 'active'),
 			COALESCE(current_class.class_id, ''),
 			COALESCE(current_class.class_name, '')
 		FROM school_memberships sm
 		JOIN users u ON u.id = sm.user_id
-		LEFT JOIN LATERAL (
-			SELECT c.id::text AS class_id, c.name AS class_name
-			FROM class_memberships cm
-			JOIN classes c ON c.id = cm.class_id
-			WHERE cm.user_id = u.id
-			  AND cm.status = 'active'
-			  AND c.school_id = sm.school_id
-			  AND c.status = 'active'
-			ORDER BY cm.joined_at DESC
-			LIMIT 1
-		) current_class ON true
-	`+where+`
+	`+currentClass+where+`
 		ORDER BY lower(u.name), u.id
 		LIMIT $`+strconv.Itoa(limitParam)+`
 		OFFSET $`+strconv.Itoa(offsetParam),

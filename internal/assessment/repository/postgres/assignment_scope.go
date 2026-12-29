@@ -2,11 +2,25 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 )
+
+// activeTeacherAssessmentAssignmentsSQL projects only current class authority.
+// Membership revocation, class archive, and inactive accounts must not leave
+// stale teaching_assignments as permission. Caller uses trusted SQL expressions.
+func activeTeacherAssessmentAssignmentsSQL(userExpr, schoolExpr string) string {
+	return fmt.Sprintf(`SELECT ta.class_id FROM teaching_assignments ta
+		JOIN school_memberships sm ON sm.school_id=ta.school_id AND sm.user_id=ta.teacher_id
+		  AND sm.role='teacher' AND sm.status='active'
+		JOIN classes c ON c.id=ta.class_id AND c.school_id=ta.school_id AND c.status='active'
+		JOIN users u ON u.id=ta.teacher_id AND u.status='active'
+		JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
+		WHERE ta.school_id=%[2]s AND ta.teacher_id=%[1]s AND ta.status='active'`, userExpr, schoolExpr)
+}
 
 func (r *Repository) canManageAssignment(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
@@ -21,6 +35,7 @@ func (r *Repository) canManageAssignment(ctx context.Context, q interface {
 			FROM assessments a
 			JOIN schools s ON s.id = NULLIF($3, '')::uuid AND s.status = 'active'
 			WHERE a.id = $1::uuid
+			  AND `+schoolAssessmentContractActiveSQL("s.id")+`
 			  AND (
 				(
 				  (
@@ -28,41 +43,15 @@ func (r *Repository) canManageAssignment(ctx context.Context, q interface {
 					OR (a.owner_type = 'school' AND a.owner_school_id = s.id AND a.assigned_teacher_id = $2::uuid)
 				  )
 				  AND (
-					EXISTS(SELECT 1 FROM teaching_assignments ta WHERE ta.school_id = s.id AND ta.teacher_id = $2::uuid AND ta.status = 'active')
-					OR EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id = s.id AND ss.supervisor_user_id = $2::uuid AND ss.status = 'active')
-					OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id = s.id AND sm.user_id = $2::uuid AND sm.role = 'supervisor' AND sm.status = 'active')
-					OR EXISTS(
-						SELECT 1 FROM school_memberships sm
-						JOIN school_membership_permissions smp ON smp.membership_id = sm.id
-						JOIN school_contracts sc ON sc.school_id = s.id
-						JOIN school_contract_modules scm ON scm.contract_id = sc.id
-						WHERE sm.school_id = s.id AND sm.user_id = $2::uuid AND sm.role = 'school_admin' AND sm.status = 'active'
-						  AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE'
-						  AND sc.status = 'active'
-						  AND (sc.valid_from IS NULL OR sc.valid_from <= now())
-						  AND (sc.valid_until IS NULL OR sc.valid_until >= now())
-						  AND scm.module_code = 'SCHOOL_ASSESSMENTS' AND scm.enabled = true
-					)
+					EXISTS(`+activeTeacherAssessmentAssignmentsSQL("$2::uuid", "s.id")+`)
+					OR `+canManageSchoolScopeSQL("$2::uuid", "s.id")+`
 				  )
 				)
 				OR (
 				  a.owner_type = 'school'
 				  AND a.owner_school_id = s.id
 				  AND (
-					EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id = s.id AND ss.supervisor_user_id = $2::uuid AND ss.status = 'active')
-					OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id = s.id AND sm.user_id = $2::uuid AND sm.role = 'supervisor' AND sm.status = 'active')
-					OR EXISTS(
-						SELECT 1 FROM school_memberships sm
-						JOIN school_membership_permissions smp ON smp.membership_id = sm.id
-						JOIN school_contracts sc ON sc.school_id = s.id
-						JOIN school_contract_modules scm ON scm.contract_id = sc.id
-						WHERE sm.school_id = s.id AND sm.user_id = $2::uuid AND sm.role = 'school_admin' AND sm.status = 'active'
-						  AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE'
-						  AND sc.status = 'active'
-						  AND (sc.valid_from IS NULL OR sc.valid_from <= now())
-						  AND (sc.valid_until IS NULL OR sc.valid_until >= now())
-						  AND scm.module_code = 'SCHOOL_ASSESSMENTS' AND scm.enabled = true
-					)
+					`+canManageSchoolScopeSQL("$2::uuid", "s.id")+`
 				  )
 				)
 			  )
@@ -88,36 +77,28 @@ func (r *Repository) assignmentScopeAllows(ctx context.Context, q interface {
 	if has(roles, identity.RoleAdmin) {
 		return nil
 	}
-	var schoolScope, supervisorMembership, schoolAdmin bool
+	var schoolScope, schoolAdmin bool
 	var allowed []string
 	err = q.QueryRow(ctx, `
 		SELECT
-		  EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id=$1::uuid AND ss.supervisor_user_id=$2::uuid AND ss.status='active' AND ss.scope_type='school'),
-		  EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id=$1::uuid AND sm.user_id=$2::uuid AND sm.status='active' AND sm.role='supervisor'),
-		  EXISTS(
-		    SELECT 1 FROM school_memberships sm
-		    JOIN school_membership_permissions smp ON smp.membership_id=sm.id
-		    JOIN school_contracts sc ON sc.school_id=sm.school_id
-		    JOIN school_contract_modules scm ON scm.contract_id=sc.id
-		    WHERE sm.school_id=$1::uuid AND sm.user_id=$2::uuid AND sm.role='school_admin' AND sm.status='active'
-		      AND smp.permission='SCHOOL_ASSESSMENTS_MANAGE'
-		      AND sc.status='active'
-		      AND (sc.valid_from IS NULL OR sc.valid_from<=now())
-		      AND (sc.valid_until IS NULL OR sc.valid_until>=now())
-		      AND scm.module_code='SCHOOL_ASSESSMENTS' AND scm.enabled=true
-		  ),
+		  `+supervisorAssessmentScopeSQL("$2::uuid", "$1::uuid", true)+`,
+		  `+schoolAdminAssessmentScopeSQL("$2::uuid", "$1::uuid")+`,
 		  COALESCE(ARRAY(
 		    SELECT DISTINCT class_id::text FROM (
-		      SELECT ss.class_id FROM school_supervisor_scopes ss WHERE ss.school_id=$1::uuid AND ss.supervisor_user_id=$2::uuid AND ss.status='active' AND ss.scope_type='class'
+		      SELECT ss.class_id FROM school_supervisor_scopes ss
+		      JOIN school_memberships sm ON sm.school_id=ss.school_id AND sm.user_id=ss.supervisor_user_id
+		       AND sm.role='supervisor' AND sm.status='active'
+		      JOIN classes c ON c.id=ss.class_id AND c.school_id=ss.school_id AND c.status='active'
+		      WHERE ss.school_id=$1::uuid AND ss.supervisor_user_id=$2::uuid AND ss.status='active' AND ss.scope_type='class'
 		      UNION
-		      SELECT ta.class_id FROM teaching_assignments ta WHERE ta.school_id=$1::uuid AND ta.teacher_id=$2::uuid AND ta.status='active'
+		      `+activeTeacherAssessmentAssignmentsSQL("$2::uuid", "$1::uuid")+`
 		    ) scope_classes WHERE class_id IS NOT NULL
 		  ), ARRAY[]::text[])
-	`, school, actor).Scan(&schoolScope, &supervisorMembership, &schoolAdmin, &allowed)
+	`, school, actor).Scan(&schoolScope, &schoolAdmin, &allowed)
 	if err != nil {
 		return err
 	}
-	if schoolScope || supervisorMembership || schoolAdmin {
+	if schoolScope || schoolAdmin {
 		return nil
 	}
 	if wholeSchool {

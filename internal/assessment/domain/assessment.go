@@ -169,18 +169,20 @@ type Write struct {
 }
 
 type ListQuery struct {
-	MockCategory       string
-	Kind               Kind
-	Page               int
-	Limit              int
-	PathID             string
-	SubjectID          string
-	NormalMode         NormalMode
-	WorkflowStatus     WorkflowStatus
-	Search             string
-	OwnerSchoolID      string
-	TeacherScopeUserID string
-	OwnedByMe          bool
+	ClassID               string
+	SupervisorScopeUserID string
+	MockCategory          string
+	Kind                  Kind
+	Page                  int
+	Limit                 int
+	PathID                string
+	SubjectID             string
+	NormalMode            NormalMode
+	WorkflowStatus        WorkflowStatus
+	Search                string
+	OwnerSchoolID         string
+	TeacherScopeUserID    string
+	OwnedByMe             bool
 }
 
 type Summary struct {

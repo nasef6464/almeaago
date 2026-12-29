@@ -123,6 +123,10 @@ func (s *Service) GetMyAccountSummary(ctx context.Context, actor identity.User, 
 	return s.repo.GetAccountSummary(ctx, rewards.SubjectUser, actor.ID, limit)
 }
 
+func (s *Service) AdminActivity(ctx context.Context) (rewards.AdminActivity, error) {
+	return s.repo.AdminActivity(ctx)
+}
+
 func (s *Service) ListCampaigns(ctx context.Context) ([]rewards.Campaign, error) {
 	return s.repo.ListCampaigns(ctx)
 }
@@ -229,6 +233,10 @@ func (s *Service) ReconcileAccount(ctx context.Context, accountID string) (rewar
 		return rewards.ReconciliationReport{}, rewards.ErrInvalidInput
 	}
 	return s.repo.ReconcileAccount(ctx, strings.TrimSpace(accountID))
+}
+
+func (s *Service) ReconcileBudgets(ctx context.Context) ([]rewards.BudgetReconciliationReport, error) {
+	return s.repo.ReconcileBudgets(ctx)
 }
 
 func (s *Service) ReconcileBudget(ctx context.Context, budgetID string) (rewards.BudgetReconciliationReport, error) {

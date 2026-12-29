@@ -6,7 +6,7 @@ import { classroomClient } from '../../classroom/api/classroom-client';
 import type { ClassroomSession } from '../../classroom/api/classroom-types';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath, TaxonomySubject } from '../../content/api/content-types';
-import { interventionClient, type SchoolIntervention } from '../../learning/api/learning-client';
+import { interventionClient, type SchoolIntervention, type InterventionStatus } from '../../learning/api/learning-client';
 import { useDirectorReports } from './useDirectorReports';
 import { directorNavItems, type DirectorSectionID } from '../components/SchoolDirectorSectionNav';
 import { useDirectorNoorImport } from '../hooks/useDirectorNoorImport';
@@ -30,6 +30,8 @@ export function useSchoolDirectorDashboard() {
   const [schoolId,setSchoolId]=useState('');
   const [classes,setClasses]=useState<SchoolClass[]>([]);
   const [students,setStudents]=useState<DirectorStudent[]>([]);
+  const [exportingStudents,setExportingStudents]=useState(false);
+  const exportingRef=useRef(false);
   const [studentTotal,setStudentTotal]=useState(0);
   const [studentPage,setStudentPage]=useState(1);
   const STUDENT_PAGE_SIZE=50;
@@ -66,6 +68,9 @@ export function useSchoolDirectorDashboard() {
   const [interventionsLoading, setInterventionsLoading] = useState(false);
   const [interventionsError, setInterventionsError] = useState('');
   const [interventionsReload, setInterventionsReload] = useState(0);
+  const [interventionStatus,setInterventionStatus]=useState<InterventionStatus>('active');
+  const [interventionPage,setInterventionPage]=useState(1);
+  const [interventionHasMore,setInterventionHasMore]=useState(false);
 
   const loadEpoch=useRef(0);
   const activeSchoolId=useRef('');
@@ -179,14 +184,14 @@ export function useSchoolDirectorDashboard() {
     const epoch=++interventionsReadEpoch.current;
     const visit=schoolVisitEpoch.current;
     const requestedSchool=selectedSchool?.schoolId;
-    setInterventions([]);setInterventionsError('');setInterventionsLoading(false);
+    setInterventions([]);setInterventionsError('');setInterventionsLoading(false);setInterventionHasMore(false);
     if(section!=='interventions'||!requestedSchool||
       !selectedSchool?.permissions.includes('SCHOOL_INTERVENTIONS_VIEW')||
       !selectedSchool?.modules.includes('INTERVENTION_CENTER'))return ()=>controller.abort();
     setInterventionsLoading(true);
-    interventionClient.staff(requestedSchool,'','active',1,50,controller.signal).then(res=>{
+    interventionClient.staff(requestedSchool,'',interventionStatus,interventionPage,50,controller.signal).then(res=>{
       if(controller.signal.aborted||epoch!==interventionsReadEpoch.current||activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
-      setInterventions(res.items||[]);
+      setInterventions((res.items||[]).filter(item=>item.schoolId===requestedSchool&&item.status===interventionStatus));setInterventionHasMore(Boolean(res.hasMore));
     }).catch(e=>{
       if(controller.signal.aborted||epoch!==interventionsReadEpoch.current||activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
       setInterventionsError(e instanceof Error?e.message:'تعذر تحميل خطط التدخل العلاجي');
@@ -194,7 +199,7 @@ export function useSchoolDirectorDashboard() {
       if(!controller.signal.aborted&&epoch===interventionsReadEpoch.current&&activeSchoolId.current===requestedSchool&&schoolVisitEpoch.current===visit)setInterventionsLoading(false);
     });
     return ()=>controller.abort();
-  },[selectedSchool?.schoolId,selectedSchool?.modules,selectedSchool?.permissions,section,interventionsReload]);
+  },[selectedSchool?.schoolId,selectedSchool?.modules,selectedSchool?.permissions,section,interventionsReload,interventionStatus,interventionPage]);
 
   useEffect(()=>{
     if(authLoading)return;
@@ -212,7 +217,7 @@ export function useSchoolDirectorDashboard() {
     setShowImportModal(false);
     setSchools([]);setClasses([]);setStudents([]);setStudentTotal(0);
     setTeachers([]);setAssignments([]);setOverview(null);setAssessmentWorkspace(null);
-    setSmartSessions([]);setInterventions([]);
+    setSmartSessions([]);setInterventions([]);setInterventionStatus("active");setInterventionPage(1);setInterventionHasMore(false);
     setOverviewLoading(false);setAssessmentLoading(false);setInterventionsLoading(false);setInterventionsError('');
     setSelectedAssessment(null);setShowAssessmentCreator(false);
     setShowAdd(false);setEditing({studentId:'',name:'',phone:''});
@@ -259,7 +264,7 @@ export function useSchoolDirectorDashboard() {
     setBusy(true);setError('');
     try{
       const [classResult,studentResult,teacherResult]=await Promise.all([
-        needsClasses?organizationsClient.classes(selectedSchool.schoolId):Promise.resolve({classes:[] as SchoolClass[]}),
+        needsClasses?organizationsClient.allActiveClasses(selectedSchool.schoolId):Promise.resolve({classes:[] as SchoolClass[]}),
         has('SCHOOL_STUDENTS_VIEW')?organizationsClient.directorStudents(selectedSchool.schoolId,{search:query,page,limit:STUDENT_PAGE_SIZE}):Promise.resolve({students:[],total:0}),
         canOptional('SCHOOL_TEACHERS_ASSIGN')?organizationsClient.directorTeachers(selectedSchool.schoolId):Promise.resolve({teachers:[],assignments:[]}),
       ]);
@@ -408,7 +413,7 @@ export function useSchoolDirectorDashboard() {
     setAssessmentLoading(false);
     setAssessmentError('');
     setSmartSessions([]);
-    setInterventions([]);
+    setInterventions([]);setInterventionStatus("active");setInterventionPage(1);setInterventionHasMore(false);
     setInterventionsLoading(false);
     setInterventionsError('');
     setClasses([]);
@@ -434,11 +439,19 @@ export function useSchoolDirectorDashboard() {
     setSchoolId(nextSchoolId);
   }
 
-  // Executive CSV Export
-  const exportStudentsCSV = () => {
-    exportDirectorStudents(students, selectedSchool?.schoolName);
-    setNotice('✅ تم تصدير كشف الطلاب بصيغة CSV العربية بنجاح.');
-    setTimeout(() => setNotice(''), 4000);
+  // Full explicitly requested roster, never silently export only the visible page.
+  const exportStudentsCSV = async () => {
+    if(!selectedSchool||exportingRef.current||!has('SCHOOL_STUDENTS_VIEW')||!has('SCHOOL_REPORTS_EXPORT')||!selectedSchool.modules.includes('EXECUTIVE_ANALYTICS'))return;
+    const requestedSchool=selectedSchool.schoolId;
+    const visit=schoolVisitEpoch.current;
+    exportingRef.current=true;setExportingStudents(true);setError('');
+    try{
+      const result=await organizationsClient.allDirectorStudents(requestedSchool);
+      if(activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
+      exportDirectorStudents(result.students,selectedSchool.schoolName);
+      setNotice(`✅ تم تصدير كشف المدرسة كاملاً (${result.total} طالبًا) بصيغة CSV.`);
+    }catch(e){if(activeSchoolId.current===requestedSchool&&schoolVisitEpoch.current===visit)setError(e instanceof Error?e.message:'تعذر تصدير الكشف كاملاً.');}
+    finally{exportingRef.current=false;setExportingStudents(false);}
   };
 
   return {
@@ -453,12 +466,15 @@ export function useSchoolDirectorDashboard() {
     editing, setEditing, newClassName, setNewClassName, rename,
     setRename, assignment, setAssignment, smartSessions, classOverviews,
     interventions, interventionsLoading, interventionsError, setInterventionsReload, activeSchoolId,
+    interventionStatus,interventionPage,interventionHasMore,
+    changeInterventionStatus:(next:InterventionStatus)=>{++interventionsReadEpoch.current;setInterventions([]);setInterventionsLoading(true);setInterventionPage(1);setInterventionStatus(next)},
+    changeInterventionPage:(next:number)=>{++interventionsReadEpoch.current;setInterventions([]);setInterventionsLoading(true);setInterventionPage(next)},
     schoolVisitEpoch, selectedSchool, has, canOptional, navItems,
     section, showImportModal, setShowImportModal, importRows, importSummary,
     isImporting, importCredentials, importFailures, importError, importPreviewStats,
     clearDirectorImport, handleDirectorImportFile, handleDirectorStartImport, downloadDirectorTemplate, downloadDirectorCredentials,
     refresh, addStudent, moveStudent, saveStudent, toggleStudent,
     createClass, renameClass, saveAssignment, stopAssignment, changeSchool,
-    exportStudentsCSV,
+    exportStudentsCSV, exportingStudents,
   };
 }

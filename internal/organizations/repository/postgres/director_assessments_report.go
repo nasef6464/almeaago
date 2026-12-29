@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"math"
 
@@ -25,8 +26,8 @@ func readDirectorAssessmentReport(ctx context.Context, db schoolAssessmentReport
 WITH permitted_assessment AS (
   SELECT a.id
   FROM assessments a
-  JOIN schools s ON s.id=a.owner_school_id
-  WHERE a.id=$3::uuid AND a.owner_type='school' AND a.owner_school_id=$1::uuid
+  JOIN schools s ON s.id=$1::uuid
+  WHERE a.id=$3::uuid AND ` + directorAssessmentReportAudience + `
     AND s.status='active'
     AND EXISTS (
       SELECT 1 FROM school_memberships staff
@@ -64,17 +65,25 @@ WITH permitted_assessment AS (
         AND cm.user_id=students.user_id AND cm.status='active'
       WHERE assigned_class.assignment_id=aa.id
     )
-), latest AS (
-  SELECT DISTINCT ON (attempt.student_id) attempt.student_id, result.score, result.passed
+), scoped_attempts AS MATERIALIZED (
+  SELECT attempt.id, attempt.student_id, attempt.assessment_id, attempt.assessment_version,
+         attempt.status, attempt.started_at
   FROM assessment_attempts attempt
+  JOIN assessment_assignments school_assignment ON school_assignment.id=attempt.assignment_id
+    AND school_assignment.school_id=$1::uuid AND school_assignment.assessment_id=$3::uuid
+    AND school_assignment.status IN ('active','closed')
+  JOIN targeted learner ON learner.user_id=attempt.student_id
+  WHERE attempt.assessment_id=$3::uuid
+), latest AS MATERIALIZED (
+  SELECT DISTINCT ON (attempt.student_id) attempt.student_id, attempt.id AS attempt_id,
+    attempt.assessment_id, attempt.assessment_version, result.score, result.passed,
+    result.total_questions, result.correct_answers, result.wrong_answers, result.unanswered
+  FROM scoped_attempts attempt
   JOIN assessment_results result ON result.attempt_id=attempt.id
     AND result.assessment_id=attempt.assessment_id
     AND result.assessment_version=attempt.assessment_version
     AND result.student_id=attempt.student_id
-  JOIN assessment_assignments school_assignment ON school_assignment.id=attempt.assignment_id
-    AND school_assignment.school_id=$1::uuid AND school_assignment.assessment_id=$3::uuid
-  JOIN targeted learner ON learner.user_id=attempt.student_id
-  WHERE attempt.assessment_id=$3::uuid AND attempt.status='submitted'
+  WHERE attempt.status='submitted'
   ORDER BY attempt.student_id, result.finalized_at DESC, attempt.started_at DESC, attempt.id DESC
 ), totals AS (
   SELECT COUNT(targeted.user_id)::int AS targeted_count,
@@ -84,14 +93,17 @@ WITH permitted_assessment AS (
     MAX(latest.score)::float8 AS highest_score,
     MIN(latest.score)::float8 AS lowest_score
   FROM targeted LEFT JOIN latest ON latest.student_id=targeted.user_id
-)
+)` + directorAssessmentEvidenceSQL + `
 SELECT totals.targeted_count, totals.completed_count, totals.passed_count,
-  totals.average_score, totals.highest_score, totals.lowest_score
+  totals.average_score, totals.highest_score, totals.lowest_score,
+  (SELECT count(DISTINCT student_id)::int FROM scoped_attempts),
+  (SELECT payload FROM dimension_payload)
 FROM permitted_assessment CROSS JOIN totals`
 	var report org.DirectorAssessmentReport
-	var targeted, completed, passed int
+	var targeted, completed, passed, started int
+	var dimensions []byte
 	var avg, highest, lowest sql.NullFloat64
-	err := db.QueryRow(ctx, query, schoolID, actorUserID, assessmentID).Scan(&targeted, &completed, &passed, &avg, &highest, &lowest)
+	err := db.QueryRow(ctx, query, schoolID, actorUserID, assessmentID).Scan(&targeted, &completed, &passed, &avg, &highest, &lowest, &started, &dimensions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Do not reveal existence of another school's assessment or an
 		// assessment whose authorization was revoked after app-layer check.
@@ -119,18 +131,11 @@ FROM permitted_assessment CROSS JOIN totals`
 		passRate := math.Round(float64(passed)*10000/float64(completed)) / 100
 		report.Scores.PassRate = &passRate
 	}
-	report.Coverage.Complete = false
-	report.Coverage.MissingEvidence = []string{"started_attempts"}
-	report.Coverage.Subjects.Completed = completed
-	report.Coverage.Subjects.Complete = completed == 0
-	if completed > 0 {
-		report.Coverage.MissingEvidence = append(report.Coverage.MissingEvidence, "subject_totals")
+	report.Participation.Started = &started
+	var measured directorAssessmentEvidence
+	if err = json.Unmarshal(dimensions, &measured); err != nil {
+		return org.DirectorAssessmentReport{}, err
 	}
-	// These four arrays stay empty until 005C-2/3 loads evidence from the
-	// persisted result dimensions. Never masquerade missing data as analytics.
-	report.Subjects = make([]any, 0)
-	report.Sections = make([]any, 0)
-	report.Skills = make([]any, 0)
-	report.SubjectBreakdowns = make([]any, 0)
+	applyDirectorAssessmentEvidence(&report, measured)
 	return report, nil
 }

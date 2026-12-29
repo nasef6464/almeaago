@@ -20,6 +20,15 @@ func (s *stubRepo) EnsureAccount(context.Context, rewards.SubjectType, string) (
 func (s *stubRepo) GetAccountSummary(context.Context, rewards.SubjectType, string, int) (rewards.AccountSummary, error) {
 	return rewards.AccountSummary{}, nil
 }
+func (s *stubRepo) ListAppeals(context.Context, string, string, bool) ([]rewards.Appeal, error) {
+	return []rewards.Appeal{}, nil
+}
+func (s *stubRepo) SubmitAppeal(context.Context, string, string, string) error { return nil }
+func (s *stubRepo) ReplyAppeal(context.Context, string, string, string) error  { return nil }
+
+func (s *stubRepo) AdminActivity(context.Context) (rewards.AdminActivity, error) {
+	return rewards.AdminActivity{}, nil
+}
 func (s *stubRepo) ListCampaigns(context.Context) ([]rewards.Campaign, error) { return nil, nil }
 func (s *stubRepo) CreateCampaignWithBudget(context.Context, CreateCampaignInput) (rewards.Campaign, rewards.Budget, error) {
 	return rewards.Campaign{}, rewards.Budget{}, nil
@@ -48,6 +57,15 @@ func (s *stubRepo) RecordAdjustment(context.Context, AdjustmentInput) (rewards.L
 }
 func (s *stubRepo) ReconcileAccount(context.Context, string) (rewards.ReconciliationReport, error) {
 	return rewards.ReconciliationReport{}, nil
+}
+func (s *stubRepo) PendingBudgets(context.Context, string) ([]rewards.ReviewBudget, error) {
+	return nil, rewards.ErrReviewForbidden
+}
+func (s *stubRepo) ApproveBudget(context.Context, string, string, int, int64) error {
+	return rewards.ErrReviewForbidden
+}
+func (s *stubRepo) ReconcileBudgets(context.Context) ([]rewards.BudgetReconciliationReport, error) {
+	return []rewards.BudgetReconciliationReport{}, nil
 }
 func (s *stubRepo) ReconcileBudget(context.Context, string) (rewards.BudgetReconciliationReport, error) {
 	return rewards.BudgetReconciliationReport{}, nil

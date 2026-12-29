@@ -26,22 +26,21 @@ func (r *Repository) CreateAssignment(ctx context.Context, actor string, roles [
 		return assessment.Assignment{}, e
 	}
 	defer tx.Rollback(ctx)
-	if e = r.assignmentScopeAllows(ctx, tx, actor, roles, w.SchoolID, aid, w.ClassIDs, w.UserIDs, false); e != nil {
+	definition, e := r.authorizeAssignmentDefinition(ctx, tx, actor, roles, aid, w)
+	if e != nil {
 		return assessment.Assignment{}, e
 	}
-	var ver int
-	// School-tagged assessments are assigned only by PublishSchoolDraft; the
-	// generic assignment path intentionally refuses them.
-	e = tx.QueryRow(ctx, `SELECT published_version FROM assessments WHERE id=$1::uuid AND workflow_status='approved' AND is_published AND is_visible AND school_draft_school_id IS NULL`, aid).Scan(&ver)
-	if e != nil {
-		return assessment.Assignment{}, mapError(e)
-	}
+	ver := definition.Version
 	var id string
 	e = tx.QueryRow(ctx, `INSERT INTO assessment_assignments(assessment_id,assessment_version,school_id,opens_at,closes_at,max_attempts_override,supervisor_message,created_by) VALUES($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8::uuid) RETURNING id::text`, aid, ver, w.SchoolID, w.OpensAt, w.ClosesAt, w.MaxAttemptsOverride, w.SupervisorMessage, actor).Scan(&id)
 	if e != nil {
 		return assessment.Assignment{}, mapError(e)
 	}
-	if len(w.UserIDs) > 0 {
+	if definition.BoundSchool != "" {
+		if err := insertSchoolBoundAssignmentTargets(ctx, tx, actor, id, definition, w); err != nil {
+			return assessment.Assignment{}, err
+		}
+	} else if len(w.UserIDs) > 0 {
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO assessment_assignment_users(assignment_id,user_id)
 			SELECT $1::uuid, cm.user_id
@@ -50,8 +49,12 @@ func (r *Repository) CreateAssignment(ctx context.Context, actor string, roles [
 			JOIN classes c ON c.id=cm.class_id
 			WHERE cm.status='active' AND c.school_id=$3::uuid AND c.status='active'
 			  AND EXISTS(SELECT 1 FROM user_roles ur WHERE ur.user_id=cm.user_id AND ur.role='student')
+			  AND (NOT $4::boolean OR EXISTS(SELECT 1 FROM users u
+			    JOIN school_memberships sm ON sm.user_id=u.id AND sm.school_id=$3::uuid
+			      AND sm.role='student' AND sm.status='active'
+			    WHERE u.id=cm.user_id AND u.status='active'))
 			ON CONFLICT DO NOTHING
-		`, id, w.UserIDs, w.SchoolID)
+		`, id, w.UserIDs, w.SchoolID, definition.OwnerType == assessment.OwnerSchool && definition.Access == assessment.AccessPrivate)
 		if err != nil {
 			return assessment.Assignment{}, mapError(err)
 		}
@@ -59,7 +62,7 @@ func (r *Repository) CreateAssignment(ctx context.Context, actor string, roles [
 			return assessment.Assignment{}, assessment.ErrConflict
 		}
 	}
-	if len(w.ClassIDs) > 0 {
+	if definition.BoundSchool == "" && len(w.ClassIDs) > 0 {
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO assessment_assignment_classes(assignment_id,class_id)
 			SELECT $1::uuid, c.id
@@ -127,18 +130,23 @@ func (r *Repository) ListAssignments(ctx context.Context, actor string, roles []
 	args := []any{aid, limit + 1, (page - 1) * limit}
 	scope := ""
 	if !has(roles, identity.RoleAdmin) {
-		args = append(args, actor)
-		scope = ` AND (a.created_by=$4::uuid OR (a.school_id IS NOT NULL AND (EXISTS(SELECT 1 FROM teaching_assignments ta WHERE ta.school_id=a.school_id AND ta.teacher_id=$4::uuid AND ta.status='active') OR EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id=a.school_id AND ss.supervisor_user_id=$4::uuid AND ss.status='active') OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id=a.school_id AND sm.user_id=$4::uuid AND sm.role='supervisor' AND sm.status='active') OR EXISTS(SELECT 1 FROM school_memberships sm JOIN school_membership_permissions smp ON smp.membership_id=sm.id JOIN school_contracts sc ON sc.school_id=a.school_id JOIN school_contract_modules scm ON scm.contract_id=sc.id WHERE sm.school_id=a.school_id AND sm.user_id=$4::uuid AND sm.role='school_admin' AND sm.status='active' AND smp.permission='SCHOOL_ASSESSMENTS_MANAGE' AND sc.status='active' AND (sc.valid_from IS NULL OR sc.valid_from<=now()) AND (sc.valid_until IS NULL OR sc.valid_until>=now()) AND scm.module_code='SCHOOL_ASSESSMENTS' AND scm.enabled=true))))`
+		args = append(args, actor, has(roles, identity.RoleTeacher))
+		scope = ` AND ((d.school_draft_school_id IS NULL AND (a.created_by=$4::uuid OR (a.school_id IS NOT NULL AND (
+			EXISTS(` + activeTeacherAssessmentAssignmentsSQL("$4::uuid", "a.school_id") + `)
+			OR ` + canManageSchoolScopeSQL("$4::uuid", "a.school_id") + `))))
+			OR ($5::boolean AND ` + schoolBoundAssignmentManagementSQL("$4::uuid") + `))`
 	}
-	rows, e := r.db.Query(ctx, `SELECT id::text,assessment_id::text,assessment_version,COALESCE(school_id::text,''),status,opens_at,closes_at,max_attempts_override,supervisor_message,created_at,updated_at FROM assessment_assignments a WHERE assessment_id=$1::uuid`+scope+` ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`, args...)
+	rows, e := r.db.Query(ctx, `SELECT a.id::text,a.assessment_id::text,a.assessment_version,COALESCE(a.school_id::text,''),a.status,a.opens_at,a.closes_at,a.max_attempts_override,a.supervisor_message,a.created_at,a.updated_at,d.school_draft_school_id IS NOT NULL
+	  FROM assessment_assignments a JOIN assessments d ON d.id=a.assessment_id WHERE a.assessment_id=$1::uuid`+scope+` ORDER BY a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3`, args...)
 	if e != nil {
 		return assessment.AssignmentPage{}, mapError(e)
 	}
 	defer rows.Close()
 	out := assessment.AssignmentPage{Page: page, Limit: limit}
+	var schoolBound bool
 	for rows.Next() {
 		var a assessment.Assignment
-		if e = rows.Scan(&a.ID, &a.AssessmentID, &a.AssessmentVersion, &a.SchoolID, &a.Status, &a.OpensAt, &a.ClosesAt, &a.MaxAttemptsOverride, &a.SupervisorMessage, &a.CreatedAt, &a.UpdatedAt); e != nil {
+		if e = rows.Scan(&a.ID, &a.AssessmentID, &a.AssessmentVersion, &a.SchoolID, &a.Status, &a.OpensAt, &a.ClosesAt, &a.MaxAttemptsOverride, &a.SupervisorMessage, &a.CreatedAt, &a.UpdatedAt, &schoolBound); e != nil {
 			return out, e
 		}
 		out.Items = append(out.Items, a)
@@ -147,7 +155,7 @@ func (r *Repository) ListAssignments(ctx context.Context, actor string, roles []
 	if e = rows.Err(); e != nil {
 		return assessment.AssignmentPage{}, e
 	}
-	if !has(roles, identity.RoleAdmin) {
+	if !has(roles, identity.RoleAdmin) && !schoolBound {
 		ids := make([]string, len(out.Items))
 		for i, item := range out.Items {
 			ids[i] = item.ID
@@ -181,17 +189,34 @@ func (r *Repository) SetAssignmentStatus(ctx context.Context, actor string, role
 		return assessment.Assignment{}, e
 	}
 	defer tx.Rollback(ctx)
-	var school, aid string
-	e = tx.QueryRow(ctx, `SELECT COALESCE(school_id::text,''),assessment_id::text FROM assessment_assignments WHERE id=$1::uuid FOR UPDATE`, id).Scan(&school, &aid)
+	var school, aid, boundSchool string
+	var owner assessment.OwnerType
+	var version int
+	e = tx.QueryRow(ctx, `SELECT COALESCE(aa.school_id::text,''),aa.assessment_id::text,aa.assessment_version,a.owner_type,COALESCE(a.school_draft_school_id::text,'')
+	  FROM assessment_assignments aa JOIN assessments a ON a.id=aa.assessment_id WHERE aa.id=$1::uuid FOR UPDATE OF aa,a`, id).Scan(&school, &aid, &version, &owner, &boundSchool)
 	if e != nil {
 		return assessment.Assignment{}, mapError(e)
 	}
-	classIDs, userIDs, wholeSchool, e := assignmentTargetIDsFrom(ctx, tx, id)
-	if e != nil {
-		return assessment.Assignment{}, e
-	}
-	if e = r.assignmentScopeAllows(ctx, tx, actor, roles, school, aid, classIDs, userIDs, wholeSchool); e != nil {
-		return assessment.Assignment{}, e
+	if boundSchool != "" && status != assessment.AssignmentActive {
+		// Closing/cancelling is not a new licensed grant, but requires the
+		// exact current subject/class authority (or platform admin oversight).
+		if e = authorizeSchoolBoundAssignmentStop(ctx, tx, actor, roles, id); e != nil {
+			return assessment.Assignment{}, e
+		}
+	} else {
+		classIDs, userIDs, wholeSchool, e := assignmentTargetIDsFrom(ctx, tx, id)
+		if e != nil {
+			return assessment.Assignment{}, e
+		}
+		if e = r.assignmentScopeAllows(ctx, tx, actor, roles, school, aid, classIDs, userIDs, wholeSchool); e != nil {
+			return assessment.Assignment{}, e
+		}
+		if status == assessment.AssignmentActive && (boundSchool != "" || owner == assessment.OwnerSchool) {
+			w := assessment.AssignmentWrite{SchoolID: school, ClassIDs: classIDs, UserIDs: userIDs}
+			if e = authorizeSchoolAssignmentReactivation(ctx, tx, actor, roles, aid, version, w, wholeSchool); e != nil {
+				return assessment.Assignment{}, e
+			}
+		}
 	}
 	_, e = tx.Exec(ctx, `UPDATE assessment_assignments SET status=$2,updated_at=now() WHERE id=$1::uuid`, id, string(status))
 	if e != nil {
@@ -214,13 +239,29 @@ func (r *Repository) ListLearnerAssignments(ctx context.Context, student string,
 // an active student membership at that exact school.
 func learnerAssignmentAudienceSQL(studentPlaceholder string) string {
 	return fmt.Sprintf(`(
-		EXISTS (SELECT 1 FROM assessment_assignment_users au WHERE au.assignment_id=a.id AND au.user_id=%[1]s::uuid)
-		OR EXISTS (SELECT 1 FROM assessment_assignment_classes ac JOIN class_memberships cm ON cm.class_id=ac.class_id WHERE ac.assignment_id=a.id AND cm.user_id=%[1]s::uuid AND cm.status='active')
-		OR (a.targets_entire_school AND EXISTS (
+		(a.school_id IS NULL AND EXISTS (
+			SELECT 1 FROM assessment_assignment_users au WHERE au.assignment_id=a.id AND au.user_id=%[1]s::uuid
+		))
+		OR (a.school_id IS NOT NULL AND EXISTS (
 			SELECT 1 FROM school_memberships sm JOIN schools s ON s.id=sm.school_id
 			WHERE sm.school_id=a.school_id AND sm.user_id=%[1]s::uuid
 			  AND sm.role='student' AND sm.status='active' AND s.status='active'
-		))
+		)
+		AND (NOT EXISTS(SELECT 1 FROM school_contracts sc WHERE sc.school_id=a.school_id)
+			OR EXISTS(SELECT 1 FROM school_contracts sc
+				JOIN school_contract_modules scm ON scm.contract_id=sc.id
+				WHERE sc.school_id=a.school_id AND sc.status='active'
+				 AND (sc.valid_from IS NULL OR sc.valid_from<=now())
+				 AND (sc.valid_until IS NULL OR sc.valid_until>=now())
+				 AND scm.module_code='SCHOOL_ASSESSMENTS' AND scm.enabled))
+		AND (a.targets_entire_school OR EXISTS (
+			SELECT 1 FROM assessment_assignment_users au WHERE au.assignment_id=a.id AND au.user_id=%[1]s::uuid
+		) OR EXISTS (
+			SELECT 1 FROM assessment_assignment_classes ac
+			JOIN classes c ON c.id=ac.class_id AND c.school_id=a.school_id AND c.status='active'
+			JOIN class_memberships cm ON cm.class_id=c.id
+			WHERE ac.assignment_id=a.id AND cm.user_id=%[1]s::uuid AND cm.status='active'
+		)))
 	)`, studentPlaceholder)
 }
 
@@ -232,7 +273,33 @@ type learnerAssignmentQueryer interface {
 }
 
 func listLearnerAssignmentsFrom(ctx context.Context, q learnerAssignmentQueryer, student string, page, limit int) ([]assessment.LearnerAssignment, bool, error) {
-	statement := `SELECT a.id::text,a.assessment_id::text,a.assessment_version,v.title,COALESCE(a.school_id::text,''),a.opens_at,a.closes_at,a.supervisor_message,(SELECT count(*)::int FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid),COALESCE(a.max_attempts_override,v.max_attempts),EXISTS(SELECT 1 FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid AND ` + liveAssignedAttempt + `) FROM assessment_assignments a JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version JOIN assessments d ON d.id=a.assessment_id WHERE a.status='active' AND d.workflow_status='approved' AND d.is_published AND d.is_visible AND (a.opens_at IS NULL OR a.opens_at<=now()) AND (a.closes_at IS NULL OR a.closes_at>now()) AND ` + learnerAssignmentAudienceSQL("$1") + ` AND CASE WHEN EXISTS(SELECT 1 FROM prepared_quiz_distributions qd WHERE qd.assessment_id=a.assessment_id AND (qd.enabled OR qd.was_enabled)) THEN prepared_quiz_is_eligible(a.assessment_id,$1::uuid,a.assessment_version) ELSE true END ORDER BY a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3`
+	statement := `
+		WITH latest AS MATERIALIZED (
+		 SELECT DISTINCT ON (x.assignment_id) x.assignment_id,x.id AS attempt_id,z.score,z.finalized_at
+		 FROM assessment_results z JOIN assessment_attempts x ON x.id=z.attempt_id
+		 WHERE z.student_id=$1::uuid AND x.student_id=$1::uuid AND x.assignment_id IS NOT NULL
+		 ORDER BY x.assignment_id,z.finalized_at DESC,x.id DESC
+		), relevant AS (
+		 SELECT a.id,true AS eligible FROM assessment_assignments a
+		 JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version
+		 JOIN assessments d ON d.id=a.assessment_id
+		 WHERE a.status='active' AND d.workflow_status='approved' AND d.is_published AND d.is_visible
+		 AND (a.opens_at IS NULL OR a.opens_at<=now()) AND (a.closes_at IS NULL OR a.closes_at>now())
+		 AND ` + learnerAssignmentAudienceSQL("$1") + `
+		 AND CASE WHEN EXISTS(SELECT 1 FROM prepared_quiz_distributions qd WHERE qd.assessment_id=a.assessment_id AND (qd.enabled OR qd.was_enabled))
+		 THEN prepared_quiz_is_eligible(a.assessment_id,$1::uuid,a.assessment_version) ELSE true END
+		 UNION ALL SELECT assignment_id,false FROM latest
+		), candidates AS (SELECT id,bool_or(eligible) AS eligible FROM relevant GROUP BY id)
+		SELECT a.id::text,a.assessment_id::text,a.assessment_version,v.title,COALESCE(a.school_id::text,''),
+		 a.opens_at,a.closes_at,a.supervisor_message,
+		 (SELECT count(*)::int FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid),
+		 COALESCE(a.max_attempts_override,v.max_attempts),
+		 c.eligible AND EXISTS(SELECT 1 FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid AND ` + liveAssignedAttempt + `),
+		 c.eligible,l.attempt_id::text,l.score::float8,l.finalized_at,v.show_results_report
+		 FROM candidates c JOIN assessment_assignments a ON a.id=c.id
+		 JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version
+		 LEFT JOIN latest l ON l.assignment_id=a.id
+		 ORDER BY c.eligible DESC,a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3`
 	rows, e := q.Query(ctx, statement, student, limit+1, (page-1)*limit)
 	if e != nil {
 		return nil, false, e
@@ -241,10 +308,20 @@ func listLearnerAssignmentsFrom(ctx context.Context, q learnerAssignmentQueryer,
 	out := []assessment.LearnerAssignment{}
 	for rows.Next() {
 		var x assessment.LearnerAssignment
-		if e = rows.Scan(&x.AssignmentID, &x.AssessmentID, &x.AssessmentVersion, &x.Title, &x.SchoolID, &x.OpensAt, &x.ClosesAt, &x.SupervisorMessage, &x.AttemptCount, &x.MaxAttempts, &x.CanResume); e != nil {
+		var eligible, showReport bool
+		var resultID *string
+		var resultScore *float64
+		var resultAt *time.Time
+		if e = rows.Scan(&x.AssignmentID, &x.AssessmentID, &x.AssessmentVersion, &x.Title, &x.SchoolID, &x.OpensAt, &x.ClosesAt, &x.SupervisorMessage, &x.AttemptCount, &x.MaxAttempts, &x.CanResume, &eligible, &resultID, &resultScore, &resultAt, &showReport); e != nil {
 			return nil, false, e
 		}
-		x.CanStart = x.AttemptCount < x.MaxAttempts
+		x.CanStart = eligible && x.AttemptCount < x.MaxAttempts
+		if resultID != nil && resultAt != nil {
+			x.LatestResult = &assessment.LearnerAssignmentResult{AttemptID: *resultID, FinalizedAt: *resultAt, ShowResultsReport: showReport}
+			if showReport {
+				x.LatestResult.Score = resultScore
+			}
+		}
 		out = append(out, x)
 	}
 	more := len(out) > limit

@@ -59,7 +59,7 @@ export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
       <div className="text-center">
         <h2 className="text-2xl font-black text-gray-900 mb-2">كشف الطلاب والفصول (استيراد كشوف نظام نور)</h2>
         <p className="text-sm font-bold text-gray-500 max-w-xl mx-auto">
-          ارفع كشف المدرسة كاملاً مرة واحدة بصيغة Excel أو CSV؛ النظام يطابق أسماء الفصول تلقائياً وينشئ غير الموجود ويربط الطلاب بها فوراً.
+          {textFilesOnly ? 'احفظ كشف Excel بصيغة CSV أو TSV وارفعه؛ النظام يطابق أسماء الفصول وينشئ غير الموجود ويعرض أي صف تعذر ربطه.' : 'ارفع كشف المدرسة كاملاً مرة واحدة بصيغة Excel أو CSV؛ النظام يطابق أسماء الفصول تلقائياً وينشئ غير الموجود ويربط الطلاب بها فوراً.'}
         </p>
       </div>
 
@@ -139,7 +139,7 @@ export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
             <div className="flex flex-col items-center justify-center py-6">
               <div className="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mb-4"></div>
               <p className="font-black text-indigo-700 text-sm">جارٍ معالجة كشف نور واستيراد الطلاب...</p>
-              <p className="text-xs text-slate-500 mt-1">يتم إنشاء الفصول والتحقق من الحسابات</p>
+              <p className="text-xs text-slate-500 mt-1">يتم إنشاء الفصول والتحقق من الحسابات. ابقَ في الصفحة حتى يتم حفظ نتائج الاستيراد.</p>
             </div>
           ) : importSummary ? (
             <div className="flex flex-col items-center justify-center py-4">
@@ -292,7 +292,8 @@ export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
                 <button
                   type="button"
                   onClick={onReset}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
+                  disabled={isImporting}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 >
                   إلغاء الملف
                 </button>

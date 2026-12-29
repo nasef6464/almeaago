@@ -5,6 +5,7 @@ import type { ParentChildSummary, ParentDashboard, ParentWeakSkill } from '../..
 import {
   formatParentDate,
   formatParentScore,
+  describeParentSkillEvidence,
 } from '../../pages/parent-dashboard/parentDashboardHelpers';
 import { ParentChildCard } from '../ParentChildCard';
 
@@ -163,15 +164,15 @@ export function ParentOverviewTab({
           <div>
             <h2 className="text-base font-black text-slate-900">خطة متابعة ولي الأمر والتدخلات المعتمدة</h2>
             <p className="mt-1 text-xs font-bold leading-6 text-slate-500">
-              ترتيب هادئ مبني على الأدلة التعليمية الرسمية لتوجيه الطالب نحو المهارات الحرجة.
+              ترتيب مبني على الشواهد التعليمية المتاحة للابن المرتبط فقط. لا يحدد الجاهزية للاختبار قبل اكتمال القياس.
             </p>
           </div>
         </div>
 
         {priority.length ? (
           <div className="mt-5 grid gap-3 md:grid-cols-3">
-            {priority.map(({ child, skill }, index) => (
-              <div key={child.studentId + skill.skillId} className="rounded-2xl border border-amber-100 bg-amber-50/60 p-4">
+            {priority.map(({ child, skill }, index) => {const evidence=describeParentSkillEvidence(skill);return (
+              <div key={child.studentId + ":" + skill.pathId + ":" + skill.subjectId + ":" + skill.skillId} className="rounded-2xl border border-amber-100 bg-amber-50/60 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-xs font-black text-amber-900">{child.name}</div>
                   <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-black text-amber-800 border border-amber-200">
@@ -179,13 +180,13 @@ export function ParentOverviewTab({
                   </span>
                 </div>
                 <div className="mt-2 font-black text-slate-900 text-sm">{skill.skillName}</div>
-                <div className="mt-2 text-2xl font-black text-amber-800">{formatParentScore(skill.mastery)}</div>
-                <p className="mt-2 text-xs font-bold leading-6 text-slate-600">{skill.recommendedAction}</p>
+                <div className="mt-2 text-2xl font-black text-amber-800">{evidence.measured?formatParentScore(skill.mastery):evidence.label}</div>
+                <p className="mt-2 text-xs font-bold leading-6 text-slate-600">{evidence.action}</p>
                 <div className="mt-3 pt-2 border-t border-amber-200/50 text-[10px] font-black text-amber-800">
-                  الدليل الحالي: {skill.evidenceCount} محاولة · آخر قياس: {formatParentDate(skill.lastEvidenceAt)}
+                  الدليل الحالي: {skill.evidenceCount} شاهد · آخر قياس: {formatParentDate(skill.lastEvidenceAt)}
                 </div>
               </div>
-            ))}
+            );})}
           </div>
         ) : data.children.some((child) => !child.hasLearningEvidence) ? (
           <div className="mt-5 rounded-2xl bg-slate-50 p-5 text-xs sm:text-sm font-bold text-slate-600">
@@ -193,7 +194,7 @@ export function ParentOverviewTab({
           </div>
         ) : (
           <div className="mt-5 rounded-2xl bg-emerald-50 p-5 text-xs sm:text-sm font-bold text-emerald-700">
-            لا توجد مهارات أقل من حد الإتقان المطلوب حالياً. استمر في المتابعة الإيجابية والتحفيز!
+            لا توجد مهارات تستوفي شرط المتابعة في الشواهد المتاحة حاليًا. لا يعني ذلك قياس كل المهارات أو الجاهزية للاختبار.
           </div>
         )}
       </section>

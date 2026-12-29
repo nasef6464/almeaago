@@ -27,6 +27,14 @@ func (r *Repository) DirectorAddStudent(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	var grantID string
+	var grantLimit int
+	if write.DelegatedSupervisor {
+		grantID, grantLimit, err = lockSupervisorEnrollmentTx(ctx, tx, schoolID, actorUserID, write.ClassID)
+		if err != nil {
+			return org.DirectorStudentMutationResult{}, err
+		}
+	}
 	className, err := activeClassNameTx(ctx, tx, schoolID, write.ClassID)
 	if err != nil {
 		return org.DirectorStudentMutationResult{}, err
@@ -62,7 +70,36 @@ func (r *Repository) DirectorAddStudent(
 	if outside {
 		return org.DirectorStudentMutationResult{}, org.ErrConflict
 	}
-
+	// The director's ADD permission grants new membership, not transfer or
+	// reactivation of an existing account. Platform administrators retain the
+	// distinct explicit administrative workflow, including cross-school transfer.
+	if !created {
+		var platformAdmin, otherClass, inactiveMembership bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS(SELECT 1 FROM user_roles WHERE user_id=$1::uuid AND role='admin'),
+				EXISTS(SELECT 1 FROM class_memberships cm JOIN classes c ON c.id=cm.class_id
+					WHERE cm.user_id=$2::uuid AND c.school_id=$3::uuid AND c.status='active'
+					AND cm.status='active' AND cm.class_id<>$4::uuid),
+				EXISTS(SELECT 1 FROM school_memberships sm
+					WHERE sm.user_id=$2::uuid AND sm.school_id=$3::uuid
+					AND sm.role='student' AND sm.status<>'active')
+		`, actorUserID, account.UserID, schoolID, write.ClassID).Scan(&platformAdmin, &otherClass, &inactiveMembership); err != nil {
+			return org.DirectorStudentMutationResult{}, err
+		}
+		if (write.DelegatedSupervisor || !platformAdmin) && (!account.Active || otherClass || inactiveMembership) {
+			return org.DirectorStudentMutationResult{}, org.ErrConflict
+		}
+	}
+	var claimQuota bool
+	if write.DelegatedSupervisor {
+		claimQuota, err = claimSupervisorEnrollmentTx(ctx, tx, schoolID, account.UserID, grantID, grantLimit)
+		if err != nil {
+			return org.DirectorStudentMutationResult{}, err
+		}
+	}
+	if err := enforceSchoolCapacityTx(ctx, tx, schoolID, "student", account.UserID); err != nil {
+		return org.DirectorStudentMutationResult{}, err
+	}
 	if !account.Active {
 		account, err = r.studentAccounts.SetSchoolStudentActiveTx(ctx, tx, account.UserID, true)
 		if err != nil {
@@ -83,9 +120,18 @@ func (r *Repository) DirectorAddStudent(
 		return org.DirectorStudentMutationResult{}, err
 	}
 
+	if claimQuota {
+		if _, err = tx.Exec(ctx, `INSERT INTO school_supervisor_enrollment_usage(membership_id,student_id) VALUES($1::uuid,$2::uuid)`, grantID, account.UserID); err != nil {
+			return org.DirectorStudentMutationResult{}, err
+		}
+	}
+	action := "schools.director.student.add"
+	if write.DelegatedSupervisor {
+		action = "schools.supervisor.student.add"
+	}
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
 		ActorUserID:  actorUserID,
-		Action:       "schools.director.student.add",
+		Action:       action,
 		ResourceType: "student",
 		ResourceID:   account.UserID,
 		Metadata: map[string]any{
@@ -269,7 +315,28 @@ func (r *Repository) DirectorSetStudentActive(
 	if err := requireStudentMembershipTx(ctx, tx, schoolID, studentID); err != nil {
 		return org.DirectorStudentMutationResult{}, err
 	}
-	account, err := r.studentAccounts.SetSchoolStudentActiveTx(ctx, tx, studentID, active)
+	if active {
+		if err := enforceSchoolCapacityTx(ctx, tx, schoolID, "student", studentID); err != nil {
+			return org.DirectorStudentMutationResult{}, err
+		}
+	}
+
+	// A delegated school director manages school enrollment only. Identity
+	// remains independent, including any personal purchase or prior history.
+	// Only the platform administrator can change global account status.
+	var platformAdmin bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM user_roles WHERE user_id=$1::uuid AND role='admin')`, actorUserID).Scan(&platformAdmin); err != nil {
+		return org.DirectorStudentMutationResult{}, err
+	}
+	var account identity.SchoolStudentAccount
+	if platformAdmin {
+		account, err = r.studentAccounts.SetSchoolStudentActiveTx(ctx, tx, studentID, active)
+	} else {
+		account, err = r.studentAccounts.SchoolStudentAccountTx(ctx, tx, studentID)
+		if err == nil && active && !account.Active {
+			return org.DirectorStudentMutationResult{}, org.ErrConflict
+		}
+	}
 	if errors.Is(err, identity.ErrNotFound) {
 		return org.DirectorStudentMutationResult{}, org.ErrNotFound
 	}
@@ -314,6 +381,7 @@ func (r *Repository) DirectorSetStudentActive(
 	result := org.DirectorStudentMutationResult{
 		Student: directorStudentFromAccount(account, classID, className),
 	}
+	result.Student.Active = account.Active && active
 	if err := tx.Commit(ctx); err != nil {
 		return org.DirectorStudentMutationResult{}, err
 	}
@@ -326,21 +394,48 @@ func requireStudentMembershipTx(
 	schoolID string,
 	studentID string,
 ) error {
+	// Archive and school moves must not race a roster mutation. Lock school
+	// before the stable account row; student onboarding locks the same account.
+	var lockedSchool string
+	err := tx.QueryRow(ctx, `SELECT id::text FROM schools WHERE id=$1::uuid AND status='active' FOR SHARE`, schoolID).Scan(&lockedSchool)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return org.ErrForbidden
+	}
+	if err != nil {
+		return err
+	}
+	if err := lockStudentClassMembershipTx(ctx, tx, studentID); err != nil {
+		return err
+	}
+
 	var exists bool
 	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1
-			FROM school_memberships sm
-			WHERE sm.school_id = $1::uuid
-			  AND sm.user_id = $2::uuid
-			  AND sm.role = 'student'
-			  AND sm.status IN ('active','suspended')
-		)
-	`, schoolID, studentID).Scan(&exists); err != nil {
+   SELECT EXISTS (
+     SELECT 1 FROM school_memberships sm
+     WHERE sm.school_id=$1::uuid AND sm.user_id=$2::uuid
+       AND sm.role='student' AND sm.status IN ('active','suspended')
+   )
+ `, schoolID, studentID).Scan(&exists); err != nil {
 		return err
 	}
 	if !exists {
 		return org.ErrNotFound
+	}
+
+	// A previous suspended membership is retained for history, not authority
+	// to mutate an account currently enrolled in a different school.
+	var outside bool
+	if err := tx.QueryRow(ctx, `
+   SELECT EXISTS (
+     SELECT 1 FROM school_memberships sm
+     WHERE sm.school_id<>$1::uuid AND sm.user_id=$2::uuid
+       AND sm.role='student' AND sm.status='active'
+   )
+ `, schoolID, studentID).Scan(&outside); err != nil {
+		return err
+	}
+	if outside {
+		return org.ErrConflict
 	}
 	return nil
 }

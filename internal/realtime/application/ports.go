@@ -12,9 +12,11 @@ import (
 // depend on only the operations it uses. Repository remains the composite used
 // by the existing service and keeps all current implementations compatible.
 type SessionStore interface {
+	StaffSessionHistory(context.Context, realtime.SessionHistoryFilter) (realtime.SessionHistoryPage, error)
 	CreateSession(context.Context, realtime.CreateRecord) (realtime.Session, error)
 	GetSession(context.Context, string) (realtime.Session, error)
 	FindLiveByPINHash(context.Context, string) (realtime.Session, error)
+	ListStudentLiveSessions(context.Context, string, int) ([]realtime.StudentLiveSession, error)
 	ListTeacherSessions(context.Context, string, string, int) ([]realtime.Session, error)
 	ListSupervisorSessions(context.Context, string, string, int) ([]realtime.Session, error)
 	ListSchoolAdminSessions(context.Context, string, string, int) ([]realtime.Session, error)
@@ -22,6 +24,7 @@ type SessionStore interface {
 	StartSession(context.Context, string, string, int) (realtime.Session, error)
 	FinalizeSession(context.Context, string, string, []string) (realtime.ReportSnapshot, error)
 	GetReport(context.Context, string) (realtime.ReportSnapshot, error)
+	PeriodReport(context.Context, realtime.PeriodReportFilter) (realtime.PeriodReport, error)
 }
 
 type QuestionStore interface {
@@ -44,6 +47,7 @@ type ParticipantStore interface {
 	UpsertAnswer(context.Context, string, string, int, int, bool) (realtime.Response, error)
 	StudentResponses(context.Context, string, string) (map[int]realtime.Response, error)
 	Aggregate(context.Context, string) (realtime.Aggregate, error)
+	ProjectorProgress(context.Context, string) ([]realtime.ProjectorProgressRow, error)
 }
 
 type CompetitionStore interface {
@@ -97,6 +101,7 @@ type Repository interface {
 }
 
 type OrganizationResolver interface {
+	HasSchoolPermission(context.Context, string, string, string) (bool, error)
 	SmartClassroomModuleEnabled(context.Context, string) (bool, error)
 	ValidateSmartClassroomScope(context.Context, string, string, string) (bool, error)
 	CanTeacherControlSmartClassroom(context.Context, string, string, string, string) (bool, error)
@@ -106,8 +111,8 @@ type OrganizationResolver interface {
 }
 
 type QuestionResolver interface {
-	List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error)
-	Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error)
+	List(context.Context, string, string, int, int, question.ClassroomScope) (question.ClassroomQuestionPage, error)
+	Resolve(context.Context, []string, string, question.ClassroomScope) ([]question.ClassroomQuestion, error)
 	ResolveOne(context.Context, string, int) (question.ClassroomQuestion, error)
 	ResolveRefs(context.Context, []question.ReviewRef) ([]question.ClassroomQuestion, error)
 }

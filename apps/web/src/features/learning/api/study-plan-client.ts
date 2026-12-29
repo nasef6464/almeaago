@@ -60,6 +60,9 @@ export interface StudyPlanWrite{
   status:StudyPlanStatus;
 }
 
+export interface StudyPlanPreviewItem {placementId:string;assessmentVersion:number;title:string;subjectId:string;date?:string;time?:string;durationMinutes:number;reason?:string}
+export interface StudyPlanPreview {previewOnly:true;scope:'assessment_only';rankingPolicy:'equal_activity_priority_v1';candidateLimit:number;omittedUntimed:number;omittedUnavailable:number;omittedDuplicate:number;totalMinutes:number;scheduled:StudyPlanPreviewItem[];deferred:StudyPlanPreviewItem[]}
+
 function normalizeStudyPlanResponse({plan}: {plan: StudyPlan}) {
   return {plan: {
     ...plan,
@@ -77,6 +80,9 @@ export const studyPlanClient={
   },
   get(id:string,signal?:AbortSignal){
     return request<{plan:StudyPlan}>(`/api/v1/study-plans/${encodeURIComponent(id)}`,{signal}).then(normalizeStudyPlanResponse);
+  },
+  preview(input:StudyPlanWrite,csrfToken:string,signal?:AbortSignal){
+    return request<StudyPlanPreview>('/api/v1/study-plans/preview',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},body:JSON.stringify(input),signal});
   },
   create(input:StudyPlanWrite,csrfToken:string){
     return request<{plan:StudyPlan}>('/api/v1/study-plans',{

@@ -31,10 +31,11 @@ type InterventionTaxonomyResolver interface {
 }
 
 type InterventionService struct {
-	repo      InterventionRepository
-	org       InterventionOrganizationResolver
-	taxonomy  InterventionTaxonomyResolver
-	studyPlan *StudyPlanService
+	repo                InterventionRepository
+	org                 InterventionOrganizationResolver
+	taxonomy            InterventionTaxonomyResolver
+	studyPlan           *StudyPlanService
+	scheduleCommitments ScheduleCommitmentReader
 }
 
 func NewInterventionService(repo InterventionRepository, org InterventionOrganizationResolver, taxonomy InterventionTaxonomyResolver, studyPlan *StudyPlanService) *InterventionService {

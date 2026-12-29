@@ -8,7 +8,54 @@ import (
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	orgpg "github.com/nasef6464/almeaago/internal/organizations/repository/postgres"
 )
+
+// A school-directed session must use authenticated learners in the school's
+// real audience; school-private material must never become an anonymous code.
+func validSchoolSessionChannel(boundSchool, schoolID string, channel assessment.SessionChannel) bool {
+	if boundSchool != "" && boundSchool != schoolID {
+		return false
+	}
+	if schoolID != "" && channel != assessment.SessionLive {
+		return false
+	}
+	return true
+}
+
+func sessionAudience(classID string) ([]string, bool) {
+	if classID == "" {
+		return nil, true
+	}
+	return []string{classID}, false
+}
+
+// currentSchoolSessionScopeSQL matches the class/whole-school write audience
+// and filters before LIMIT/OFFSET, not by repeated per-session DB reads. It
+// uses trusted local aliases s (session) and c (classes) and actor $4.
+func currentSchoolSessionScopeSQL() string {
+	return `s.school_id IS NOT NULL
+	AND EXISTS(SELECT 1 FROM schools school WHERE school.id=s.school_id AND school.status='active')
+	AND ` + schoolAssessmentContractActiveSQL("s.school_id") + `
+	AND (s.class_id IS NULL OR EXISTS(SELECT 1 FROM classes c WHERE c.id=s.class_id AND c.school_id=s.school_id AND c.status='active'))
+	AND EXISTS(
+		SELECT 1 FROM assessments a WHERE a.id=s.assessment_id
+		AND (
+		  (a.owner_type='school' AND a.owner_school_id=s.school_id AND (
+		    ` + schoolAdminAssessmentScopeSQL("$4::uuid", "s.school_id") + ` OR
+		    ` + supervisorAssessmentScopeSQL("$4::uuid", "s.school_id", true) + ` OR
+		    (s.class_id IS NOT NULL AND EXISTS(
+		      SELECT 1 FROM classes c WHERE c.id=s.class_id AND c.school_id=s.school_id AND c.status='active'
+		        AND ` + orgpg.SupervisorClassScopeSQL("$4") + `
+		    ))
+		  ))
+		  OR (s.class_id IS NOT NULL AND (
+		    (a.owner_type='teacher' AND (a.owner_user_id=$4::uuid OR a.assigned_teacher_id=$4::uuid))
+		    OR (a.owner_type='school' AND a.owner_school_id=s.school_id AND a.assigned_teacher_id=$4::uuid)
+		  ) AND EXISTS(` + activeTeacherAssessmentAssignmentsSQL("$4::uuid", "s.school_id") + ` AND ta.class_id=s.class_id))
+		)
+	)`
+}
 
 func (r *Repository) CreateSession(ctx context.Context, actor string, roles []identity.Role, w assessment.SessionWrite, code string) (assessment.Session, error) {
 	tx, err := r.db.Begin(ctx)
@@ -18,12 +65,9 @@ func (r *Repository) CreateSession(ctx context.Context, actor string, roles []id
 	defer tx.Rollback(ctx)
 
 	if w.SchoolID != "" {
-		ok, scopeErr := r.canManageAssignment(ctx, tx, actor, roles, w.SchoolID, w.AssessmentID)
-		if scopeErr != nil {
+		classIDs, wholeSchool := sessionAudience(w.ClassID)
+		if scopeErr := r.assignmentScopeAllows(ctx, tx, actor, roles, w.SchoolID, w.AssessmentID, classIDs, nil, wholeSchool); scopeErr != nil {
 			return assessment.Session{}, scopeErr
-		}
-		if !ok {
-			return assessment.Session{}, assessment.ErrConflict
 		}
 	}
 	if w.ClassID != "" {
@@ -42,17 +86,21 @@ func (r *Repository) CreateSession(ctx context.Context, actor string, roles []id
 	}
 
 	var version int
+	var boundSchool string
 	err = tx.QueryRow(ctx, `
-		SELECT published_version
+		SELECT published_version,COALESCE(owner_school_id::text,school_draft_school_id::text,'')
 		  FROM assessments
 		 WHERE id=$1::uuid
 		   AND workflow_status='approved'
 		   AND is_published=true
 		   AND is_visible=true
 		 FOR UPDATE
-	`, w.AssessmentID).Scan(&version)
+	`, w.AssessmentID).Scan(&version, &boundSchool)
 	if err != nil {
 		return assessment.Session{}, mapError(err)
+	}
+	if !validSchoolSessionChannel(boundSchool, w.SchoolID, w.Channel) {
+		return assessment.Session{}, assessment.ErrConflict
 	}
 
 	var id string
@@ -121,12 +169,12 @@ func (r *Repository) ListSessions(ctx context.Context, assessmentID, actor strin
 	if !has(roles, identity.RoleAdmin) {
 		args = append(args, actor)
 		scope = ` AND (
-			s.created_by=$4::uuid
-			OR EXISTS(
-				SELECT 1 FROM assessments a
-				 WHERE a.id=s.assessment_id
-				   AND (a.owner_user_id=$4::uuid OR a.assigned_teacher_id=$4::uuid)
-			)
+			(s.school_id IS NULL AND (
+				s.created_by=$4::uuid OR EXISTS(
+				  SELECT 1 FROM assessments a WHERE a.id=s.assessment_id
+				  AND (a.owner_user_id=$4::uuid OR a.assigned_teacher_id=$4::uuid)
+				)
+			)) OR (` + currentSchoolSessionScopeSQL() + `)
 		)`
 	}
 	rows, err := r.db.Query(ctx, `
@@ -173,23 +221,25 @@ func (r *Repository) SetSessionStatus(ctx context.Context, actor string, roles [
 	}
 	defer tx.Rollback(ctx)
 
-	var assessmentID, schoolID string
+	var assessmentID, schoolID, classID, boundSchool string
+	var channel assessment.SessionChannel
 	err = tx.QueryRow(ctx, `
-		SELECT assessment_id::text,COALESCE(school_id::text,'')
-		  FROM assessment_sessions
-		 WHERE id=$1::uuid
-		 FOR UPDATE
-	`, id).Scan(&assessmentID, &schoolID)
+		SELECT s.assessment_id::text,COALESCE(s.school_id::text,''),COALESCE(s.class_id::text,''),s.channel,
+		  COALESCE(a.owner_school_id::text,a.school_draft_school_id::text,'')
+		  FROM assessment_sessions s JOIN assessments a ON a.id=s.assessment_id
+		 WHERE s.id=$1::uuid
+		 FOR UPDATE OF s,a
+	`, id).Scan(&assessmentID, &schoolID, &classID, &channel, &boundSchool)
 	if err != nil {
 		return assessment.Session{}, mapError(err)
 	}
+	if status == assessment.SessionActive && !validSchoolSessionChannel(boundSchool, schoolID, channel) {
+		return assessment.Session{}, assessment.ErrConflict
+	}
 	if schoolID != "" {
-		ok, scopeErr := r.canManageAssignment(ctx, tx, actor, roles, schoolID, assessmentID)
-		if scopeErr != nil {
+		classIDs, wholeSchool := sessionAudience(classID)
+		if scopeErr := r.assignmentScopeAllows(ctx, tx, actor, roles, schoolID, assessmentID, classIDs, nil, wholeSchool); scopeErr != nil {
 			return assessment.Session{}, scopeErr
-		}
-		if !ok {
-			return assessment.Session{}, assessment.ErrConflict
 		}
 	}
 	tag, err := tx.Exec(ctx, `

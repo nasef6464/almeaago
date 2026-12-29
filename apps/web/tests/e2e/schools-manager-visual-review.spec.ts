@@ -196,6 +196,13 @@ async function setupSchoolsMock(page: Page) {
     });
   });
 
+  await page.route(`**/api/v1/schools/${school1Id}/students?*`, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const classId = params.get('classId');
+    const matching = data.studentMembers.filter(member=>!classId || member.classIds.includes(classId));
+    return json(route,{students:matching.map(member=>({studentId:member.userId,name:member.name,email:member.email,phone:'',isActive:member.status==='active',classId:member.classIds[0],className:data.classes.find(item=>item.id===member.classIds[0])?.name})),total:matching.length,page:1,limit:50});
+  });
+
   await page.route(`**/api/v1/schools/${school1Id}/assignments*`, (route) => {
     return json(route, {
       assignments: data.assignments,
@@ -282,7 +289,7 @@ test.describe('Schools Management (تشغيل المدارس) - 100% Authentic L
     });
     await page.route(url => url.pathname === root, route => json(route, { school }));
     await page.route('**/api/v1/auth/admin/users?*', route => json(route, { users: [director], pagination: { page: 1, totalPages: 1 } }));
-    const contract = { schoolId: school.id, status: 'active', modules: ['SCHOOL_CORE', 'SMART_CLASSROOM'], revision: 1, validFrom: '', validUntil: '' };
+    const contract = { schoolId: school.id, status: 'active', modules: ['SCHOOL_CORE', 'SMART_CLASSROOM'], revision: 1, validFrom: '', validUntil: '', metadata: {} };
     await page.route(url => url.pathname === root + '/contract' || url.pathname === '/api/v1/school-contracts/' + school.id, route => {
       if (route.request().method() === 'PUT') {
         contractWrites += 1;
@@ -290,6 +297,8 @@ test.describe('Schools Management (تشغيل المدارس) - 100% Authentic L
         expect(input).toMatchObject({ modules: contract.modules, expectedRevision: 0 });
         contract.validFrom = input.validFrom;
         contract.validUntil = input.validUntil;
+        expect(input.metadata).toMatchObject({ packageTier: 'custom', maxSeats: 500, maxClasses: 15, allowedPaths: [] });
+        contract.metadata = input.metadata;
       }
       return contractWrites ? json(route, { contract }) : json(route, { message: 'Not found' }, 404);
     });

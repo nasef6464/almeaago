@@ -28,7 +28,8 @@ func boundedMastery(value float64) float64 {
 
 // RankAdaptiveProgress implements the pinned server next-best-action policy.
 // It does not change mastery, thresholds, or the stored progress recommendation.
-// Equal scores retain the repository's input order, matching stable JS sort.
+// Future-dated progress is a fallback only. Within each group equal scores
+// retain the repository's input order, matching stable JS sort.
 func RankAdaptiveProgress(rows []AdaptiveProgress, pathID, subjectID string, now time.Time) []SkillProgress {
 	type candidate struct {
 		row   SkillProgress
@@ -51,7 +52,7 @@ func RankAdaptiveProgress(rows []AdaptiveProgress, pathID, subjectID string, now
 		row.EvidenceCount = max(0, row.EvidenceCount)
 		evidence := make([]AdaptiveEvidence, 0, len(input.RecentEvidence))
 		for _, item := range input.RecentEvidence {
-			if !item.OccurredAt.IsZero() && item.OccurredAt.UnixMilli() > 0 {
+			if !item.OccurredAt.IsZero() && item.OccurredAt.UnixMilli() > 0 && !item.OccurredAt.After(now) {
 				evidence = append(evidence, item)
 			}
 		}
@@ -100,7 +101,14 @@ func RankAdaptiveProgress(rows []AdaptiveProgress, pathID, subjectID string, now
 		}
 		ranked = append(ranked, candidate{row, score})
 	}
-	sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].score > ranked[j].score })
+	sort.SliceStable(ranked, func(i, j int) bool {
+		leftFuture := ranked[i].row.LastEvidenceAt.After(now)
+		rightFuture := ranked[j].row.LastEvidenceAt.After(now)
+		if leftFuture != rightFuture {
+			return !leftFuture
+		}
+		return ranked[i].score > ranked[j].score
+	})
 	out := make([]SkillProgress, 0, min(4, len(ranked)))
 	for _, item := range ranked[:min(4, len(ranked))] {
 		out = append(out, item.row)

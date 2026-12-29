@@ -22,7 +22,7 @@ export function useTeacherLearningEvidence(
   const [evidenceSubjectFilter, setEvidenceSubjectFilter] = useState('');
   const [evidenceSearch, setEvidenceSearch] = useState<string>('');
   const [evidenceDays, setEvidenceDays] = useState<number>(30);
-  const [evidenceReport, setEvidenceReport] = useState<LearningEvidenceReport | null>(null);
+  const [evidenceResult, setEvidenceReport] = useState<{key:string;report:LearningEvidenceReport}|null>(null);
   const [evidenceLoading, setEvidenceLoading] = useState<boolean>(false);
   const [evidenceError, setEvidenceError] = useState<string>('');
   const [evidencePagination, setEvidencePagination] = useState({ key: '', page: 1 });
@@ -56,6 +56,8 @@ export function useTeacherLearningEvidence(
   ]);
 
   const evidencePage = evidencePagination.key === evidenceKey ? evidencePagination.page : 1;
+  const resultKey = JSON.stringify([evidenceKey,evidencePage]);
+  const evidenceReport = evidenceResult?.key === resultKey ? evidenceResult.report : null;
 
   useEffect(() => {
     if (!selectedSchool?.schoolId || !evidenceSubjectId) {
@@ -87,7 +89,7 @@ export function useTeacherLearningEvidence(
       )
       .then((res) => {
         if (!ctrl.signal.aborted) {
-          setEvidenceReport(res);
+          setEvidenceReport({key:resultKey,report:res});
           setEvidenceLoading(false);
         }
       })
@@ -110,6 +112,7 @@ export function useTeacherLearningEvidence(
     evidenceStatusFilter,
     evidenceSearch,
     evidenceDays,
+    resultKey,
   ]);
 
   return {

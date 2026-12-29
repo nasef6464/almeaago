@@ -45,6 +45,7 @@ func New(
 	r.Post("/sessions", h.createSession)
 	r.Post("/join", h.joinByPIN)
 	r.Post("/join-by-pin", h.joinByPIN)
+	r.Get("/student/live-sessions", h.studentLiveSessions)
 	r.Get("/sessions/{sessionId}", h.staffState)
 	r.Post("/sessions/{sessionId}/start", h.startSession)
 	r.Post("/sessions/{sessionId}/batches", h.appendBatch)

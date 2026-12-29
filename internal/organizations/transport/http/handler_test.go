@@ -660,3 +660,14 @@ func TestAdminCanAddSchoolStudentViaAdminEndpointWithoutWeakeningDirectorRBAC(t 
 		t.Fatalf("expected 403 on director endpoint for platform admin without school_admin, got %d", recLegacy.Code)
 	}
 }
+
+func (m *repoStub) ListSupervisorPlacements(_ context.Context, _ string, page, limit int) (orgdomain.SupervisorPlacementPage, error) {
+	return orgdomain.SupervisorPlacementPage{Page: page, Limit: limit}, nil
+}
+func (m *repoStub) SetSupervisorPlacement(_ context.Context, _, _, user string, input orgdomain.SupervisorPlacementWrite) (orgdomain.SupervisorPlacement, error) {
+	return orgdomain.SupervisorPlacement{UserID: user, Scope: input.Scope, ClassIDs: input.ClassIDs}, nil
+}
+
+func (m *repoStub) SupervisorEnrollmentQuota(context.Context, string, string) (orgdomain.SupervisorEnrollmentQuota, error) {
+	return orgdomain.SupervisorEnrollmentQuota{}, nil
+}

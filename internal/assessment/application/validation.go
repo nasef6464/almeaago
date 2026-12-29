@@ -37,10 +37,14 @@ func normalizeList(actor identity.User, q *assessment.ListQuery) error {
 	q.SubjectID = strings.TrimSpace(q.SubjectID)
 	q.Search = strings.TrimSpace(q.Search)
 	q.OwnerSchoolID = strings.TrimSpace(q.OwnerSchoolID)
+	q.ClassID = strings.TrimSpace(q.ClassID)
+	if q.ClassID != "" && q.OwnerSchoolID == "" {
+		return ErrInvalidInput
+	}
 	if q.Page < 1 || q.Limit < 1 || q.Limit > 100 || len(q.Search) > 160 {
 		return ErrInvalidInput
 	}
-	for _, id := range []string{q.PathID, q.SubjectID, q.OwnerSchoolID} {
+	for _, id := range []string{q.PathID, q.SubjectID, q.OwnerSchoolID, q.ClassID} {
 		if id != "" && !validUUID(id) {
 			return ErrInvalidInput
 		}
@@ -57,6 +61,9 @@ func normalizeList(actor identity.User, q *assessment.ListQuery) error {
 	}
 	if q.NormalMode != "" && q.NormalMode != assessment.ModePractice && q.NormalMode != assessment.ModeExam {
 		return ErrInvalidInput
+	}
+	if actor.HasRole(identity.RoleSupervisor) && !actor.HasRole(identity.RoleAdmin) {
+		q.SupervisorScopeUserID = actor.ID
 	}
 	if actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleSchoolAdmin) && !actor.HasRole(identity.RoleSupervisor) {
 		q.TeacherScopeUserID = actor.ID

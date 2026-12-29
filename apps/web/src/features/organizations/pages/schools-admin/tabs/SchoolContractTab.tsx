@@ -1,11 +1,24 @@
+import { useEffect,useState } from 'react';
+import { contentClient } from '../../../../content/api/content-client';
+import type { TaxonomyPath } from '../../../../content/api/content-types';
+import { isLicensedSchoolPath } from '../../../utils/schoolLicensePaths';
 import { AlertCircle, Building2, Check, CheckCircle2, Sparkles } from 'lucide-react';
 import { ALL_CONTRACT_MODULES, PACKAGE_TIERS } from '../../../utils/schoolContractModules';
 import { useSchoolsAdmin } from '../SchoolsAdminContext';
 import { ALL_CONTRACT_PATHS } from '../schoolsAdminUtils';
 
 export function SchoolContractTab() {
-  const { contractData, contractModules, contractStatus, setContractStatus, contractValidFrom, setContractValidFrom, contractValidUntil, setContractValidUntil, contractAllowedPaths, contractLogoUrl, setContractLogoUrl, contractMaxSeats, setContractMaxSeats, contractMaxClasses, setContractMaxClasses, contractTier, setContractTier, contractSaving, contractNotice, contractError, handleSelectPackageTier, handleToggleModule, handleTogglePath, handleSaveContract } = useSchoolsAdmin();
+  const { contractData, contractModules, contractStatus, setContractStatus, contractValidFrom, setContractValidFrom, contractValidUntil, setContractValidUntil, contractAllowedPaths, contractLogoUrl, setContractLogoUrl, contractMaxSeats, setContractMaxSeats, contractMaxClasses, setContractMaxClasses, contractTier, setContractTier, contractSaving, contractNotice, contractError, contractLoadFailed, selectedSchool, loadSchoolWorkspace, handleSelectPackageTier, handleToggleModule, handleTogglePath, handleSaveContract } = useSchoolsAdmin();
 
+  const [actualPaths,setActualPaths]=useState<TaxonomyPath[]>([]);
+  const [pathsUnavailable,setPathsUnavailable]=useState(false);
+  useEffect(()=>{
+    const abort=new AbortController();
+    void contentClient.taxonomyCore(abort.signal).then(result=>{if(!abort.signal.aborted)setActualPaths(result.paths);}).catch(()=>{if(!abort.signal.aborted)setPathsUnavailable(true);});
+    return()=>abort.abort();
+  },[]);
+  const pathChoices=[...ALL_CONTRACT_PATHS,...actualPaths.filter(path=>!ALL_CONTRACT_PATHS.some(legacy=>isLicensedSchoolPath(path,[legacy.id]))||contractAllowedPaths.includes(path.id)).map(path=>({id:path.id,name:path.name,badge:'مسار من المنصة'}))];
+  for(const id of contractAllowedPaths)if(!pathChoices.some(path=>path.id===id))pathChoices.push({id,name:'مسار محفوظ غير متاح حالياً',badge:'راجع المسار'});
   return (
     <div className="space-y-6">
       {/* Header & Save Action Bar */}
@@ -34,7 +47,7 @@ export function SchoolContractTab() {
           <button
             type="button"
             onClick={handleSaveContract}
-            disabled={contractSaving || Boolean(contractError)}
+            disabled={contractSaving || contractLoadFailed}
             className="flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-6 py-3 text-sm font-black text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-700 disabled:opacity-50 transition-all cursor-pointer"
           >
             <Sparkles size={18} />
@@ -51,7 +64,7 @@ export function SchoolContractTab() {
         {contractError && (
           <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-black text-rose-800 flex items-center gap-2">
             <AlertCircle size={16} />
-            <span>{contractError}</span>
+            <span>{contractError}</span>{contractLoadFailed&&selectedSchool&&<button type="button" className="underline" onClick={()=>void loadSchoolWorkspace(selectedSchool)}>إعادة تحميل العقد</button>}
           </div>
         )}
       </div>
@@ -67,7 +80,7 @@ export function SchoolContractTab() {
           {PACKAGE_TIERS.map((tier) => {
             const isSelected = contractTier === tier.id;
             return (
-              <div
+              <button type="button" aria-pressed={isSelected}
                 key={tier.id}
                 onClick={() => handleSelectPackageTier(tier.id)}
                 className={`cursor-pointer rounded-2xl border-2 p-4 transition-all relative ${isSelected
@@ -92,7 +105,7 @@ export function SchoolContractTab() {
                     <span>{tier.maxClasses} فصل</span>
                   </div>
                 )}
-              </div>
+              </button>
             );
           })}
         </div>
@@ -103,15 +116,15 @@ export function SchoolContractTab() {
         {/* Allowed Learning Paths */}
         <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm space-y-4">
           <h3 className="text-base font-black text-gray-900">2. المسارات التعليمية المرخصة للمدرسة (`allowedPaths`)</h3>
-          <p className="text-xs text-gray-500 font-bold">حدد المسارات التدريبية التي يحق لطلاب ومعلمي المدرسة الوصول إليها.</p>
+          <p className="text-xs text-gray-500 font-bold">حدد المسارات ضمن العقد. المسارات الجديدة تظهر من تصنيف المنصة، وتظل الرموز القديمة للاتفاقات السابقة محفوظة.</p>
 
           <div className="space-y-2.5">
-            {ALL_CONTRACT_PATHS.map((path) => {
+            {pathsUnavailable&&<p role="alert" className="text-xs text-rose-700">تعذّر تحميل المسارات الجديدة. أعد فتح التبويب للتحميل.</p>}
+            {pathChoices.map((path) => {
               const isAllowed = contractAllowedPaths.includes(path.id);
               return (
-                <div
+                <label
                   key={path.id}
-                  onClick={() => handleTogglePath(path.id)}
                   className={`flex cursor-pointer items-center justify-between rounded-2xl border p-3.5 transition-all ${isAllowed
                       ? 'border-indigo-300 bg-indigo-50/50 text-indigo-950 font-black'
                       : 'border-gray-200 bg-gray-50/50 text-gray-600 hover:bg-gray-100/50'
@@ -131,7 +144,7 @@ export function SchoolContractTab() {
                   <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-black border border-gray-200 shadow-2xs">
                     {path.badge}
                   </span>
-                </div>
+                </label>
               );
             })}
           </div>
@@ -232,25 +245,7 @@ export function SchoolContractTab() {
               />
             </div>
 
-            <div>
-              <span className="text-[11px] font-bold text-gray-500">شعارات نموذجية سريعة للتجربة:</span>
-              <div className="mt-1.5 flex flex-wrap gap-2">
-                {[
-                  { label: 'شعار مدارس الفرسان النموذجية', url: 'https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=160&auto=format&fit=crop&q=80' },
-                  { label: 'شعار مجمع الرياض التعليمي', url: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=160&auto=format&fit=crop&q=80' },
-                  { label: 'شعار دار العلوم الأهلية', url: 'https://images.unsplash.com/photo-1509062522246-3755977927d7?w=160&auto=format&fit=crop&q=80' },
-                ].map((preset, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setContractLogoUrl(preset.url)}
-                    className="rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-bold text-gray-700 hover:bg-gray-100"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <p className="text-xs text-gray-500">ضع رابط صورة الشعار الرسمي للمدرسة. اترك الحقل فارغاً لإزالة الشعار المخصص.</p>
           </div>
 
           {/* Logo Live Preview */}
@@ -297,7 +292,7 @@ export function SchoolContractTab() {
           {ALL_CONTRACT_MODULES.map((mod) => {
             const isEnabled = contractModules.includes(mod.id);
             return (
-              <div
+              <button type="button" aria-pressed={isEnabled}
                 key={mod.id}
                 onClick={() => handleToggleModule(mod.id)}
                 className={`cursor-pointer rounded-2xl border p-4 transition-all flex flex-col justify-between ${isEnabled
@@ -319,7 +314,7 @@ export function SchoolContractTab() {
                   </div>
                   <p className="mt-1 text-[11px] leading-5 text-gray-500 font-bold">{mod.desc}</p>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>

@@ -79,6 +79,23 @@ func (r *Repository) UpsertSchoolContract(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// The school metadata (logo) may also change here. Lock it before the
+	// capacity lock, using a mode compatible with FK key-share checks.
+	var lockedSchool string
+	if err := tx.QueryRow(ctx, `SELECT id::text FROM schools WHERE id=$1::uuid FOR NO KEY UPDATE`, schoolID).Scan(&lockedSchool); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return org.SchoolContract{}, org.ErrNotFound
+		}
+		return org.SchoolContract{}, err
+	}
+	capacityMeta := write.Metadata
+	if len(capacityMeta) == 0 {
+		capacityMeta = []byte("{}")
+	}
+	if err := checkContractCapacityTx(ctx, tx, schoolID, capacityMeta); err != nil {
+		return org.SchoolContract{}, err
+	}
+
 	var contractID string
 	var revision int
 	err = tx.QueryRow(ctx, `
@@ -133,12 +150,16 @@ func (r *Repository) UpsertSchoolContract(
 
 	var metaMap map[string]any
 	if err := json.Unmarshal(metaBytes, &metaMap); err == nil {
-		if logo, ok := metaMap["logoUrl"].(string); ok && logo != "" {
-			_, _ = tx.Exec(ctx, `
+		if logo, ok := metaMap["logoUrl"].(string); ok {
+			_, err = tx.Exec(ctx, `
 				UPDATE schools
-				SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{logoUrl}', to_jsonb($2::text), true)
+				SET metadata = CASE WHEN $2::text = '' THEN COALESCE(metadata, '{}'::jsonb) - 'logoUrl'
+                  ELSE jsonb_set(COALESCE(metadata, '{}'::jsonb), '{logoUrl}', to_jsonb($2::text), true) END
 				WHERE id = $1::uuid
 			`, schoolID, logo)
+			if err != nil {
+				return org.SchoolContract{}, err
+			}
 		}
 	}
 
@@ -265,9 +286,11 @@ func (r *Repository) CanStaffViewSmartClassroom(
 		SELECT EXISTS(
 			SELECT 1
 			FROM school_memberships sm
+            JOIN schools s ON s.id=sm.school_id AND s.status='active'
 			WHERE sm.school_id=$2::uuid
 			  AND sm.user_id=$1::uuid
 			  AND sm.status='active'
+              AND ($3='' OR EXISTS(SELECT 1 FROM classes c WHERE c.id=NULLIF($3,'')::uuid AND c.school_id=sm.school_id AND c.status='active'))
 			  AND (
 				(
 					sm.role='teacher'
@@ -294,14 +317,17 @@ func (r *Repository) CanStaffViewSmartClassroom(
 		OR EXISTS(
 			SELECT 1
 			FROM school_supervisor_scopes ss
+            JOIN school_memberships sm ON sm.school_id=ss.school_id AND sm.user_id=ss.supervisor_user_id AND sm.role='supervisor' AND sm.status='active'
+            JOIN schools s ON s.id=ss.school_id AND s.status='active'
 			WHERE ss.supervisor_user_id=$1::uuid
 			  AND ss.school_id=$2::uuid
 			  AND ss.status='active'
-			  AND (
-				ss.scope_type='school'
-				OR $3 = ''
-				OR (ss.scope_type='class' AND ss.class_id=NULLIF($3, '')::uuid)
-			  )
+			  AND ($3='' OR EXISTS(SELECT 1 FROM classes c WHERE c.id=NULLIF($3,'')::uuid AND c.school_id=ss.school_id AND c.status='active'))
+              AND (
+                ss.scope_type='school'
+                OR (ss.scope_type='class' AND ($3='' OR ss.class_id=NULLIF($3,'')::uuid)
+                  AND EXISTS(SELECT 1 FROM classes c WHERE c.id=ss.class_id AND c.school_id=ss.school_id AND c.status='active'))
+              )
 		)
 	`, actorID, schoolID, classID).Scan(&allowed)
 	return allowed, err

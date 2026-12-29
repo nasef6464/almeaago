@@ -53,6 +53,7 @@ const navItems = [
   { label: 'مركز المكتبة وملفات الدعم', icon: Library, href: '/admin-dashboard/content?tab=library' },
   { label: 'مركز الاختبارات', icon: HelpCircle, href: '/admin-dashboard/assessments' },
   { label: 'اختبارات باركود', icon: QrCode, href: '/admin-dashboard/assessments?tab=barcode' },
+  { label: 'المكافآت ونادي التميز', icon: Award, href: '/admin-dashboard/rewards' },
   { label: 'التجارة والصلاحيات', icon: ShoppingCart, href: '/admin-dashboard/commerce' },
   { label: 'إدارة المستخدمين', icon: Users, href: '/admin-dashboard/users' },
   { label: 'إدارة المدربين', icon: User, href: '/admin-dashboard/trainers' },
@@ -106,7 +107,7 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
 
   const visibleItems = useMemo(() => {
     return navItems
-      .filter((item) => (item.href !== PLATFORM_FONTS_ADMIN_HREF && item.href !== HOMEPAGE_ADMIN_HREF) || isAdmin)
+      .filter((item) => (item.href !== '/admin-dashboard/rewards' && item.href !== PLATFORM_FONTS_ADMIN_HREF && item.href !== HOMEPAGE_ADMIN_HREF) || isAdmin)
       .map((item) => {
         if (!isAdmin) {
           const plannedForNonAdmin = [

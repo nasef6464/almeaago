@@ -12,6 +12,7 @@ import (
 
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	orgpg "github.com/nasef6464/almeaago/internal/organizations/repository/postgres"
 )
 
 type AuditWriter interface {
@@ -188,6 +189,11 @@ func (r *Repository) Create(ctx context.Context, actor string, w assessment.Writ
 	if err = r.validateRefs(ctx, tx, w); err != nil {
 		return assessment.Assessment{}, err
 	}
+	if w.OwnerType == assessment.OwnerSchool {
+		if err := authorizeSchoolOwnedPathTx(ctx, tx, actor, w.OwnerSchoolID, w.Version.PathID); err != nil {
+			return assessment.Assessment{}, err
+		}
+	}
 	if w.SchoolDraftSchoolID != "" {
 		ok, err := teacherHasSchoolSubject(ctx, tx, actor, w.SchoolDraftSchoolID, w.Version.SubjectID, w.Version.PathID)
 		if err != nil {
@@ -267,8 +273,16 @@ func (r *Repository) Update(ctx context.Context, actor, id string, rev int, w as
 		return assessment.Assessment{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err := authorizeSchoolDeliveryMutationTx(ctx, tx, actor, id); err != nil {
+		return assessment.Assessment{}, err
+	}
 	if err = r.validateRefs(ctx, tx, w); err != nil {
 		return assessment.Assessment{}, err
+	}
+	if w.OwnerType == assessment.OwnerSchool {
+		if err := authorizeSchoolOwnedPathTx(ctx, tx, actor, w.OwnerSchoolID, w.Version.PathID); err != nil {
+			return assessment.Assessment{}, err
+		}
 	}
 	if w.ReferenceTeacherID != "" {
 		if w.ReferenceTeacherID != actor {
@@ -337,6 +351,9 @@ func (r *Repository) SetWorkflow(ctx context.Context, actor, id string, rev int,
 		return assessment.Assessment{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err := authorizeSchoolDeliveryMutationTx(ctx, tx, actor, id); err != nil {
+		return assessment.Assessment{}, err
+	}
 	var out string
 	err = tx.QueryRow(ctx, `UPDATE assessments SET workflow_status=$3,reviewer_notes=CASE WHEN $4='' THEN reviewer_notes ELSE $4 END,approved_by=CASE WHEN $3='approved' THEN $5::uuid ELSE NULL END,approved_at=CASE WHEN $3='approved' THEN now() ELSE NULL END,is_published=CASE WHEN $3='approved' THEN is_published ELSE false END,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 RETURNING id::text`, id, rev, string(status), notes, actor).Scan(&out)
 	if err != nil {
@@ -356,12 +373,19 @@ func (r *Repository) SetPublication(ctx context.Context, actor, id string, rev i
 		return assessment.Assessment{}, err
 	}
 	defer tx.Rollback(ctx)
-	var out string
-	err = tx.QueryRow(ctx, `UPDATE assessments SET is_published=$3,published_version=CASE WHEN $3 THEN current_version ELSE NULL END,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 AND (NOT $3 OR (workflow_status='approved' AND EXISTS(SELECT 1 FROM assessment_version_questions q WHERE q.assessment_id=assessments.id AND q.assessment_version=assessments.current_version))) RETURNING id::text`, id, rev, published).Scan(&out)
+	if err := authorizeSchoolDeliveryMutationTx(ctx, tx, actor, id); err != nil {
+		return assessment.Assessment{}, err
+	}
+	var out, school string
+	err = tx.QueryRow(ctx, `UPDATE assessments SET is_published=$3,published_version=CASE WHEN $3 THEN current_version ELSE NULL END,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 AND (NOT $3 OR (workflow_status='approved' AND EXISTS(SELECT 1 FROM assessment_version_questions q WHERE q.assessment_id=assessments.id AND q.assessment_version=assessments.current_version))) RETURNING id::text,COALESCE(owner_school_id::text,'')`, id, rev, published).Scan(&out, &school)
 	if err != nil {
 		return assessment.Assessment{}, r.mapUpdate(ctx, tx, id, rev, err)
 	}
 	if published {
+		if err := authorizeSchoolOwnedPublicationTx(ctx, tx, actor, id, school); err != nil {
+			return assessment.Assessment{}, err
+		}
+
 		if err = publishAssessmentVersion(ctx, tx, id, actor); err != nil {
 			return assessment.Assessment{}, err
 		}
@@ -400,10 +424,18 @@ func (r *Repository) SetVisibility(ctx context.Context, actor, id string, rev in
 		return assessment.Assessment{}, err
 	}
 	defer tx.Rollback(ctx)
-	var out string
-	err = tx.QueryRow(ctx, `UPDATE assessments SET is_visible=$3,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 AND workflow_status <> 'archived' RETURNING id::text`, id, rev, visible).Scan(&out)
+	if err := authorizeSchoolDeliveryMutationTx(ctx, tx, actor, id); err != nil {
+		return assessment.Assessment{}, err
+	}
+	var out, school string
+	err = tx.QueryRow(ctx, `UPDATE assessments SET is_visible=$3,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 AND workflow_status <> 'archived' RETURNING id::text,COALESCE(owner_school_id::text,'')`, id, rev, visible).Scan(&out, &school)
 	if err != nil {
 		return assessment.Assessment{}, r.mapUpdate(ctx, tx, id, rev, err)
+	}
+	if visible {
+		if err := authorizeSchoolOwnedPublicationTx(ctx, tx, actor, id, school); err != nil {
+			return assessment.Assessment{}, err
+		}
 	}
 	if err = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: "assessment.visibility", ResourceType: "assessment", ResourceID: id, Metadata: map[string]any{"isVisible": visible}}); err != nil {
 		return assessment.Assessment{}, err
@@ -533,6 +565,17 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 			)
 		)`, i, i, i))
 	}
+	classScope := ""
+	if q.OwnerSchoolID != "" && q.SupervisorScopeUserID != "" {
+		args = append(args, q.SupervisorScopeUserID)
+		classScope = " AND " + orgpg.SupervisorClassScopeSQL("$"+fmt.Sprint(len(args)))
+	} else if q.OwnerSchoolID != "" && q.TeacherScopeUserID != "" {
+		args = append(args, q.TeacherScopeUserID)
+		classScope = fmt.Sprintf(" AND EXISTS(SELECT 1 FROM teaching_assignments scoped_ta WHERE scoped_ta.school_id=c.school_id AND scoped_ta.class_id=c.id AND scoped_ta.teacher_id=$%d::uuid AND scoped_ta.status='active' AND (v.subject_id IS NULL OR scoped_ta.subject_id IS NULL OR scoped_ta.subject_id=v.subject_id))", len(args))
+	}
+	if q.ClassID != "" {
+		add(`EXISTS (SELECT 1 FROM assessment_assignments aa JOIN assessment_assignment_classes aac ON aac.assignment_id=aa.id JOIN classes c ON c.id=aac.class_id AND c.school_id=aa.school_id AND c.status='active' WHERE aa.assessment_id=a.id AND aa.school_id=a.owner_school_id AND aa.status='active' AND c.id=$%d::uuid`+classScope+`)`, q.ClassID)
+	}
 	if q.OwnerSchoolID != "" {
 		parts = append(parts, "a.owner_type='school'")
 		add("a.owner_school_id=$%d::uuid", q.OwnerSchoolID)
@@ -560,7 +603,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	// current-version question count, its time limit, and the distinct
 	// class names of active assignments, restricted to the owner school so
 	// a foreign school's classes can never leak into the card.
-	cardFields := `(SELECT count(*)::int FROM assessment_version_questions aq WHERE aq.assessment_id=a.id AND aq.assessment_version=a.current_version),v.time_limit_seconds,COALESCE((SELECT array_agg(DISTINCT c.name ORDER BY c.name) FROM assessment_assignments aa JOIN assessment_assignment_classes aac ON aac.assignment_id=aa.id JOIN classes c ON c.id=aac.class_id WHERE aa.assessment_id=a.id AND aa.status='active' AND aa.school_id=a.owner_school_id AND c.school_id=a.owner_school_id AND c.status='active'),ARRAY[]::text[])`
+	cardFields := `(SELECT count(*)::int FROM assessment_version_questions aq WHERE aq.assessment_id=a.id AND aq.assessment_version=a.current_version),v.time_limit_seconds,COALESCE((SELECT array_agg(DISTINCT c.name ORDER BY c.name) FROM assessment_assignments aa JOIN assessment_assignment_classes aac ON aac.assignment_id=aa.id JOIN classes c ON c.id=aac.class_id WHERE aa.assessment_id=a.id AND aa.status='active' AND aa.school_id=a.owner_school_id AND c.school_id=a.owner_school_id AND c.status='active'` + classScope + `),ARRAY[]::text[])`
 	placementCount := `(SELECT count(*)::int FROM assessment_learning_placements p WHERE p.assessment_id=a.id AND p.assessment_version=a.published_version AND p.is_visible)`
 	schoolContext := "''::text"
 	if q.OwnedByMe {

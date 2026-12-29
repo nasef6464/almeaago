@@ -27,6 +27,7 @@ type directorAssessmentCreateStep struct {
 func (s *directorAssessmentCreateStep) authorize() error {
 	var permittedSchool string
 	err := s.tx.QueryRow(s.ctx, `
+		WITH RECURSIVE `+SchoolPathLicenseCTE("$3::uuid")+`
 		SELECT s.id::text
 		FROM schools s
 		JOIN school_memberships sm ON sm.school_id=s.id
@@ -40,8 +41,9 @@ func (s *directorAssessmentCreateStep) authorize() error {
 		  AND (sc.valid_from IS NULL OR sc.valid_from<=now())
 		  AND (sc.valid_until IS NULL OR sc.valid_until>=now())
 		  AND scm.module_code='SCHOOL_ASSESSMENTS' AND scm.enabled=true
+		  AND EXISTS(SELECT 1 FROM lineage) AND `+SchoolPathLicenseMetadataSQL("sc.metadata")+`
 		FOR SHARE OF s,sm,smp,sc,scm
-	`, s.schoolID, s.actorUserID).Scan(&permittedSchool)
+	`, s.schoolID, s.actorUserID, s.input.PathID).Scan(&permittedSchool)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return org.ErrNotFound
 	}
@@ -285,14 +287,14 @@ func (s *directorAssessmentCreateStep) insertNormalVersion(assessmentID string, 
 	_, err := s.tx.Exec(s.ctx, `
 		INSERT INTO assessment_versions(
 		  assessment_id,version,title,path_id,subject_id,
-		  assessment_kind,normal_mode,version_status,
+		  assessment_kind,normal_mode,practice_feedback_mode,version_status,
 		  access_type,created_by,published_by,published_at,
 		  max_attempts,passing_score,time_limit_seconds,option_layout,
 		  randomize_questions,randomize_options,show_progress_bar,
 		  require_answer_before_next,allow_question_review,show_answers,
 		  show_results_report,show_explanations
 		) VALUES ($1::uuid,1,$2,$3::uuid,$4::uuid,
-		  'normal','exam','published','private',$5::uuid,$5::uuid,now(),
+		  'normal',COALESCE(NULLIF($18::text,''),'exam'),COALESCE(NULLIF($19::text,''),'after_submission'),'published','private',$5::uuid,$5::uuid,now(),
 		  COALESCE($6::integer,3),COALESCE($7::numeric,60),NULLIF($8::integer*60,0),
 		  COALESCE($9::text,'auto'),COALESCE($10::boolean,true),COALESCE($11::boolean,false),
 		  COALESCE($12::boolean,true),COALESCE($13::boolean,false),COALESCE($14::boolean,true),
@@ -301,7 +303,7 @@ func (s *directorAssessmentCreateStep) insertNormalVersion(assessmentID string, 
 		settings.MaxAttempts, settings.PassingScore, settings.TimeLimitMinutes, settings.OptionLayout,
 		settings.RandomizeQuestions, settings.RandomizeOptions, settings.ShowProgressBar,
 		settings.RequireAnswerBeforeNext, settings.AllowQuestionReview, settings.ShowAnswers,
-		settings.ShowResultsReport, settings.ShowExplanations)
+		settings.ShowResultsReport, settings.ShowExplanations, s.input.NormalMode, s.input.PracticeFeedbackMode)
 	if err != nil {
 		return err
 	}

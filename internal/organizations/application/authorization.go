@@ -10,25 +10,13 @@ import (
 // authorization.go contains the shared role and school-scope guards used by the
 // organizations use cases.
 
-func (s *Service) requireSchoolManagement(
-	ctx context.Context,
-	actor identity.User,
-	schoolID string,
-) error {
+// School-wide supervisor delegation is visibility/academic oversight, not
+// platform account ownership. Only the platform manager edits or archives it.
+func (s *Service) requireSchoolManagement(_ context.Context, actor identity.User, _ string) error {
 	if actor.HasRole(identity.RoleAdmin) {
 		return nil
 	}
-	if !actor.HasRole(identity.RoleSupervisor) {
-		return ErrForbidden
-	}
-	allowed, err := s.repo.CanManageSchool(ctx, actor.ID, schoolID)
-	if err != nil {
-		return err
-	}
-	if !allowed {
-		return ErrForbidden
-	}
-	return nil
+	return ErrForbidden
 }
 
 func (s *Service) requireClassManagement(
@@ -38,15 +26,6 @@ func (s *Service) requireClassManagement(
 ) error {
 	if actor.HasRole(identity.RoleAdmin) {
 		return nil
-	}
-	if actor.HasRole(identity.RoleSupervisor) {
-		allowed, err := s.repo.CanManageSchool(ctx, actor.ID, schoolID)
-		if err != nil {
-			return err
-		}
-		if allowed {
-			return nil
-		}
 	}
 	if actor.HasRole(identity.RoleSchoolAdmin) {
 		allowed, err := s.repo.HasSchoolPermission(ctx, actor.ID, schoolID, permissionSchoolClassesManage)

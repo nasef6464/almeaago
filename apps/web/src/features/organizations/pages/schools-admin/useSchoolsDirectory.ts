@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { organizationsClient, type SchoolSummary } from '../../api/organizations-client';
 import { getSchoolStats } from './schoolsAdminUtils';
 
@@ -6,6 +6,7 @@ export type SchoolsDirectoryState = ReturnType<typeof useSchoolsDirectory>;
 
 export function useSchoolsDirectory() {
   const [schools, setSchools] = useState<SchoolSummary[]>([]);
+  const version=useRef(0);
 
   const [loading, setLoading] = useState(true);
 
@@ -18,18 +19,28 @@ export function useSchoolsDirectory() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'near_ready' | 'needs_setup'>('all');
 
   const loadSchools = async () => {
+      const requestVersion=++version.current;
       try {
         setLoading(true);
         setError(null);
-        const res = await organizationsClient.schools();
-        if (res && res.schools) {
-          setSchools(res.schools);
+        const all:SchoolSummary[]=[];
+        const ids=new Set<string>();
+        let total:number|undefined;
+        for(let page=1;;page++){
+          const res=await organizationsClient.schools(undefined,page);
+          if(version.current!==requestVersion)return;
+          total??=res.pagination?.total??res.schools.length;
+          if((res.pagination&&res.pagination.total!==total)||res.schools.some(s=>ids.has(s.id)))throw new Error('تغيّرت قائمة المدارس أثناء التحميل. أعد المحاولة.');
+          for(const school of res.schools){ids.add(school.id);all.push(school);}
+          if(all.length===total)break;
+          if(!res.schools.length||all.length>total)throw new Error('تعذّر تحميل جميع المدارس.');
         }
+        setSchools(all);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'تعذر تحميل قائمة المدارس';
-        setError(msg);
+        if(version.current===requestVersion)setError(msg);
       } finally {
-        setLoading(false);
+        if(version.current===requestVersion)setLoading(false);
       }
     };
 

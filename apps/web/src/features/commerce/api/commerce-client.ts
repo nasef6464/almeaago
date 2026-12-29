@@ -48,6 +48,10 @@ export const commerceClient={
  createProduct:(product:CommerceProductWrite,csrf:string)=>req<{product:CommerceProduct}>('/api/v1/commerce/products',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(product)}),
  updateProduct:(row:CommerceProduct,product:CommerceProductWrite,csrf:string)=>req<{product:CommerceProduct}>(`/api/v1/commerce/products/${encodeURIComponent(row.id)}`,{method:'PUT',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision:row.revision,product})}),
  upsertCourseOffer:(courseId:string,offer:CommerceCourseOfferWrite,csrf:string)=>req<{product:CommerceProduct}>(`/api/v1/commerce/admin/courses/${encodeURIComponent(courseId)}/offer`,{method:'PUT',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(offer)}),
+ schoolEntitlements:(schoolId:string,page=1,limit=50,signal?:AbortSignal)=>{
+   const query=new URLSearchParams({page:String(page),limit:String(limit),subjectType:'school',subjectId:schoolId});
+   return req<CommercePage<CommerceEntitlement>>(`/api/v1/commerce/entitlements?${query}`,{signal});
+ },
  entitlements:(page=1,limit=50,signal?:AbortSignal)=>req<CommercePage<CommerceEntitlement>>(`/api/v1/commerce/entitlements?page=${page}&limit=${limit}`,{signal}),
  grant:(input:{subjectType:'user'|'school';userId:string;schoolId:string;productId:string;expiresAt:string|null;idempotencyKey:string},csrf:string)=>req<{entitlement:CommerceEntitlement}>('/api/v1/commerce/entitlements',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(input)}),
  revoke:(row:CommerceEntitlement,reason:string,csrf:string)=>req<{entitlement:CommerceEntitlement}>(`/api/v1/commerce/entitlements/${encodeURIComponent(row.id)}/revoke`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision:row.revision,reason})}),

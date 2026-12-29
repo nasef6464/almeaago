@@ -83,7 +83,7 @@ func (h *Handler) streamSession(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if _, err = h.stream.TouchPresence(ctx, sessionID, authenticated.User.ID, role); err != nil {
+			if err = h.stream.RefreshPresence(ctx, sessionID, authenticated.User.ID, role); err != nil {
 				return
 			}
 			pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -134,7 +134,9 @@ func writeSocketJSON(ctx context.Context, conn *websocket.Conn, value any) error
 	if err != nil {
 		return err
 	}
-	return conn.Write(ctx, websocket.MessageText, raw)
+	writeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return conn.Write(writeCtx, websocket.MessageText, raw)
 }
 
 func actorStreamRole(user identity.User) string {

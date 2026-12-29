@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,7 +89,7 @@ func TestWeeklyParentReporterUsesCanonicalReportAndExplicitWhatsAppOptIn(t *test
 		repo.campaign.Message.Channels[1] != communication.ChannelWhatsApp {
 		t.Fatalf("unexpected weekly channels %#v", repo.campaign.Message.Channels)
 	}
-	if repo.campaign.Message.Body == "" || repo.campaign.Message.Body == "سارة" {
+	if !strings.Contains(repo.campaign.Message.Body, "ليس قياس الأسبوع") || !strings.Contains(repo.campaign.Message.Body, "الخطوة التالية") {
 		t.Fatalf("unexpected weekly body %q", repo.campaign.Message.Body)
 	}
 }

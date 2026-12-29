@@ -12,7 +12,9 @@ import (
 // WeakestSkillProgress preserves the existing service/HTTP item contract while
 // choosing by adaptive priority. Progress and history share one MVCC snapshot.
 func (r *Repository) WeakestSkillProgress(ctx context.Context, student, pathID, subjectID string) (*learning.SkillProgress, error) {
-	args := []any{student, pathID}
+	// Use one decision time before both limits so future rows cannot evict valid evidence.
+	asOf := time.Now().UTC().Truncate(time.Microsecond)
+	args := []any{student, pathID, asOf}
 	filter := ""
 	if strings.TrimSpace(subjectID) != "" {
 		args = append(args, subjectID)
@@ -22,7 +24,8 @@ func (r *Repository) WeakestSkillProgress(ctx context.Context, student, pathID, 
  WITH candidates AS MATERIALIZED (
   SELECT path_id,subject_id,skill_id,mastery,status,attempts,evidence_count,last_evidence_at,recommended_action
   FROM skill_progress WHERE student_id=$1::uuid AND path_id=$2::uuid`+filter+`
-  ORDER BY mastery ASC,last_evidence_at DESC NULLS LAST,skill_id,subject_id LIMIT 100
+  -- Retain anomalous aggregates for compatibility, without crowding out current skills.
+  ORDER BY COALESCE(last_evidence_at > $3, false), mastery ASC,last_evidence_at DESC NULLS LAST,skill_id,subject_id LIMIT 100
  )
  SELECT p.path_id::text,p.subject_id::text,p.skill_id::text,p.mastery::float8,p.status,
         p.attempts,p.evidence_count,p.last_evidence_at,p.recommended_action,
@@ -37,6 +40,7 @@ func (r *Repository) WeakestSkillProgress(ctx context.Context, student, pathID, 
           MAX(me.occurred_at) AS occurred_at
    FROM mastery_evidence me JOIN mastery_evidence_skills mes ON mes.evidence_id=me.id
    WHERE me.student_id=$1::uuid AND me.path_id=p.path_id AND me.subject_id=p.subject_id AND mes.skill_id=p.skill_id
+     AND me.occurred_at <= $3
    GROUP BY me.evidence_type,COALESCE(me.source_attempt_id::text,me.review_submission_id::text)
    ORDER BY occurred_at DESC,event_key LIMIT 5
   ) e
@@ -65,7 +69,7 @@ func (r *Repository) WeakestSkillProgress(ctx context.Context, student, pathID, 
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
-	ranked := learning.RankAdaptiveProgress(progress, pathID, subjectID, time.Now().UTC())
+	ranked := learning.RankAdaptiveProgress(progress, pathID, subjectID, asOf)
 	if len(ranked) == 0 {
 		return nil, nil
 	}

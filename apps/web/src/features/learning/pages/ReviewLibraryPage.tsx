@@ -8,9 +8,10 @@ import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayout';
 import { useAuth } from '../../auth/state/AuthProvider';
-import { type MasteryReadiness, type ReviewTab, type SkillProgress } from '../api/learning-client';
+import { ReviewReadinessPanel } from '../components/ReviewReadinessPanel';
+import type { ReviewTab, SkillProgress } from '../api/learning-client';
 
-import { useReviewLibrary } from './useReviewLibrary';
+import { useReviewLibrary, useReviewScope } from './useReviewLibrary';
 
 const legacyReviewTabs: Array<[ReviewTab, string]> = [
   ['saved', 'حفظتها للمراجعة'],
@@ -24,13 +25,6 @@ const statusLabel: Record<SkillProgress['status'], string> = {
   mastered: 'متقنة',
 };
 
-const readinessStatusLabel: Record<MasteryReadiness['status'], string> = {
-  needs_measurement: 'نحتاج قياسًا إضافيًا',
-  building: 'نبني الجاهزية',
-  ready_for_recheck: 'جاهز لإعادة القياس',
-  ready_to_advance: 'جاهز للانتقال',
-};
-
 function formatGoalDate(value: string) {
   if (!value) return 'بدون موعد محدد';
   const date = new Date(`${value}T00:00:00`);
@@ -40,18 +34,9 @@ function formatGoalDate(value: string) {
 }
 
 export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
-  const [zoomImage, setZoomImage] = useState<string | null>(null);
-  const {
-    user, authLoading, searchParams, taxonomy,
-    pathId, setPathId, subjectId, setSubjectId,
-    tab, setTab, page, setPage,
-    currentIndex, setCurrentIndex, showAnswer, setShowAnswer,
-    items, hasMore, nextAction, progress,
-    readiness, goals, goalsHasMore, goalsBusy,
-    goalSaving, busy, saving, error,
-    subjects, currentReview, canCreateShort, canCreateLong,
-    createGoal, setGoalStatus, toggleSaved,
-  } = useReviewLibrary(useAuth());
+  const { user, loading: authLoading, getCsrfToken } = useAuth();
+  const scope = useReviewScope();
+  const { searchParams } = scope;
   if (authLoading) {
     return <div className="p-10 text-center font-black">جاري التحقق من الجلسة...</div>;
   }
@@ -69,6 +54,31 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
   if (!user || !user.roles.includes('student')) {
     return <div className="p-10 text-center font-black text-rose-700">هذه الشاشة مخصصة للطالب.</div>;
   }
+
+  return (
+    <ScopedReviewLibrary
+      key={JSON.stringify([user.id, scope.pathId, scope.subjectId])}
+      scope={scope}
+      embedded={embedded}
+      getCsrfToken={getCsrfToken}
+    />
+  );
+}
+
+function ScopedReviewLibrary({ scope, embedded, getCsrfToken }: {
+  scope: ReturnType<typeof useReviewScope>;
+  embedded?: boolean;
+  getCsrfToken: ReturnType<typeof useAuth>['getCsrfToken'];
+}) {
+  const [zoomImage, setZoomImage] = useState<string | null>(null);
+  const { taxonomy, pathId, setPathId, subjectId, setSubjectId, subjects, tab, setTab } = scope;
+  const {
+    page, setPage, currentIndex, setCurrentIndex, showAnswer, setShowAnswer,
+    items, hasMore, nextAction, progress, readiness, goals, goalsHasMore,
+    goalSaving, busy, saving, error, currentReview, canCreateShort, canCreateLong,
+    createGoal, setGoalStatus, toggleSaved, reviewFailed, metricsFailed, goalState,
+    retryReview, retryMetrics, retryGoals,
+  } = useReviewLibrary(scope, getCsrfToken);
 
   const ContainerTag = embedded ? 'div' : 'main';
 
@@ -173,7 +183,9 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
             ) : null}
 
             <div className="mt-4 grid gap-3 md:grid-cols-2">
-              {goalsBusy ? (
+              {goalState === 'failed' ? (
+                <ReviewRetry label="الأهداف" retry={retryGoals} />
+              ) : goalState === 'loading' ? (
                 <div className="rounded-2xl bg-slate-50 p-4 text-sm font-bold text-slate-500">
                   جاري تحميل الأهداف...
                 </div>
@@ -222,59 +234,9 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
           </section>
         ) : null}
 
-        {pathId && readiness ? (
-          <section
-            className="order-9 rounded-3xl border border-sky-100 bg-sky-50 p-4 sm:p-5"
-            data-testid="mastery-readiness"
-          >
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-xs font-black text-sky-700">جاهزية التعلم</p>
-                  <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-sky-800 shadow-sm">
-                    {readinessStatusLabel[readiness.status]}
-                  </span>
-                </div>
-                <h2 className="mt-2 text-lg font-black leading-7 text-sky-950">
-                  {readiness.explanation}
-                </h2>
-                <p className="mt-2 text-xs font-bold text-sky-700">
-                  أدلة موثوقة {readiness.reliableSkills}/{readiness.totalSkills} · إجمالي الأدلة {readiness.totalEvidence}
-                </p>
-              </div>
-              <div className="min-w-24 rounded-2xl bg-white px-4 py-3 text-center shadow-sm">
-                <div className="text-3xl font-black text-sky-900">{readiness.score.toFixed(0)}</div>
-                <div className="text-[10px] font-black text-sky-500">READINESS</div>
-              </div>
-            </div>
+        {metricsFailed && <div className="order-9"><ReviewRetry label="مؤشرات التعلم" retry={retryMetrics} /></div>}
 
-            <div className="mt-4 h-2 overflow-hidden rounded-full bg-sky-100">
-              <div
-                className="h-full rounded-full bg-sky-600"
-                style={{ width: `${Math.max(0, Math.min(100, readiness.score))}%` }}
-              />
-            </div>
-
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <div className="rounded-2xl bg-white p-3 text-center shadow-sm">
-                <div className="text-lg font-black text-sky-950">{Math.round(readiness.coverage * 100)}%</div>
-                <div className="text-[10px] font-black text-sky-600">التغطية</div>
-              </div>
-              <div className="rounded-2xl bg-white p-3 text-center shadow-sm">
-                <div className="text-lg font-black text-sky-950">{Math.round(readiness.evidenceConfidence * 100)}%</div>
-                <div className="text-[10px] font-black text-sky-600">ثقة الأدلة</div>
-              </div>
-              <div className="rounded-2xl bg-white p-3 text-center shadow-sm">
-                <div className="text-lg font-black text-sky-950">{Math.round(readiness.recency * 100)}%</div>
-                <div className="text-[10px] font-black text-sky-600">حداثة الأدلة</div>
-              </div>
-            </div>
-
-            <p className="mt-3 text-[11px] font-bold leading-6 text-sky-700">
-              مؤشر داخلي حتمي من الإتقان والتغطية وكفاية الأدلة وحداثتها؛ ليس توقعًا لدرجة اختبار خارجي.
-            </p>
-          </section>
-        ) : null}
+        {pathId && readiness && <ReviewReadinessPanel readiness={readiness} />}
 
         {pathId && nextAction ? (
           <section className="order-10 rounded-2xl border border-indigo-100 bg-indigo-50 p-4">
@@ -319,7 +281,7 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
             <button
               key={value}
               type="button"
-              onClick={() => setTab(value)}
+              onClick={() => { setTab(value); setPage(1); }}
               className={`rounded-xl px-3 py-2.5 text-sm font-black ${
                 tab === value ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:bg-white/70'
               }`}
@@ -343,6 +305,8 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
             <Loader2 className="mx-auto mb-2 animate-spin" size={22} />
             جاري تحميل المراجعة...
           </div>
+        ) : reviewFailed ? (
+          <div className="order-5"><ReviewRetry label="المراجعة" retry={retryReview} /></div>
         ) : items.length === 0 ? (
           <div className="order-5 rounded-2xl border-2 border-dashed border-gray-200 bg-white p-10 text-center font-bold text-gray-500">
             <BookOpen className="mx-auto mb-3 text-gray-300" size={46} />
@@ -474,5 +438,16 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
       </div>
       <QuestionImageZoomModal imageUrl={zoomImage} onClose={() => setZoomImage(null)} />
     </ContainerTag>
+  );
+}
+
+function ReviewRetry({ label, retry }: { label: string; retry: () => void }) {
+  return (
+    <div role="status" className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-900">
+      تعذّر تحميل {label}.{' '}
+      <button type="button" onClick={retry} className="cursor-pointer underline underline-offset-2">
+        إعادة تحميل {label}
+      </button>
+    </div>
   );
 }

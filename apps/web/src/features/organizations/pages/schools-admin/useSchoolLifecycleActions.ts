@@ -44,7 +44,8 @@ export function useSchoolLifecycleActions(workspace: SchoolWorkspaceState, direc
         setDeletePending(true);
         setError(null);
         const csrf = await getCsrfToken();
-        await organizationsClient.archiveSchool(selectedSchool.id, csrf);
+        const result=await organizationsClient.archiveSchool(selectedSchool.id, csrf);
+        if(result.school.id!==selectedSchool.id||result.school.status!=="archived")throw new Error("تعذّر تأكيد أرشفة المدرسة.");
         setNotice(`تمت أرشفة المدرسة «${selectedSchool.name}» بنجاح.`);
         setIsDeleteConfirmOpen(false);
         setSelectedSchool(null);

@@ -15,10 +15,10 @@ const activeSupervisorInterventionScope = `EXISTS(
 	  AND ss.supervisor_user_id=$1::uuid
 	  AND ss.status='active'
 	  AND (
-		(ss.scope_type='school' AND NULLIF($3,'') IS NULL)
+		(ss.scope_type='school' AND NULLIF($3::text,'') IS NULL)
 		OR EXISTS (
 			SELECT 1 FROM classes c
-			WHERE c.id=NULLIF($3,'')::uuid AND c.school_id=s.id AND c.status='active'
+			WHERE c.id=NULLIF($3::text,'')::uuid AND c.school_id=s.id AND c.status='active'
 			  AND (ss.scope_type='school' OR (ss.scope_type='class' AND ss.class_id=c.id))
 		)
 	  )

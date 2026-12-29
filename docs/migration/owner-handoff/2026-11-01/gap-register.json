@@ -1,5 +1,26 @@
 {
   "schemaVersion": 2,
+  "current20261229G2Adaptive": {
+    "dateRiyadh": "2026-12-29",
+    "targetBaselineSha": "4dd72bad051321d2564979437a8353f89e60e932",
+    "programStatus": "PARTIAL",
+    "items": [
+      {
+        "id": "G2-ADAPTIVE-TIME-INBOX-20261229",
+        "owner": "Codex",
+        "priority": "P1",
+        "status": "LOCAL_VERIFIED",
+        "branch": "engineering/g2-adaptive-evidence",
+        "scope": "Time-bound next action evidence and remove unpersisted default notification opt-ins.",
+        "ownedFiles": [
+          "internal/learning/domain/adaptive_selection.go",
+          "internal/learning/repository/postgres/adaptive_selection.go",
+          "apps/web/src/features/auth/pages/ProfilePage.tsx"
+        ],
+        "next": "Review CI. Learning reminder policy and dispatch remain inactive. Coordinate goal card integration across #699 and #700."
+      }
+    ]
+  },
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-28",
     "targetBaselineSha": "95d2d6a99c19e695d40b2efcf37043c3219c56c4",
@@ -1001,6 +1022,43 @@
           "migrations/000105_published_coverage_goals.up.sql"
         ],
         "next": "Independent review and exact-head CI; no production goal publication or activation before educational policy acceptance."
+      }
+    ]
+  },
+  "current20261229GoalCoverage": {
+    "dateRiyadh": "2026-12-29",
+    "targetBaselineSha": "4dd72bad051321d2564979437a8353f89e60e932",
+    "pr": 699,
+    "programStatus": "PARTIAL",
+    "items": [
+      {
+        "id": "G1-G2-SCOPE-GUIDANCE-699",
+        "owner": "Codex",
+        "priority": "P1",
+        "status": "LOCAL_VERIFIED",
+        "pr": 699,
+        "branch": "engineering/g1-coverage-check",
+        "scope": "Verify source version scope and explain goal coverage gaps with one next step and bounded retry.",
+        "ownedFiles": [
+          "internal/learning/repository/postgres/goal_coverage.go",
+          "apps/web/src/features/learning/components/GoalCoverageCard.tsx"
+        ],
+        "next": "Review exact-head CI and remaining G1/G2 acceptance. Keep rollout disabled."
+      },
+      {
+        "id": "G2-REVIEW-ISOLATION-699",
+        "owner": "Codex",
+        "priority": "P1",
+        "status": "LOCAL_VERIFIED",
+        "pr": 699,
+        "branch": "engineering/g1-coverage-check",
+        "scope": "Review cards, learning indicators and personal goals recover independently and stay scoped to learner/path/subject.",
+        "ownedFiles": [
+          "apps/web/src/features/learning/pages/ReviewLibraryPage.tsx",
+          "apps/web/src/features/learning/components/ReviewReadinessPanel.tsx",
+          "apps/web/src/features/learning/pages/useReviewLibrary.ts"
+        ],
+        "next": "Check CI on latest revision and independent review. No policy activation."
       }
     ]
   }

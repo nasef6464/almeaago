@@ -1,0 +1,25 @@
+import { useEffect, useState } from 'react';
+import { reportingClient } from '../api/reporting-client';
+import type { IntelligenceOverview, IntelligenceSourceSummary } from '../api/reporting-types';
+import { OwnerIntelligenceScopeFilters, useOwnerIntelligenceScope } from './OwnerIntelligenceScope';
+export function OwnerIntelligenceOverview({actorId}:{actorId:string}){
+ const scope=useOwnerIntelligenceScope(actorId);const {path,subject,valid,taxonomy,taxonomyError}=scope;
+ const [days,setDays]=useState(30);const [retry,setRetry]=useState(0);const key=JSON.stringify([actorId,path,subject,days,retry]);
+ const [read,setRead]=useState<{key:string;data:IntelligenceOverview|null;failed:boolean}>({key:'',data:null,failed:false});
+ useEffect(()=>{if(!valid)return;const controller=new AbortController();reportingClient.intelligenceOverview(path,subject,days,controller.signal).then(out=>{if(controller.signal.aborted)return;if(out.pathId!==path||out.subjectId!==subject){setRead({key,data:null,failed:true});return}setRead({key,data:out,failed:false})}).catch(()=>{if(!controller.signal.aborted)setRead({key,data:null,failed:true})});return()=>controller.abort()},[valid,path,subject,days,key]);
+ const data=valid&&read.key===key?read.data:null;const failed=valid&&read.key===key&&read.failed;
+ return <main dir="rtl" className="mx-auto max-w-7xl space-y-5 p-3 sm:p-6">
+  <header className="rounded-3xl bg-gradient-to-br from-indigo-700 to-slate-950 p-5 text-white sm:p-7"><p className="font-bold text-indigo-200">ذكاء التعلم والجاهزية</p><h1 className="mt-2 text-2xl font-black">الصورة العامة لشواهد القياس</h1><p className="mt-2 text-sm leading-7 text-indigo-100">متابعة الإجابات المقاسة في الاختبارات المباشرة للمنصة والاختبارات المسندة من المدارس؛ بدون خلط المصدرين أو اعتبارهما تعدادًا للطلاب المستهدفين.</p></header>
+  <OwnerIntelligenceScopeFilters scope={scope} label="شواهد القياس"/>
+  <section className="flex flex-wrap items-center gap-2 rounded-2xl border bg-white p-4 dark:bg-slate-900" aria-label="فترة الشواهد">{[30,60,90].map(n=><button type="button" key={n} onClick={()=>setDays(n)} aria-pressed={days===n} className={`min-h-11 rounded-xl border px-4 font-bold ${days===n?'bg-indigo-700 text-white':''}`}>آخر {n} يومًا</button>)}</section>
+  {!taxonomy&&!taxonomyError&&<p role="status">جارٍ تحميل المسارات والمواد…</p>}
+  {taxonomy&&!valid&&<p>اختر مسارًا ومادة لعرض شواهد القياس.</p>}
+  {valid&&!data&&!failed&&<p role="status">جارٍ تحميل شواهد القياس…</p>}
+  {failed&&<p role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">تعذر تحميل شواهد القياس. <button type="button" onClick={()=>setRetry(x=>x+1)} className="font-bold underline">إعادة المحاولة</button></p>}
+  {data?.releaseStatus==="awaiting_privacy_policy"&&<p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">المؤشرات المجمعة للطلاب محجوبة حتى اعتماد سياسة الخصوصية الإحصائية. هذا لا يعني عدم وجود بيانات أو ضعف الطلاب.</p>}{data&&<><section className="rounded-2xl border bg-white p-4 text-sm leading-7 dark:bg-slate-900"><p>الفترة: {new Date(data.fromAt).toLocaleDateString('ar-SA')} إلى {new Date(data.asOf).toLocaleDateString('ar-SA')}. لا تُعرض المؤشرات عند أقل من {data.minimumCohort} طلاب مقاسين في المصدر.</p><p className="font-bold">لا يتوفر مقام موثوق لكل الطلاب المستهدفين في هذا العرض؛ لذلك لا نحسب نسبة الجاهزية أو نسبة التغطية العامة.</p><button type="button" onClick={()=>setRetry(x=>x+1)} className="mt-2 rounded-xl border px-3 py-2 font-bold">تحديث</button></section><div className="grid gap-4 md:grid-cols-2">{data.sources.map(source=><SourceCard key={source.source} source={source} minimum={data.minimumCohort} held={data.releaseStatus==="awaiting_privacy_policy"}/>)}</div><p className="text-sm text-slate-600 dark:text-slate-300">يعتمد العرض أول محاولة مقدمة وسؤالًا فريدًا لكل طالب ومصدر في الفترة. الطالب قد يظهر في المصدرين؛ لا تجمع الأعداد. الدقة الخام ليست إتقانًا أو درجة رسمية.</p></>}
+ </main>;
+}
+function SourceCard({source,minimum,held}:{source:IntelligenceSourceSummary;minimum:number;held:boolean}){
+ const title=source.source==='platform_direct_exam'?'اختبارات المنصة المباشرة':'اختبارات المدارس المسندة';
+ return <section aria-label={title} className="rounded-2xl border bg-white p-5 dark:bg-slate-900"><h2 className="text-lg font-black">{title}</h2>{source.suppressed||source.measuredStudents===null?<p className="mt-4 rounded-xl bg-amber-50 p-4 text-amber-900">{held?"البيانات محجوبة بسياسة الخصوصية.":`لا توجد عينة كافية للعرض (الحد ${minimum} طلاب مقاسين). لا يعني ذلك غياب التعلم.`}</p>:<dl className="mt-4 grid grid-cols-2 gap-3">{[['طلاب مقاسون',source.measuredStudents],['إجابات فريدة',source.distinctResponses],['إجابات صحيحة',source.correctResponses],['دقة خام',source.rawAccuracy===null?'غير متاحة':`${Math.round(source.rawAccuracy)}%`]].map(([label,value])=><div key={label} className="rounded-xl border p-3"><dt className="text-sm font-bold">{label}</dt><dd className="mt-1 text-xl font-black text-indigo-700 dark:text-indigo-300">{value??'غير متاح'}</dd></div>)}</dl>}</section>;
+}

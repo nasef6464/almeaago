@@ -272,7 +272,7 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 INSERT INTO schools(id,code,name) VALUES ('00000000-0000-4000-8000-000000000091','LIVE-AUTHOR-SCHOOL','مدرسة التأليف التجريبية');
 INSERT INTO classes(id,school_id,code,name) VALUES ('00000000-0000-4000-8000-000000000092','00000000-0000-4000-8000-000000000091','LIVE-AUTHOR-CLASS','فصل الإسناد التجريبي');
 INSERT INTO school_contracts(school_id,status) VALUES ('00000000-0000-4000-8000-000000000091','active');
-INSERT INTO school_contract_modules(contract_id,module_code,enabled) SELECT id,'SCHOOL_ASSESSMENTS',true FROM school_contracts WHERE school_id='00000000-0000-4000-8000-000000000091';
+INSERT INTO school_contract_modules(contract_id,module_code,enabled) SELECT id,module_code,true FROM school_contracts CROSS JOIN (VALUES ('SCHOOL_ASSESSMENTS'),('QUESTION_BANK')) AS modules(module_code) WHERE school_id='00000000-0000-4000-8000-000000000091';
 INSERT INTO school_memberships(school_id,user_id,role,status) SELECT '00000000-0000-4000-8000-000000000091',id,'student','active' FROM users WHERE email='prepared-owner@example.invalid';
 INSERT INTO class_memberships(class_id,user_id,status) SELECT '00000000-0000-4000-8000-000000000092',id,'active' FROM users WHERE email='prepared-owner@example.invalid';`)
 		if err != nil {

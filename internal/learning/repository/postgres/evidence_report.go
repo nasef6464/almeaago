@@ -227,32 +227,51 @@ func buildEvidenceAggregateQuery(
 		JOIN mastery_evidence_skills mes ON mes.evidence_id = me.id
 		LEFT JOIN skills sk ON sk.id = mes.skill_id
 		LEFT JOIN assessments a ON a.id = me.assessment_id
+		LEFT JOIN assessment_attempts source_attempt
+		  ON source_attempt.id=me.source_attempt_id AND source_attempt.student_id=me.student_id
+		  AND source_attempt.assessment_id=me.assessment_id AND source_attempt.assessment_version=me.assessment_version
+		  AND source_attempt.status='submitted'
+		LEFT JOIN assessment_assignments school_assignment
+		  ON school_assignment.id=source_attempt.assignment_id
+		  AND school_assignment.assessment_id=source_attempt.assessment_id
+		  AND school_assignment.assessment_version=source_attempt.assessment_version
+		CROSS JOIN LATERAL (SELECT CASE
+		  WHEN source_attempt.assignment_id IS NOT NULL
+		    AND (a.owner_type<>'school' OR a.owner_school_id=school_assignment.school_id)
+		    THEN school_assignment.school_id
+		  WHEN source_attempt.id IS NOT NULL AND source_attempt.assignment_id IS NULL
+		    AND a.owner_type='school' THEN a.owner_school_id
+		END AS school_id) source_school
 		WHERE me.student_id::text = ANY($1::text[])
 		  AND me.subject_id::text = $2
 		  AND me.occurred_at >= $3
 	`
 	evArgs := []any{studentIDs, query.SubjectID, cutoff}
 	if query.Source == "school_assessment" {
-		evSQL += ` AND a.owner_type='school' AND EXISTS (
+		evSQL += ` AND source_school.school_id IS NOT NULL AND EXISTS (
 			SELECT 1 FROM school_memberships sm
-			WHERE sm.user_id=me.student_id AND sm.school_id=a.owner_school_id
+			WHERE sm.user_id=me.student_id AND sm.school_id=source_school.school_id
 				AND sm.role='student' AND sm.status='active'
 		)`
 		if query.SchoolID != "" {
 			argIdx := len(evArgs) + 1
-			evSQL += fmt.Sprintf(` AND a.owner_school_id::text = $%d`, argIdx)
+			evSQL += fmt.Sprintf(` AND source_school.school_id::text = $%d`, argIdx)
 			evArgs = append(evArgs, query.SchoolID)
 		} else if query.ClassID != "" {
 			argIdx := len(evArgs) + 1
-			evSQL += fmt.Sprintf(` AND a.owner_school_id=(SELECT school_id FROM classes WHERE id::text=$%d)`, argIdx)
+			evSQL += fmt.Sprintf(` AND source_school.school_id=(SELECT school_id FROM classes WHERE id::text=$%d)`, argIdx)
 			evArgs = append(evArgs, query.ClassID)
 		} else if !isAdmin {
 			argIdx := len(evArgs) + 1
-			evSQL += fmt.Sprintf(` AND a.owner_school_id::text = ANY($%d::text[])`, argIdx)
+			evSQL += fmt.Sprintf(` AND source_school.school_id::text = ANY($%d::text[])`, argIdx)
 			evArgs = append(evArgs, scope.schools)
 		}
 	} else {
-		evSQL += ` AND (me.self_attempt_id IS NOT NULL OR a.owner_type<>'school')`
+		// A platform/teacher assessment assigned to a school is not personal
+		// study. Unknown or ambiguous assignment scope fails closed instead
+		// of silently leaking a school outcome into self-study.
+		evSQL += ` AND (me.self_attempt_id IS NOT NULL OR
+		    (source_attempt.id IS NOT NULL AND source_attempt.assignment_id IS NULL AND a.owner_type<>'school'))`
 	}
 	if query.PathID != "" {
 		argIdx := len(evArgs) + 1
@@ -278,8 +297,9 @@ func classifyEvidenceStudents(
 	summary := newEvidenceSummary()
 	filtered := make([]learning.LearningEvidenceStudent, 0, len(students))
 	for _, st := range students {
-		skills := rankedStudentSkills(skillsByStudent[st.id])
-		status := learning.ClassifyStudentEvidence(skills)
+		allSkills := skillsByStudent[st.id]
+		status := learning.ClassifyStudentEvidence(allSkills)
+		skills := rankedStudentSkills(allSkills)
 		summary[status]++
 		if statusFilter != "" && string(status) != statusFilter {
 			continue
@@ -288,7 +308,7 @@ func classifyEvidenceStudents(
 			ID:         st.id,
 			Name:       st.name,
 			Status:     status,
-			SkillCount: len(skills),
+			SkillCount: len(allSkills),
 			Skills:     skills,
 		})
 	}

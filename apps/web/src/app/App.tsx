@@ -22,6 +22,7 @@ import { MockExamsPage } from '../features/public/header/pages/MockExamsPage';
 import { LegacySiteFooter, showPublicFooter } from '../features/public/components/LegacySiteFooter';
 import { Header as OriginalHeader } from '../features/public/header/OriginalHeader';
 import { StudentNavigationProvider, StudentPathBar } from '../features/learning/navigation';
+import { StudentLiveClassNotice } from '../features/classroom/components/StudentLiveClassNotice';
 import { isCoursePlayerRoute } from '../features/learning/utils/coursePlayerRoute';
 
 import { PlatformFontBootstrap } from '../features/presentation/PlatformFontBootstrap';
@@ -46,6 +47,7 @@ const StudyPlanPage = React.lazy(() => import('../features/learning/pages/StudyP
 const PublicBarcodeAssessmentPage = React.lazy(() => import('../features/assessment/pages/PublicBarcodeAssessmentPage').then(m => ({ default: m.PublicBarcodeAssessmentPage })));
 const CheckoutPage = React.lazy(() => import('../features/commerce/pages/CheckoutPage').then(m => ({ default: m.CheckoutPage })));
 const LiveAssessmentJoinPage = React.lazy(() => import('../features/assessment/pages/LiveAssessmentJoinPage').then(m => ({ default: m.LiveAssessmentJoinPage })));
+const RewardsAdminPage = React.lazy(() => import('../features/rewards/components/RewardsAdminPage'));
 const AdminDashboardShell = React.lazy(() => import('../features/content/components/AdminDashboardShell').then(m => ({ default: m.AdminDashboardShell })));
 const NotificationInboxPage = React.lazy(() => import('../features/notifications/pages/NotificationInboxPage').then(m => ({ default: m.NotificationInboxPage })));
 const CertificatePage = React.lazy(() => import('../features/organizations/pages/CertificatePage').then(m => ({ default: m.CertificatePage })));
@@ -71,6 +73,7 @@ const SchoolsAdminPage = React.lazy(() => import('../features/organizations/page
 const NotificationsAdminPage = React.lazy(() => import('../features/notifications/pages/NotificationsAdminPage').then(m => ({ default: m.NotificationsAdminPage })));
 const ClassroomContractsAdminPage = React.lazy(() => import('../features/classroom/pages/ClassroomContractsAdminPage').then(m => ({ default: m.ClassroomContractsAdminPage })));
 const AiAdminPage = React.lazy(() => import('../features/ai/pages/AiAdminPage').then(m => ({ default: m.AiAdminPage })));
+const OwnerReportsPage = React.lazy(() => import('../features/reporting/pages/OwnerReportsPage').then(m => ({ default: m.OwnerReportsPage })));
 const ReportsPage = React.lazy(() => import('../features/reporting/pages/ReportsPage').then(m => ({ default: m.ReportsPage })));
 const OperationsAdminPage = React.lazy(() => import('../features/operations/pages/OperationsAdminPage').then(m => ({ default: m.OperationsAdminPage })));
 const TaxonomyAdminPage = React.lazy(() => import('../features/taxonomy/pages/TaxonomyAdminPage').then(m => ({ default: m.TaxonomyAdminPage })));
@@ -341,6 +344,7 @@ export function App() {
               onAuthClose={closeModal}
             />
             <StudentPathBar />
+            <StudentLiveClassNotice />
           </>
         ) : null}
 
@@ -379,6 +383,7 @@ export function App() {
         <Route path="/admin-dashboard/questions" element={<AdminDashboardShell><QuestionBankAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/assessments" element={<AdminDashboardShell><AssessmentAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/assessments/:assessmentId/prepared" element={<AdminDashboardShell><PreparedQuizAdminPage /></AdminDashboardShell>} />
+        <Route path="/admin-dashboard/rewards" element={<AdminDashboardShell><RewardsAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/commerce" element={<AdminDashboardShell><CommerceAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/users" element={<AdminDashboardShell><UsersAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/trainers" element={<AdminDashboardShell><UsersAdminPage defaultRoleFilter="platform_trainer" pageTitle="إدارة المدربين والمعلمين" /></AdminDashboardShell>} />
@@ -386,7 +391,7 @@ export function App() {
         <Route path="/admin-dashboard/notifications" element={<AdminDashboardShell><NotificationsAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/classroom" element={<AdminDashboardShell><ClassroomContractsAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/ai" element={<AdminDashboardShell><AiAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/reports" element={<AdminDashboardShell><ReportsPage /></AdminDashboardShell>} />
+        <Route path="/admin-dashboard/reports" element={<AdminDashboardShell><OwnerReportsPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/operations" element={<AdminDashboardShell><OperationsAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/announcements" element={<AdminDashboardShell><AnnouncementAdsAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/integrations" element={<AdminDashboardShell><PlatformIntegrationsAdminPage /></AdminDashboardShell>} />

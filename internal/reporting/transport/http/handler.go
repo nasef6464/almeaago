@@ -32,6 +32,11 @@ func New(service *reportingapp.Service, auth Authenticator) http.Handler {
 	h := &Handler{service: service, auth: auth}
 	r := chi.NewRouter()
 	r.Get("/overview", h.overview)
+	r.Get("/content-quality", h.contentQuality)
+	r.Get("/intelligence/overview", h.intelligenceOverview)
+	r.Get("/intelligence/skills", h.intelligenceSkills)
+	r.Get("/intelligence/goals", h.intelligenceGoals)
+	r.Get("/intelligence/schools", h.intelligenceSchools)
 	r.Get("/trainer-overview", h.trainerOverview)
 	r.Get("/results", h.results)
 	r.Get("/results.csv", h.exportResults)
@@ -114,6 +119,8 @@ func queryFromRequest(r *http.Request) (reporting.Query, error) {
 		PathID:       strings.TrimSpace(r.URL.Query().Get("pathId")),
 		SubjectID:    strings.TrimSpace(r.URL.Query().Get("subjectId")),
 		SkillID:      strings.TrimSpace(r.URL.Query().Get("skillId")),
+		AssessmentID: strings.TrimSpace(r.URL.Query().Get("assessmentId")),
+		StudentID:    strings.TrimSpace(r.URL.Query().Get("studentId")),
 		FromAt:       fromAt,
 		ToAt:         toAt,
 		StudentLimit: studentLimit,

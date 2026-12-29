@@ -69,6 +69,7 @@ const (
 	abUnknown    = "30000000-0000-4000-8000-000000000035"
 	abAssessment = "30000000-0000-4000-8000-000000000041"
 	abPath       = "30000000-0000-4000-8000-000000000051"
+	abContract   = "30000000-0000-4000-8000-000000000052"
 	abAssign1    = "30000000-0000-4000-8000-000000000061"
 	abAssign2    = "30000000-0000-4000-8000-000000000062"
 	abAssign3    = "30000000-0000-4000-8000-000000000063"
@@ -98,7 +99,7 @@ func newAssignmentBatchDB(t *testing.T) (*pgxpool.Pool, *sqlTraceLog) {
 	for _, table := range []string{
 		"schools", "school_memberships", "school_membership_permissions", "school_contracts",
 		"school_contract_modules", "school_supervisor_scopes", "teaching_assignments",
-		"classes", "class_memberships", "user_roles", "assessments", "assessment_versions",
+		"classes", "class_memberships", "users", "user_roles", "paths", "subjects", "assessments", "assessment_versions",
 		"assessment_assignments", "assessment_assignment_users", "assessment_assignment_classes",
 	} {
 		if _, err := db.Exec(ctx, fmt.Sprintf("CREATE TEMP TABLE %s (LIKE public.%s INCLUDING ALL)", table, table)); err != nil {
@@ -115,6 +116,11 @@ func seedAssignmentBatchFixture(t *testing.T, ctx context.Context, db *pgxpool.P
 		args []any
 	}{
 		{`INSERT INTO schools(id,code,name,status) VALUES($1::uuid,'BATCH-SCH','Batch school','active')`, []any{abSchool}},
+		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,'batch-teacher@example.invalid','Teacher','x','active')`, []any{abTeacher}},
+		{`INSERT INTO user_roles(user_id,role) VALUES($1::uuid,'teacher')`, []any{abTeacher}},
+		{`INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,'teacher','active')`, []any{abSchool, abTeacher}},
+		{`INSERT INTO school_contracts(id,school_id,status) VALUES($1::uuid,$2::uuid,'active')`, []any{abContract, abSchool}},
+		{`INSERT INTO school_contract_modules(contract_id,module_code,enabled) VALUES($1::uuid,'SCHOOL_ASSESSMENTS',true)`, []any{abContract}},
 		{`INSERT INTO classes(id,school_id,code,name,status) VALUES($1::uuid,$2::uuid,'BATCH-CA','Class A','active'),($3::uuid,$2::uuid,'BATCH-CB','Class B','active')`, []any{abClassA, abSchool, abClassB}},
 		{`INSERT INTO class_memberships(class_id,user_id,status) VALUES($1::uuid,$2::uuid,'active'),($1::uuid,$3::uuid,'active'),($1::uuid,$4::uuid,'active'),($5::uuid,$6::uuid,'active')`, []any{abClassA, abUser1, abUser2, abUser3, abClassB, abUser4}},
 		{`INSERT INTO user_roles(user_id,role) VALUES($1::uuid,'student'),($2::uuid,'student'),($3::uuid,'student'),($4::uuid,'student')`, []any{abUser1, abUser2, abUser3, abUser4}},
@@ -157,7 +163,7 @@ func TestAssignmentListBatchesTargetsAndUserScopePostgres(t *testing.T) {
 		}
 		// One list query, one batched target query, then three scope checks per
 		// visible assignment and two for the out-of-scope assignment.
-		if n := trace.count("assessment_assignment_users"); n != 1 {
+		if n := trace.count("COALESCE(ARRAY(SELECT user_id::text FROM assessment_assignment_users"); n != 1 {
 			t.Fatalf("assignment targets must be loaded in one batch query; got %d target statements", n)
 		}
 		if n := trace.count("count(DISTINCT cm.user_id)"); n != 3 {
@@ -249,4 +255,49 @@ func TestAssignmentListBatchesTargetsAndUserScopePostgres(t *testing.T) {
 			t.Fatalf("rejected creates must roll back; assignments=%d, want 5", count)
 		}
 	})
+	t.Run("bound teacher list applies exact pinned subject before pagination in one statement", func(t *testing.T) {
+		const abSubject = "30000000-0000-4000-8000-000000000053"
+		const abOtherSubject = "30000000-0000-4000-8000-000000000054"
+		exec := func(sql string, args ...any) {
+			t.Helper()
+			if _, err := db.Exec(ctx, sql, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		exec(`INSERT INTO paths(id,code,name) VALUES($1,'BATCH-P','Path')`, abPath)
+		exec(`INSERT INTO subjects(id,path_id,code,name) VALUES($1,$3,'BATCH-S','Subject'),($2,$3,'BATCH-O','Other')`, abSubject, abOtherSubject, abPath)
+		exec(`UPDATE assessments SET school_draft_school_id=$2 WHERE id=$1`, abAssessment, abSchool)
+		exec(`UPDATE assessment_versions SET subject_id=$2,access_type='private' WHERE assessment_id=$1 AND version=1`, abAssessment, abSubject)
+		exec(`UPDATE teaching_assignments SET subject_id=$2 WHERE teacher_id=$1`, abTeacher, abSubject)
+		for _, u := range []string{abUser1, abUser2, abUser3, abUser4} {
+			exec(`INSERT INTO users(id,email,name,password_hash) VALUES($1,$2,'Student','x')`, u, u+"@example.invalid")
+			exec(`INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1,$2,'student','active')`, abSchool, u)
+		}
+		trace.reset()
+		got, err := repo.ListAssignments(ctx, abTeacher, []identity.Role{identity.RoleTeacher}, abAssessment, 1, 1)
+		if err != nil || len(got.Items) != 1 || got.Items[0].ID != abAssign3 || !got.HasMore {
+			t.Fatalf("pre-pagination scope: %+v %v", got, err)
+		}
+		if n := trace.total(); n != 1 {
+			t.Fatalf("bound page used %d SQL statements; want 1", n)
+		}
+		trace.reset()
+		got, err = repo.ListAssignments(ctx, abTeacher, []identity.Role{identity.RoleTeacher}, abAssessment, 1, 100)
+		if err != nil || len(got.Items) != 3 {
+			t.Fatalf("all bound targets: %+v %v", got, err)
+		}
+		if n := trace.total(); n != 1 {
+			t.Fatalf("bound list used %d SQL statements; want 1", n)
+		}
+		exec(`UPDATE teaching_assignments SET subject_id=$2 WHERE teacher_id=$1`, abTeacher, abOtherSubject)
+		trace.reset()
+		got, err = repo.ListAssignments(ctx, abTeacher, []identity.Role{identity.RoleTeacher}, abAssessment, 1, 100)
+		if err != nil || len(got.Items) != 0 {
+			t.Fatalf("wrong-subject bound list: %+v %v", got, err)
+		}
+		if n := trace.total(); n != 1 {
+			t.Fatalf("bound denied list used %d SQL statements; want 1", n)
+		}
+	})
+
 }

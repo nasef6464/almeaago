@@ -94,7 +94,7 @@ func TestDashboardUsesCanonicalAuthorityAndBoundedReaders(t *testing.T) {
 	}
 	child := out.Children[0]
 	if child.StudentID != "student-1" || child.Name != "سارة" || child.WeeklyStudyMinutes != 10 ||
-		child.NextAction != "خطة علاج عاجلة" || !child.HasLearningEvidence || len(child.SchoolIDs) != 2 {
+		child.NextAction != "استكمل قياس المهارة قبل الحكم على مستواها." || !child.HasLearningEvidence || len(child.SchoolIDs) != 2 {
 		t.Fatalf("unexpected child summary: %#v", child)
 	}
 }
@@ -143,7 +143,7 @@ func TestWeeklyReportIsReadOnlySevenDayProjection(t *testing.T) {
 	if !out.PeriodEnd.Equal(now) || out.PeriodEnd.Sub(out.PeriodStart) != 7*24*time.Hour {
 		t.Fatalf("unexpected report period: %v -> %v", out.PeriodStart, out.PeriodEnd)
 	}
-	if len(out.Children) != 1 || out.Children[0].StudyMinutes != 7 || out.Children[0].NextAction != "إضافة تدريب قصير" {
+	if len(out.Children) != 1 || out.Children[0].StudyMinutes != 7 || out.Children[0].NextAction != "استكمل قياس المهارة قبل الحكم على مستواها." {
 		t.Fatalf("unexpected weekly report: %#v", out)
 	}
 }

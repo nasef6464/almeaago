@@ -99,6 +99,7 @@ func (h *AssignmentHandler) resume(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AssignmentHandler) status(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authn(w, r, true)
 	if !ok {
 		return

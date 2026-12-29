@@ -41,6 +41,7 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 
 	teacherID := newTestUUID()
 	studentID := newTestUUID()
+	secondStudentID := newTestUUID()
 	foreignStudentID := newTestUUID()
 	adminNoPermID := newTestUUID()
 	adminWithPermID := newTestUUID()
@@ -48,6 +49,7 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 	adminWithPermMembershipID := newTestUUID()
 	schoolID := newTestUUID()
 	schoolBID := newTestUUID()
+	contractID := newTestUUID()
 	classID := newTestUUID()
 	classBID := newTestUUID()
 	pathID := newTestUUID()
@@ -78,6 +80,9 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 			_, _ = cleanTx.Exec(cleanCtx, `DELETE FROM questions WHERE id=$1::uuid`, questionID)
 			_ = cleanTx.Commit(cleanCtx)
 		}
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM teaching_assignments WHERE school_id=$1::uuid`, schoolID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM school_contract_modules WHERE contract_id=$1::uuid`, contractID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM school_contracts WHERE id=$1::uuid`, contractID)
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM skills WHERE id=$1::uuid`, skillID)
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM subjects WHERE id=$1::uuid`, subjectID)
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM paths WHERE id=$1::uuid`, pathID)
@@ -86,7 +91,7 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM school_memberships WHERE school_id IN ($1::uuid,$2::uuid)`, schoolID, schoolBID)
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM classes WHERE id IN ($1::uuid,$2::uuid)`, classID, classBID)
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM schools WHERE id IN ($1::uuid,$2::uuid)`, schoolID, schoolBID)
-		_, _ = pool.Exec(cleanCtx, `DELETE FROM users WHERE id IN ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid)`, teacherID, studentID, foreignStudentID, adminNoPermID, adminWithPermID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM users WHERE id IN ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::uuid)`, teacherID, studentID, foreignStudentID, adminNoPermID, adminWithPermID, secondStudentID)
 	})
 
 	seedTx, err := pool.Begin(ctx)
@@ -98,6 +103,7 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 		args []any
 	}{
 		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'معلم المئة','hash','active')`, []any{teacherID, "t-" + teacherID + "@test.local"}},
+		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'طالب ثان','hash','active')`, []any{secondStudentID, "s2-" + secondStudentID + "@test.local"}},
 		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'سارة','hash','active')`, []any{studentID, "s-" + studentID + "@test.local"}},
 		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'طالب مدرسة أخرى','hash','active')`, []any{foreignStudentID, "fs-" + foreignStudentID + "@test.local"}},
 		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'مدير بلا صلاحية','hash','active')`, []any{adminNoPermID, "an-" + adminNoPermID + "@test.local"}},
@@ -116,6 +122,9 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 		{`INSERT INTO class_memberships(class_id,user_id,status) VALUES($1::uuid,$2::uuid,'active')`, []any{classBID, foreignStudentID}},
 		{`INSERT INTO paths(id,code,name,status) VALUES($1::uuid,$2,'مسار','active')`, []any{pathID, "P-" + pathID[:8]}},
 		{`INSERT INTO subjects(id,path_id,code,name,status) VALUES($1::uuid,$2::uuid,$3,'رياضيات','active')`, []any{subjectID, pathID, "SUB-" + subjectID[:8]}},
+		{`INSERT INTO teaching_assignments(school_id,teacher_id,class_id,subject_id,status) VALUES($1,$2,$3,$4,'active')`, []any{schoolID, teacherID, classID, subjectID}},
+		{`INSERT INTO school_contracts(id,school_id,status) VALUES($1,$2,'active')`, []any{contractID, schoolID}},
+		{`INSERT INTO school_contract_modules(contract_id,module_code,enabled) VALUES($1,'SMART_CLASSROOM',true)`, []any{contractID}},
 		{`INSERT INTO skills(id,subject_id,code,name,kind,sort_order) VALUES($1::uuid,$2::uuid,$3,'مهارة الجبر','main',1)`, []any{skillID, subjectID, "SK-" + skillID[:8]}},
 		{`INSERT INTO questions(id,question_code,current_version,workflow_status,subject_id) VALUES($1::uuid,$2,1,'approved',$3::uuid)`, []any{questionID, qCode, subjectID}},
 		{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index,explanation) VALUES($1::uuid,1,'mcq','2+2=?',1,'لأن 2+2=4')`, []any{questionID}},
@@ -266,8 +275,35 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 		t.Fatalf("expected 1 session for school_admin with SCHOOL_SMART_CLASSROOM_VIEW, got %#v err=%v", withPermSessions, err)
 	}
 
+	// Add another actual participant who did not answer.
+	if _, err = pool.Exec(ctx, `INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,'student','active');`, schoolID, secondStudentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO class_memberships(class_id,user_id,status) VALUES($1::uuid,$2::uuid,'active')`, classID, secondStudentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = repo.JoinSession(ctx, sess.ID, secondStudentID, "qr"); err != nil {
+		t.Fatal(err)
+	}
+	progress, err := repo.ProjectorProgress(ctx, sess.ID)
+	if err != nil || len(progress) != 2 {
+		t.Fatalf("expected two joined students on projector: %v %+v", err, progress)
+	}
+	for _, row := range progress {
+		want := 0
+		if row.StudentID == studentID {
+			want = 1
+		}
+		if row.Answered != want || row.Expected != 1 {
+			t.Fatalf("board must show only progress: %+v", row)
+		}
+	}
 	// FinalizeSession closes active polls and enriches report with skillIds & studentName
-	reportSnap, err := repo.FinalizeSession(ctx, sess.ID, teacherID, []string{studentID})
+	// A learner who answered before leaving the class remains historical evidence.
+	if _, err = pool.Exec(ctx, `UPDATE class_memberships SET status='inactive' WHERE class_id=$1::uuid AND user_id=$2::uuid`, classID, studentID); err != nil {
+		t.Fatal(err)
+	}
+	reportSnap, err := repo.FinalizeSession(ctx, sess.ID, teacherID, []string{secondStudentID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,24 +312,114 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 		t.Fatalf("expected nil active poll after FinalizeSession, got %#v err=%v", activeAfterEnd, err)
 	}
 	var reportData struct {
+		StudentResponses []struct {
+			StudentID           string `json:"studentId"`
+			Ordinal             int    `json:"ordinal"`
+			SelectedOptionIndex int    `json:"selectedOptionIndex"`
+			Correct             bool   `json:"correct"`
+		} `json:"studentResponses"`
 		Attendance []struct {
 			StudentID   string `json:"studentId"`
 			StudentName string `json:"studentName"`
 		} `json:"attendance"`
 		Questions []struct {
-			SkillIDs []string `json:"skillIds"`
+			SkillIDs                      []string `json:"skillIds"`
+			Answered, Correct, Unanswered int
 		} `json:"questions"`
 	}
 	if err = json.Unmarshal(reportSnap.Snapshot, &reportData); err != nil {
 		t.Fatal(err)
 	}
-	if len(reportData.Attendance) != 1 || reportData.Attendance[0].StudentName != "سارة" {
+	if len(reportData.Attendance) != 2 || reportData.Attendance[1].StudentName != "سارة" {
 		t.Fatalf("expected studentName 'سارة' in report attendance, got %#v", reportData.Attendance)
 	}
 	if len(reportData.Questions) != 1 || len(reportData.Questions[0].SkillIDs) != 1 || reportData.Questions[0].SkillIDs[0] != skillID {
 		t.Fatalf("expected skillIds [%s] in report questions, got %#v", skillID, reportData.Questions)
 	}
 
+	if q := reportData.Questions[0]; q.Answered != 1 || q.Correct != 1 || q.Unanswered != 0 {
+		t.Fatalf("late join before end but after publication must not count as missed opportunity: %+v", q)
+	}
+	if len(reportData.StudentResponses) != 1 || reportData.StudentResponses[0].StudentID != studentID || reportData.StudentResponses[0].SelectedOptionIndex != 1 || !reportData.StudentResponses[0].Correct {
+		t.Fatalf("report must retain actual individual response, not invent a response for the second student: %#v", reportData.StudentResponses)
+	}
+
+	period, err := repo.PeriodReport(ctx, realtime.PeriodReportFilter{ActorID: teacherID, Role: "teacher", SchoolID: schoolID, Days: 30, Page: 1})
+	if err != nil || len(period.Rows) != 2 {
+		t.Fatalf("period report missing student rows: %v %+v", err, period)
+	}
+	for _, row := range period.Rows {
+		if row.StudentID == studentID && (row.Answered != 1 || row.Correct != 1 || row.Sessions != 1 || row.Unanswered != 0) {
+			t.Fatalf("wrong long-term evidence: %+v", row)
+		}
+		if row.StudentID == secondStudentID && (row.Answered != 0 || row.Correct != 0 || row.Unanswered != 0) {
+			t.Fatalf("late student false evidence: %+v", row)
+		}
+	}
+	period, err = repo.PeriodReport(ctx, realtime.PeriodReportFilter{ActorID: adminNoPermID, Role: "school_admin", SchoolID: schoolID, Days: 30, Page: 1})
+	if err != nil || len(period.Rows) != 0 {
+		t.Fatalf("period report leaked unauthorized school rows: %v %+v", err, period)
+	}
+	// Historical aggregate-only snapshots preserve attendance and must never
+	// manufacture individual answers; 45-day evidence belongs only to 60 days.
+	var legacyID string
+	err = pool.QueryRow(ctx, `INSERT INTO classroom_sessions(school_id,class_id,teacher_id,subject_id,status,pin_hash,pin_expires_at,started_at,ended_at)
+	VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'ended',repeat('a',64),now()-interval '45 days',
+	now()-interval '45 days 1 hour',now()-interval '45 days') RETURNING id::text`, schoolID, classID, teacherID, subjectID).Scan(&legacyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = pool.Exec(ctx, `INSERT INTO classroom_report_snapshots(session_id,finalized_at,snapshot)
+	VALUES($1::uuid,now()-interval '45 days',jsonb_build_object('attendance',jsonb_build_array(
+	jsonb_build_object('studentId',$2::text,'studentName','سارة','joinedAt',now()-interval '45 days 1 hour')),
+	'questions',jsonb_build_array(jsonb_build_object('ordinal',0,'publishedAt',now()-interval '45 days','answered',1,'correct',1))))`, legacyID, studentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, days := range []int{30, 60} {
+		period, err = repo.PeriodReport(ctx, realtime.PeriodReportFilter{ActorID: teacherID, Role: "teacher", SchoolID: schoolID, Days: days, Page: 1})
+		if err != nil || len(period.Rows) != 2 {
+			t.Fatalf("period days=%d: %v %+v", days, err, period)
+		}
+		for _, row := range period.Rows {
+			if row.StudentID != studentID {
+				continue
+			}
+			wantSessions := 1
+			if days == 60 {
+				wantSessions = 2
+			}
+			if row.Sessions != wantSessions || row.EvidenceSessions != 1 || row.Answered != 1 || row.Correct != 1 || row.Unanswered != 0 {
+				t.Fatalf("old snapshot must contribute attendance only days=%d row=%+v", days, row)
+			}
+		}
+	}
+	// The archive is independently paginated, not a filter on the latest 50.
+	for _, tc := range []struct{ days, count int }{{30, 1}, {60, 2}} {
+		h, err := repo.StaffSessionHistory(ctx, realtime.SessionHistoryFilter{ActorID: teacherID, Role: "teacher", SchoolID: schoolID, ClassID: classID, SubjectID: subjectID, Days: tc.days, Page: 1})
+		if err != nil || len(h.Sessions) != tc.count || h.Sessions[0].ID != sess.ID {
+			t.Fatalf("archive days=%d count=%d: %v %+v", tc.days, tc.count, err, h)
+		}
+	}
+	denied, err := repo.StaffSessionHistory(ctx, realtime.SessionHistoryFilter{ActorID: foreignStudentID, Role: "teacher", SchoolID: schoolID, Page: 1})
+	if err != nil || len(denied.Sessions) != 0 {
+		t.Fatalf("foreign instructor archive leaked: %+v %v", denied, err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO classroom_sessions(school_id,class_id,teacher_id,subject_id,status,pin_hash,pin_expires_at,started_at,ended_at)
+    SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,'ended',repeat('b',64),now()-interval '2 days',now()-interval '2 days 1 hour',now()-interval '2 days'+n*interval '1 minute' FROM generate_series(1,25) n`, schoolID, classID, teacherID, subjectID); err != nil {
+		t.Fatal(err)
+	}
+	first, err := repo.StaffSessionHistory(ctx, realtime.SessionHistoryFilter{ActorID: teacherID, Role: "teacher", SchoolID: schoolID, Page: 1})
+	if err != nil || len(first.Sessions) != 25 || !first.HasMore {
+		t.Fatalf("archive first page: %v %+v", err, first)
+	}
+	second, err := repo.StaffSessionHistory(ctx, realtime.SessionHistoryFilter{ActorID: teacherID, Role: "teacher", SchoolID: schoolID, Page: 2})
+	if err != nil || len(second.Sessions) != 2 || second.HasMore {
+		t.Fatalf("archive second page: %v %+v", err, second)
+	}
+	if first.Sessions[0].ID != sess.ID || second.Sessions[1].ID != legacyID {
+		t.Fatal("archive order and historical sessions incorrect")
+	}
 	// xAPI synthesis
 	stmts, err := repo.SynthesizeXAPIStatements(ctx, sess.ID)
 	if err != nil || len(stmts) < 4 {

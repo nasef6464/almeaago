@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { ImportCredentialItem, ImportSummary } from '../components/SchoolImportPanel';
 import { importDirectorRoster, type DirectorImportFailure } from '../utils/importDirectorRoster';
 import {
@@ -16,6 +16,7 @@ interface UseDirectorNoorImportOptions {
   activeSchoolIdRef: MutableRefObject<string>;
   getCsrfToken: () => Promise<string>;
   onImported: () => void;
+  mode?: 'director' | 'admin';
 }
 
 export function useDirectorNoorImport({
@@ -25,6 +26,7 @@ export function useDirectorNoorImport({
   activeSchoolIdRef,
   getCsrfToken,
   onImported,
+  mode = 'director',
 }: UseDirectorNoorImportOptions) {
   const [showImportModal, setShowImportModal] = useState(false);
   const [importRows, setImportRows] = useState<ImportRow[]>([]);
@@ -60,6 +62,18 @@ export function useDirectorNoorImport({
       existingEmails: [],
     });
   }, []);
+
+  const resetDirectorImport = useCallback(() => {
+    if (!importRunning.current) clearDirectorImport();
+  }, [clearDirectorImport]);
+
+  useEffect(() => () => { ++importVersion.current; importRunning.current = false; }, []);
+  useEffect(() => {
+    if (!isImporting) return;
+    const preventExit = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', preventExit);
+    return () => window.removeEventListener('beforeunload', preventExit);
+  }, [isImporting]);
 
   const handleDirectorImportFile = async (file: File) => {
     if (importRunning.current) return;
@@ -119,7 +133,7 @@ export function useDirectorNoorImport({
       setIsImporting(true);
       setImportError(null);
       const csrf = await getCsrfToken();
-      const result = await importDirectorRoster(targetSchool, rows, csrf, isCurrent);
+      const result = await importDirectorRoster(targetSchool, rows, csrf, isCurrent, mode);
       if (!isCurrent()) return;
       for (const classId of result.classIds) importedClassIds.current.add(classId);
       setImportCredentials((current) => [...current, ...result.credentials]);
@@ -181,6 +195,7 @@ export function useDirectorNoorImport({
     importError,
     importPreviewStats,
     clearDirectorImport,
+    resetDirectorImport,
     handleDirectorImportFile,
     handleDirectorStartImport,
     downloadDirectorTemplate,

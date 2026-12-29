@@ -74,7 +74,14 @@ type SchoolAccessStore interface {
 	HasSchoolPermission(ctx context.Context, userID, schoolID, permission string) (bool, error)
 }
 
+type SupervisorPlacementStore interface {
+	SupervisorEnrollmentQuota(ctx context.Context, schoolID, userID string) (org.SupervisorEnrollmentQuota, error)
+	ListSupervisorPlacements(ctx context.Context, schoolID string, page, limit int) (org.SupervisorPlacementPage, error)
+	SetSupervisorPlacement(ctx context.Context, actorID, schoolID, userID string, input org.SupervisorPlacementWrite) (org.SupervisorPlacement, error)
+}
+
 type Repository interface {
+	SupervisorPlacementStore
 	DirectorAssessmentStore
 	SchoolDirectoryStore
 	SchoolStore

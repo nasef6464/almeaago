@@ -135,8 +135,8 @@ func TestBuildEvidenceAggregateQueryPlaceholders(t *testing.T) {
 			isAdmin:  true,
 			wantArgs: []any{studentIDs, "subject-a", cutoff, "school-a", "path-a", "quiz-a"},
 			wantSQL: []string{
-				"a.owner_type='school'",
-				"a.owner_school_id::text = $4",
+				"source_school.school_id IS NOT NULL",
+				"source_school.school_id::text = $4",
 				"me.path_id::text = $5",
 				"me.assessment_id::text = $6",
 			},
@@ -148,14 +148,14 @@ func TestBuildEvidenceAggregateQueryPlaceholders(t *testing.T) {
 			},
 			isAdmin:  true,
 			wantArgs: []any{studentIDs, "subject-a", cutoff, "class-a"},
-			wantSQL:  []string{"a.owner_school_id=(SELECT school_id FROM classes WHERE id::text=$4)"},
+			wantSQL:  []string{"source_school.school_id=(SELECT school_id FROM classes WHERE id::text=$4)"},
 		},
 		{
 			name:     "non-admin school assessment scope arrays",
 			query:    learning.LearningEvidenceQuery{Source: "school_assessment", SubjectID: "subject-a"},
 			isAdmin:  false,
 			wantArgs: []any{studentIDs, "subject-a", cutoff, scope.schools},
-			wantSQL:  []string{"a.owner_school_id::text = ANY($4::text[])"},
+			wantSQL:  []string{"source_school.school_id::text = ANY($4::text[])"},
 		},
 		{
 			name: "self study keeps non-school predicate",
@@ -165,7 +165,7 @@ func TestBuildEvidenceAggregateQueryPlaceholders(t *testing.T) {
 			isAdmin:  true,
 			wantArgs: []any{studentIDs, "subject-a", cutoff, "path-a", "quiz-a"},
 			wantSQL: []string{
-				"me.self_attempt_id IS NOT NULL OR a.owner_type<>'school'",
+				"source_attempt.assignment_id IS NULL AND a.owner_type<>'school'",
 				"me.path_id::text = $4",
 				"me.assessment_id::text = $5",
 			},
@@ -175,7 +175,7 @@ func TestBuildEvidenceAggregateQueryPlaceholders(t *testing.T) {
 			query:    learning.LearningEvidenceQuery{Source: "school_assessment", SubjectID: "subject-a"},
 			isAdmin:  true,
 			wantArgs: []any{studentIDs, "subject-a", cutoff},
-			wantSQL:  []string{"a.owner_type='school'"},
+			wantSQL:  []string{"source_school.school_id IS NOT NULL"},
 		},
 	}
 	for _, tc := range cases {
@@ -319,5 +319,18 @@ func TestPaginateEvidenceStudents(t *testing.T) {
 	}
 	if got := paginateEvidenceStudents(nil, 1, 12); got == nil || len(got) != 0 {
 		t.Fatalf("empty input must return a non-nil empty slice, got %#v", got)
+	}
+}
+
+func TestEvidenceStudentClassificationUsesAllSkillsBeforeDisplayCap(t *testing.T) {
+	ready := 95
+	skills := make([]learning.LearningEvidenceSkill, 25)
+	for i := range skills {
+		skills[i] = learning.LearningEvidenceSkill{ID: fmt.Sprintf("ready-%d", i), Name: fmt.Sprintf("Ready-%d", i), Accuracy: &ready, Questions: 10, Correct: 9, Status: learning.EvidenceReady}
+	}
+	skills = append(skills, learning.LearningEvidenceSkill{ID: "missing", Name: "Unmeasured", Status: learning.EvidenceUnmeasured})
+	summary, rows := classifyEvidenceStudents([]evidenceStudentRow{{id: "student", name: "Student"}}, map[string][]learning.LearningEvidenceSkill{"student": skills}, "")
+	if len(rows) != 1 || rows[0].Status != learning.EvidenceInsufficient || rows[0].SkillCount != 26 || len(rows[0].Skills) != 24 || summary[learning.EvidenceInsufficient] != 1 || summary[learning.EvidenceReady] != 0 {
+		t.Fatalf("classification must include all scoped rows: %+v %+v", summary, rows)
 	}
 }

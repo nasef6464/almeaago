@@ -79,7 +79,7 @@ test('parseStreamEvent accepts the real PascalCase envelope and lowercase event.
 
 test('refreshPathsForEvent maps every server event type to exactly its own refresh path', () => {
   const expected: Record<string, ClassroomRefreshPath[]> = {
-    'response.updated': ['aggregate', 'presentation'],
+    'response.updated': ['aggregate'],
     'whiteboard.updated': ['whiteboard'],
     'poll.opened': ['poll'],
     'poll.updated': ['poll'],
@@ -106,7 +106,7 @@ test('refreshPathsForEvent maps every server event type to exactly its own refre
 
 test('scheduler routes each event only to the paths owned by its type (no cross-path requests)', async () => {
   const cases: Array<[string, ClassroomRefreshPath[]]> = [
-    ['response.updated', ['aggregate', 'presentation']],
+    ['response.updated', ['aggregate']],
     ['whiteboard.updated', ['whiteboard']],
     ['poll.opened', ['poll']],
     ['poll.updated', ['poll']],
@@ -171,7 +171,7 @@ test('lowercase envelope routes through the same single path', async () => {
   scheduler.dispose();
 });
 
-test('40 rapid response.updated messages collapse into one aggregate + presentation cycle', async () => {
+test('40 rapid response.updated messages collapse into one aggregate-only cycle', async () => {
   const timers = new FakeTimers();
   const calls: ClassroomRefreshPath[] = [];
   const scheduler = new ClassroomRefreshScheduler({
@@ -187,10 +187,10 @@ test('40 rapid response.updated messages collapse into one aggregate + presentat
   assert.deepEqual(calls, [], 'still inside the 280ms window');
   timers.advance(1);
   await settle();
-  assert.deepEqual(calls, ['aggregate', 'presentation'], 'one cycle = exactly aggregate + presentation');
+  assert.deepEqual(calls, ['aggregate'], 'one cycle = exactly aggregate');
   timers.advance(5000);
   await settle();
-  assert.deepEqual(calls, ['aggregate', 'presentation'], 'no follow-up cycle without new events');
+  assert.deepEqual(calls, ['aggregate'], 'no follow-up cycle without new events');
   scheduler.dispose();
 });
 
@@ -205,28 +205,28 @@ test('events arriving during an in-flight refresh queue at most one trailing cyc
     timers,
     run: async (path) => {
       calls.push(path);
-      if (calls.length <= 2) await gate;
+      if (calls.length <= 1) await gate;
     },
   });
   scheduler.ingest(streamMessage('response.updated'));
   timers.advance(REFRESH_DEBOUNCE_MS);
   await settle();
-  assert.deepEqual(calls, ['aggregate', 'presentation'], 'first cycle is in flight');
+  assert.deepEqual(calls, ['aggregate'], 'first cycle is in flight');
 
   for (let i = 0; i < 25; i += 1) scheduler.ingest(streamMessage('response.updated', { ordinal: i }));
   assert.equal(timers.pending, 0, 'no new debounce timer while both paths are in flight');
-  assert.deepEqual(calls, ['aggregate', 'presentation'], 'in-flight guard prevents parallel cycles');
+  assert.deepEqual(calls, ['aggregate'], 'in-flight guard prevents parallel cycles');
 
   release();
   await settle();
   await settle();
-  assert.equal(timers.pending, 2, 'one trailing timer per in-flight path');
+  assert.equal(timers.pending, 1, 'one trailing timer per in-flight path');
 
   timers.advance(REFRESH_DEBOUNCE_MS);
   await settle();
   assert.deepEqual(
     calls,
-    ['aggregate', 'presentation', 'aggregate', 'presentation'],
+    ['aggregate', 'aggregate'],
     'exactly one trailing cycle, never 25',
   );
 
@@ -234,7 +234,7 @@ test('events arriving during an in-flight refresh queue at most one trailing cyc
   await settle();
   assert.deepEqual(
     calls,
-    ['aggregate', 'presentation', 'aggregate', 'presentation'],
+    ['aggregate', 'aggregate'],
     'no further cycle after the trailing one',
   );
   scheduler.dispose();
@@ -505,7 +505,7 @@ function createExecutorHarness(epoch = 5) {
 
 test('each event type calls only the endpoints owned by its own path (no cross-path requests)', async () => {
   const cases: Array<[string, string[]]> = [
-    ['response.updated', ['aggregate', 'presentation']],
+    ['response.updated', ['aggregate']],
     ['whiteboard.updated', ['getWhiteboard']],
     ['poll.opened', ['activePoll']],
     ['poll.updated', ['activePoll']],
@@ -552,7 +552,7 @@ test('each event type calls only the endpoints owned by its own path (no cross-p
   }
 });
 
-test('40 rapid response.updated events make exactly one aggregate and one presentation request', async () => {
+test('40 rapid response.updated events make exactly one aggregate without presentation request', async () => {
   const timers = new FakeTimers();
   const harness = createExecutorHarness();
   const scheduler = new ClassroomRefreshScheduler({
@@ -564,8 +564,8 @@ test('40 rapid response.updated events make exactly one aggregate and one presen
   }
   timers.advance(REFRESH_DEBOUNCE_MS);
   await settle();
-  assert.deepEqual(harness.calls, ['aggregate', 'presentation']);
-  assert.equal(harness.calls.filter((x) => x === 'presentation').length, 1, 'one presentation request');
+  assert.deepEqual(harness.calls, ['aggregate']);
+  assert.equal(harness.calls.filter((x) => x === 'presentation').length, 0, 'no duplicate presentation request');
   assert.equal(harness.calls.filter((x) => x === 'aggregate').length, 1, 'one aggregate request');
   assert.equal(harness.calls.includes('getWhiteboard'), false, 'no whiteboard request');
   assert.equal(harness.calls.includes('activePoll'), false, 'no activePoll request');
@@ -655,4 +655,12 @@ test('executor drops stale-epoch and aborted refreshes without calling the API o
   harness.sessionRef.current = null;
   await harness.executor('session-1', 7, 'hands', new AbortController().signal);
   assert.deepEqual(harness.calls, ['aggregate'], 'a switched session id blocks the request');
+});
+
+test('a delayed aggregate cannot overwrite another question presentation', async () => {
+  const h = createExecutorHarness();
+  h.state.presentation = { ...livePresentation(), activeQuestionOrdinal: 7, aggregate: { ...livePresentation().aggregate, joinedCount: 3 } };
+  await h.executor('session-1', h.scopeEpoch.current, 'aggregate', new AbortController().signal);
+  assert.equal(h.state.presentation.aggregate.joinedCount, 3);
+  assert.equal(h.state.presentation.activeQuestionOrdinal, 7);
 });

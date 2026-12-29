@@ -1,3 +1,4 @@
+import { SupervisorEnrollmentPanel } from './SupervisorEnrollmentPanel';
 import { Loader2 } from 'lucide-react';
 import type { RosterMember, SchoolClass } from '../../api/organizations-client';
 import { SUPERVISOR_PAGE_SIZE } from '../../hooks/useSupervisorDashboard';
@@ -48,6 +49,7 @@ export function SupervisorStudentsTab({
   return (
     <div className="space-y-3">
       <h2 className="text-lg font-bold">تعلم الطلاب وجاهزيتهم</h2>
+      <SupervisorEnrollmentPanel key={schoolId+userId} schoolId={schoolId} classes={classes} onAdded={onRetryRoster}/>
       {transferNotice?.schoolId === schoolId && transferNotice.owner === userId ? (
         <p
           role={transferNotice.failed ? 'alert' : 'status'}

@@ -30,7 +30,7 @@ WHERE e.status='active'
   AND p.status='active'
   AND (p.product_type IN ('package','membership') OR p.is_visible=true)
   AND (
-    (e.subject_type='user' AND e.user_id=$1::uuid)
+    (e.subject_type='user' AND e.user_id=$1::uuid `+schoolBoundUserAccessSQL+`)
     OR
     (e.subject_type='school' AND e.school_id::text=ANY($2::text[]))
   )

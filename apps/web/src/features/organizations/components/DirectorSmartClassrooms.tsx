@@ -1,6 +1,7 @@
 import { Radio, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { ClassroomPeriodReport } from '../../classroom/components/analytics/ClassroomPeriodReport';
 import { classroomClient } from '../../classroom/api/classroom-client';
 import type { ClassroomSession, ClassroomSessionStatus } from '../../classroom/api/classroom-types';
 
@@ -12,12 +13,13 @@ const statusLabels: Record<ClassroomSessionStatus, string> = {
 
 interface Props {
   schoolId: string;
+  canViewIndividual?: boolean;
   classes: NamedRecord[];
   subjects: NamedRecord[];
   teachers: { teacherId: string; name: string }[];
 }
 
-export function DirectorSmartClassrooms({ schoolId, classes, subjects, teachers }: Props) {
+export function DirectorSmartClassrooms({ schoolId, classes, subjects, teachers, canViewIndividual = false }: Props) {
   const [result, setResult] = useState<{ sessions: ClassroomSession[] } | { error: true } | null>(null);
   const [refresh, setRefresh] = useState(0);
 
@@ -46,6 +48,7 @@ export function DirectorSmartClassrooms({ schoolId, classes, subjects, teachers 
         <RefreshCw size={15} /> تحديث الحصص
       </button>
     </div>
+    {canViewIndividual && <ClassroomPeriodReport key={schoolId} schoolId={schoolId} classes={classes} subjects={subjects} />}
     {!result ? <p role="status" className="rounded-2xl border bg-white p-4 text-sm">جارٍ تحميل الحصص الذكية…</p> :
       'error' in result ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
         تعذر تحميل الحصص الذكية لهذه المدرسة.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,6 +24,7 @@ type reportQuestion struct {
 	Distribution    map[string]int
 	SkillIDs        []string
 	BatchID         string
+	PublishedAt     *time.Time
 }
 
 func (r *Repository) FinalizeSession(
@@ -163,13 +165,28 @@ func buildReportTx(
 	if err != nil {
 		return nil, err
 	}
+	// The roster at closure may omit a learner who participated before
+	// transferring/leaving. Recorded attendance remains session history; never
+	// discard an actual answer or count it without an individual evidence row.
+	seen := make(map[string]struct{}, len(rosterIDs))
+	for _, id := range rosterIDs {
+		seen[id] = struct{}{}
+	}
+	historical := make([]string, 0)
+	for id := range participants {
+		if _, exists := seen[id]; !exists {
+			historical = append(historical, id)
+		}
+	}
+	sort.Strings(historical)
+	rosterIDs = append(rosterIDs, historical...)
 	studentNames, err := loadReportStudentNames(ctx, tx, rosterIDs)
 	if err != nil {
 		return nil, err
 	}
 	attendance, counts := buildReportAttendance(rosterIDs, participants, studentNames)
 
-	questions, index, err := loadReportQuestions(ctx, tx, session.ID, counts.joined)
+	questions, index, err := loadReportQuestions(ctx, tx, session.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -181,6 +198,10 @@ func buildReportTx(
 		return nil, err
 	}
 	questionPayload, totalResponses, totalCorrect := buildReportQuestionPayload(questions)
+	responses, err := loadStudentReportResponses(ctx, tx, session.ID)
+	if err != nil {
+		return nil, err
+	}
 
 	expected := len(rosterIDs)
 	return map[string]any{
@@ -202,9 +223,10 @@ func buildReportTx(
 			"absent":            counts.absent,
 			"excused":           counts.excused,
 		},
-		"attendance": attendance,
-		"batches":    batches,
-		"questions":  questionPayload,
+		"attendance":       attendance,
+		"studentResponses": responses,
+		"batches":          batches,
+		"questions":        questionPayload,
 		"totals": map[string]any{
 			"responses": totalResponses,
 			"correct":   totalCorrect,
@@ -356,24 +378,41 @@ func loadReportQuestions(
 	ctx context.Context,
 	tx pgx.Tx,
 	sessionID string,
-	joined int,
+
 ) ([]reportQuestion, map[int]int, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT
-			q.ordinal,q.question_id::text,q.question_version,q.batch_id::text,
+			q.ordinal,q.question_id::text,q.question_version,q.batch_id::text,q.published_at,
 			count(r.student_id)::int,
 			count(r.student_id) FILTER (WHERE r.is_correct)::int,
+			(
+				SELECT count(*)::int
+				FROM classroom_participants p
+				WHERE p.session_id=q.session_id AND p.joined_at<=q.published_at
+				AND NOT EXISTS (
+					SELECT 1 FROM classroom_responses individual
+					WHERE individual.session_id=p.session_id
+					  AND individual.student_id=p.student_id
+					  AND individual.question_ordinal=q.ordinal
+				)
+			),
 			ARRAY(
-				SELECT qsl.skill_id::text
-				FROM question_skill_links qsl
-				WHERE qsl.question_id=q.question_id
-				ORDER BY CASE qsl.relation_type WHEN 'main' THEN 0 WHEN 'sub' THEN 1 ELSE 2 END,qsl.skill_id
+				SELECT links.skill_id::text FROM (
+					SELECT skill_id FROM question_version_taxonomy_skills
+					WHERE question_id=q.question_id AND question_version=q.question_version
+					UNION ALL
+					SELECT skill_id FROM question_skill_links
+					WHERE question_id=q.question_id AND q.question_version=current_question.current_version
+					AND NOT EXISTS (SELECT 1 FROM question_version_taxonomy saved
+					  WHERE saved.question_id=q.question_id AND saved.question_version=q.question_version)
+				) links ORDER BY links.skill_id
 			)::text[]
 		FROM classroom_questions q
+		JOIN questions current_question ON current_question.id=q.question_id
 		LEFT JOIN classroom_responses r
 		  ON r.session_id=q.session_id AND r.question_ordinal=q.ordinal
-		WHERE q.session_id=$1::uuid
-		GROUP BY q.ordinal,q.question_id,q.question_version,q.batch_id
+		WHERE q.session_id=$1::uuid AND q.published_at IS NOT NULL
+		GROUP BY q.session_id,q.ordinal,q.question_id,q.question_version,q.batch_id,q.published_at,current_question.current_version
 		ORDER BY q.ordinal
 	`, sessionID)
 	if err != nil {
@@ -386,7 +425,7 @@ func loadReportQuestions(
 	for rows.Next() {
 		var q reportQuestion
 		if err = rows.Scan(
-			&q.Ordinal, &q.QuestionID, &q.QuestionVersion, &q.BatchID, &q.Answered, &q.Correct, &q.SkillIDs,
+			&q.Ordinal, &q.QuestionID, &q.QuestionVersion, &q.BatchID, &q.PublishedAt, &q.Answered, &q.Correct, &q.Unanswered, &q.SkillIDs,
 		); err != nil {
 			return nil, nil, err
 		}
@@ -394,7 +433,6 @@ func loadReportQuestions(
 			q.SkillIDs = []string{}
 		}
 		q.Wrong = q.Answered - q.Correct
-		q.Unanswered = maxInt(0, joined-q.Answered)
 		q.Distribution = map[string]int{}
 		index[q.Ordinal] = len(questions)
 		questions = append(questions, q)
@@ -514,6 +552,7 @@ func buildReportQuestionPayload(questions []reportQuestion) ([]map[string]any, i
 			"ordinal":         q.Ordinal,
 			"questionId":      q.QuestionID,
 			"questionVersion": q.QuestionVersion,
+			"publishedAt":     q.PublishedAt,
 			"answered":        q.Answered,
 			"correct":         q.Correct,
 			"wrong":           q.Wrong,

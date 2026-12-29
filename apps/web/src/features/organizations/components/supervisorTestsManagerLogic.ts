@@ -79,6 +79,7 @@ export interface AssessmentSummaryPayload {
   code?: string;
   title?: string;
   kind?: string;
+  normalMode?: string;
   workflowStatus?: string;
   revision?: number;
   isPublished?: boolean;
@@ -91,6 +92,7 @@ export interface AssessmentSummaryPayload {
   version?: {
     title?: string;
     kind?: string;
+    normalMode?: string;
     pathId?: string;
     subjectId?: string;
     timeLimitSeconds?: number | null;
@@ -126,7 +128,7 @@ export function mapAssessmentSummary(item: AssessmentSummaryPayload): MappedAsse
     id: item.id,
     code: item.code || '',
     title: item.title ?? item.version?.title ?? '',
-    kind: item.kind ?? item.version?.kind ?? 'normal',
+    kind: (item.normalMode ?? item.version?.normalMode) === 'practice' ? 'drill' : item.kind ?? item.version?.kind ?? 'normal',
     workflowStatus: item.workflowStatus || '',
     revision: Number(item.revision ?? 1),
     isPublished: Boolean(item.isPublished),

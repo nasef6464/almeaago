@@ -65,7 +65,7 @@
 |---|---|
 | G0/G1 Evidence/Coverage/Readiness | First Slice + Masterplan §§3–4,12–13,18؛ ADR عند قرار معماري |
 | G2 الطالب | Blueprint §§1–2,9–13 + Masterplan §6.1 |
-| G3 المدرسة والأسرة | Blueprint §§3–6 + Product Blueprint 06 |
+| G3 المدرسة والأسرة | Blueprint §§3–6 + Product Blueprint 06 + [قبول شريحة المدارس واقتصاد الموارد](SCHOOL_SYSTEM_ACCEPTANCE_2026-12-28_AR.md) |
 | G4 المالك والمحتوى | Blueprint §§7–8 + Masterplan §§4.3,6.6–6.7 |
 | G5 OR | Masterplan §5 + ADR-0008 |
 | G6/G7 المعايرة والإطلاق | Masterplan §§4.5,9,12–14,18 |

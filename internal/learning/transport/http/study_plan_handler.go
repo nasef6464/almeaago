@@ -21,6 +21,7 @@ func NewStudyPlans(service *learningapp.StudyPlanService, auth Authenticator) ht
 	r := chi.NewRouter()
 	r.Get("/", h.list)
 	r.Post("/", h.create)
+	r.Post("/preview", h.preview)
 	r.Get("/{id}", h.get)
 	r.Patch("/{id}", h.update)
 	r.Delete("/{id}", h.delete)
@@ -135,4 +136,22 @@ func (h *StudyPlanHandler) delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"success": true})
+}
+
+func (h *StudyPlanHandler) preview(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	authenticated, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	var in learning.StudyPlanWrite
+	if !decodeStudyPlan(w, r, &in) {
+		return
+	}
+	out, err := h.service.Preview(r.Context(), authenticated.User, in)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }

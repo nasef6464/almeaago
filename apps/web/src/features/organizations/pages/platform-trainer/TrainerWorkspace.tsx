@@ -20,7 +20,7 @@ export function TrainerWorkspace() {
           { id: 'live-sessions', label: 'اللقاءات المباشرة', icon: Video },
           { id: 'quizzes', label: 'الاختبارات والتقييمات', icon: FileText },
           { id: 'questions', label: 'بنك الأسئلة والتمارين', icon: Target },
-          { id: 'skills', label: 'رادار إتقان المتدربين', icon: Award },
+          { id: 'skills', label: 'شواهد المهارات', icon: Award },
           { id: 'qa', label: 'استفسارات الطلاب', icon: MessageSquare },
         ].map((tab) => {
           const Icon = tab.icon;
