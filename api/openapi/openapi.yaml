@@ -7764,6 +7764,74 @@ paths:
         "500": { description: "Internal server error" }
         "503": { description: "Service unavailable" }
 
+  /api/v1/notifications/me/learning-reminder-policy:
+    get:
+      operationId: myLearningReminderPolicy
+      summary: "Read own student learning reminder preference (delivery disabled)"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      responses:
+        "200":
+          description: "Student preference and inactive delivery state"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningReminderPolicyResponse' }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Student scope required" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+    put:
+      operationId: saveMyLearningReminderPolicy
+      summary: "Save own explicit student preference without sending or scheduling notifications"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LearningReminderPolicyWrite' }
+      responses:
+        "200":
+          description: "Saved preference, including new revision; delivery remains disabled"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningReminderPolicyResponse' }
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Student scope or CSRF invalid" }
+        "409": { description: "Preference revision conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+  /api/v1/notifications/me/learning-reminder-policy/preview:
+    post:
+      operationId: previewMyLearningReminderPolicy
+      summary: "Compute hypothetical upcoming local wall-clock slots without persisting or delivering"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LearningReminderPolicyPreviewWrite' }
+      responses:
+        "200":
+          description: "Unique future UTC occurrences in seven local calendar dates; no scheduled or sent messages"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [occurrences, deliveryEnabled]
+                properties:
+                  occurrences: {type: array, maxItems: 3, uniqueItems: true, items: {type: string, format: date-time}}
+                  deliveryEnabled: {type: boolean, const: false}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Student scope or CSRF invalid" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
   /api/v1/notifications/stream:
     get:
       operationId: notificationStream
@@ -10210,6 +10278,52 @@ components:
     RewardsSessionCookie: { type: apiKey, in: cookie, name: almeaa_access_token }
     RewardsBearer: { type: http, scheme: bearer }
   schemas:
+    LearningReminderPolicy:
+      type: object
+      additionalProperties: false
+      required: [enabled, timezone, days, minuteOfDay, quietStartMinute, quietEndMinute, maxPerWeek, revision]
+      properties:
+        enabled: {type: boolean}
+        timezone: {type: string, minLength: 1, maxLength: 64, description: "Valid IANA time zone"}
+        days: {type: array, minItems: 1, maxItems: 3, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 7}, description: "ISO weekday Monday 1 through Sunday 7; count must not exceed maxPerWeek"}
+        minuteOfDay: {type: integer, minimum: 0, maximum: 1439}
+        quietStartMinute: {type: integer, minimum: 0, maximum: 1439}
+        quietEndMinute: {type: integer, minimum: 0, maximum: 1439}
+        maxPerWeek: {type: integer, minimum: 1, maximum: 3}
+        revision: {type: integer, minimum: 0}
+    LearningReminderPolicyWrite:
+      type: object
+      additionalProperties: false
+      required: [enabled, timezone, days, minuteOfDay, quietStartMinute, quietEndMinute, maxPerWeek, expectedRevision]
+      properties:
+        enabled: {type: boolean}
+        timezone: {type: string, minLength: 1, maxLength: 64, description: "Valid IANA time zone"}
+        days: {type: array, minItems: 1, maxItems: 3, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 7}, description: "ISO weekday Monday 1 through Sunday 7; count must not exceed maxPerWeek"}
+        minuteOfDay: {type: integer, minimum: 0, maximum: 1439}
+        quietStartMinute: {type: integer, minimum: 0, maximum: 1439}
+        quietEndMinute: {type: integer, minimum: 0, maximum: 1439}
+        maxPerWeek: {type: integer, minimum: 1, maximum: 3}
+        expectedRevision: {type: integer, minimum: 0}
+    LearningReminderPolicyPreviewWrite:
+      type: object
+      additionalProperties: false
+      required: [enabled, timezone, days, minuteOfDay, quietStartMinute, quietEndMinute, maxPerWeek]
+      properties:
+        enabled: {type: boolean}
+        timezone: {type: string, minLength: 1, maxLength: 64, description: "Valid IANA time zone"}
+        days: {type: array, minItems: 1, maxItems: 3, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 7}, description: "ISO weekday Monday 1 through Sunday 7; count must not exceed maxPerWeek"}
+        minuteOfDay: {type: integer, minimum: 0, maximum: 1439}
+        quietStartMinute: {type: integer, minimum: 0, maximum: 1439}
+        quietEndMinute: {type: integer, minimum: 0, maximum: 1439}
+        maxPerWeek: {type: integer, minimum: 1, maximum: 3}
+        expectedRevision: {type: integer, minimum: 0}
+    LearningReminderPolicyResponse:
+      type: object
+      additionalProperties: false
+      required: [policy, deliveryEnabled]
+      properties:
+        policy: { $ref: '#/components/schemas/LearningReminderPolicy' }
+        deliveryEnabled: {type: boolean, const: false}
     PracticeFeedbackMode:
       type: string
       enum: [after_submission, after_answer]

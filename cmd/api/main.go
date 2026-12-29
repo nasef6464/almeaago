@@ -360,6 +360,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 		communicationService,
 		identityService,
 		communicationRealtime,
+		communicationapp.NewLearningReminderService(communicationRepository),
 	)
 	reportingHandler := reportinghttp.New(reportService, identityService)
 	operationsHandler := operationshttp.New(operationsService, identityService)

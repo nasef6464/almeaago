@@ -18,6 +18,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { LearningReminderPolicyCard } from '../../notifications/components/LearningReminderPolicyCard';
 import { ParentLinkGuidance } from '../../parents/components/ParentLinkGuidance';
 
 const STAGE_LABELS: Record<string, string> = {
@@ -376,6 +377,7 @@ export const ProfilePage: React.FC = () => {
               فتح صندوق الإشعارات
             </Link>
           </div>
+          {isStudent && user?.id ? <LearningReminderPolicyCard key={user.id} /> : null}
         </div>
 
       </div>

@@ -17,6 +17,10 @@ for (const role of ['student', 'parent']) {
         preferenceReads++;
         return route.fulfill({ json: { preferences: { parentWhatsAppDigestEnabled: false, revision: 1 } } });
       }
+      if (path.endsWith('/learning-reminder-policy')) {
+        return route.fulfill({ json: { policy: { enabled: false, timezone: 'Asia/Riyadh', days: [1,3],
+          minuteOfDay: 1020, quietStartMinute: 1320, quietEndMinute: 480, maxPerWeek: 2, revision: 0 }, deliveryEnabled: false } });
+      }
       if (path.endsWith('/stream')) return route.fulfill({ status: 204 });
       return route.fulfill({ json: { items: [], unreadCount: 0, hasMore: false } });
     });

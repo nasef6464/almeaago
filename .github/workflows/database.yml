@@ -1,10 +1,10 @@
 name: Database CI
 on:
   pull_request:
-    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
+    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","cmd/api/learning_reminder_browser_test.go","cmd/api/learning_reminder_http_test.go","apps/web/tests/e2e/learning-reminder-real-stack.mjs","apps/web/src/features/notifications/**","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/communication/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
   push:
     branches: [main]
-    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
+    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","cmd/api/learning_reminder_browser_test.go","cmd/api/learning_reminder_http_test.go","apps/web/tests/e2e/learning-reminder-real-stack.mjs","apps/web/src/features/notifications/**","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/communication/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
   workflow_dispatch:
 concurrency:
   group: database-ci-${{ github.ref }}
@@ -15,8 +15,8 @@ jobs:
   database:
     runs-on: ubuntu-latest
     # Real-stack factory and assessment journeys require browser startup and isolated migrations.
-    # Preserve the full suite when a shared runner hits the previous 15-minute cap.
-    timeout-minutes: 20
+    # Preserve the full suite when a shared runner hits the previous 20-minute cap.
+    timeout-minutes: 30
     services:
       postgres:
         # Docker Hub rate-limits unauthenticated pulls on shared runner IPs.
@@ -977,3 +977,23 @@ jobs:
           grep -q '^--- PASS: TestConcurrentWebhookAndAdminSettlementIdempotencyPostgres ' /tmp/reliability-webhook-pg.log
           go test ./internal/communication/repository/postgres -run '^TestNotificationQueueConcurrencyAndMonotonicStatePostgres$' -count=1 -v | tee /tmp/reliability-queue-pg.log
           grep -q '^--- PASS: TestNotificationQueueConcurrencyAndMonotonicStatePostgres ' /tmp/reliability-queue-pg.log
+      - name: Verify isolated student learning reminder preference concurrency and consent
+        env:
+          LEARNING_REMINDER_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          set -o pipefail
+          go test ./internal/communication/repository/postgres -run '^TestLearningReminderPolicyPostgres$' -count=1 -v | tee /tmp/learning-reminder-pg.log
+          grep -q '^--- PASS: TestLearningReminderPolicyPostgres ' /tmp/learning-reminder-pg.log
+          go test ./cmd/api -run '^TestLearningReminderMountedHTTPPostgres$' -count=1 -v | tee /tmp/learning-reminder-http.log
+          grep -q '^--- PASS: TestLearningReminderMountedHTTPPostgres ' /tmp/learning-reminder-http.log
+      - name: Verify actual student reminder profile, persistence, isolation and no delivery
+        env:
+          LEARNING_REMINDER_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          LEARNING_REMINDER_REDIS_URL: redis://127.0.0.1:6379/0
+          LEARNING_REMINDER_LIVE: "1"
+        run: |
+          set -o pipefail
+          (cd apps/web && npm run build)
+          go test ./cmd/api -run '^TestLearningReminderRealBrowser$' -count=1 -v | tee /tmp/learning-reminder-browser.log
+          grep -q 'ACTUAL_G2_REMINDER_POLICY_NO_DELIVERY' /tmp/learning-reminder-browser.log
+          grep -q '^--- PASS: TestLearningReminderRealBrowser ' /tmp/learning-reminder-browser.log
