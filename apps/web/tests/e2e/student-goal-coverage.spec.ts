@@ -149,3 +149,32 @@ test('does not request a goal for an unscoped or undisclosed result', async ({ p
   await expect(page.getByRole('region', { name: label })).toHaveCount(0);
   expect(calls).toBe(0);
 });
+
+test('smart path visibly separates unmeasured, insufficient, stale and observed support without inventing exam readiness',async({page})=>{
+ await setup(page);
+ const fresh = new Date().toISOString(),old = new Date(Date.now()-61*86_400_000).toISOString();
+ let failed=true;
+ await page.route('**/api/v1/mastery/progress*',route=>{
+  const p=new URL(route.request().url()).searchParams;
+  if(p.get('pathId')===otherPath)return failed?json(route,{},503):json(route,{items:[],page:1,limit:50,hasMore:false});
+  const base={pathId:firstPath,subjectId:subject,mastery:5,status:'weak',attempts:3,evidenceCount:3,lastEvidenceAt:fresh,recommendedAction:''};
+  return json(route,{items:[{...base,skillId:'low-sample',skillTitle:'دليل وحيد منخفض',evidenceCount:1},{...base,skillId:'low-measured',skillTitle:'ضعف مقاس'},{...base,skillId:'stale',skillTitle:'إتقان قديم',mastery:95,status:'mastered',evidenceCount:8,lastEvidenceAt:old},{...base,skillId:'none',skillTitle:'لا قياس',evidenceCount:0},{...base,skillId:'medium',skillTitle:'مستوى متوسط',mastery:65,status:'average',evidenceCount:4}],page:1,limit:50,hasMore:true});
+ });
+ await page.route('**/api/v1/mastery/goal-coverage?*',route=>json(route,{...goalCoverage,coverage:1,coveredSkills:1,missingSkills:[]}));
+ await page.goto('/dashboard?tab=smart-path');
+ await expect(page.getByRole('region',{name:'مهارات تحتاج أدلة إضافية'})).toContainText('دليل وحيد منخفض');
+ await expect(page.getByRole('region',{name:'مهارات تحتاج دعمًا'})).toContainText('ضعف مقاس');
+ await expect(page.getByRole('region',{name:'مهارات تحتاج قياسًا حديثًا'})).toContainText('إتقان قديم');
+ await expect(page.getByRole('region',{name:'مهارات غير مقاسة'})).toContainText('لا قياس');
+ await expect(page.getByRole('region',{name:'مهارات قيد التطور'})).toContainText('مستوى متوسط');
+ for(const name of ['مهارات تحتاج أدلة إضافية','مهارات تحتاج قياسًا حديثًا','مهارات غير مقاسة'])await expect(page.getByRole('region',{name})).not.toContainText('%');
+ await expect(page.getByText(/أول 50 مهارة فقط/)).toBeVisible();
+ await expect(page.getByText(/لا يمكن الحكم على جاهزية الاختبار من سجل المهارات وحده/)).toBeVisible();
+ await expect(page.getByRole('region',{name:label})).toContainText('اكتملت تغطية مهارات الهدف');
+ await expect(page.getByRole('region',{name:label})).not.toContainText('جاهز');
+ await page.getByRole('combobox',{name:'اختيار المسار'}).selectOption(otherPath);
+ await expect(page.getByText('ضعف مقاس')).toHaveCount(0);
+ await expect(page.getByText('تعذر تحميل سجل المهارات.')).toBeVisible();failed=false;
+ await page.getByRole('button',{name:'إعادة تحميل سجل المهارات'}).click();
+ await expect(page.getByText(/عدم وجود قياس لا يعني ضعفًا/)).toBeVisible();
+});

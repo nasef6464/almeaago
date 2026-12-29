@@ -29,7 +29,7 @@ function useGoalCoverage(pathId: string, requestNumber: number): CoverageRead {
   return read;
 }
 
-function GoalCoverageForScope({ pathId }: { pathId: string }) {
+function GoalCoverageForScope({ pathId, showUnavailable }: { pathId: string; showUnavailable?: boolean }) {
   const [requestNumber, setRequestNumber] = useState(0);
   const read = useGoalCoverage(pathId, requestNumber);
   const headingId = useId();
@@ -48,6 +48,7 @@ function GoalCoverageForScope({ pathId }: { pathId: string }) {
       </div>
     );
   }
+  if (read.status === 'unavailable' && showUnavailable) return <p role="status" className="rounded-xl border p-3 text-sm">لا تتوفر حاليًا نتيجة تغطية هدف معتمد لهذا المسار. لا يعني ذلك عدم الجاهزية أو الجاهزية للاختبار.</p>;
   if (read.status !== 'loaded') return null;
 
   const { coveredSkills, totalSkills, missingSkills } = read.coverage;
@@ -72,9 +73,9 @@ function GoalCoverageForScope({ pathId }: { pathId: string }) {
   );
 }
 
-export function GoalCoverageCard({ pathId, learnerId, refresh = 0 }: { pathId?: string; learnerId?: string; refresh?: number }) {
+export function GoalCoverageCard({ pathId, learnerId, refresh = 0, showUnavailable }: { pathId?: string; learnerId?: string; refresh?: number; showUnavailable?: boolean }) {
   if (!learnerId || !pathId || !pathUUID.test(pathId)) return null;
   // Scope changes discard the prior render immediately, even if a previous
   // network response completes during the redirect or account switch.
-  return <GoalCoverageForScope key={`${learnerId}:${pathId}:${refresh}`} pathId={pathId} />;
+  return <GoalCoverageForScope key={`${learnerId}:${pathId}:${refresh}`} pathId={pathId} showUnavailable={showUnavailable} />;
 }

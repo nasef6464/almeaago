@@ -40,6 +40,7 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
   const [pathId, setPathId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [classId, setClassId] = useState('');
+  const [days,setDays]=useState(90);
   const [status, setStatus] = useState<LearningEvidenceStatus | ''>('');
   const [name, setName] = useState('');
   const [search, setSearch] = useState('');
@@ -47,7 +48,7 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
   const [retry, setRetry] = useState(0);
   const [view, setView] = useState<'cards' | 'list'>('cards');
   const [read, setRead] = useState<{ key: string; report: LearningEvidenceReport | null }>();
-  const key = JSON.stringify([schoolId, pathId, subjectId, classId, status, search, page, retry]);
+  const key = JSON.stringify([schoolId, pathId, subjectId, classId, status, search, days, page, retry]);
   const report = read?.key === key ? read.report : undefined;
   const paths = (taxonomy?.paths ?? []).filter(path => isLicensedSchoolPath(path, allowedPaths, taxonomy?.paths));
   const subjects = (taxonomy?.subjects ?? []).filter(subject => subject.pathId === pathId);
@@ -74,16 +75,16 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
     if (!subjectId) return;
     const controller = new AbortController();
     learningEvidenceClient.get({
-      source: 'school_assessment', schoolId, pathId, subjectId, classId, status, search, page, limit: pageSize,
+      source: 'school_assessment', schoolId, pathId, subjectId, classId, status, search, days, page, limit: pageSize,
     }, controller.signal).then(result => {
       if (controller.signal.aborted) return;
-      const matches = result.source === 'school_assessment' && result.subjectId === subjectId && result.page === page;
+      const matches = result.source === 'school_assessment' && result.subjectId === subjectId && result.page === page && result.days===days;
       setRead({ key, report: matches ? result : null });
     }).catch(() => {
       if (!controller.signal.aborted) setRead({ key, report: null });
     });
     return () => controller.abort();
-  }, [key, schoolId, pathId, subjectId, classId, status, search, page]);
+  }, [key, schoolId, pathId, subjectId, classId, status, search, days, page]);
 
   return <section aria-label="رادار مهارات المدرسة" className="mt-6 min-w-0 space-y-4">
     <header className="rounded-3xl border bg-white p-5 shadow-sm">
@@ -124,6 +125,7 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
             {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
+        <label className="text-sm font-bold">الفترة الزمنية<select aria-label="الفترة الزمنية" className={fieldClass} value={days} onChange={e=>{setDays(Number(e.target.value));setRead(undefined);setPage(1)}}>{[30,60,90].map(n=><option key={n} value={n}>آخر {n} يومًا</option>)}</select></label>
       </div>
       <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={event => {
         event.preventDefault();
@@ -159,11 +161,13 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
           <button type="button" className={buttonClass} aria-pressed={view === 'list'} onClick={() => setView('list')}>قائمة</button>
         </div>
       </div>
+      <p className="text-sm text-slate-600">الأرقام تصف دقة الإجابات في الفترة المختارة ولا تعني الجاهزية الرسمية للاختبار.</p>
       {!report.students.length ? <p className="rounded-2xl border bg-white p-4 text-sm">لا يوجد طلاب مطابقون للفلاتر.</p> : null}
       <ul className={view === 'cards' ? 'grid gap-3 lg:grid-cols-2' : 'grid gap-3'}>
         {report.students.map(student => <li key={student.id} className="min-w-0 rounded-2xl border bg-white p-4">
           <h3 className="break-words font-black">{student.name}</h3>
           <p className="mt-1 text-sm text-slate-600">{labels[student.status]}</p>
+          {student.skills.length<student.skillCount&&<p className="mt-2 text-sm text-slate-600">يعرض {student.skills.length} من {student.skillCount} مهارة مرصودة.</p>}
           {student.skills.length
             ? <ul className="mt-3 space-y-2">{student.skills.map(skill => <SkillResult key={skill.id} skill={skill} />)}</ul>
             : <p className="mt-3 text-sm text-slate-600">لا توجد إجابات مقاسة لهذا الطالب.</p>}

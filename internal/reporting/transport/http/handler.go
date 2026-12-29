@@ -32,6 +32,11 @@ func New(service *reportingapp.Service, auth Authenticator) http.Handler {
 	h := &Handler{service: service, auth: auth}
 	r := chi.NewRouter()
 	r.Get("/overview", h.overview)
+	r.Get("/content-quality", h.contentQuality)
+	r.Get("/intelligence/overview", h.intelligenceOverview)
+	r.Get("/intelligence/skills", h.intelligenceSkills)
+	r.Get("/intelligence/goals", h.intelligenceGoals)
+	r.Get("/intelligence/schools", h.intelligenceSchools)
 	r.Get("/trainer-overview", h.trainerOverview)
 	r.Get("/results", h.results)
 	r.Get("/results.csv", h.exportResults)

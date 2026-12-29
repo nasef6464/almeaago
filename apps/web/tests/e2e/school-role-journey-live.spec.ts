@@ -12,7 +12,7 @@ async function login(page:Page,email:string,password:string) {
   expect((await response).status()).toBe(200);
   await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
 }
-async function setupRoleSchool(page:Page,bothSameClass=false) {
+async function setupRoleSchool(page:Page,bothSameClass=false,forSupport=false) {
   const nonce=crypto.randomUUID(),password='SchoolRole'+nonce;
   await login(page,process.env.QF7_ADMIN_EMAIL!,process.env.QF7_PASSWORD!);
   await page.goto('/admin-dashboard/schools');
@@ -60,7 +60,7 @@ async function setupRoleSchool(page:Page,bothSameClass=false) {
   const director=await page.request.post('/api/v1/auth/admin/users',{headers,data:{name:'مدير رحلة',email:directorEmail,password,role:'school_admin'}});
   expect(director.status()).toBe(201);
   const directorId=(await director.json()).user.id;
-  expect((await page.request.put(school+'/directors/'+directorId,{headers,data:{status:'active',permissions:['SCHOOL_OVERVIEW_VIEW','SCHOOL_STUDENTS_VIEW','SCHOOL_ASSESSMENTS_MANAGE','SCHOOL_REPORTS_DETAILED_VIEW','SCHOOL_REPORTS_EXPORT','SCHOOL_SMART_CLASSROOM_VIEW']}})).status()).toBe(200);
+  expect((await page.request.put(school+'/directors/'+directorId,{headers,data:{status:'active',permissions:['SCHOOL_OVERVIEW_VIEW','SCHOOL_STUDENTS_VIEW','SCHOOL_ASSESSMENTS_MANAGE','SCHOOL_REPORTS_DETAILED_VIEW','SCHOOL_REPORTS_EXPORT','SCHOOL_SMART_CLASSROOM_VIEW',...(forSupport?['SCHOOL_INTERVENTIONS_VIEW','SCHOOL_INTERVENTIONS_MANAGE']:[])]}})).status()).toBe(200);
   const qcode='ROLE-Q-'+nonce;
   const text='سؤال رحلة المدارس '+nonce;
   const raw={existingQuestionCode:qcode,number:1,section:1,stars:1,page:1,tagArabic:'اختبار رحلة',text,options:['١','٢','٣','٤'],correctIndex:1,explanation:'الإجابة ٢.',hint:'اقرأ السؤال.',solvingStrategy:'اختر الإجابة.',difficulty:'easy',aiContext:{readableText:'سؤال رحلة',speechText:'سؤال رحلة',visualDescription:'نص بلا رسم',optionTexts:['١','٢','٣','٤'],mathExpressions:[],concepts:['حساب'],requiredData:['الأرقام']},figure:null,correctionNote:''};
@@ -332,4 +332,22 @@ test('actual smart classroom starts without questions, two students answer, boar
   console.log('ACTUAL_SCHOOL_ARCHIVED_CLASSROOM_REPORT_AND_CSV');
   console.log('ACTUAL_SCHOOL_LIVE_CLASSROOM_TWO_STUDENTS_PRIVATE_REPORT');
 
+});
+
+test('actual school support preview verifies scoped director options and rejects other-class supervisor',async({page,baseURL})=>{
+ test.skip(process.env.SCHOOL_ADMIN_LIVE!=='1','requires disposable real stack');
+ test.setTimeout(120000);page.setDefaultTimeout(15000);
+ for(const url of [baseURL,process.env.E2E_API_TARGET])expect(['127.0.0.1','localhost','[::1]']).toContain(new URL(url!).hostname);
+ const {password,schoolId,classId,path,subject,skill,directorEmail,supervisorEmail}=await setupRoleSchool(page,false,true);
+ await login(page,directorEmail,password);await page.goto('/school-director-dashboard/interventions');
+ await page.getByLabel('الفصل',{exact:true}).selectOption(classId);await page.getByLabel('مسار التدخل').selectOption(path.id);await page.getByLabel('مادة التدخل').selectOption(subject.id);await page.getByLabel('مهارة التدخل').selectOption(skill.id);
+ const creation=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/interventions/staff'&&r.request().method()==='POST');
+ await page.getByRole('button',{name:'إنشاء خطة علاج'}).click();const created=await creation;expect(created.status(),await created.text()).toBe(201);const row=(await created.json()).intervention;
+ await page.getByRole('button',{name:'فتح معاينة حصص الدعم'}).click();const optionsRes=page.waitForResponse(r=>r.url().includes('/schedule-options?'));await page.getByLabel('نطاق تنسيق الدعم').selectOption([schoolId,classId,path.id,subject.id,skill.id].join(':'));const opt=await optionsRes;expect(opt.status(),await opt.text()).toBe(200);const data=await opt.json();expect(data.options).toHaveLength(1);
+ await page.getByRole('checkbox',{name:/طالب رحلة أ/}).check();await page.getByLabel('تكليف معلم الدعم').selectOption(data.options[0].assignmentId);
+ const [start,end]=await page.evaluate(()=>{const local=(ms:number)=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16)};return [local(Date.now()+86400000),local(Date.now()+86400000+3600000)]});
+ await page.getByLabel('بداية موعد الدعم').fill(start);await page.getByLabel('نهاية موعد الدعم').fill(end);await page.getByLabel('سعة موعد الدعم').fill('3');await page.getByRole('button',{name:'إضافة وقت مقترح'}).click();
+ const preview=page.waitForResponse(r=>r.url().includes('/staff/schedule-preview'));await page.getByRole('button',{name:'معاينة تنسيق الحصص'}).click();const result=await preview;expect(result.status(),await result.text()).toBe(200);const out=await result.json();expect(out.previewOnly).toBe(true);expect(out.availabilitySource).toBe('staff_supplied_unconfirmed');expect(out.sessions[0].interventionIds).toEqual([row.id]);await expect(page.getByRole('region',{name:'نتيجة معاينة حصص الدعم'})).toContainText('مقترح غير محجوز');
+ await login(page,supervisorEmail,password);const q=new URLSearchParams({schoolId,classId,pathId:path.id,subjectId:subject.id,skillId:skill.id});const denied=await page.request.get('/api/v1/interventions/staff/schedule-options?'+q);expect(denied.status(),await denied.text()).toBe(403);
+ console.log('ACTUAL_G5_SCHOOL_SUPPORT_SCHEDULE_PREVIEW_SCOPE');
 });

@@ -1111,6 +1111,48 @@ paths:
         "403": { description: Staff scope or CSRF denied }
         "409": { description: Invalid or infeasible bank mix or other assessment conflict }
 
+  /api/v1/assessments/ata-preview:
+    post:
+      operationId: assessmentATAPreview
+      description: >
+        Platform-admin-only, CSRF-protected, read-only balanced assembly preview.
+        Uses current approved platform question pins in the exact path and subject,
+        with optional tests-visible named bank, exact count and selected skill counts.
+        Multiskill items count once toward each matching skill. Excludes canonical
+        passage questions and unscorable content. No psychometric, exposure,
+        family, scoring, timing or official-exam equivalence claim. No draft is saved.
+        A bounded incomplete pool or search can return UNKNOWN, not false infeasibility.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pathId, subjectId, count, skillQuotas]
+              properties:
+                pathId: { type: string, format: uuid }
+                subjectId: { type: string, format: uuid }
+                collectionId: { type: string, format: uuid }
+                count: { type: integer, minimum: 1, maximum: 120 }
+                skillQuotas:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [skillId, count]
+                    properties:
+                      skillId: { type: string, format: uuid }
+                      count: { type: integer, minimum: 1, maximum: 120 }
+      responses:
+        "200": { description: Verified FEASIBLE proposal, INFEASIBLE complete eligible pool, or UNKNOWN bounded search }
+        "400": { description: Invalid exact scope or quotas }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator or CSRF denied }
+        "409": { description: Preview source unavailable or invalid state }
+
   /api/v1/assessments/{id}:
     get:
       operationId: assessmentStaffGetDefinition
@@ -1746,6 +1788,154 @@ paths:
         "403": { description: Student role required }
 
 
+  /api/v1/mastery/admin/item-statistics:
+    get:
+      operationId: learningAdminCTTDiagnostic
+      description: >-
+        Platform-admin only descriptive CTT shadow for an exact published direct
+        platform normal-exam form and one completed UTC calendar month.
+        No student identifiers, no grade/readiness changes, no calibration claim.
+        The server suppresses small cohorts and small outcome/option cells.
+        Revision fingerprints only the released aggregate snapshot when metrics
+        are available; it cannot fingerprint hidden evidence. No other filters.
+      parameters:
+        - { in: query, name: assessmentId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: assessmentVersion, required: true, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: month, required: true, schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' } }
+      responses:
+        "200":
+          description: Descriptive shadow diagnostic; small cells are null or omitted.
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: ["private, no-store"] }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assessmentId, assessmentVersion, pathId, subjectId, month, policyVersion, status, includedLearners, minimumCohort, minimumComplete, calibrated, items]
+                properties:
+                  assessmentId: { type: string, format: uuid }
+                  assessmentVersion: { type: integer }
+                  pathId: { type: string, format: uuid }
+                  subjectId: { type: string, format: uuid }
+                  month: { type: string }
+                  policyVersion: { type: string }
+                  dataRevision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  status: { type: string, enum: [awaiting_privacy_policy, insufficient_cohort, suppressed_items, available] }
+                  includedLearners: { type: [integer, 'null'] }
+                  minimumCohort: { type: integer }
+                  minimumComplete: { type: integer }
+                  calibrated: { type: boolean, const: false }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [questionId, questionVersion, status, administered, answered, correct, wrong, unanswered, correctPerAnswered, correctPerAdministered, optionCounts, completeCases, correctedItemRestCorrelation]
+                      properties:
+                        questionId: { type: string, format: uuid }
+                        questionVersion: { type: integer }
+                        status: { type: string, enum: [suppressed, available] }
+                        administered: { type: [integer, 'null'] }
+                        answered: { type: [integer, 'null'] }
+                        correct: { type: [integer, 'null'] }
+                        wrong: { type: [integer, 'null'] }
+                        unanswered: { type: [integer, 'null'] }
+                        correctPerAnswered: { type: [number, 'null'], minimum: 0, maximum: 1 }
+                        correctPerAdministered: { type: [number, 'null'], minimum: 0, maximum: 1 }
+                        optionCounts: { type: [object, 'null'], additionalProperties: { type: integer } }
+                        completeCases: { type: [integer, 'null'] }
+                        correctedItemRestCorrelation: { type: [number, 'null'], minimum: -1, maximum: 1 }
+        "400": { description: Invalid exact scope or month }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin required }
+        "404": { description: No eligible fixed form }
+        "409": { description: Offline cohort limit exceeded }
+
+  /api/v1/mastery/goal-policy-drafts:
+    post:
+      operationId: learningCreateGoalPolicyDraft
+      description: >-
+        Active platform admin with valid CSRF only. Creates a new UUID goal with
+        server-controlled v1 and shadow-v1 policy version, draft status, and
+        reviewed question families required before any future publication.
+        Does not publish, enable shadow computation, or modify learner data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pathId, minimumEvidence, maxEvidenceAgeDays, skills]
+              properties:
+                pathId: { type: string, format: uuid }
+                minimumEvidence: { type: integer, minimum: 1, maximum: 100 }
+                maxEvidenceAgeDays: { type: integer, minimum: 1, maximum: 365 }
+                skills:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [skillId, weight]
+                    properties:
+                      skillId: { type: string, format: uuid }
+                      weight: { type: integer, minimum: 1, maximum: 1000 }
+      responses:
+        "201": { description: Draft created and audited transactionally, not published }
+        "400": { description: Invalid input, inactive or mixed-path skills, duplicate or parent-child overlap }
+        "401": { description: Authentication required }
+        "403": { description: Active admin role or CSRF denied }
+        "503": { description: Service unavailable }
+
+  /api/v1/mastery/admin/content-priority-preview:
+    post:
+      operationId: learningAdminContentPriorityPreview
+      description: >-
+        Read-only platform-admin preview requiring CSRF. Verifies the exact
+        published goal, current active skills, subject and path; computes
+        inventory from canonical published platform question revisions and
+        approved visible platform lessons directly targeting each skill.
+        Required inventory, effort and priority points are explicit planning
+        inputs, not mastery thresholds, access entitlements or inferred gains.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [goalId, goalVersion, pathId, subjectId, budgetMinutes, tasks]
+              properties:
+                goalId: { type: string, format: uuid }
+                goalVersion: { type: string, minLength: 1, maxLength: 128 }
+                pathId: { type: string, format: uuid }
+                subjectId: { type: string, format: uuid }
+                budgetMinutes: { type: integer, minimum: 0, maximum: 4800 }
+                tasks:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [skillId, kind, required, effortMinutes, priorityPoints]
+                    properties:
+                      skillId: { type: string, format: uuid }
+                      kind: { type: string, enum: [question_bank, published_content] }
+                      required: { type: integer, minimum: 1, maximum: 10000 }
+                      effortMinutes: { type: integer, minimum: 1, maximum: 100000 }
+                      priorityPoints: { type: integer, minimum: 1, maximum: 10000 }
+      responses:
+        "200": { description: Unapplied optimal proposal for explicitly supplied points and effort; verified counts and deferred reasons }
+        "400": { description: Invalid or duplicate input }
+        "401": { description: Authentication required }
+        "403": { description: Admin role or CSRF denied }
+        "404": { description: Published goal or exact authorized active target unavailable }
+
   /api/v1/mastery/goal-coverage:
     get:
       operationId: learningGoalCoverageShadow
@@ -1952,6 +2142,23 @@ paths:
         "403": { description: Student role or CSRF required }
         "409": { description: Referenced learning state conflict }
 
+  /api/v1/study-plans/preview:
+    post:
+      operationId: learningStudyPlanPreview
+      description: >
+        CSRF-protected student-only read-only partial scheduling preview using the same
+        Study Plan configuration as create. The server selects at most 40 authorized,
+        currently published, timed normal platform assessment placements in training
+        and tests, not courses, foundation, school or mock content. This is an equal
+        priority daily schedule, not mastery-based advice or a saved plan. Deferred
+        and omitted activities are reported; legacy create remains unchanged.
+      responses:
+        "200": { description: Assessment-only preview, scheduled and deferred arrays, omitted counts and total minutes }
+        "400": { description: Invalid plan configuration }
+        "401": { description: Authentication required }
+        "403": { description: Student role or CSRF required }
+        "409": { description: Preview source unavailable or invalid learning state }
+
   /api/v1/study-plans/{id}:
     get:
       operationId: learningStudyPlanDetail
@@ -1991,6 +2198,80 @@ paths:
         "403": { description: Student role or CSRF required }
         "404": { description: Study Plan not found for learner }
 
+
+  /api/v1/interventions/staff/schedule-options:
+    get:
+      operationId: learningSupportScheduleOptions
+      description: >
+        Active director or delegated supervisor picker for one exact school,
+        class, licensed path, subject and active skill. Returns only active
+        assignment ID, teacher ID and teacher name (up to 50, hasMore).
+        Does not confirm availability or grant schedule write rights.
+      parameters:
+        - { in: query, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: classId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: skillId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Bounded scoped teaching assignment options and hasMore }
+        "400": { description: Invalid exact scope }
+        "401": { description: Authentication required }
+        "403": { description: Current school manager scope or license denied }
+
+  /api/v1/interventions/staff/schedule-preview:
+    post:
+      operationId: learningSupportSchedulePreview
+      description: >
+        CSRF-protected read-only provisional session proposal for an active
+        school director or delegated supervisor, one exact class/subject/skill,
+        active interventions and licensed school scope. Staff-entered windows
+        are NOT teacher-confirmed availability. Teacher assignments and active
+        student membership are server-resolved; recorded same-school remedial
+        sessions are checked for conflicts, not a complete school timetable.
+        Up to 50 interventions and 50 provisional slots, future 30-day horizon,
+        15-180-minute windows with capacity 1-50. Nothing is booked or saved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [schoolId, classId, pathId, subjectId, skillId, windowStart, windowEnd, interventionIds, slots]
+              properties:
+                schoolId: { type: string, format: uuid }
+                classId: { type: string, format: uuid }
+                pathId: { type: string, format: uuid }
+                subjectId: { type: string, format: uuid }
+                skillId: { type: string, format: uuid }
+                windowStart: { type: string, format: date-time }
+                windowEnd: { type: string, format: date-time }
+                interventionIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+                slots:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [slotId, assignmentId, start, end, capacity]
+                    properties:
+                      slotId: { type: string, minLength: 1, maxLength: 80 }
+                      assignmentId: { type: string, format: uuid }
+                      start: { type: string, format: date-time }
+                      end: { type: string, format: date-time }
+                      capacity: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        "200": { description: Provisional sessions and deferred interventions }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Current school scope, assignment, license, or CSRF denied }
+        "409": { description: Preview sources unavailable or conflict set exceeds bounds }
 
   /api/v1/interventions/staff:
     get:
@@ -2873,6 +3154,163 @@ paths:
         "400": { description: Invalid scope identifier or read limit }
         "401": { description: Authentication required }
         "403": { description: Role/school/class/assignment/report permission denied }
+
+  /api/v1/reports/intelligence/overview:
+    get:
+      operationId: reportingIntelligenceOverview
+      description: >
+        Platform admin only, observed independent exam evidence within an exact active path/subject.
+        Direct platform exams and school-assigned exams are distinct sources, not additive business cohorts.
+        Earliest answered evidence per student/question within each source; first submitted attempt only.
+        Numeric fields are null for samples under the minimum cohort. No identifiable data or target
+        population denominator is returned. Raw accuracy is not a readiness or calibrated score.
+        Learner aggregates are withheld pending an approved release policy; releaseStatus is awaiting_privacy_policy outside disposable local fixtures.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: days, schema: { type: integer, enum: [30, 60, 90], default: 30 } }
+      responses:
+        "200":
+          description: Source-separated observed exam aggregates with privacy suppression
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [releaseStatus, pathId, subjectId, fromAt, asOf, minimumCohort, targetPopulationKnown, sources]
+                properties:
+                  releaseStatus: { type: string, enum: [awaiting_privacy_policy, synthetic_preview] }
+                  pathId: { type: string, format: uuid }
+                  subjectId: { type: string, format: uuid }
+                  fromAt: { type: string, format: date-time }
+                  asOf: { type: string, format: date-time }
+                  minimumCohort: { type: integer, minimum: 1 }
+                  targetPopulationKnown: { type: boolean }
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [source, suppressed, measuredStudents, distinctResponses, correctResponses, rawAccuracy]
+                      properties:
+                        source: { type: string, enum: [platform_direct_exam, school_assigned_exam] }
+                        suppressed: { type: boolean }
+                        measuredStudents: { type: [integer, 'null'], minimum: 0 }
+                        distinctResponses: { type: [integer, 'null'], minimum: 0 }
+                        correctResponses: { type: [integer, 'null'], minimum: 0 }
+                        rawAccuracy: { type: [number, 'null'], minimum: 0, maximum: 100 }
+        "400": { description: Invalid scope identifier or unsupported window }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "404": { description: Active subject does not belong to the selected active path }
+
+  /api/v1/reports/intelligence/skills:
+    get:
+      operationId: reportingIntelligenceSkills
+      description: >
+        Platform admin only; source-separated qualified skill sample. Distinct observed item evidence
+        must identify one skill, optionally its parent; ambiguous attribution is omitted. Per-student
+        accuracy is equally weighted across students meeting the existing evidence minimum. Numeric
+        fields and ranking are suppressed for smaller samples. No goal readiness or target denominator.
+        Learner aggregates are withheld pending an approved release policy; releaseStatus is awaiting_privacy_policy outside disposable local fixtures.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: source, required: true, schema: { type: string, enum: [platform_direct_exam, school_assigned_exam] } }
+        - { in: query, name: days, schema: { type: integer, enum: [30, 60, 90], default: 30 } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 50 } }
+      responses:
+        "200": { description: Bounded source-separated skill rows with nullable suppressed metrics and explicit minimum cohort/evidence counts }
+        "400": { description: Invalid query }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "404": { description: Active subject does not belong to active path }
+
+  /api/v1/reports/content-quality:
+    get:
+      operationId: reportingContentQuality
+      description: >
+        Platform administrator only. Bounded published platform bank inventory for an exact active
+        path and subject, including active skills without a directly linked published question.
+        Counts older published revisions while edits await review; excludes school/teacher banks.
+        This measures content inventory, not student mastery, readiness or calibrated item quality.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200":
+          description: Published bank totals and paginated active skill rows (including zero counts)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pathId, subjectId, publishedQuestions, questionsWithoutDirectSkill, activeSkills, skillsWithoutQuestions, page, limit, hasMore, items]
+                properties:
+                  pathId: { type: string, format: uuid }
+                  subjectId: { type: string, format: uuid }
+                  publishedQuestions: { type: integer, minimum: 0 }
+                  questionsWithoutDirectSkill: { type: integer, minimum: 0 }
+                  activeSkills: { type: integer, minimum: 0 }
+                  skillsWithoutQuestions: { type: integer, minimum: 0 }
+                  page: { type: integer, minimum: 1 }
+                  limit: { type: integer, minimum: 1, maximum: 100 }
+                  hasMore: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [skillId, name, kind, hasActiveChildren, publishedQuestionCount]
+                      properties:
+                        skillId: { type: string, format: uuid }
+                        name: { type: string }
+                        kind: { type: string, enum: [main, sub] }
+                        hasActiveChildren: { type: boolean }
+                        publishedQuestionCount: { type: integer, minimum: 0 }
+        "400": { description: Invalid scope identifier or page limit }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "404": { description: Active subject does not belong to the selected active path }
+
+  /api/v1/reports/intelligence/goals:
+    get:
+      operationId: reportingIntelligenceGoals
+      description: >
+        Platform-admin-only paginated actual draft/published goal policy versions and subject target counts.
+        Global shadow feature flag read-only; publication is not activation. Active plan activity totals
+        suppressed for small cohorts; upcoming minutes are scheduled rather than completed.
+        Learner aggregates are withheld pending an approved release policy; releaseStatus is awaiting_privacy_policy outside disposable local fixtures.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200": { description: Read-only goal versions and suppressed plan activity inventory }
+        "400": { description: Invalid query }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "404": { description: Active subject does not belong to active path }
+
+  /api/v1/reports/intelligence/schools:
+    get:
+      operationId: reportingIntelligenceSchools
+      description: >
+        Platform-admin-only paginated active school intervention inventory within exact scope and window.
+        Small cohorts and complementary outcome groups suppressed; no student identities, causal impact claims or ranking.
+        Learner aggregates are withheld pending an approved release policy; releaseStatus is awaiting_privacy_policy outside disposable local fixtures.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: days, schema: { type: integer, enum: [30, 60, 90], default: 30 } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200": { description: Bounded school rows; nullable suppressed counts }
+        "400": { description: Invalid query }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "404": { description: Active subject does not belong to active path }
 
   /api/v1/reports/trainer-overview:
     get:

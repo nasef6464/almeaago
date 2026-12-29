@@ -1,3 +1,5 @@
+import type { ParentWeakSkill } from '../../api/parents-types';
+
 export type ParentTab = 'overview' | 'results' | 'skills' | 'report' | 'link' | 'approvals';
 
 export function scoreTone(score: number): string {
@@ -26,7 +28,7 @@ export function describeParentWeeklyAverage(
   if (rounded >= 80) {
     return {
       display: `${rounded}%`,
-      label: 'مستوى إتقان ممتاز',
+      label: 'متوسط مرتفع في الاختبارات المسجلة',
       valueClass: 'text-emerald-700',
       labelClass: 'text-emerald-600',
     };
@@ -34,7 +36,7 @@ export function describeParentWeeklyAverage(
   if (rounded >= 60) {
     return {
       display: `${rounded}%`,
-      label: 'مستوى إتقان جيد',
+      label: 'متوسط في الاختبارات المسجلة',
       valueClass: 'text-amber-700',
       labelClass: 'text-amber-600',
     };
@@ -54,3 +56,11 @@ export function formatParentDate(value: string): string {
     day: 'numeric',
   });
 }
+
+export function describeParentSkillEvidence(skill:Pick<ParentWeakSkill,'evidenceCount'|'lastEvidenceAt'>,now=Date.now()){
+ const t=Date.parse(skill.lastEvidenceAt);
+ if(skill.evidenceCount<3)return {measured:false,label:'أدلة غير كافية',action:'استكمل قياس المهارة قبل الحكم على مستواها.'};
+ if(!Number.isFinite(t)||t>now||now-t>60*86_400_000)return {measured:false,label:'قياس قديم',action:'أعد قياس المهارة للحصول على دليل حديث.'};
+ return {measured:true,label:'أداء يحتاج متابعة في السجل',action:'راجع المهارة ثم أعد قياسها؛ لا يكفي هذا السجل للحكم على الجاهزية.'};
+}
+export function parentSkillDisplay(skill:ParentWeakSkill):string {const evidence=describeParentSkillEvidence(skill);return evidence.measured?formatParentScore(skill.mastery):evidence.label;}

@@ -1,7 +1,7 @@
 import { apiFetch } from '../../../shared/api/http';
-import type{ReportingOverview,ReportingQuery,ReportingResultPage,TrainerOverview}from'./reporting-types';
+import type{ReportingOverview,ReportingQuery,ReportingResultPage,TrainerOverview,ContentQualityPage,IntelligenceOverview,IntelligenceSkillsPage,IntelligenceSourceSummary,IntelligenceGoalsPage,IntelligenceSchoolsPage}from'./reporting-types';
 
-function qs(query:ReportingQuery&{page?:number;limit?:number}={}){
+function qs(query:ReportingQuery&{page?:number;limit?:number;days?:number;source?:string}={}){
   const params=new URLSearchParams();
   Object.entries(query).forEach(([key,value])=>{if(value!==undefined&&value!==null&&value!=='')params.set(key,String(value))});
   const raw=params.toString();return raw?'?'+raw:'';
@@ -17,6 +17,11 @@ async function request<T>(path:string,signal?:AbortSignal):Promise<T>{
   return response.json() as Promise<T>;
 }
 export const reportingClient={
+  intelligenceGoals:(pathId:string,subjectId:string,page:number,signal?:AbortSignal)=>request<IntelligenceGoalsPage>('/api/v1/reports/intelligence/goals'+qs({pathId,subjectId,page,limit:20}),signal),
+  intelligenceSchools:(pathId:string,subjectId:string,days:number,page:number,signal?:AbortSignal)=>request<IntelligenceSchoolsPage>('/api/v1/reports/intelligence/schools'+qs({pathId,subjectId,days,page,limit:20}),signal),
+  intelligenceSkills:(pathId:string,subjectId:string,source:IntelligenceSourceSummary['source'],days:number,page:number,signal?:AbortSignal)=>request<IntelligenceSkillsPage>('/api/v1/reports/intelligence/skills'+qs({pathId,subjectId,source,days,page,limit:50}),signal),
+  intelligenceOverview:(pathId:string,subjectId:string,days:number,signal?:AbortSignal)=>request<IntelligenceOverview>('/api/v1/reports/intelligence/overview'+qs({pathId,subjectId,days}),signal),
+  contentQuality:(pathId:string,subjectId:string,page=1,signal?:AbortSignal)=>request<ContentQualityPage>('/api/v1/reports/content-quality'+qs({pathId,subjectId,page,limit:50}),signal),
   overview:(query:ReportingQuery={},signal?:AbortSignal)=>request<ReportingOverview>('/api/v1/reports/overview'+qs(query),signal),
   async trainerOverview(signal?:AbortSignal):Promise<TrainerOverview>{
     const raw=await request<Record<string,unknown>>('/api/v1/reports/trainer-overview',signal);

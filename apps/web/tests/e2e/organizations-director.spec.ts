@@ -69,7 +69,7 @@ test('director radar reads scoped school evidence and distinguishes zero from no
     queries.push(query);
     if (fail) return json(route, {}, 503);
     return json(route, {
-      source:'school_assessment',subjectId:'subject-1',days:30,
+      source:'school_assessment',subjectId:'subject-1',days:Number(query.get('days')||90),
       policy:{minimumAnswers:5,supportBelow:60,readyFrom:80},
       coverage:'scoped_school_assessment',total:2,filteredTotal:2,page:1,limit:20,
       summary:{unmeasured:1,insufficient:0,support:1,developing:0,ready:0},
@@ -93,6 +93,9 @@ test('director radar reads scoped school evidence and distinguishes zero from no
     source:'school_assessment',schoolId:'school-1',pathId:'path-1',subjectId:'subject-1',page:'1',
   });
 
+  await radar.getByLabel('الفترة الزمنية').selectOption('60');
+  await expect(radar.getByText(/آخر 60 يومًا · 2 طالب مطابق/)).toBeVisible();
+  expect(queries.at(-1)?.get('days')).toBe('60');
   fail = true;
   await radar.getByLabel('الفصل',{exact:true}).selectOption('class-1');
   await expect(radar.getByRole('alert')).toContainText('تعذر تحميل أدلة المهارات');
@@ -248,7 +251,7 @@ test('school director desktop runs bounded student class and teacher operations'
 
   await expect(page.getByRole('heading',{name:'لوحة مدير المدرسة'})).toBeVisible();
   await expect(page.getByText('نطاق مفوض من مدير المنصة')).toBeVisible();
-  await expect(page.getByRole('region',{name:'مركز تشغيل مدير المدرسة'})).toContainText('قيد النقل');
+  await expect(page.getByRole('region',{name:'مركز تشغيل مدير المدرسة'})).toContainText('وفق صلاحياتك والعقد');
   await expect(page.getByRole('region',{name:'مركز تشغيل مدير المدرسة'}).getByRole('link')).toHaveCount(0);
 
   await openDirectorSection(page,'الطلاب');
@@ -1173,7 +1176,8 @@ test('director overview class benchmark and interventions render live server dat
         skillId: 'skill-1',
         actionType: 'study_plan',
         studyPlanId: 'plan-1',
-        status: 'active',
+        status: new URL(route.request().url()).searchParams.get('status')==='completed'?'completed':'active',
+        outcome:new URL(route.request().url()).searchParams.get('status')==='completed'?{evidenceCount:6,correct:5,accuracy:83.33,measuredAt:'2026-12-01T09:00:00Z'}:null,
         assignedBy: 'supervisor-1',
         followUpAt: null,
         remediationThreshold: 75,
@@ -1206,6 +1210,9 @@ test('director overview class benchmark and interventions render live server dat
   await openDirectorSection(page, 'مركز التدخلات العلاجية');
   const interventionsRegion = page.getByRole('region', { name: 'مركز التدخلات العلاجية' });
   await expect(interventionsRegion).toContainText('طالب أول');
+  await expect(interventionsRegion).toContainText('لا قياس لاحق مسجل');
+  await interventionsRegion.getByLabel('حالة التدخل').selectOption('completed');
+  await expect(interventionsRegion).toContainText('القياس اللاحق: 83% (5 من 6)');
   await expect(interventionsRegion).toContainText('خط الأساس: 50% (4 شاهد)');
   await expect(interventionsRegion).not.toContainText('يحتاج دعم في الكمي والفيزياء');
 });
@@ -1250,4 +1257,21 @@ test('director unified practice creator uses scoped named-bank and multiple skil
   await page.getByLabel('توقيت تصحيح التدريب').selectOption('after_answer');
   await page.getByRole('button',{name:'إنشاء ونشر للطلاب المستهدفين'}).click();
   await expect.poll(()=>created).toMatchObject({normalMode:'practice',practiceFeedbackMode:'after_answer',questionIds:['legacy-1','filtered-1'],classId:'class-1'});
+});
+
+test('director previews provisional support sessions from scoped active interventions without booking',async({page})=>{
+ await mockDirector(page);
+ await page.route('**/api/v1/schools/context',route=>json(route,{contexts:[{schoolId:'school-1',schoolName:'مدرسة المئة',role:'school_admin',permissions:[...permissions,'SCHOOL_INTERVENTIONS_VIEW','SCHOOL_INTERVENTIONS_MANAGE'],modules:['SCHOOL_CORE','INTERVENTION_CENTER'],source:'membership'}]}));
+ await page.route('**/api/school-access/director/schools/school-1/teachers',route=>json(route,{teachers:[{teacherId:'teacher-1',name:'معلم المدرسة',email:'fixture@example.invalid',isActive:true}],assignments:[{assignmentId:'a-1',teacherId:'teacher-1',classId:'class-1',subjectId:'subject-1',status:'active'}]}));
+ await page.route('**/api/v1/interventions/staff?*',route=>json(route,{items:[{id:'int-1',schoolId:'school-1',classId:'class-1',studentId:'student-1',pathId:'path-1',subjectId:'subject-1',skillId:'skill-1',skillName:'الكسور',actionType:'study_plan',studyPlanId:'plan-1',status:'active',assignedBy:'supervisor-1',followUpAt:null,remediationThreshold:75,minimumEvidence:3,baseline:{evidenceCount:4,correct:2,accuracy:50},createdAt:'2026-12-01T00:00:00Z',updatedAt:'2026-12-01T00:00:00Z'}],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/interventions/staff/schedule-options?*',route=>{const q=new URL(route.request().url()).searchParams;expect(q.get('classId')).toBe('class-1');expect(q.get('subjectId')).toBe('subject-1');return json(route,{options:[{assignmentId:'a-1',teacherId:'teacher-1',teacherName:'معلم المدرسة'}],hasMore:false})});
+ let previews=0;
+ await page.route('**/api/v1/interventions/staff/schedule-preview',route=>{previews++;expect(route.request().headers()['x-csrf-token']).toBe('csrf-director');const b=route.request().postDataJSON();expect(b.schoolId).toBe('school-1');expect(b.interventionIds).toEqual(['int-1']);expect(b.slots[0].assignmentId).toBe('a-1');return json(route,{previewOnly:true,availabilitySource:'staff_supplied_unconfirmed',conflictScope:'recorded_same_school_remedial_only',sessions:[{...b.slots[0],teacherId:'teacher-1',interventionIds:['int-1']}],deferred:[]})});
+ await page.goto('/school-director-dashboard');await openDirectorSection(page,'مركز التدخلات العلاجية');
+ await page.getByRole('button',{name:'فتح معاينة حصص الدعم'}).click();await page.getByLabel('نطاق تنسيق الدعم').selectOption('school-1:class-1:path-1:subject-1:skill-1');
+ await page.getByRole('checkbox',{name:'طالب أول · الكسور'}).check();await page.getByLabel('تكليف معلم الدعم').selectOption('a-1');
+ const [start,end]=await page.evaluate(()=>{const local=(ms:number)=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16)};return [local(Date.now()+86400000),local(Date.now()+86400000+3600000)]});
+ await page.getByLabel('بداية موعد الدعم').fill(start);await page.getByLabel('نهاية موعد الدعم').fill(end);await page.getByLabel('سعة موعد الدعم').fill('3');await page.getByRole('button',{name:'إضافة وقت مقترح'}).click();
+ expect(previews).toBe(0);await page.getByRole('button',{name:'معاينة تنسيق الحصص'}).click();await expect(page.getByRole('region',{name:'نتيجة معاينة حصص الدعم'})).toContainText('مقترح غير محجوز: 1 جلسة');expect(previews).toBe(1);
+ await page.getByRole('button',{name:'إزالة',exact:true}).click();await expect(page.getByRole('region',{name:'نتيجة معاينة حصص الدعم'})).toHaveCount(0);expect(previews).toBe(1);
 });

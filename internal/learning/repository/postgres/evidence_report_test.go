@@ -321,3 +321,16 @@ func TestPaginateEvidenceStudents(t *testing.T) {
 		t.Fatalf("empty input must return a non-nil empty slice, got %#v", got)
 	}
 }
+
+func TestEvidenceStudentClassificationUsesAllSkillsBeforeDisplayCap(t *testing.T) {
+	ready := 95
+	skills := make([]learning.LearningEvidenceSkill, 25)
+	for i := range skills {
+		skills[i] = learning.LearningEvidenceSkill{ID: fmt.Sprintf("ready-%d", i), Name: fmt.Sprintf("Ready-%d", i), Accuracy: &ready, Questions: 10, Correct: 9, Status: learning.EvidenceReady}
+	}
+	skills = append(skills, learning.LearningEvidenceSkill{ID: "missing", Name: "Unmeasured", Status: learning.EvidenceUnmeasured})
+	summary, rows := classifyEvidenceStudents([]evidenceStudentRow{{id: "student", name: "Student"}}, map[string][]learning.LearningEvidenceSkill{"student": skills}, "")
+	if len(rows) != 1 || rows[0].Status != learning.EvidenceInsufficient || rows[0].SkillCount != 26 || len(rows[0].Skills) != 24 || summary[learning.EvidenceInsufficient] != 1 || summary[learning.EvidenceReady] != 0 {
+		t.Fatalf("classification must include all scoped rows: %+v %+v", summary, rows)
+	}
+}

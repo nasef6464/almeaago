@@ -1,5 +1,5 @@
 import { apiFetch } from '../../../shared/api/http';
-import type {AssessmentDetail,AssessmentFilters,AssessmentPage,AssessmentSummary,AssessmentWorkflowStatus,AssessmentWriteInput,QuestionPage} from './assessment-types';
+import type {AssessmentDetail,AssessmentFilters,AssessmentPage,AssessmentSummary,AssessmentWorkflowStatus,AssessmentWriteInput,QuestionPage,ATAPreviewInput,ATAPreview} from './assessment-types';
 type ErrorBody={message?:string;error?:{message?:string};assessment?:AssessmentDetail;authorNotified?:boolean};
 type UnknownRecord=Record<string,unknown>;
 function asRecord(value:unknown):UnknownRecord{return value!==null&&typeof value==='object'?value as UnknownRecord:{}}
@@ -80,6 +80,7 @@ export class AssessmentHttpError extends Error {
 async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=await apiFetch(path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});if(!r.ok){let b:ErrorBody={};try{b=await r.json() as ErrorBody}catch{}throw new AssessmentHttpError(r.status,b.error?.message||b.message||'تعذر تنفيذ الطلب الآن.',b)}return await r.json() as T}
 function qs(f:AssessmentFilters){const p=new URLSearchParams();p.set('page',String(f.page||1));p.set('limit',String(f.limit||50));if(f.pathId)p.set('pathId',f.pathId);if(f.subjectId)p.set('subjectId',f.subjectId);if(f.classId)p.set('classId',f.classId);if(f.schoolId)p.set('schoolId',f.schoolId);if(f.ownedByMe)p.set('ownedByMe','true');if(f.workflowStatus)p.set('workflowStatus',f.workflowStatus);if(f.kind)p.set('kind',f.kind);if(f.mockCategory)p.set('mockCategory',f.mockCategory);if(f.normalMode)p.set('normalMode',f.normalMode);if(f.search)p.set('search',f.search);return p.toString()}
 export const assessmentClient={
+ ataPreview:(input:ATAPreviewInput,csrf:string,signal?:AbortSignal)=>request<ATAPreview>('/api/v1/assessments/ata-preview',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(input),signal}),
  list:async(f:AssessmentFilters,s?:AbortSignal):Promise<AssessmentPage>=>{
    const raw=asRecord(await request<unknown>(`/api/v1/assessments?${qs(f)}`,{signal:s,cache:'no-store'}));
    // An older server may ignore the filter. Never show that broader list as personal.

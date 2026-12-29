@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import { AlertTriangle, ArrowRightLeft, Loader2 } from 'lucide-react';
 import type { TaxonomySubject } from '../../content/api/content-types';
-import type { SchoolIntervention } from '../../learning/api/learning-client';
+import type { SchoolIntervention,InterventionStatus } from '../../learning/api/learning-client';
+import { InterventionSchedulePreview } from '../../learning/components/InterventionSchedulePreview';
 import type { DirectorStudent, SchoolClass } from '../api/organizations-client';
 
 interface DirectorInterventionsSectionProps {
   interventions: SchoolIntervention[];
   interventionsLoading: boolean;
   interventionsError: string;
+  status:InterventionStatus; page:number; hasMore:boolean; onStatusChange:(status:InterventionStatus)=>void; onPageChange:(page:number)=>void;
   students: DirectorStudent[];
   classes: SchoolClass[];
   subjects: TaxonomySubject[];
   canMoveClass: boolean;
+  canManage:boolean;
   onReload: () => void;
   onMoveStudent: (studentId: string, classId: string) => Promise<void>;
 }
@@ -20,10 +23,11 @@ export function DirectorInterventionsSection({
   interventions,
   interventionsLoading,
   interventionsError,
+  status,page,hasMore,onStatusChange,onPageChange,
   students,
   classes,
   subjects,
-  canMoveClass,
+  canMoveClass,canManage,
   onReload,
   onMoveStudent,
 }: DirectorInterventionsSectionProps) {
@@ -57,7 +61,7 @@ export function DirectorInterventionsSection({
 
       <div className="rounded-3xl border bg-white p-5 shadow-sm sm:p-6">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="font-black text-slate-900 text-base">خطط التدخل العلاجي المسجلة ({interventions.length})</h3>
+          <h3 className="font-black text-slate-900 text-base">خطط التدخل العلاجي المعروضة ({interventions.length})</h3>
           <button
             type="button"
             onClick={onReload}
@@ -66,6 +70,8 @@ export function DirectorInterventionsSection({
             تحديث
           </button>
         </div>
+        <label className="block text-sm font-bold mb-3">حالة التدخل<select aria-label="حالة التدخل" value={status} onChange={e=>onStatusChange(e.target.value as InterventionStatus)} className="mt-1 min-h-11 rounded-xl border p-2 w-full sm:w-auto"><option value="active">نشط</option><option value="completed">مكتمل</option><option value="cancelled">ملغي</option></select></label>
+        <p className="text-xs text-slate-600 mb-3">القياسات وصفية ولا تثبت أن التدخل سبب التغير.</p>
         {interventionsLoading ? (
           <div role="status" className="flex items-center gap-2 py-6 text-xs font-bold text-slate-500">
             <Loader2 size={16} className="animate-spin text-indigo-600" /> جارٍ تحميل خطط التدخل العلاجي…
@@ -91,8 +97,9 @@ export function DirectorInterventionsSection({
                   <div>
                     <h4 className="font-bold text-slate-900 text-sm">{st?.name || item.studentId}</h4>
                     <p className="text-xs text-slate-500">
-                      {clsName} · {subName} · خط الأساس: {item.baseline.accuracy != null ? `${Math.round(item.baseline.accuracy)}%` : 'غير مقاس'} ({item.baseline.evidenceCount} شاهد)
+                      {clsName} · {subName} · خط الأساس: {item.baseline.accuracy != null && item.baseline.evidenceCount>=item.minimumEvidence ? `${Math.round(item.baseline.accuracy)}%` : 'غير مقاس'} ({item.baseline.evidenceCount} شاهد)
                     </p>
+                    <p className="mt-1 text-xs text-slate-600">{!item.outcome?'لا قياس لاحق مسجل':item.outcome.accuracy==null||item.outcome.evidenceCount<item.minimumEvidence?`القياس اللاحق: ${item.outcome.evidenceCount} شاهد — أدلة غير كافية`:`القياس اللاحق: ${Math.round(item.outcome.accuracy)}% (${item.outcome.correct} من ${item.outcome.evidenceCount})`}{item.outcome?.measuredAt?` · ${new Date(item.outcome.measuredAt).toLocaleDateString('ar-SA')}`:''}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <span
@@ -124,8 +131,10 @@ export function DirectorInterventionsSection({
             })}
           </div>
         )}
+        <nav aria-label="صفحات التدخلات" className="mt-3 flex items-center gap-3 text-sm"><button type="button" disabled={page<=1||interventionsLoading} className="rounded-xl border px-3 py-2 disabled:opacity-40" onClick={()=>onPageChange(page-1)}>السابق</button><span>صفحة {page}</span><button type="button" disabled={!hasMore||interventionsLoading} className="rounded-xl border px-3 py-2 disabled:opacity-40" onClick={()=>onPageChange(page+1)}>التالي</button></nav>
       </div>
 
+      {canManage&&status==="active"&&!interventionsLoading&&!interventionsError&&<InterventionSchedulePreview interventions={interventions} students={students} classes={classes} subjects={subjects}/>}
       {showTransferModal && transferStudent ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs">
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl animate-scale-in text-right">

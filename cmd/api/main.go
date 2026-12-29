@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -170,7 +171,12 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 		Metrics:            observability.DefaultHTTPMetrics,
 	})
 	reportRepository := reportingrepo.NewReportRepository(db)
-	reportService := reportingapp.NewService(reportRepository)
+	syntheticIntelligencePreview := false
+	if db != nil && cfg.Environment == "development" && os.Getenv("ALLOW_SEED") == "true" && os.Getenv("INTELLIGENCE_SYNTHETIC_PREVIEW") == "1" {
+		host := net.ParseIP(db.Config().ConnConfig.Host)
+		syntheticIntelligencePreview = host != nil && host.IsLoopback()
+	}
+	reportService := reportingapp.NewService(reportRepository, reportingapp.WithGoalCoverageShadowEnabled(cfg.GoalCoverageShadowEnabled), reportingapp.WithSyntheticIntelligencePreview(syntheticIntelligencePreview))
 	organizationScopes := orgrepo.NewAdminScopeWriter()
 	contentAdminScopes := contentrepo.NewAdminScopeWriter(auditWriter)
 	identityRepository := identityrepo.NewWithContentScopes(db, organizationScopes, contentAdminScopes)
@@ -273,7 +279,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 		GlobalDailyLimit:     cfg.AIGlobalDailyLimit,
 		UserDailyLimit:       cfg.AIUserDailyLimit,
 	})
-	learningService := learningapp.NewService(learningRepository, questionService)
+	learningService := learningapp.NewService(learningRepository, questionService).WithSyntheticCTTPreview(syntheticIntelligencePreview)
 	masteryGoalService := learningapp.NewMasteryGoalService(learningRepository, taxonomyRepository)
 	lessonProgressService := learningapp.NewLessonProgressService(learningRepository, contentRepository, contentService)
 	sessionBookingService := learningapp.NewSessionBookingService(learningRepository)
@@ -296,7 +302,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	assessmentSessionService := assessmentapp.NewSessionService(assessmentRepository, assessmentService)
 	assessmentStudyPlanCatalog := assessmentapp.NewStudyPlanCatalog(assessmentRepository, commerceService)
 	studyPlanService := learningapp.NewStudyPlanService(learningRepository, taxonomyRepository, contentRepository, assessmentStudyPlanCatalog)
-	interventionService := learningapp.NewInterventionService(learningRepository, organizationsRepository, taxonomyRepository, studyPlanService)
+	interventionService := learningapp.NewInterventionService(learningRepository, organizationsRepository, taxonomyRepository, studyPlanService).WithScheduleCommitments(realtimeRepository)
 	mediaRepository := mediarepo.New(db, auditWriter)
 	r2Client := r2provider.New(r2provider.Config{
 		AccountID:       cfg.R2AccountID,
@@ -350,7 +356,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	if cfg.GoalCoverageShadowEnabled {
 		goalCoverageService = learningapp.NewGoalCoverageService(learningRepository)
 	}
-	masteryHandler := learninghttp.NewMasteryWithGoalCoverage(learningService, masteryGoalService, goalCoverageService, identityService)
+	masteryHandler := learninghttp.NewMasteryWithGoalCoverage(learningService, masteryGoalService, goalCoverageService, identityService, learningapp.NewGoalPolicyDraftService(learningRepository))
 	lessonProgressHandler := learninghttp.NewLessonProgress(lessonProgressService, identityService)
 	sessionBookingsHandler := learninghttp.NewSessionBookings(sessionBookingService, identityService)
 	studyPlansHandler := learninghttp.NewStudyPlans(studyPlanService, identityService)

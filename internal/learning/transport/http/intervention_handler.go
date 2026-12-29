@@ -31,6 +31,8 @@ func NewInterventions(service *learningapp.InterventionService, auth Authenticat
 	})
 	r.Get("/staff", h.listStaff)
 	r.Post("/staff", h.create)
+	r.Post("/staff/schedule-preview", h.schedulePreview)
+	r.Get("/staff/schedule-options", h.scheduleOptions)
 	r.Patch("/staff/{id}", h.patch)
 	r.Post("/staff/{id}/measure", h.measure)
 	r.Get("/mine", h.mine)
@@ -166,6 +168,37 @@ func (h *InterventionHandler) mine(w http.ResponseWriter, r *http.Request) {
 		learning.InterventionStatus(r.URL.Query().Get("status")),
 		page, limit,
 	)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *InterventionHandler) schedulePreview(w http.ResponseWriter, r *http.Request) {
+	authenticated, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	var in learningapp.SupportSchedulePreviewInput
+	if !decodeLearningWriteJSON(w, r, &in, 64<<10) {
+		return
+	}
+	out, err := h.service.PreviewSupportSchedule(r.Context(), authenticated.User, in)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *InterventionHandler) scheduleOptions(w http.ResponseWriter, r *http.Request) {
+	authenticated, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	out, err := h.service.ScheduleOptions(r.Context(), authenticated.User, q.Get("schoolId"), q.Get("classId"), q.Get("pathId"), q.Get("subjectId"), q.Get("skillId"))
 	if err != nil {
 		writeError(w, err)
 		return

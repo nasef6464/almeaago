@@ -43,12 +43,18 @@ type Repository interface {
 }
 
 type Service struct {
-	repo Repository
-	now  func() time.Time
+	repo                         Repository
+	now                          func() time.Time
+	goalCoverageShadowEnabled    bool
+	syntheticIntelligencePreview bool
 }
 
-func NewService(repo Repository) *Service {
-	return &Service{repo: repo, now: time.Now}
+func NewService(repo Repository, options ...func(*Service)) *Service {
+	s := &Service{repo: repo, now: time.Now}
+	for _, option := range options {
+		option(s)
+	}
+	return s
 }
 
 func normalizeQuery(input reporting.Query) (reporting.Query, error) {

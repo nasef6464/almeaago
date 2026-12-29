@@ -34,6 +34,26 @@ func (c *StudyPlanCatalog) ListStudyPlanResources(
 	if err != nil {
 		return nil, err
 	}
+	return c.authorizedResources(ctx, studentID, pathID, rows)
+}
+
+type studyPlanPreviewRepository interface {
+	ListStudyPlanPreviewResources(context.Context, string, string, []string, []string, int) ([]assessment.StudyPlanResource, error)
+}
+
+func (c *StudyPlanCatalog) ListStudyPlanPreviewResources(ctx context.Context, studentID, pathID string, subjectIDs, courseIDs []string, limit int) ([]assessment.StudyPlanResource, error) {
+	repo, ok := c.repo.(studyPlanPreviewRepository)
+	if !ok {
+		return nil, assessment.ErrConflict
+	}
+	rows, err := repo.ListStudyPlanPreviewResources(ctx, studentID, pathID, subjectIDs, courseIDs, limit)
+	if err != nil {
+		return nil, err
+	}
+	return c.authorizedResources(ctx, studentID, pathID, rows)
+}
+
+func (c *StudyPlanCatalog) authorizedResources(ctx context.Context, studentID, pathID string, rows []assessment.StudyPlanResource) ([]assessment.StudyPlanResource, error) {
 	out := make([]assessment.StudyPlanResource, 0, len(rows))
 	for _, item := range rows {
 		scope := assessment.AccessContext{

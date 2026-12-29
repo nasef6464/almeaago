@@ -14,7 +14,7 @@ const result={
  attemptNumber:1,score:68,totalQuestions:20,correctAnswers:13,wrongAnswers:6,unanswered:1,
  passed:true,timeSpentSeconds:720,finalizedAt:'2026-09-26T10:00:00Z',
 };
-const weak={pathId:'path-1',subjectId:'subject-1',skillId:'skill-1',skillName:'النسبة والتناسب',mastery:42,status:'weak',attempts:2,evidenceCount:5,recommendedAction:'خطة علاج عاجلة: شرح + تدريب + اختبار موجه',lastEvidenceAt:'2026-09-26T10:00:00Z'};
+const weak={pathId:'path-1',subjectId:'subject-1',skillId:'skill-1',skillName:'النسبة والتناسب',mastery:42,status:'weak',attempts:2,evidenceCount:5,recommendedAction:'خطة علاج عاجلة: شرح + تدريب + اختبار موجه',lastEvidenceAt:new Date(Date.now()-7*86400000).toISOString()};
 const dashboard={
  children:[{
   studentId:'student-1',name:'سارة',avatarUrl:'',schoolIds:['school-1'],weeklyStudyMinutes:24,
@@ -38,7 +38,7 @@ async function openParentFollowup(page: Page) {
 test('parent follow-up identifies the active section and has accessible results and skills', async ({ page }) => {
   await openParentFollowup(page);
   const nav = page.getByRole('navigation', { name: 'أقسام لوحة ولي الأمر' });
-  for (const [name, content] of [['نتائج الأبناء', 'اختبار الكمي'], ['المهارات الضعيفة', 'تحتاج متابعة · 5 أدلة قياس']]) {
+  for (const [name, content] of [['نتائج الأبناء', 'اختبار الكمي'], ['المهارات الضعيفة', 'أداء يحتاج متابعة في السجل · 5 أدلة قياس']]) {
     const button = nav.getByRole('button', { name, exact: true });
     await button.focus();
     await button.press('Enter');
@@ -53,7 +53,7 @@ test('parent follow-up identifies the active section and has accessible results 
 test('weak-skill evidence and score are fully opaque during panel entry', async ({ page }) => {
   await openParentFollowup(page);
   await page.getByRole('button', { name: 'المهارات الضعيفة', exact: true }).click();
-  const evidence = page.getByText('تحتاج متابعة · 5 أدلة قياس', { exact: true });
+  const evidence = page.getByText('أداء يحتاج متابعة في السجل · 5 أدلة قياس', { exact: true });
   await expect(evidence).toBeVisible();
   const opacity = await evidence.evaluate(async label => {
     const panel = label.closest('section')!;
@@ -81,7 +81,7 @@ test('parent dashboard shows only canonical linked-child summary and determinist
  await expect(page.getByRole('link',{name:'الملف الشخصي'})).toHaveCount(0);
  await expect(page.getByTestId('parent-child-card')).toHaveCount(1);
  await expect(page.getByRole('heading',{name:'سارة',exact:true})).toBeVisible();
- await expect(page.getByText('خطة علاج عاجلة: شرح + تدريب + اختبار موجه',{exact:true}).first()).toBeVisible();
+ await expect(page.getByText('راجع المهارة ثم أعد قياسها؛ لا يكفي هذا السجل للحكم على الجاهزية.',{exact:true}).first()).toBeVisible();
  await expect(page.getByText('student-other')).toHaveCount(0);
 
  await page.getByRole('button',{name:'نتائج الأبناء'}).click();
@@ -123,7 +123,7 @@ test('desktop parent follow-up stays observer-only and preserves canonical Learn
  await expect(page.getByRole('button',{name:'التقرير',exact:true})).toBeVisible();
  await expect(page.getByRole('region',{name:'وصول سريع لولي الأمر'})).toHaveCount(0);
  await expect(page.getByTestId('parent-follow-up-plan')).toContainText('الخطوة 1');
- await expect(page.getByTestId('parent-follow-up-plan')).toContainText(weak.recommendedAction);
+ await expect(page.getByTestId('parent-follow-up-plan')).toContainText("راجع المهارة ثم أعد قياسها");
  await expect(page.getByTestId('parent-follow-up-plan')).toContainText('الدليل الحالي: 5');
  await page.getByRole('button',{name:'تقرير الأسبوع',exact:true}).click();
  await expect(page.getByTestId('weekly-report-period')).toContainText('سبتمبر');
@@ -132,8 +132,17 @@ test('desktop parent follow-up stays observer-only and preserves canonical Learn
  const copied=await page.evaluate(()=>(window as unknown as {__parentCopied?:string}).__parentCopied||'');
  expect(copied).toContain('ملخص متابعة ولي الأمر');
  expect(copied).toContain('سارة');
- expect(copied).toContain(weak.recommendedAction);
+ expect(copied).toContain("راجع المهارة ثم أعد قياسها");
  expect(copied).not.toContain('student@');
  expect(parentMutations).toBe(0);
  await page.screenshot({path:'test-results/parent-dashboard-desktop-follow-up.png',fullPage:true});
+});
+
+test("parent does not infer skill level from small or stale evidence",async({page})=>{
+ await auth(page);
+ const questionable=[{...weak,evidenceCount:1},{...weak,skillId:'skill-2',skillName:'الجبر',lastEvidenceAt:'2020-01-01T00:00:00Z'}];
+ await page.route('**/api/v1/parents/dashboard?**',route=>json(route,{...dashboard,children:[{...dashboard.children[0],weakSkills:questionable}]}));
+ await page.goto('/parent-dashboard');await page.getByRole('button',{name:'المهارات الضعيفة'}).click();
+ await expect(page.getByText(/أدلة غير كافية · 1/)).toBeVisible();await expect(page.getByText(/قياس قديم · 5/)).toBeVisible();await expect(page.getByText('42%',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('استكمل قياس المهارة قبل الحكم على مستواها.')).toBeVisible();
 });

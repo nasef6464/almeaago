@@ -43,9 +43,10 @@ type SkillRewardSink interface {
 }
 
 type Service struct {
-	repo      Repository
-	questions ReviewQuestionReader
-	rewards   SkillRewardSink
+	repo                Repository
+	questions           ReviewQuestionReader
+	rewards             SkillRewardSink
+	syntheticCTTPreview bool
 }
 
 func NewService(repo Repository, questions ReviewQuestionReader) *Service {

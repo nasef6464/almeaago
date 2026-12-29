@@ -113,9 +113,9 @@ export const buildStudentReadinessDecision = (
     return {
       status: 'needsMeasurement',
       readyToAdvance: false,
-      badge: 'قرار الجاهزية',
-      title: 'جاهز للاختبار الفعلي؟ نحتاج قياسًا قصيرًا أولًا',
-      body: 'حل اختبارًا تدريبيًا لتحديد مستوى إتقانك بدقة وتوليد خطة مخصصة لك.',
+      badge: 'نحتاج قياسًا',
+      title: 'نحتاج قياسًا إضافيًا قبل الحكم على الجاهزية',
+      body: 'ابدأ تقييمًا مستقلًا يوضح المهارات التي تم قياسها. لا تكفي التدريبات وحدها لإثبات الجاهزية.',
       evidence: 'بيانات التقييم قيد التجميع',
       actionLabel: 'ابدأ اختبار تقييمي',
       actionHref: '/dashboard?tab=assessments',
@@ -126,14 +126,14 @@ export const buildStudentReadinessDecision = (
     };
   }
 
-  if (readiness.status === 'ready_to_advance' || readiness.score >= 80) {
+  if (readiness.status === 'ready_to_advance') {
     return {
       status: 'readyToAdvance',
-      readyToAdvance: true,
+      readyToAdvance: false,
       badge: 'مستوى متقدم',
-      title: 'مستواك ممتاز ومؤشراتك مطمئنة للاختبار!',
-      body: 'حققت نسبة تغطية عالية وإتقانًا مستقرًا في المهارات الأساسية. حافظ على هذا المستوى بحل نماذج محاكية.',
-      evidence: `نسبة الجاهزية: ${readiness.score}% - موثوقية عالية`,
+      title: 'أداؤك مرتفع في المهارات المسجلة',
+      body: 'هذا المؤشر يصف المهارات المسجلة فقط؛ لا يثبت تغطية الهدف كاملاً أو الجاهزية للاختبار. أجرِ قياسًا مستقلًا بنموذج محاكي مناسب.',
+      evidence: `مؤشر سجل التعلم: ${readiness.score}%`,
       actionLabel: 'اختبار محاكي كامل',
       actionHref: '/dashboard?tab=assessments',
       cardClass: 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/90 dark:bg-emerald-950/40',
@@ -147,10 +147,10 @@ export const buildStudentReadinessDecision = (
     return {
       status: 'needsPractice',
       readyToAdvance: false,
-      badge: 'جاهز للتحقق',
-      title: 'أحسنت! حان وقت إعادة القياس لتثبيت الدرجة',
+      badge: 'إعادة القياس',
+      title: 'أحسنت! حان وقت إعادة القياس للتحقق من التقدم',
       body: `أنجزت تدريبات المهارات. أجرِ قياسًا سريعًا للتأكد من استقرار المهارة المستهدفة (${leadSkill?.skill || 'المهارة الأساسية'}).`,
-      evidence: `نسبة الجاهزية: ${readiness.score}%`,
+      evidence: `مؤشر سجل التعلم: ${readiness.score}%`,
       actionLabel: 'إعادة القياس الآن',
       actionHref: '/dashboard?tab=assessments',
       cardClass: 'border-amber-200 dark:border-amber-900/60 bg-amber-50/90 dark:bg-amber-950/40',
@@ -166,7 +166,7 @@ export const buildStudentReadinessDecision = (
     badge: 'يحتاج تركيز',
     title: 'ركّز على سد فجوات المهارات قبل موعد الاختبار',
     body: `لديك مهارات تحتاج تثبيتًا وتأسيسًا (${leadSkill?.skill || 'المهارات ذات الإتقان الأقل'}). ننصح بالبدء بالخطة العلاجية أدناه.`,
-    evidence: `نسبة الجاهزية الحالية: ${readiness.score}%`,
+    evidence: `مؤشر سجل التعلم: ${readiness.score}%`,
     actionLabel: 'ابدأ بالخطة العلاجية',
     actionHref: '#remediation-plan',
     cardClass: 'border-rose-200 dark:border-rose-900/60 bg-rose-50/90 dark:bg-rose-950/40',

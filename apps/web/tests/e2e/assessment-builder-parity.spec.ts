@@ -75,3 +75,15 @@ test('builder fills bank percentages without counting a shared question twice', 
   await page.getByRole('button',{name:'حفظ الاختبار',exact:true}).click();
   await expect(page.getByText('تم التسليم للقائمة')).toBeVisible();
 });
+
+test('admin preview exact skill quotas without adding or saving an assessment',async({page})=>{
+ await page.route('**/api/v1/questions?**',route=>route.fulfill({json:{items:[],page:1,limit:50,hasMore:false}}));
+ await page.route('**/api/v1/questions/collections?**',route=>route.fulfill({json:{items:[]}}));
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=full',route=>route.fulfill({json:{paths:[{id:'path-1',name:'مسار'}],subjects:[{id:'subject-1',pathId:'path-1',name:'مادة'}],skills:[{id:'skill-1',subjectId:'subject-1',name:'الكسور',kind:'main'}]}}));
+ let previews=0,writes=0;
+ page.on('request',r=>{if(new URL(r.url()).pathname==='/api/v1/assessments'&&r.method()==='POST')writes++});
+ await page.route('**/api/v1/assessments/ata-preview',route=>{previews++;expect(route.request().postDataJSON()).toEqual({pathId:'path-1',subjectId:'subject-1',count:2,skillQuotas:[{skillId:'skill-1',count:2}]});return route.fulfill({json:{previewOnly:true,policy:'standalone_exact_skill_counts_v1',status:'FEASIBLE',reason:'verified_exact_constraints',candidateLimit:500,candidateCount:2,truncated:false,questions:[{questionId:'q-1',questionVersion:1,skillIds:['skill-1']},{questionId:'q-2',questionVersion:2,skillIds:['skill-1']}],skillCounts:[{skillId:'skill-1',count:2}]}})});
+ await page.goto('/tests/e2e/fixtures/assessment-save-workflow.html');await page.getByRole('button',{name:'اختبار عادي (تقييم / تدريب)'}).click();await page.getByRole('navigation',{name:'أقسام منشئ الاختبارات'}).getByRole('button',{name:'الأسئلة',exact:true}).click();
+ await page.getByRole('button',{name:'فتح معاينة توزيع المهارات'}).click();await page.getByLabel('عدد أسئلة معاينة التوزيع').fill('2');await page.getByLabel('مهارة معاينة التوزيع').selectOption('skill-1');await page.getByRole('button',{name:'إضافة حصة مهارة'}).click();await page.getByLabel('حصة الكسور').fill('2');expect(previews).toBe(0);
+ await page.getByRole('button',{name:'معاينة توزيع المهارات الآن'}).click();await expect(page.getByRole('region',{name:'نتيجة معاينة توزيع المهارات'})).toContainText('اقتراح قابل للتحقق');await expect(page.getByText('الكسور: 2 سؤال',{exact:true})).toBeVisible();await expect(page.getByText('إجمالي الأسئلة في الاختبار حالياً: 0 سؤال')).toBeVisible();expect(previews).toBe(1);expect(writes).toBe(0);
+});

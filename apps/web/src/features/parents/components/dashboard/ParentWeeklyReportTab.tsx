@@ -4,7 +4,8 @@ import type { ParentWeeklyReport } from '../../api/parents-types';
 import {
   formatParentDate,
   describeParentWeeklyAverage,
-  formatParentScore,
+  parentSkillDisplay,
+  describeParentSkillEvidence,
   scoreTone,
 } from '../../pages/parent-dashboard/parentDashboardHelpers';
 import { ParentLoadingState } from './ParentLoadingState';
@@ -79,14 +80,14 @@ export function ParentWeeklyReportTab({
                   <div className="mt-3 flex flex-wrap gap-2">
                     {row.weakSkills.map((skill) => (
                       <span key={skill.skillId} className="rounded-full bg-amber-50 px-3 py-1 text-xs font-black text-amber-800 border border-amber-200">
-                        {skill.skillName} ({formatParentScore(skill.mastery)})
+                        {skill.skillName} ({parentSkillDisplay(skill)})
                       </span>
                     ))}
                   </div>
                 ) : null}
 
                 <div className="mt-3 rounded-xl bg-white p-3 text-xs font-bold text-indigo-900 border border-slate-100">
-                  {row.nextAction || 'استمرار المتابعة الهادئة والإيجابية.'}
+                  {row.weakSkills.length?describeParentSkillEvidence(row.weakSkills[0]).action:'استمرار المتابعة وإعادة القياس عند توفر دليل جديد.'}
                 </div>
               </article>
             ))

@@ -4,6 +4,7 @@
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
   "git": {
     "deploymentEnabled": {
+      "feat/g4-owner-intelligence-first-slice": false,
       "fix/ai-chat-budget-contract-20261228": false,
       "fix/ai-provider-budget-all-20261228": false,
       "fix/identity-password-session-fence-20261228": false,

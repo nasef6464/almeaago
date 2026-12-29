@@ -527,8 +527,37 @@ func (r *Repository) ListStudyPlanResources(
 	subjectIDs, courseIDs []string,
 	limit int,
 ) ([]assessment.StudyPlanResource, error) {
+	return r.listStudyPlanResources(ctx, studentID, pathID, subjectIDs, courseIDs, limit, false)
+}
+
+// ListStudyPlanPreviewResources is the narrower proposal-only catalog.
+func (r *Repository) ListStudyPlanPreviewResources(
+	ctx context.Context,
+	studentID, pathID string,
+	subjectIDs, courseIDs []string,
+	limit int,
+) ([]assessment.StudyPlanResource, error) {
+	return r.listStudyPlanResources(ctx, studentID, pathID, subjectIDs, courseIDs, limit, true)
+}
+
+func (r *Repository) listStudyPlanResources(
+	ctx context.Context,
+	studentID, pathID string,
+	subjectIDs, courseIDs []string,
+	limit int, preview bool,
+) ([]assessment.StudyPlanResource, error) {
 	if limit < 1 || limit > 100 {
 		return nil, assessment.ErrConflict
+	}
+	previewSelect, previewFilter := "", ""
+	if preview {
+		previewSelect = ", COALESCE(v.time_limit_seconds,0), p.updated_at"
+		previewFilter = ` AND d.owner_type='platform' AND d.school_draft_school_id IS NULL
+  AND v.version_status='published' AND v.assessment_kind='normal' AND v.access_type IN ('free','paid')
+  AND p.slot IN ('training','tests') AND p.course_id IS NULL AND p.topic_id IS NULL
+  AND v.path_id=p.path_id AND v.subject_id=p.subject_id
+  AND CASE WHEN p.slot='training' THEN COALESCE(subject.presentation#>>'{settings,showBanks}','true') <> 'false'
+           ELSE COALESCE(subject.presentation#>>'{settings,showTests}','true') <> 'false' END `
 	}
 	rows, err := r.db.Query(ctx, `
 		WITH RECURSIVE visible_paths AS (
@@ -562,6 +591,7 @@ func (r *Repository) ListStudyPlanResources(
 				WHERE x.placement_id=p.id
 				  AND x.student_id=$1::uuid
 			) < v.max_attempts
+			`+previewSelect+`
 		FROM assessment_learning_placements p
 		JOIN visible_paths path ON path.id=p.path_id
 		JOIN subjects subject ON subject.id=p.subject_id AND subject.path_id=path.id AND subject.status='active' AND COALESCE(subject.presentation->>'isVisible','true') <> 'false'
@@ -585,6 +615,7 @@ func (r *Repository) ListStudyPlanResources(
 			OR COALESCE(cardinality($4::uuid[]),0)=0
 			OR p.course_id=ANY($4::uuid[])
 		  )
+		`+previewFilter+`
 		ORDER BY p.subject_id,p.sort_order,p.id
 		LIMIT $5
 	`, studentID, pathID, subjectIDs, courseIDs, limit)
@@ -595,7 +626,7 @@ func (r *Repository) ListStudyPlanResources(
 	out := make([]assessment.StudyPlanResource, 0, limit)
 	for rows.Next() {
 		var item assessment.StudyPlanResource
-		if err = rows.Scan(
+		fields := []any{
 			&item.PlacementID,
 			&item.AssessmentID,
 			&item.AssessmentVersion,
@@ -610,7 +641,11 @@ func (r *Repository) ListStudyPlanResources(
 			&item.SortOrder,
 			&item.Completed,
 			&item.CanStart,
-		); err != nil {
+		}
+		if preview {
+			fields = append(fields, &item.TimeLimitSeconds, &item.PlacementUpdatedAt)
+		}
+		if err = rows.Scan(fields...); err != nil {
 			return nil, err
 		}
 		out = append(out, item)

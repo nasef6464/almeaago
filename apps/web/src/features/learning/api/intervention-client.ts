@@ -46,7 +46,13 @@ export interface InterventionCreateInput{
   remediationThreshold:number|null;
   minimumEvidence:number;
 }
+export interface InterventionScheduleSlot {slotId:string;assignmentId:string;start:string;end:string;capacity:number}
+export interface InterventionScheduleInput {schoolId:string;classId:string;pathId:string;subjectId:string;skillId:string;windowStart:string;windowEnd:string;interventionIds:string[];slots:InterventionScheduleSlot[]}
+export interface InterventionScheduleResult {previewOnly:true;availabilitySource:'staff_supplied_unconfirmed';conflictScope:'recorded_same_school_remedial_only';sessions:Array<{slotId:string;assignmentId:string;teacherId:string;start:string;end:string;interventionIds:string[]}>;deferred:Array<{interventionId:string;reason:string}>}
+export interface InterventionScheduleOption {assignmentId:string;teacherId:string;teacherName:string}
 export const interventionClient={
+ scheduleOptions(input:Pick<InterventionScheduleInput,'schoolId'|'classId'|'pathId'|'subjectId'|'skillId'>,signal?:AbortSignal){return request<{options:InterventionScheduleOption[];hasMore:boolean}>('/api/v1/interventions/staff/schedule-options?'+new URLSearchParams(input),{signal,cache:'no-store'})},
+ schedulePreview(input:InterventionScheduleInput,csrfToken:string,signal?:AbortSignal){return request<InterventionScheduleResult>('/api/v1/interventions/staff/schedule-preview',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},body:JSON.stringify(input),signal,cache:'no-store'})},
   staff(schoolId:string,classId:string,status:InterventionStatus='active',page=1,limit=50,signal?:AbortSignal){
     const p=new URLSearchParams({schoolId,status,page:String(page),limit:String(limit)});
     if(classId)p.set('classId',classId);

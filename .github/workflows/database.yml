@@ -175,6 +175,25 @@ jobs:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
         run: go test ./internal/reporting/repository/postgres -run '^(TestDirectorOverviewCountsRealSchoolAudiencePostgres|TestReportingOverviewUUIDArrayPredicatesPostgres|TestSupervisorClassScopeReportingPostgres)$' -count=1 -v
 
+      - name: Verify owner intelligence, study plan preview and descriptive CTT on PostgreSQL
+        env:
+          DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          ASSESSMENT_ATTEMPT_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          set -euo pipefail
+          go test ./internal/reporting/repository/postgres -run '^Test(ContentQualityPublishedVersionAndZeroSkills|IntelligenceOverviewDistinctSourceAndSuppression|IntelligenceGoalsPublishedDraftAndPlanSuppression)Postgres$' -count=1 -v | tee /tmp/g4-pg.log
+          grep -q 'PASS: TestContentQualityPublishedVersionAndZeroSkillsPostgres' /tmp/g4-pg.log
+          grep -q 'PASS: TestIntelligenceOverviewDistinctSourceAndSuppressionPostgres' /tmp/g4-pg.log
+          grep -q 'PASS: TestIntelligenceGoalsPublishedDraftAndPlanSuppressionPostgres' /tmp/g4-pg.log
+          go test ./internal/assessment/repository/postgres -run '^TestAssessmentUUIDCastQueriesPostgres$' -count=1 -v | tee /tmp/g5-preview-pg.log
+          grep -q 'PASS: TestAssessmentUUIDCastQueriesPostgres' /tmp/g5-preview-pg.log
+          go test ./internal/learning/repository/postgres -run '^Test(CTTShadowPostgres|GoalPolicyDraftPostgres|ContentGapPreviewHTTPPostgres|SupportSchedulePreviewHTTPPostgres|ParentStudentLearningSnapshotsEvidenceFilterPostgres)$' -count=1 -v | tee /tmp/g6-ctt-pg.log
+          grep -q 'PASS: TestCTTShadowPostgres' /tmp/g6-ctt-pg.log
+          grep -q 'PASS: TestGoalPolicyDraftPostgres' /tmp/g6-ctt-pg.log
+          grep -q 'PASS: TestContentGapPreviewHTTPPostgres' /tmp/g6-ctt-pg.log
+          grep -q 'PASS: TestSupportSchedulePreviewHTTPPostgres' /tmp/g6-ctt-pg.log
+          grep -q 'PASS: TestParentStudentLearningSnapshotsEvidenceFilterPostgres' /tmp/g6-ctt-pg.log
+
       - name: Verify school director assessment publication and audiences against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -253,6 +272,7 @@ jobs:
           REDIS_URL: redis://127.0.0.1:6379/1
           APP_ENV: development
           ALLOW_SEED: "true"
+          INTELLIGENCE_SYNTHETIC_PREVIEW: "1"
           WEB_ORIGIN: http://127.0.0.1:5192
           HTTP_ADDR: 127.0.0.1:18092
           CLASSROOM_PIN_SECRET: qf-isolated-classroom-secret
@@ -387,7 +407,14 @@ jobs:
           grep -q 'ACTUAL_SCHOOL_ARCHIVED_CLASSROOM_REPORT_AND_CSV' /tmp/school-role-journey.log
           grep -q 'ACTUAL_STUDENT_LIVE_CLASS_DISCOVERY_DIRECT_JOIN' /tmp/school-role-journey.log
           grep -q 'ACTUAL_STUDENT_ENDED_CLASS_NOTICE_REMOVED' /tmp/school-role-journey.log
-          grep -q '2 passed' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_G5_SCHOOL_SUPPORT_SCHEDULE_PREVIEW_SCOPE' /tmp/school-role-journey.log
+          grep -q '3 passed' /tmp/school-role-journey.log
+          G4_LIVE=1 G5_PREVIEW_LIVE=1 G4_ADVANCED_LIVE=1 npx playwright test tests/e2e/owner-content-quality-live.spec.ts tests/e2e/study-plan-preview-live.spec.ts tests/e2e/intelligence-advanced-controls-live.spec.ts tests/e2e/parent-intelligence-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/learning-intelligence-live.log
+          grep -q 'ACTUAL_G4_OWNER_SIX_TABS_PRIVATE_SCOPE' /tmp/learning-intelligence-live.log
+          grep -q 'ACTUAL_G5_TIMED_PLAN_PREVIEW_NO_WRITE' /tmp/learning-intelligence-live.log
+          grep -q 'ACTUAL_OWNER_GOAL_DRAFT_ATA_CTT_PRIVACY' /tmp/learning-intelligence-live.log
+          grep -q 'ACTUAL_G3_PARENT_LINKED_SCOPE_AND_EVIDENCE' /tmp/learning-intelligence-live.log
+          grep -q '4 passed' /tmp/learning-intelligence-live.log
 
       - name: Verify practice answer integrity and disabled-assignment start guards
         env:

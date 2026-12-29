@@ -6,7 +6,7 @@ import { classroomClient } from '../../classroom/api/classroom-client';
 import type { ClassroomSession } from '../../classroom/api/classroom-types';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath, TaxonomySubject } from '../../content/api/content-types';
-import { interventionClient, type SchoolIntervention } from '../../learning/api/learning-client';
+import { interventionClient, type SchoolIntervention, type InterventionStatus } from '../../learning/api/learning-client';
 import { useDirectorReports } from './useDirectorReports';
 import { directorNavItems, type DirectorSectionID } from '../components/SchoolDirectorSectionNav';
 import { useDirectorNoorImport } from '../hooks/useDirectorNoorImport';
@@ -68,6 +68,9 @@ export function useSchoolDirectorDashboard() {
   const [interventionsLoading, setInterventionsLoading] = useState(false);
   const [interventionsError, setInterventionsError] = useState('');
   const [interventionsReload, setInterventionsReload] = useState(0);
+  const [interventionStatus,setInterventionStatus]=useState<InterventionStatus>('active');
+  const [interventionPage,setInterventionPage]=useState(1);
+  const [interventionHasMore,setInterventionHasMore]=useState(false);
 
   const loadEpoch=useRef(0);
   const activeSchoolId=useRef('');
@@ -181,14 +184,14 @@ export function useSchoolDirectorDashboard() {
     const epoch=++interventionsReadEpoch.current;
     const visit=schoolVisitEpoch.current;
     const requestedSchool=selectedSchool?.schoolId;
-    setInterventions([]);setInterventionsError('');setInterventionsLoading(false);
+    setInterventions([]);setInterventionsError('');setInterventionsLoading(false);setInterventionHasMore(false);
     if(section!=='interventions'||!requestedSchool||
       !selectedSchool?.permissions.includes('SCHOOL_INTERVENTIONS_VIEW')||
       !selectedSchool?.modules.includes('INTERVENTION_CENTER'))return ()=>controller.abort();
     setInterventionsLoading(true);
-    interventionClient.staff(requestedSchool,'','active',1,50,controller.signal).then(res=>{
+    interventionClient.staff(requestedSchool,'',interventionStatus,interventionPage,50,controller.signal).then(res=>{
       if(controller.signal.aborted||epoch!==interventionsReadEpoch.current||activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
-      setInterventions(res.items||[]);
+      setInterventions((res.items||[]).filter(item=>item.schoolId===requestedSchool&&item.status===interventionStatus));setInterventionHasMore(Boolean(res.hasMore));
     }).catch(e=>{
       if(controller.signal.aborted||epoch!==interventionsReadEpoch.current||activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
       setInterventionsError(e instanceof Error?e.message:'تعذر تحميل خطط التدخل العلاجي');
@@ -196,7 +199,7 @@ export function useSchoolDirectorDashboard() {
       if(!controller.signal.aborted&&epoch===interventionsReadEpoch.current&&activeSchoolId.current===requestedSchool&&schoolVisitEpoch.current===visit)setInterventionsLoading(false);
     });
     return ()=>controller.abort();
-  },[selectedSchool?.schoolId,selectedSchool?.modules,selectedSchool?.permissions,section,interventionsReload]);
+  },[selectedSchool?.schoolId,selectedSchool?.modules,selectedSchool?.permissions,section,interventionsReload,interventionStatus,interventionPage]);
 
   useEffect(()=>{
     if(authLoading)return;
@@ -214,7 +217,7 @@ export function useSchoolDirectorDashboard() {
     setShowImportModal(false);
     setSchools([]);setClasses([]);setStudents([]);setStudentTotal(0);
     setTeachers([]);setAssignments([]);setOverview(null);setAssessmentWorkspace(null);
-    setSmartSessions([]);setInterventions([]);
+    setSmartSessions([]);setInterventions([]);setInterventionStatus("active");setInterventionPage(1);setInterventionHasMore(false);
     setOverviewLoading(false);setAssessmentLoading(false);setInterventionsLoading(false);setInterventionsError('');
     setSelectedAssessment(null);setShowAssessmentCreator(false);
     setShowAdd(false);setEditing({studentId:'',name:'',phone:''});
@@ -410,7 +413,7 @@ export function useSchoolDirectorDashboard() {
     setAssessmentLoading(false);
     setAssessmentError('');
     setSmartSessions([]);
-    setInterventions([]);
+    setInterventions([]);setInterventionStatus("active");setInterventionPage(1);setInterventionHasMore(false);
     setInterventionsLoading(false);
     setInterventionsError('');
     setClasses([]);
@@ -463,6 +466,9 @@ export function useSchoolDirectorDashboard() {
     editing, setEditing, newClassName, setNewClassName, rename,
     setRename, assignment, setAssignment, smartSessions, classOverviews,
     interventions, interventionsLoading, interventionsError, setInterventionsReload, activeSchoolId,
+    interventionStatus,interventionPage,interventionHasMore,
+    changeInterventionStatus:(next:InterventionStatus)=>{++interventionsReadEpoch.current;setInterventions([]);setInterventionsLoading(true);setInterventionPage(1);setInterventionStatus(next)},
+    changeInterventionPage:(next:number)=>{++interventionsReadEpoch.current;setInterventions([]);setInterventionsLoading(true);setInterventionPage(next)},
     schoolVisitEpoch, selectedSchool, has, canOptional, navItems,
     section, showImportModal, setShowImportModal, importRows, importSummary,
     isImporting, importCredentials, importFailures, importError, importPreviewStats,

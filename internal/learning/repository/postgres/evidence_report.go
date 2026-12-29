@@ -297,8 +297,9 @@ func classifyEvidenceStudents(
 	summary := newEvidenceSummary()
 	filtered := make([]learning.LearningEvidenceStudent, 0, len(students))
 	for _, st := range students {
-		skills := rankedStudentSkills(skillsByStudent[st.id])
-		status := learning.ClassifyStudentEvidence(skills)
+		allSkills := skillsByStudent[st.id]
+		status := learning.ClassifyStudentEvidence(allSkills)
+		skills := rankedStudentSkills(allSkills)
 		summary[status]++
 		if statusFilter != "" && string(status) != statusFilter {
 			continue
@@ -307,7 +308,7 @@ func classifyEvidenceStudents(
 			ID:         st.id,
 			Name:       st.name,
 			Status:     status,
-			SkillCount: len(skills),
+			SkillCount: len(allSkills),
 			Skills:     skills,
 		})
 	}

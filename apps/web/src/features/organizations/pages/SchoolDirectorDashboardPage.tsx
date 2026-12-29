@@ -32,6 +32,7 @@ export function SchoolDirectorDashboardPage(){
     editing, setEditing, newClassName, setNewClassName, rename,
     setRename, assignment, setAssignment, smartSessions, classOverviews,
     interventions, interventionsLoading, interventionsError, setInterventionsReload, activeSchoolId,
+    interventionStatus,interventionPage,interventionHasMore,changeInterventionStatus,changeInterventionPage,
     schoolVisitEpoch, selectedSchool, has, canOptional, navItems,
     section, showImportModal, setShowImportModal, importRows, importSummary,
     isImporting, importCredentials, importFailures, importError, importPreviewStats,
@@ -148,10 +149,13 @@ export function SchoolDirectorDashboardPage(){
       interventions={interventions}
       interventionsLoading={interventionsLoading}
       interventionsError={interventionsError}
+      status={interventionStatus} page={interventionPage} hasMore={interventionHasMore}
+      onStatusChange={changeInterventionStatus} onPageChange={changeInterventionPage}
       students={students}
       classes={classes}
       subjects={subjects}
       canMoveClass={has('SCHOOL_STUDENTS_MOVE_CLASS')}
+      canManage={has('SCHOOL_INTERVENTIONS_MANAGE')}
       onReload={() => setInterventionsReload((x) => x + 1)}
       onMoveStudent={moveStudent}
     />:null}

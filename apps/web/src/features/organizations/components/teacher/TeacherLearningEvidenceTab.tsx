@@ -122,7 +122,7 @@ export const TeacherLearningEvidenceTab: React.FC<TeacherLearningEvidenceTabProp
           className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
         >
           <option value="">كل الحالات (5 حالات)</option>
-          <option value="ready">جاهز</option>
+          <option value="ready">أداء مرتفع في العينة</option>
           <option value="developing">قيد التطور</option>
           <option value="support">يحتاج دعم</option>
           <option value="insufficient">شواهد غير كافية</option>
@@ -149,19 +149,20 @@ export const TeacherLearningEvidenceTab: React.FC<TeacherLearningEvidenceTabProp
       </div>
 
       {!evidenceSubjectId && (
-        <p role="status" className="text-sm text-slate-600">تظهر الجاهزية عند إسناد مادة للمعلم في هذه المدرسة.</p>
+        <p role="status" className="text-sm text-slate-600">تظهر شواهد الأداء عند إسناد مادة للمعلم في هذه المدرسة.</p>
       )}
 
       {evidenceReport && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 px-4 py-2.5 text-[11px] font-bold text-slate-600">
             <span>
-              سياسة القياس: الحد الأدنى {evidenceReport.policy.minimumAnswers} إجابات · دعم &lt; {evidenceReport.policy.supportBelow}% · جاهز ≥ {evidenceReport.policy.readyFrom}%
+              سياسة القياس: الحد الأدنى {evidenceReport.policy.minimumAnswers} إجابات · دعم &lt; {evidenceReport.policy.supportBelow}% · أداء مرتفع في العينة ≥ {evidenceReport.policy.readyFrom}%
             </span>
             <span>
               النتائج: {evidenceReport.filteredTotal} من {evidenceReport.total} طالب
             </span>
           </div>
+          <p className="text-xs text-slate-600">الأرقام تصف شواهد الفترة المختارة، لا جميع مهارات هدف الاختبار ولا الجاهزية الرسمية.</p>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
             {(['ready', 'developing', 'support', 'insufficient', 'unmeasured'] as LearningEvidenceStatus[]).map((st) => (
               <div key={st} className={`rounded-2xl border p-3 ${EVIDENCE_STATUS_LABELS[st].badgeClass}`}>
@@ -200,7 +201,7 @@ export const TeacherLearningEvidenceTab: React.FC<TeacherLearningEvidenceTabProp
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-black text-slate-900">{student.name}</h3>
-                  <p className="text-[11px] text-slate-500">{student.skillCount} مهارة مرصودة</p>
+                  <p className="text-[11px] text-slate-500">{student.skillCount} مهارة مرصودة في العينة{student.skills.length < student.skillCount ? ` · المعروض ${student.skills.length} مهارة` : ''}</p>
                 </div>
                 <span className={`rounded-lg border px-2.5 py-0.5 text-xs font-black ${EVIDENCE_STATUS_LABELS[student.status].badgeClass}`}>
                   {EVIDENCE_STATUS_LABELS[student.status].label}

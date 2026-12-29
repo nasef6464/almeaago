@@ -32,5 +32,22 @@ func (s *Service) TrainerOverview(
 			},
 		}, nil
 	}
-	return reader.TrainerOverview(ctx, actor)
+	var out reporting.TrainerOverview
+	var err error
+	if previewReader, ok := s.repo.(interface {
+		TrainerOverviewWithSkillPreview(context.Context, identity.User, bool) (reporting.TrainerOverview, error)
+	}); ok {
+		out, err = previewReader.TrainerOverviewWithSkillPreview(ctx, actor, s.syntheticIntelligencePreview)
+	} else {
+		out, err = reader.TrainerOverview(ctx, actor)
+	}
+	if err != nil {
+		return out, err
+	}
+	out.SkillReleaseStatus = reporting.IntelligenceSyntheticPreview
+	if !s.syntheticIntelligencePreview {
+		out.Skills = []reporting.TrainerSkillMastery{}
+		out.SkillReleaseStatus = reporting.IntelligenceAwaitingPrivacyPolicy
+	}
+	return out, nil
 }

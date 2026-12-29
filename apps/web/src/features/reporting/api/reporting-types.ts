@@ -88,6 +88,8 @@ export interface TrainerSkillMastery{
   subjectId?:string;
   mastery:number;
   evidenceCount:number;
+  qualifiedStudents?:number;
+  source?:string;
   status?:string;
 }
 
@@ -99,6 +101,7 @@ export interface TrainerRevenueSummary{
 }
 
 export interface TrainerOverview{
+ skillReleaseStatus?:"awaiting_privacy_policy"|"synthetic_preview";
   trainerId:string;
   courses:TrainerCourseCounts;
   enrollments:number;
@@ -110,3 +113,21 @@ export interface TrainerOverview{
   skills:TrainerSkillMastery[];
   revenue:TrainerRevenueSummary;
 }
+
+export interface ContentQualitySkill {
+  skillId: string; name: string; kind: 'main' | 'sub'; hasActiveChildren: boolean; publishedQuestionCount: number;
+}
+export interface ContentQualityPage {
+  pathId: string; subjectId: string; publishedQuestions: number; questionsWithoutDirectSkill: number;
+  activeSkills: number; skillsWithoutQuestions: number; page: number; limit: number; hasMore: boolean;
+  items: ContentQualitySkill[];
+}
+
+export interface IntelligenceSourceSummary { source:'platform_direct_exam'|'school_assigned_exam'; suppressed:boolean; measuredStudents:number|null; distinctResponses:number|null; correctResponses:number|null; rawAccuracy:number|null }
+export interface IntelligenceOverview {releaseStatus?:"awaiting_privacy_policy"|"synthetic_preview";pathId:string;subjectId:string;fromAt:string;asOf:string;minimumCohort:number;targetPopulationKnown:boolean;sources:IntelligenceSourceSummary[]}
+export interface IntelligenceSkillRow {skillId:string;name:string;kind:'main'|'sub';suppressed:boolean;qualifiedStudents:number|null;uniqueResponses:number|null;meanObservedAccuracy:number|null}
+export interface IntelligenceSkillsPage {releaseStatus?:"awaiting_privacy_policy"|"synthetic_preview";pathId:string;subjectId:string;source:IntelligenceSourceSummary['source'];fromAt:string;asOf:string;minimumCohort:number;minimumAnswers:number;page:number;limit:number;hasMore:boolean;items:IntelligenceSkillRow[]}
+export interface IntelligenceGoalRow {goalId:string;version:string;policyVersion:string;publishedAt:string|null;totalTargetSkills:number;subjectTargetSkills:number;minimumEvidence:number;maxEvidenceAgeDays:number;requiresReviewedFamilies:boolean}
+export interface IntelligenceGoalsPage {releaseStatus?:"awaiting_privacy_policy"|"synthetic_preview";pathId:string;subjectId:string;asOf:string;page:number;limit:number;hasMore:boolean;items:IntelligenceGoalRow[];publishedVersions:number;draftVersions:number;plansSuppressed:boolean;minimumCohort:number;activePlanStudents:number|null;activePlans:number|null;upcomingMinutes:number|null;goalCoverageShadowEnabled:boolean}
+export interface IntelligenceSchoolRow {schoolId:string;schoolName:string;suppressed:boolean;interventionStudents:number|null;interventions:number|null;studentsWithRecordedOutcome:number|null;studentsWithoutRecordedOutcome:number|null}
+export interface IntelligenceSchoolsPage {releaseStatus?:"awaiting_privacy_policy"|"synthetic_preview";pathId:string;subjectId:string;fromAt:string;asOf:string;minimumCohort:number;page:number;limit:number;hasMore:boolean;items:IntelligenceSchoolRow[]}
