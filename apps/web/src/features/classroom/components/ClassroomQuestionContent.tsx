@@ -30,7 +30,7 @@ export function ClassroomQuestionContent({ question: q, action, disabled, answer
           mathDirection={presentation?.mathDirection} className="mt-3 text-lg font-black leading-8 text-slate-900 dark:text-white sm:text-xl" />}
         figure={q.imageAssetId ? <div className="mt-3"><QuestionAssetImage assetId={q.imageAssetId} alt={q.imageAlt || 'صورة السؤال'} onZoom={setZoom} /></div> : null}
       />
-      <AutomaticChoiceGrid className="mt-6 gap-3" count={q.options.length} hasImages={hasImages}
+      <AutomaticChoiceGrid stemText={q.text || q.imageAlt} className="mt-6 gap-3" count={q.options.length} hasImages={hasImages}
         separatesStemArtwork={hasImages && Boolean(q.imageAssetId)}
         changeKey={JSON.stringify([q.questionId, q.questionVersion, q.options, presentation])}>
         {q.options.map((o, displayIndex) => {

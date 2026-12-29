@@ -145,7 +145,7 @@ export function ReviewQuestionCard({
         ) : null}
       />
 
-      <AutomaticChoiceGrid
+      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null}
         className={dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-4 gap-3'}
         changeKey={JSON.stringify([question.questionId, question.questionVersion, choicesShowText, question.options])}
         count={question.options.length}

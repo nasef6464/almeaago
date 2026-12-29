@@ -1,12 +1,14 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import './automaticChoiceGrid.css';
-import { choiceGridColumns, isWideChoiceContainer } from '../choiceGridLayout';
+import { choiceGridColumns, choiceGridDirection, isWideChoiceContainer } from '../choiceGridLayout';
+import { resolveContentDirection } from '../questionPresentation';
 
 interface Props {
   children: ReactNode;
   className?: string;
   changeKey: string;
   count: number;
+  stemText: string | null | undefined;
   hasImages?: boolean;
   hasLongMath?: boolean;
   separatesStemArtwork?: boolean;
@@ -52,25 +54,12 @@ function fitArtworkToViewport(grid: HTMLElement, card: HTMLElement, artworkProbe
 }
 
 /** Choose one shared column count using the widest rendered choice, not an authored layout. */
-export function AutomaticChoiceGrid({ children, className, changeKey, count, hasImages, hasLongMath, separatesStemArtwork }: Props) {
+export function AutomaticChoiceGrid({ children, className, changeKey, count, stemText, hasImages, hasLongMath, separatesStemArtwork }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const artworkProbe = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const grid = ref.current;
     if (!grid) return;
-    // The question's own text decides the choice layout: an English question
-    // lays its choices out left-to-right even when a choice is only a number
-    // or a formula. Read the stem rendered outside this grid, never an option.
-    let directionHost: HTMLElement | null = grid.parentElement;
-    while (directionHost) {
-      const stem = Array.from(directionHost.querySelectorAll<HTMLElement>('.question-rich-content[dir]'))
-        .find(element => !grid.contains(element));
-      if (stem) {
-        grid.dataset.choiceDirection = stem.getAttribute('dir') === 'ltr' ? 'ltr' : 'rtl';
-        break;
-      }
-      directionHost = directionHost.parentElement;
-    }
     const card = grid.closest<HTMLElement>('[data-learner-figure-fit]');
     let chrome = 70;
     let widestText = 0;
@@ -156,7 +145,7 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
 
   return <>
     {separatesStemArtwork ? <p aria-hidden="true" className="learner-choices-heading">الاختيارات</p> : null}
-    <div ref={ref} data-long-math={hasLongMath || undefined} className={`automatic-choice-grid learner-figure-scale ${className ?? ''}`} role="group" aria-label="الاختيارات">
+    <div ref={ref} data-choice-direction={choiceGridDirection(resolveContentDirection(stemText))} data-long-math={hasLongMath || undefined} className={`automatic-choice-grid learner-figure-scale ${className ?? ''}`} role="group" aria-label="الاختيارات">
       {children}
     </div>
     {hasImages ? <span ref={artworkProbe} aria-hidden="true" className="choice-artwork-probe learner-figure-scale" /> : null}

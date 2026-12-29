@@ -6,10 +6,15 @@
 }
 
 .automatic-choice-grid > * { min-inline-size: 0; }
-/* A choice in an English question reads left to right like its question: its
-   label comes before its text and both start at the left edge of the tile.
-   Arabic questions keep the Arabic tile layout; the grid's direction comes
-   from its own stem (see AutomaticChoiceGrid). */
+/* An English question lays its choices out in reading order: A at the left
+   edge, D at the right, exactly as the printed book prints them, in one row or
+   in a 2x2 block. Its choices also read left to right: label before text, both
+   starting at the left edge of the tile. Arabic questions keep the Arabic
+   layout. The direction comes from the question's own stem (see
+   AutomaticChoiceGrid), never from a single choice. */
+.automatic-choice-grid[data-choice-direction='ltr'] {
+  direction: ltr;
+}
 .automatic-choice-grid[data-choice-direction='ltr'] :has(> .question-rich-content) {
   direction: ltr;
   text-align: start;

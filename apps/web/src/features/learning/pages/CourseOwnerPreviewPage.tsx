@@ -79,7 +79,7 @@ function InteractiveQuestionPreview({ question, index }: { question: ReturnType<
         text={!embedded ? <QuestionRichContent as="div" value={question.text} mathDirection={presentation?.mathDirection} className="mb-2 text-sm font-bold text-slate-900" /> : null}
         figure={question.imageAssetId ? <QuestionAssetImage assetId={question.imageAssetId} alt={question.imageAlt || 'صورة السؤال'} onZoom={setZoom} /> : null}
       />
-      <AutomaticChoiceGrid className="gap-1.5" count={options.length} hasImages={hasImages}
+      <AutomaticChoiceGrid stemText={!embedded ? question.text : null} className="gap-1.5" count={options.length} hasImages={hasImages}
         separatesStemArtwork={hasImages && Boolean(question.imageAssetId)}
         changeKey={JSON.stringify([question.id, options, question.optionAssetIds, presentation])}>
         {options.map(option => {

@@ -106,7 +106,7 @@ export function VideoQuestionOverlay({
         />}
 
         {/* Options Grid */}
-        <AutomaticChoiceGrid className="gap-2.5" count={activeQuestion.options.length} hasImages={hasImages}
+        <AutomaticChoiceGrid stemText={!activeQuestion.optionsEmbeddedInImage ? activeQuestion.text : null} className="gap-2.5" count={activeQuestion.options.length} hasImages={hasImages}
           changeKey={JSON.stringify([activeQuestion.id, activeQuestion.options, activeQuestion.optionAssetIds, activeQuestion.learnerPresentation])}>
           {activeQuestion.options.map((option, idx) => {
             const isSelected = selectedOptionIndex === idx;

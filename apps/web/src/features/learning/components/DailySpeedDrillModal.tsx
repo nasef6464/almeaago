@@ -224,7 +224,7 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
             </div>
 
             {/* Options */}
-            <AutomaticChoiceGrid className="gap-2.5" count={currentQ.options.length}
+            <AutomaticChoiceGrid stemText={currentQ.question} className="gap-2.5" count={currentQ.options.length}
               changeKey={JSON.stringify([currentQ.id, currentQ.options])}>
               {currentQ.options.map((opt, idx) => (
                 <button
