@@ -38,3 +38,14 @@ export function choiceGridColumns({ count, available, preferred, gap }: ChoiceGr
     !(count === 4 && n === 3) && n * preferred + (n - 1) * gap <= available);
   return fitting ?? 1;
 }
+
+/**
+ * Reading order of the choice tiles follows the question's own text: an
+ * English question prints A at the left and D at the right, as the book does,
+ * while an Arabic question keeps the Arabic order. A choice's own text never
+ * decides this; the stem does, so a numeric or formula-only choice stays in
+ * the same order as its siblings.
+ */
+export function choiceGridDirection(stemDirection?: string | null): 'ltr' | 'rtl' {
+  return stemDirection === 'ltr' ? 'ltr' : 'rtl';
+}

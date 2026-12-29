@@ -1,6 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import './automaticChoiceGrid.css';
-import { choiceGridColumns, isWideChoiceContainer } from '../choiceGridLayout';
+import { choiceGridColumns, choiceGridDirection, isWideChoiceContainer } from '../choiceGridLayout';
 
 interface Props {
   children: ReactNode;
@@ -66,7 +66,7 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
       const stem = Array.from(directionHost.querySelectorAll<HTMLElement>('.question-rich-content[dir]'))
         .find(element => !grid.contains(element));
       if (stem) {
-        grid.dataset.choiceDirection = stem.getAttribute('dir') === 'ltr' ? 'ltr' : 'rtl';
+        grid.dataset.choiceDirection = choiceGridDirection(stem.getAttribute('dir'));
         break;
       }
       directionHost = directionHost.parentElement;
