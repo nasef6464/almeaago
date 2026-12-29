@@ -70,8 +70,9 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
     if (!path || !subject) throw new Error('No active path/subject in the seeded taxonomy');
     const headers={'X-CSRF-Token':(await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken};
     const suffix=Date.now().toString(36).toUpperCase();
+    // This disposable database is shared with later school journeys; use unique display names as well as codes.
     async function createSkill(label:string,kind:'main'|'sub',parentSkillId?:string) {
-      const response=await page.request.post('/api/v1/taxonomy/admin/skills',{headers,data:{subjectId:subject!.id,code:'QFP-'+label+'-'+suffix,name:'مهارة تجريبية '+kind,kind,...(parentSkillId?{parentSkillId}:{})}});
+      const response=await page.request.post('/api/v1/taxonomy/admin/skills',{headers,data:{subjectId:subject!.id,code:'QFP-'+label+'-'+suffix,name:'مهارة تجريبية '+kind+' '+label+' '+suffix,kind,...(parentSkillId?{parentSkillId}:{})}});
       expect(response.status()).toBe(201);
       return (await response.json()).skill as {id:string;code:string};
     }
