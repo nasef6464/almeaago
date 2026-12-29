@@ -12,6 +12,7 @@ import {
 import { ClassroomJoinQR } from '../components/ClassroomJoinQR';
 import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhiteboardCanvas';
 import { optionLabel } from '../../../shared/questionPresentation';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 
 
 export function ClassroomProjectorPage() {
@@ -247,7 +248,7 @@ export function ClassroomProjectorPage() {
                 </div>
 
                 <h2 className="mt-6 text-3xl font-black leading-snug text-slate-950 sm:text-5xl">
-                  {active.text || 'سؤال بصري'}
+                  <QuestionRichContent as="div" value={active.text || 'سؤال بصري'} mathDirection={active.learnerPresentation?.mathDirection} />
                 </h2>
 
                 <div className="mt-10 grid gap-5 sm:grid-cols-2">
@@ -274,7 +275,7 @@ export function ClassroomProjectorPage() {
                             >
                               {optionLabel(o.index, active.learnerPresentation ?? undefined)}
                             </span>
-                            <span>{o.text || `خيار ${o.index + 1}`}</span>
+                            <span className="min-w-0"><QuestionRichContent value={o.text || `خيار ${o.index + 1}`} mathDirection={active.learnerPresentation?.mathDirection} /></span>
                           </div>
 
 
@@ -287,7 +288,7 @@ export function ClassroomProjectorPage() {
                 {active.revealed && active.explanation && (
                   <div className="mt-10 rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-6 text-xl font-bold leading-relaxed text-emerald-900 shadow-sm">
                     <div className="font-black text-emerald-800 mb-2">طريقة الحل والتوضيح:</div>
-                    {active.explanation}
+                    <QuestionRichContent as="div" value={active.explanation} mathDirection={active.learnerPresentation?.mathDirection} />
                   </div>
                 )}
               </section>

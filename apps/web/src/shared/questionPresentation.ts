@@ -1,3 +1,5 @@
+import { splitMathSegments } from '../lib/questionMath.ts';
+
 export type QuestionMathDirection = 'ltr' | 'rtl';
 
 export interface LearnerQuestionPresentation {
@@ -52,6 +54,31 @@ export function pathPresentation(
 
 export function resolveMathDirection(presentation?: LearnerQuestionPresentation | null): QuestionMathDirection {
   return presentation?.mathDirection === 'rtl' ? 'rtl' : 'ltr';
+}
+
+const ARABIC_LETTER = /[\u0620-\u064A\u066E-\u06D3\u06D5\u06E5-\u06E6\u06EE-\u06EF\u06FA-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/u;
+const LATIN_LETTER = /\p{Script=Latin}/u;
+const HTML_TAG = /<[^>]*>/g;
+const HTML_ENTITY = /&(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#[xX][0-9a-fA-F]+);/g;
+
+/**
+ * Direction of the authored text itself, taken from its own script instead of
+ * the Arabic interface around it. English stems, choices, passages and
+ * explanations are laid out left-to-right so their punctuation, numbers and
+ * words keep the stored order; Arabic text keeps the page direction, and
+ * content with no letters at all (a bare number, symbol or formula) inherits
+ * it. Math segments are ignored so LaTeX commands never decide direction.
+ */
+export function resolveContentDirection(value?: string | null): QuestionMathDirection | undefined {
+  if (!value) return undefined;
+  const prose = splitMathSegments(value)
+    .filter(segment => segment.kind !== 'math')
+    .map(segment => segment.value)
+    .join(' ')
+    .replace(HTML_TAG, ' ')
+    .replace(HTML_ENTITY, ' ');
+  if (ARABIC_LETTER.test(prose)) return 'rtl';
+  return LATIN_LETTER.test(prose) ? 'ltr' : undefined;
 }
 
 /**
