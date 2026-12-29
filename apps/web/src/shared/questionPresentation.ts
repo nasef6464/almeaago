@@ -82,6 +82,36 @@ export function resolveContentDirection(value?: string | null): QuestionMathDire
 }
 
 /**
+ * The question's own language, as its author or path states it. Latin option
+ * labels mark an English question, Arabic labels an Arabic one; a stored math
+ * direction stands in when no label style is set. This is only a fallback for
+ * text that has no letters of its own, never an override of them.
+ */
+export function resolveDeclaredDirection(
+  presentation?: LearnerQuestionPresentation | null,
+): QuestionMathDirection | undefined {
+  if (presentation?.optionLabelStyle === 'latin') return 'ltr';
+  if (presentation?.optionLabelStyle === 'arabic') return 'rtl';
+  if (presentation?.mathDirection === 'ltr' || presentation?.mathDirection === 'rtl') {
+    return presentation.mathDirection;
+  }
+  return undefined;
+}
+
+/**
+ * Direction of one authored value: its own script decides, and a value with no
+ * letters at all (a bare number, symbol or formula) takes the question's own
+ * language instead of the Arabic page around it. Undefined means the page
+ * decides, as before.
+ */
+export function resolveQuestionDirection(
+  value?: string | null,
+  presentation?: LearnerQuestionPresentation | null,
+): QuestionMathDirection | undefined {
+  return resolveContentDirection(value) ?? resolveDeclaredDirection(presentation);
+}
+
+/**
  * Default labels follow the shuffled display order (A, B, C...). Authored
  * custom labels are stored against the persisted option index instead, so they
  * must keep following their original option identity after shuffling.

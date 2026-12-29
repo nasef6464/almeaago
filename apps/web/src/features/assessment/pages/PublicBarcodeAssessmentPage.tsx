@@ -34,9 +34,9 @@ function PublicQuestion({title,question,number,selected,onSelect}:{title:string;
   const choicesShowText=!imageEmbeddedOptions && showOptionText(question.learnerPresentation,false);
   const hasChoiceImages=!imageEmbeddedOptions && question.options.some(option=>Boolean(option.imageUrl||option.assetId));
   return <article className="rounded-3xl border bg-white p-5 shadow-sm">
-   <QuestionStemLayout text={showNumber || !imageEmbeddedOptions ? <h2 className="font-black leading-8">{showNumber ? `${question.learnerPresentation?.questionNumber || number}. ` : ''}{!imageEmbeddedOptions ? <QuestionRichContent value={question.text||'سؤال نصي'} mathDirection={question.learnerPresentation?.mathDirection}/> : ''}</h2> : null} figure={image ? <QuestionAssetImage assetId={imageURL||question.imageAssetId} alt={question.imageAlt||'صورة السؤال'} onZoom={setZoomImage}/> : null}/>
+   <QuestionStemLayout text={showNumber || !imageEmbeddedOptions ? <h2 className="font-black leading-8">{showNumber ? `${question.learnerPresentation?.questionNumber || number}. ` : ''}{!imageEmbeddedOptions ? <QuestionRichContent value={question.text||'سؤال نصي'} mathDirection={question.learnerPresentation?.mathDirection} presentation={question.learnerPresentation}/> : ''}</h2> : null} figure={image ? <QuestionAssetImage assetId={imageURL||question.imageAssetId} alt={question.imageAlt||'صورة السؤال'} onZoom={setZoomImage}/> : null}/>
    {!imageEmbeddedOptions && question.passage ? <QuestionRichContent as="div" className="mt-3 whitespace-pre-wrap" value={question.passage} mathDirection={question.learnerPresentation?.mathDirection}/> : null}
-   <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null} className="mt-4 gap-3 text-sm" count={question.options.length}
+   <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null} presentation={question.learnerPresentation} className="mt-4 gap-3 text-sm" count={question.options.length}
      changeKey={JSON.stringify([question.id,question.version,choicesShowText,question.options])}
      hasImages={hasChoiceImages} separatesStemArtwork={image && hasChoiceImages}>
     {question.options.map((option,index)=>{

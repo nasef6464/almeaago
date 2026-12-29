@@ -200,7 +200,7 @@ function ScopedReviewPractice() {
         <QuestionStemLayout
           text={!current.question.optionsEmbeddedInImage ? (
             <h1 className="text-base font-black text-gray-900 sm:text-xl">
-              <QuestionRichContent value={current.question.text || current.question.imageAlt || 'سؤال مراجعة'} mathDirection={presentation?.mathDirection} />
+              <QuestionRichContent value={current.question.text || current.question.imageAlt || 'سؤال مراجعة'} mathDirection={presentation?.mathDirection} presentation={presentation} />
             </h1>
           ) : null}
           figure={current.question.imageAssetId ? (
@@ -212,7 +212,7 @@ function ScopedReviewPractice() {
             <QuestionRichContent as="div" className="whitespace-pre-line" value={current.question.passage} mathDirection={presentation?.mathDirection} />
           </div>
         ) : null}
-        <AutomaticChoiceGrid stemText={!current.question.optionsEmbeddedInImage ? current.question.text || current.question.imageAlt : null} className="mt-3 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
+        <AutomaticChoiceGrid stemText={!current.question.optionsEmbeddedInImage ? current.question.text || current.question.imageAlt : null} presentation={presentation} className="mt-3 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
           changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
           {question.options.map((option) => {
             const chosen = selected === option.index;

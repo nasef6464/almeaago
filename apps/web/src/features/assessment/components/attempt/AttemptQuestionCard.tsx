@@ -104,7 +104,7 @@ export function AttemptQuestionCard({
       <QuestionStemLayout
         text={!imageEmbeddedOptions && question.text ? (
           <h2 className="text-base sm:text-lg font-black leading-relaxed">
-            <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} />
+            <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} presentation={presentation} />
           </h2>
         ) : !hasImage ? (
           <h2 className="text-base font-black">
@@ -151,7 +151,7 @@ export function AttemptQuestionCard({
         ) : null}
       />
 
-      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null}
+      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null} presentation={presentation}
         className={`attempt-choice-fit ${dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-6 gap-3'} ${hasChoiceImages ? 'attempt-choice-with-art' : ''}`}
         changeKey={JSON.stringify([question.id, question.version, showsText, question.options])}
         count={question.options.length}

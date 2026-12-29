@@ -19,7 +19,7 @@ export function ReviewLibraryChoices({ question, hasImages, showAnswer, onZoom }
   const showLabels = showOptionLabels(presentation, embedded);
   const showText = !embedded && showOptionText(presentation, false);
   return (
-    <AutomaticChoiceGrid stemText={!embedded ? question.text : null} className="mt-4 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={hasImages && Boolean(question.imageAssetId)}
+    <AutomaticChoiceGrid stemText={!embedded ? question.text : null} presentation={presentation} className="mt-4 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={hasImages && Boolean(question.imageAssetId)}
       changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
       {question.options.map((option) => {
         const label = optionLabel(option.index, presentation, embedded ? option.text : undefined, legacyLatin);

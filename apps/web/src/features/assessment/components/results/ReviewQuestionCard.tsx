@@ -127,11 +127,11 @@ export function ReviewQuestionCard({
       <QuestionStemLayout
         text={!imageEmbeddedOptions && question.text ? (
           <h3 className="whitespace-pre-wrap text-base font-black text-gray-900">
-            <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} />
+            <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} presentation={presentation} />
           </h3>
         ) : !resolvedImageUrl && !question.imageAssetId ? (
           <h3 className="text-base font-black text-gray-900">
-            <QuestionRichContent value={question.text || 'سؤال بصري'} mathDirection={presentation?.mathDirection} />
+            <QuestionRichContent value={question.text || 'سؤال بصري'} mathDirection={presentation?.mathDirection} presentation={presentation} />
           </h3>
         ) : null}
         figure={resolvedImageUrl || question.imageAssetId ? (
@@ -145,7 +145,7 @@ export function ReviewQuestionCard({
         ) : null}
       />
 
-      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null}
+      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null} presentation={presentation}
         className={dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-4 gap-3'}
         changeKey={JSON.stringify([question.questionId, question.questionVersion, choicesShowText, question.options])}
         count={question.options.length}
