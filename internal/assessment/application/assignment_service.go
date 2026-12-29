@@ -53,8 +53,12 @@ func (s *AssignmentService) Create(ctx context.Context, a identity.User, assessm
 	}
 	assessmentID = strings.TrimSpace(assessmentID)
 	w.SchoolID = strings.TrimSpace(w.SchoolID)
+	w.ExpectedClassID = strings.TrimSpace(w.ExpectedClassID)
 	w.SupervisorMessage = strings.TrimSpace(w.SupervisorMessage)
 	if !validUUID(assessmentID) || !validUUID(w.SchoolID) || len(w.SupervisorMessage) > 1000 || len(w.UserIDs) > 500 || len(w.ClassIDs) > 100 || len(w.UserIDs)+len(w.ClassIDs) == 0 {
+		return assessment.Assignment{}, ErrInvalidInput
+	}
+	if w.ExpectedClassID != "" && (!a.HasRole(identity.RoleTeacher) || !validUUID(w.ExpectedClassID) || len(w.ClassIDs) != 0 || len(w.UserIDs) == 0 || len(w.UserIDs) > 30) {
 		return assessment.Assignment{}, ErrInvalidInput
 	}
 	for i := range w.UserIDs {

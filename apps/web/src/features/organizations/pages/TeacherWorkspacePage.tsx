@@ -12,6 +12,7 @@ import { TeacherPreparedQuestionsManager } from '../components/TeacherPreparedQu
 import { SupervisorTestsManager } from '../components/SupervisorTestsManager';
 import { TeacherCertificatesTab } from '../components/teacher/TeacherCertificatesTab';
 import { TeacherLearningEvidenceTab } from '../components/teacher/TeacherLearningEvidenceTab';
+import { SchoolNominationPanel } from '../components/SchoolNominationPanel';
 import { TeacherOverviewTab } from '../components/teacher/TeacherOverviewTab';
 import { TeacherSkillsRadarTab } from '../components/teacher/TeacherSkillsRadarTab';
 import { TeacherSmartClassroomTab } from '../components/teacher/TeacherSmartClassroomTab';
@@ -220,6 +221,8 @@ export function TeacherWorkspacePage() {
               onOpenReports={(classId) => {setReportClassId(classId||'');handleTabChange('reports');}}
             />
           )}
+
+          {activeTab === 'overview' && selectedSchool && <SchoolNominationPanel key={selectedSchool.schoolId} schoolId={selectedSchool.schoolId} assignments={selectedSchool.assignments}/>}
 
           {/* TAB 2: SMART CLASSROOM */}
           {activeTab === 'smart-classroom' && tabAllowed(activeTab) && (

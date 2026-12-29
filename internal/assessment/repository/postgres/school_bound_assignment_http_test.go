@@ -3,11 +3,13 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	assessmentapp "github.com/nasef6464/almeaago/internal/assessment/application"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
@@ -321,5 +323,74 @@ func TestSchoolBoundAdditionalAssignmentHTTPPostgres(t *testing.T) {
 		activateAsTeacher(classAssignment.ID, 200)
 		status(supervisor, identity.RoleSupervisor, supIndividual.ID, assessment.AssignmentActive, 200)
 	})
+
+	// Support-group handoff carries the observed class, not a class-wide target.
+	// A move into another class that the same teacher teaches must invalidate
+	// the stale support-group selection rather than silently assigning there.
+	exec(`INSERT INTO teaching_assignments(school_id,teacher_id,class_id,subject_id,status) VALUES ($1,$2,$3,$4,'active')`, school, teacher, classB, subject)
+	supportPayload := map[string]any{"schoolId": school, "classIds": []string{}, "userIds": []string{studentA}, "expectedClassId": classA}
+	request(teacher, identity.RoleTeacher, http.MethodPost, "/"+draft.ID+"/assignments", supportPayload, 201)
+	// Simulate the canonical class mover while it holds the stable student row
+	// lock: a concurrent support handoff must wait and then see the new class.
+	moveTx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer moveTx.Rollback(ctx)
+	if _, err = moveTx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, studentA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = moveTx.Exec(ctx, `UPDATE class_memberships SET status='inactive' WHERE class_id=$1 AND user_id=$2`, classA, studentA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = moveTx.Exec(ctx, `INSERT INTO class_memberships(class_id,user_id,status) VALUES($1,$2,'active')`, classB, studentA); err != nil {
+		t.Fatal(err)
+	}
+	var countBefore, countAfter int
+	if err = db.QueryRow(ctx, `SELECT count(*) FROM assessment_assignments WHERE assessment_id=$1`, draft.ID).Scan(&countBefore); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := r.CreateAssignment(ctx, teacher, []identity.Role{identity.RoleTeacher}, draft.ID, assessment.AssignmentWrite{SchoolID: school, UserIDs: []string{studentA}, ExpectedClassID: classA})
+		result <- err
+	}()
+	deadline := time.After(3 * time.Second)
+	for {
+		var waiting bool
+		if err = db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND wait_event_type='Lock' AND query LIKE 'SELECT id FROM users WHERE id=ANY%')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case err := <-result:
+			t.Fatalf("assignment did not wait for class move: %v", err)
+		case <-deadline:
+			t.Fatal("assignment did not reach student lock")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if err = moveTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err = <-result:
+		if !errors.Is(err, assessment.ErrConflict) {
+			t.Fatalf("stale concurrent support assignment: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("assignment stuck after move commit")
+	}
+	request(teacher, identity.RoleTeacher, http.MethodPost, "/"+draft.ID+"/assignments", supportPayload, 409)
+	if err = db.QueryRow(ctx, `SELECT count(*) FROM assessment_assignments WHERE assessment_id=$1`, draft.ID).Scan(&countAfter); err != nil || countAfter != countBefore {
+		t.Fatalf("stale support attempt inserted rows: %d -> %d (%v)", countBefore, countAfter, err)
+	}
+	// A regular individual assignment still uses the current teacher scope.
+	assign(teacher, identity.RoleTeacher, draft.ID, school, nil, []string{studentA}, 201)
+	exec(`DELETE FROM class_memberships WHERE class_id=$1 AND user_id=$2`, classB, studentA)
+	exec(`UPDATE class_memberships SET status='active' WHERE class_id=$1 AND user_id=$2`, classA, studentA)
+	exec(`DELETE FROM teaching_assignments WHERE school_id=$1 AND teacher_id=$2 AND class_id=$3 AND subject_id=$4`, school, teacher, classB, subject)
 
 }

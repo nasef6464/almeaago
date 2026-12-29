@@ -93,6 +93,7 @@ export function useSupervisorAssignmentState(scope: SupervisorTestsScope, ui: Su
             schoolId,
             classIds: selectedClassIds,
             userIds: selectedStudentIds,
+            ...(assignGroup ? { expectedClassId: assignGroup.classId } : {}),
             supervisorMessage: message,
             opensAt: new Date().toISOString(),
             closesAt: parseEndOfDayISO(dueDate),

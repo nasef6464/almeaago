@@ -22,6 +22,9 @@ export function ReportPrintPreviewModal({
   results: ReportingResultPage | null;
   onClose: () => void;
 }) {
+  const { scope, assessment } = overview;
+  const hasMeasuredResults = assessment.sampledResultCount > 0;
+  const bounded = scope.isTruncated || assessment.resultsTruncated || assessment.attemptsTruncated;
   return (
     <div
       role="dialog"
@@ -66,18 +69,27 @@ export function ReportPrintPreviewModal({
             <div className="mt-1 text-lg font-black text-slate-900">{overview.scope.studentCount}</div>
           </div>
           <div className="rounded-2xl border border-slate-200 p-3">
-            <div className="text-[11px] font-bold text-slate-500">النتائج الموثقة</div>
+            <div className="text-[11px] font-bold text-slate-500">{scope.isTruncated ? 'النتائج الموثقة في عينة الطلاب' : 'النتائج الموثقة'}</div>
             <div className="mt-1 text-lg font-black text-slate-900">{overview.assessment.resultCount}</div>
           </div>
           <div className="rounded-2xl border border-slate-200 p-3">
             <div className="text-[11px] font-bold text-slate-500">متوسط الدرجة</div>
-            <div className="mt-1 text-lg font-black text-slate-900">{formatPercent(overview.assessment.averageScore)}</div>
+            <div className="mt-1 text-lg font-black text-slate-900">{hasMeasuredResults ? formatPercent(assessment.averageScore) : 'غير مقاس'}</div>
           </div>
           <div className="rounded-2xl border border-slate-200 p-3">
             <div className="text-[11px] font-bold text-slate-500">نسبة النجاح</div>
-            <div className="mt-1 text-lg font-black text-slate-900">{formatPercent(overview.assessment.passRate)}</div>
+            <div className="mt-1 text-lg font-black text-slate-900">{hasMeasuredResults ? formatPercent(assessment.passRate) : 'غير مقاس'}</div>
           </div>
         </div>
+
+        <section aria-label="حدود أدلة التقرير" className="space-y-1 rounded-xl border border-slate-200 p-3 text-xs leading-6 text-slate-700">
+          <h3 className="font-black">أدلة التقرير وحدودها</h3>
+          <p>{`الطلاب في النظرة العامة: ${scope.sampledStudentCount} من ${scope.studentCount}`}</p>
+          <p>{`النتائج المستخدمة في المتوسط ونسبة النجاح: ${assessment.sampledResultCount} من ${assessment.resultCount}`}</p>
+          <p>{`حد عينة المحاولات المعلن: ${assessment.sampledAttemptCount} من ${assessment.attemptCount}`}</p>
+          {bounded && <p className="font-bold text-amber-800">النظرة العامة محدودة بالعينة المعلنة، ولا تمثل بالضرورة كامل النطاق. قائمة النتائج مستقلة وتطبق صلاحيات النطاق والفترة.</p>}
+          {!hasMeasuredResults && <p>لا توجد نتائج مقاسة لحساب المتوسط أو نسبة النجاح في العينة الحالية.</p>}
+        </section>
 
         <div className="space-y-2">
           <h3 className="text-sm font-black text-slate-900">أبرز المهارات المحتاجة لدعم (3 أدلة على الأقل)</h3>
@@ -113,6 +125,7 @@ export function ReportPrintPreviewModal({
 
         <div className="space-y-2">
           <h3 className="text-sm font-black text-slate-900">سجل النتائج الأخيرة (بدون مفاتيح الإجابة)</h3>
+          {results && <p className="text-xs text-slate-600">{`الصفحة الحالية تعرض ${results.items.length} من ${results.total} نتيجة ضمن النطاق المصرح`}{results.hasMore ? '؛ توجد نتائج أخرى خارج الصفحة.' : '.'}</p>}
           {results?.items.length ? (
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
               <table className="w-full text-right text-xs">

@@ -93,3 +93,35 @@ test('admin operations center exposes evidence gaps instead of claiming release 
  await expect(page.getByText(/الإجمالي 1/)).toBeVisible();
  await page.screenshot({path:'test-results/operations-admin.png',fullPage:true});
 });
+
+test('report print discloses bounded evidence and does not invent a measured zero',async({page})=>{
+ await auth(page,admin);
+ let empty=false;
+ await page.route('**/api/v1/reports/overview**',route=>json(route,{
+  scope:{kind:'platform',studentCount:600,sampledStudentCount:500,isTruncated:true,limits:{students:500,results:2000,attempts:3000},canDetail:true,canExport:true},
+  assessment:empty?{resultCount:0,sampledResultCount:0,resultsTruncated:false,attemptCount:0,sampledAttemptCount:0,attemptsTruncated:false,averageScore:0,passed:0,failed:0,passRate:0}:{resultCount:2500,sampledResultCount:2000,resultsTruncated:true,attemptCount:4000,sampledAttemptCount:3000,attemptsTruncated:true,averageScore:76.5,passed:1200,failed:800,passRate:60},
+  weakestSkills:[],
+ }));
+ await page.route('**/api/v1/reports/results?**',route=>json(route,{items:empty?[]:Array.from({length:20},(_,i)=>({
+  attemptId:`attempt-${i}`,studentId:`student-${i}`,studentName:`طالب ${i}`,assessmentId:'assessment-1',assessmentVersion:1,
+  title:'اختبار',pathId:'path-1',subjectId:'subject-1',score:60,passed:true,correctAnswers:6,wrongAnswers:4,unanswered:0,timeSpentSeconds:420,finalizedAt:'2026-09-27T08:00:00Z',
+ })),page:1,limit:20,total:empty?0:2600,hasMore:!empty}));
+ await page.goto('/reports');
+ await page.getByTestId('report-print-preview-btn').click();
+ const preview=page.getByTestId('report-print-preview');
+ const evidence=preview.getByRole('region',{name:'حدود أدلة التقرير'});
+ await expect(evidence).toContainText('500 من 600');
+ await expect(evidence).toContainText('2000 من 2500');
+ await expect(evidence).toContainText('حد عينة المحاولات المعلن: 3000 من 4000');
+ await expect(preview.getByText('النتائج الموثقة في عينة الطلاب',{exact:true})).toBeVisible();
+ await expect(preview).toContainText('الصفحة الحالية تعرض 20 من 2600 نتيجة');
+ await expect(preview).toContainText('توجد نتائج أخرى خارج الصفحة');
+ await expect(preview).not.toContainText('غير مقاس');
+ empty=true;
+ await page.reload();
+ await page.getByTestId('report-print-preview-btn').click();
+ await expect(preview.getByText('غير مقاس',{exact:true})).toHaveCount(2);
+ await expect(evidence).toContainText('لا توجد نتائج مقاسة');
+ await expect(preview).toContainText('الصفحة الحالية تعرض 0 من 0 نتيجة');
+ await expect(preview.getByText('0%',{exact:true})).toHaveCount(0);
+});

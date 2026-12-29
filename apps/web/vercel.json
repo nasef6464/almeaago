@@ -4,6 +4,7 @@
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
   "git": {
     "deploymentEnabled": {
+      "integration/post-release-governance-20261229": false,
       "integration/learning-schools-final-20261229": false,
       "feat/g2-learning-reminder-policy": false,
       "feat/g4-owner-intelligence-first-slice": false,

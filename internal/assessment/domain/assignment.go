@@ -26,6 +26,7 @@ type Assignment struct {
 	UpdatedAt           time.Time        `json:"updatedAt"`
 }
 type AssignmentWrite struct {
+	ExpectedClassID     string     `json:"expectedClassId,omitempty"`
 	SchoolID            string     `json:"schoolId"`
 	OpensAt             *time.Time `json:"opensAt"`
 	ClosesAt            *time.Time `json:"closesAt"`

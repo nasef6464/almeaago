@@ -30,6 +30,11 @@ func New(service *rewardsapp.Service, auth Authenticator) http.Handler {
 	h := &Handler{service: service, auth: auth}
 	r := chi.NewRouter()
 	r.Get("/me", h.getMySummary)
+	r.Get("/teacher/nominations", h.nominations(false, false))
+	r.Post("/teacher/nominations", h.nominations(false, true))
+	r.Post("/teacher/nominations/{nominationId}/withdraw", h.nominations(false, true))
+	r.Get("/supervisor/nominations", h.nominations(true, false))
+	r.Post("/supervisor/nominations/{nominationId}/review", h.nominations(true, true))
 	r.Get("/achievements", h.listMyAchievements)
 	r.Get("/appeals", h.appeals(false, false))
 	r.Post("/appeals/{entryId}", h.appeals(false, true))
@@ -348,6 +353,8 @@ func (h *Handler) setKillSwitch(w http.ResponseWriter, r *http.Request) {
 
 func writeDomainError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, rewards.ErrNominationForbidden):
+		writeError(w, http.StatusForbidden, "forbidden", "School nomination not permitted.")
 	case errors.Is(err, rewards.ErrReviewForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", "Independent budget reviewer required.")
 	case errors.Is(err, rewards.ErrInvalidInput):

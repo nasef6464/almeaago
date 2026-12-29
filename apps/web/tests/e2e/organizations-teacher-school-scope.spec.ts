@@ -425,7 +425,7 @@ for(const assignmentOutcome of ['saved','uncertain'] as const) test(`teacher sup
  await group.getByLabel('طالب دعم ثان').uncheck();
  await page.getByRole('button',{name:/حفظ التكليف/}).click();
  await expect.poll(()=>payloads.length).toBe(1);
- expect(payloads[0]).toMatchObject({schoolId:'school-a',classIds:[],userIds:['s1']});
+ expect(payloads[0]).toMatchObject({schoolId:'school-a',classIds:[],userIds:['s1'],expectedClassId:'class-a'});
  await expect(page.getByText('مجموعة دعم مهارة الكسور · 2 طالبًا')).toHaveCount(0);
  if(assignmentOutcome==='uncertain'){
   await expect(page.getByText(/تعذر التأكد من حفظ التكليف/)).toBeVisible();

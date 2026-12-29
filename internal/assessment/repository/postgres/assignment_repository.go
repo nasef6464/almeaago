@@ -30,6 +30,14 @@ func (r *Repository) CreateAssignment(ctx context.Context, actor string, roles [
 	if e != nil {
 		return assessment.Assignment{}, e
 	}
+	if w.ExpectedClassID != "" {
+		if definition.BoundSchool == "" {
+			return assessment.Assignment{}, assessment.ErrConflict
+		}
+		if err := lockSupportAssignmentRoster(ctx, tx, w); err != nil {
+			return assessment.Assignment{}, err
+		}
+	}
 	ver := definition.Version
 	var id string
 	e = tx.QueryRow(ctx, `INSERT INTO assessment_assignments(assessment_id,assessment_version,school_id,opens_at,closes_at,max_attempts_override,supervisor_message,created_by) VALUES($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8::uuid) RETURNING id::text`, aid, ver, w.SchoolID, w.OpensAt, w.ClosesAt, w.MaxAttemptsOverride, w.SupervisorMessage, actor).Scan(&id)
