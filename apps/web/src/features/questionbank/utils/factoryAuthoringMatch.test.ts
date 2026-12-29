@@ -69,3 +69,16 @@ test('ORIG manifest allows ordinary content edits but rejects invented page/ordi
  const malformed=structuredClone(manifest);Object.assign((malformed[0].version.sourceMeta as Record<string,object>).learnerPresentation,{mathDirection:['rtl']});
  assert.throws(()=>matchAuthoringManifest(expected,malformed,'p','s','TAX-TEST'));
 });
+
+test('attached subskill request matches exact canonical main and sub links and rejects lost subskill', () => {
+ const scoped:FactoryTaxonomyScope={...scope,skills:[...scope.skills,{id:'sub',code:'SUB',name:'فرعية',description:'',kind:'sub',parentSkillId:'a'}]};
+ const subKit=buildQuestionFactoryKit({scope:scoped,taxonomySnapshot:'TAX-TEST'});
+ const request=buildFactoryAuthoringRequest(subKit,{count:1,skillCodes:['SUB'],requestId:'0123456789ABCDEF0123456789ABCDEF',language:'ar',mathDirection:'ltr',optionLabelStyle:'arabic'});
+ const pkg={schemaVersion:1,taxonomySnapshot:subKit.taxonomySnapshot,items:request.slots.map(slot=>({...slot,text:'سؤال',options:['1','2'],correctOptionIndex:0,explanation:'شرح',presentation:request.presentation}))};
+ const expected=parseAuthoringRequestMatch(request,scoped);
+ const adapted=adaptFactoryPackageToImportItems(pkg,scoped,subKit.presentationDefault);
+ assert.deepEqual(adapted.issues,[]);
+ assert.doesNotThrow(()=>matchAuthoringManifest(expected,adapted.items,'p','s','TAX-TEST'));
+ adapted.items[0].version.skillLinks=[{skillId:'a',relationType:'main'}];
+ assert.throws(()=>matchAuthoringManifest(expected,adapted.items,'p','s','TAX-TEST'));
+});

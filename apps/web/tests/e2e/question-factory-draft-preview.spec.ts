@@ -3,9 +3,9 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 const admin={id:'admin-1',email:'admin@example.com',name:'مدير المنصة',status:'active',avatarUrl:'',emailVerified:true,role:'admin',roles:['admin']};
 function json(route:Route,body:unknown,status=200){return route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});}
 const taxonomy={
-  paths:[{id:'path-1',code:'QDR',name:'القدرات',description:'',sortOrder:1},{id:'path-2',code:'TAH',name:'التحصيلي',description:'',sortOrder:2}],
-  subjects:[{id:'subject-1',pathId:'path-1',code:'QNT',name:'الكمي',sortOrder:1},{id:'subject-chem',pathId:'path-2',code:'CHEM',name:'الكيمياء',sortOrder:1},{id:'subject-phy',pathId:'path-2',code:'PHY',name:'الفيزياء',sortOrder:2}],
-  skills:[{id:'skill-main',subjectId:'subject-1',code:'NUM',name:'الأعداد',description:'',kind:'main',sortOrder:1}],
+  paths:[{id:'path-nafes',code:'NAFES',name:'نافس',description:'',sortOrder:3},{id:'path-1',code:'QDR',name:'القدرات',description:'',sortOrder:1},{id:'path-2',code:'TAH',name:'التحصيلي',description:'',sortOrder:2}],
+  subjects:[{id:'subject-nafes',pathId:'path-nafes',code:'MATH3M',name:'رياضيات ثالث متوسط',sortOrder:1},{id:'subject-1',pathId:'path-1',code:'QNT',name:'الكمي',sortOrder:1},{id:'subject-chem',pathId:'path-2',code:'CHEM',name:'الكيمياء',sortOrder:1},{id:'subject-phy',pathId:'path-2',code:'PHY',name:'الفيزياء',sortOrder:2}],
+  skills:[{id:'skill-nafes',subjectId:'subject-nafes',code:'NAF-NUM',name:'الأعداد',description:'',kind:'main',sortOrder:1},{id:'skill-main',subjectId:'subject-1',code:'NUM',name:'الأعداد',description:'',kind:'main',sortOrder:1}],
 };
 const summary={id:'question-1',questionCode:'Q-001',currentVersion:1,workflowStatus:'draft',ownerType:'platform',ownerId:'',pathId:'path-1',subjectId:'subject-1',assignedTeacherId:'',type:'mcq',difficulty:'medium',examType:'',source:'manual',year:null,hasImage:false,hasVideo:false,hasExplanation:false,mainSkillId:'skill-main',skillIds:['skill-main'],updatedAt:'2026-09-27T10:00:00Z'};
 async function mockBase(page:Page){
@@ -254,5 +254,53 @@ for (const [width,height] of [[390,844],[820,1180],[1440,900]]) {
     await dialog.getByRole('button',{name:'إدراج المعادلة',exact:true}).click();
     await expect(stem).toHaveValue('<b>$a&lt;b$</b>');
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+  });
+}
+
+for (const [width,height] of [[390,844],[820,1180],[1440,900]]) {
+  test(`NAFES author and learner share LTR comparisons and repeating decimals at ${width}px`, async ({browser,page,baseURL},testInfo) => {
+    await page.setViewportSize({width,height});
+    await openDraft(page);
+    await page.getByLabel('مسار السؤال الجديد').selectOption('path-nafes');
+    await page.getByLabel('مادة السؤال الجديد').selectOption('subject-nafes');
+    await page.getByLabel('المهارة الرئيسية للسؤال').selectOption('skill-nafes');
+    await expect(page.getByLabel('اتجاه الرياضيات الافتراضي')).toHaveValue('rtl');
+    await page.getByLabel('اتجاه الرياضيات الافتراضي').selectOption('ltr');
+    await expect(page.getByLabel('حروف الاختيارات الافتراضية')).toHaveValue('arabic');
+    const text = 'إذا كان س < −٦ أو ٦ > س > −٤';
+    const option = '٠,٠٥̅';
+    await page.getByLabel('نص السؤال الجديد').fill(text);
+    await page.getByLabel('نص الخيار 1').fill(option);
+    await expect(page.getByLabel('نص السؤال الجديد')).toHaveValue(text);
+    await expect(page.getByLabel('نص الخيار 1')).toHaveValue(option);
+    const preview = page.getByTestId('question-draft-preview');
+    const authorStem = preview.locator('article .question-rich-content').first();
+    const authorOption = preview.locator('li .question-rich-content').first();
+    await expect(authorStem.locator('.question-ltr-notation')).toHaveText(['س < −٦','٦ > س > −٤']);
+    await expect(authorOption.locator('.question-repeating-digits')).toHaveText('٥');
+    await expect(preview.locator('[data-correct-option="true"]')).toHaveCount(0);
+    await preview.screenshot({path:testInfo.outputPath('nafes-preview.png')});
+
+    const learner = await browser.newPage({baseURL,viewport:{width,height}});
+    try {
+      await learner.route('**/api/v1/auth/me', route => json(route,{user:{...admin,id:'student-nafes',email:'student@example.invalid',name:'طالب',role:'student',roles:['student']}}));
+      await learner.route('**/api/v1/auth/csrf', route => json(route,{csrfToken:'csrf-nafes'}));
+      await learner.route('**/api/v1/assessments/nafes-math/attempts', route => json(route,{attempt:{
+        id:'attempt-nafes',assessmentId:'nafes-math',assessmentVersion:1,attemptNumber:1,status:'in_progress',
+        title:'نافس',startedAt:new Date().toISOString(),expiresAt:null,showProgressBar:true,allowQuestionReview:true,answers:[],
+        questions:[{id:'q-nafes',version:1,sectionId:'',sortOrder:0,points:1,type:'mcq',text,pathCode:'NAFES',
+          imageAssetId:'',imageAlt:'',optionsEmbeddedInImage:false,learnerPresentation:{mathDirection:'ltr',optionLabelStyle:'arabic'},
+          options:[{index:0,text:option,assetId:''},{index:1,text:'خيار آخر',assetId:''}]}],
+      }}));
+      await learner.goto('/assessments/nafes-math/start',{waitUntil:'domcontentloaded'});
+      const learnerStem=learner.locator('main h2 .question-rich-content');
+      const learnerOption=learner.locator('main .attempt-choice-text').first();
+      await expect(learnerStem.locator('.question-ltr-notation')).toHaveText(['س < −٦','٦ > س > −٤']);
+      await expect(learnerOption.locator('.question-repeating-digits')).toHaveText('٥');
+      expect(await learnerStem.innerHTML()).toBe(await authorStem.innerHTML());
+      expect(await learnerOption.innerHTML()).toBe(await authorOption.innerHTML());
+      expect(await learner.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await learner.screenshot({path:testInfo.outputPath('nafes-learner.png')});
+    } finally { await learner.close(); }
   });
 }

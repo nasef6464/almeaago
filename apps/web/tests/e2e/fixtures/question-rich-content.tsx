@@ -38,6 +38,11 @@ const params = new URLSearchParams(window.location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
 const only = params.get('only');
 const plainNotationCases = [
+  { id: 'nafes-compare', direction: 'ltr', value: 'إذا كان س < −٦ فإن الحل هو' },
+  { id: 'nafes-chain', direction: 'ltr', value: '٦ > س > −٤' },
+  { id: 'nafes-inequality', direction: 'ltr', value: 'س ≤ −٦' },
+  { id: 'nafes-negative', direction: 'ltr', value: 'الإجابة −٤' },
+  { id: 'nafes-decimal', direction: 'ltr', value: 'العدد ٠,٠٥̅' },
   { id: 'arabic-fraction', direction: 'rtl', value: 'أوجد قيمة ٥/٣ في المثال.' },
   { id: 'arabic-radical', direction: 'rtl', value: 'أوجد قيمة √س في المثال.' },
   { id: 'mixed-digit-fraction', direction: 'rtl', value: 'أوجد قيمة ٥2/3 في المثال.' },

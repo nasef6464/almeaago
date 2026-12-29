@@ -1,3 +1,4 @@
+import { normalizeQuestionDifficulty, questionDifficultyLabel } from '../../../../shared/questionDifficulty';
 import React, { useState, useMemo } from 'react';
 import {
   PlusCircle,
@@ -43,7 +44,7 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
   const filteredQuestions = useMemo(() => {
     return availableQuestions.filter((q) => {
       if (search && !q.text?.toLowerCase().includes(search.toLowerCase())) return false;
-      if (filterDifficulty !== 'all' && q.difficulty !== filterDifficulty) return false;
+      if (filterDifficulty !== 'all' && normalizeQuestionDifficulty(q.difficulty) !== filterDifficulty) return false;
       if (filterType !== 'all' && q.questionType !== filterType) return false;
       return true;
     });
@@ -212,7 +213,7 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
                     </span>
                     <span>{q.questionType === 'mcq' ? 'اختيار من متعدد' : 'صح/خطأ'}</span>
                     <span>·</span>
-                    <span>صعوبة: {q.difficulty || 'متوسط'}</span>
+                    <span>صعوبة: {questionDifficultyLabel(q.difficulty)}</span>
                   </div>
                 </button>
               );

@@ -23,22 +23,19 @@
   },
   "canonicalSnapshot20261229": {
     "dateRiyadh": "2026-12-29",
-    "targetBaselineSha": "dd10f0250afd4c484ecdb13da649ea9ddbd80997",
+    "targetBaselineSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
-    "historicalBlocksNote": "Carried-forward scoped records and previous snapshot preserved in Git at dd10f025; current canonical snapshot records release #704 and verified next gaps, without reclassifying earlier checks as freshly run.",
+    "historicalBlocksNote": "Previous scopes and evidence preserved in Git at dd10f025 and e63bf408; release #705 verified, subsequent preventive candidate local only. Later main #706 preserves English content display; #707 draft first CI 5/6, one obsolete student-report fixture locally corrected. NAFES follow-up is locally verified, combined-head CI and approval pending.",
     "inFlightOpenPrs": [
-      694,
-      695,
-      696,
-      697,
       618,
       504,
       500,
       499,
       496,
       495,
-      494
+      494,
+      707
     ],
     "items": [
       {
@@ -224,7 +221,7 @@
         "owner": "release",
         "status": "PARTIAL",
         "evidenceType": "RELEASE_SMOKE",
-        "scope": "Production #704: exact dd10f025 on Render/Vercel, health and public smoke 200. Additive schema 108–112 verified before deploy.",
+        "scope": "Production #705 exact e63 on Render/Vercel, main 5/5 and health/public 200; additive 113 verified with zero rows, 6 valid FKs and 3 named indexes.",
         "next": "Do not equate smoke with all-role production acceptance; no production load or user record mutation. Historical migration ledger gap is documented, do not replay."
       },
       {
@@ -696,37 +693,40 @@
       },
       {
         "id": "ENGINEERING-MAP-20261229",
-        "status": "LOCAL_VERIFIED",
+        "status": "MERGED",
         "owner": "platform",
         "priority": "P1",
-        "scope": "Current source map 101 explicit routes, 499 operations, 108 migration pairs and 28 skills; no static guard violations; map-only dependency hints.",
+        "scope": "Current released map 101 routes, 504 operations, 109 migration pairs and 28 skills; 3571 owned files and static guard passes, not runtime certification.",
         "next": "Maintain canonical map/checkpoint after each verified delivery.",
         "ownedFiles": [
           "docs/architecture/PROJECT_MAP.md"
-        ]
+        ],
+        "releaseSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178"
       },
       {
         "id": "DEPENDENCY-FOLLOWUP-20261229",
-        "status": "LOCAL_VERIFIED",
+        "status": "MERGED",
         "owner": "platform",
         "priority": "P1",
         "scope": "Four compatible updates tested in isolation: pgx 5.14/puddle 2.2.4, router 7.18.8, Vite 8.4.6 and plugin React 6.4.0; 81 Go packages, 393 frontend units, build/typecheck/real local PG paths pass. Separate major and Actions upgrades remain open.",
-        "next": "Independent source review passed; combined exact CI and deployment compatibility still required. No release yet.",
+        "next": "Released #705; four standalone requests #694–697 closed as superseded. Remaining seven dependency requests evaluated independently, not blind upgrades.",
         "ownedFiles": [
           "go.mod",
           "apps/web/package.json"
-        ]
+        ],
+        "releaseSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178"
       },
       {
         "id": "G3-SUPPORT-ATOMIC-CLASS",
-        "status": "LOCAL_VERIFIED",
+        "status": "MERGED",
         "owner": "assessment",
         "priority": "P0",
         "scope": "Optional teacher-only expectedClassId precondition serializes class transfer by ordered user row and scoped class membership locks, inserts no assignment on stale 409. Actual PG race + HTTP test, two mocked browser regressions, TypeScript/build/393 units pass independently.",
-        "next": "Exact real support-group browser acceptance blocked locally by ENOSPC; existing isolated Database CI must run complete marker. No schema.",
+        "next": "Released #705; exact PostgreSQL and actual teacher evidence support-group browser marker passed in CI. No schema.",
         "ownedFiles": [
           "docs/learning-intelligence/LEARNING_SCHOOL_EXPERIENCE_2026-12-29_AR.md"
-        ]
+        ],
+        "releaseSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178"
       },
       {
         "id": "G6-G7-CALIBRATION-ACCEPTANCE",
@@ -753,14 +753,15 @@
       },
       {
         "id": "RW3-NOMINATION",
-        "status": "LOCAL_VERIFIED",
+        "status": "MERGED",
         "owner": "rewards",
         "priority": "P1",
         "scope": "Local 113 nomination review-only migration, bounded history, teacher/supervisor scoped authority, review/idempotency/withdraw/audit/concurrent revoke. Actual role browser journey passed 26.7s; zero grant/ledger/financial mutation.",
-        "next": "Combined CI and owner authorization for additive 113 prior to release; no grant activation, financial entitlement, reviewer provisioning or dispatch.",
+        "next": "Released #705 additive 113; review-only, no grant activation, financial entitlement, reviewer provisioning or dispatch.",
         "ownedFiles": [
           "docs/blueprint/22_REWARDS_EXCELLENCE_REFERRALS_AR.md"
-        ]
+        ],
+        "releaseSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178"
       },
       {
         "id": "RW4-RW7-REWARDS-DOWNSTREAM",
@@ -783,6 +784,99 @@
         "ownedFiles": [
           "cmd/seed/main.go"
         ]
+      },
+      {
+        "id": "T1-REPORT-AGGREGATE-SCOPE",
+        "owner": "reporting",
+        "priority": "P1",
+        "status": "LOCAL_VERIFIED",
+        "scope": "Avoid forbidden detail requests, retain authorized summary, honest print during scope changes. Actual isolated HTTP and Chromium pass.",
+        "ownedFiles": [
+          "apps/web/src/features/reporting/hooks/useScopedReportRead.ts"
+        ],
+        "next": "No native XLSX or full T1 certification. Full exact CI still required.",
+        "baseSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178"
+      },
+      {
+        "id": "OPS-ERROR-TRIAGE",
+        "owner": "operations",
+        "priority": "P1",
+        "status": "LOCAL_VERIFIED",
+        "scope": "Bounded 512-request group counts, route templates, 4xx/429/5xx, admin only; honest unavailable even on audit failure; actual isolated auth/UI pass.",
+        "ownedFiles": [
+          "internal/platform/observability/metrics.go"
+        ],
+        "next": "Process-only, no durable incident history or paid telemetry; policy and budget before persistence/alerts. Exact CI required.",
+        "baseSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178"
+      },
+      {
+        "id": "GOV-RESUME-TRACE",
+        "owner": "engineering",
+        "priority": "P1",
+        "status": "LOCAL_VERIFIED",
+        "scope": "Fail closed on unproven continuation base; scoped hook and file cap; SPEC/task/test trace and existing A–H crosswalk.",
+        "ownedFiles": [
+          "scripts/engineering/agent-toolchain.mjs"
+        ],
+        "next": "Local static and independent review, exact CI required; no automatic third-party skills.",
+        "baseSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178"
+      },
+      {
+        "id": "PERF-EXAM-PHASE-METRICS",
+        "owner": "engineering",
+        "priority": "P2",
+        "status": "LOCAL_VERIFIED",
+        "scope": "Five existing k6 phases and decoded UTF-8 body bytes; two VM tests preserve isolated bounds.",
+        "ownedFiles": [
+          "scripts/loadtest/exam-flow.k6.js"
+        ],
+        "next": "Run actual isolated workload/measure latency and DB queries before scale changes; no production stress or SLA claim.",
+        "baseSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178"
+      },
+      {
+        "id": "EDTECH-BENCHMARK-DELTA",
+        "owner": "engineering",
+        "priority": "P2",
+        "status": "LOCAL_VERIFIED",
+        "scope": "Official Classera/Noon and complementary references integrated into existing blueprint 30; 40 sub-pillars and 28 skills retained.",
+        "ownedFiles": [
+          "docs/blueprint/30_COMPETITIVE_BENCHMARK_AND_PLACEMENT_AR.md"
+        ],
+        "next": "Benchmark informs Plan03; no proof of parity, no new roadmap/paid integration. Verify each feature and prioritize proven gaps.",
+        "baseSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178"
+      },
+      {
+        "id": "QF-NAFES-IMPORT-20261229",
+        "priority": "P0",
+        "owner": "questionbank",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL",
+        "baseSha": "6b0ea23e1c9acd2c4dfe6067156bfccffa7376cf",
+        "scope": "Canonical active main+sub, no parent-only branch, bulk preserves scope, stale snapshot guidance, narrow LTR inequalities, negative values and repeating decimal overline; existing written private figure first version without duplicate. Synthetic actual admin import, review and learner exam; no data change or new schema.",
+        "ownedFiles": [
+          "apps/web/src/features/questionbank/utils/factoryContract.ts",
+          "apps/web/src/lib/questionHtml.ts",
+          "apps/web/src/features/questionbank/hooks/useFactoryImportTaxonomy.ts",
+          "apps/web/tests/e2e/question-rich-package-live.spec.ts",
+          "apps/web/tests/e2e/question-legacy-figure-conversion-live.spec.ts"
+        ],
+        "next": "Combined head must pass exact CI; no publication without owner approval. Retain existing 16 live items pending; no claim of live retest."
+      },
+      {
+        "id": "QF-ARABIC-MATH-AND-AUTHORING-20261229",
+        "priority": "P0",
+        "owner": "questionbank",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL",
+        "baseSha": "5a6be30501bbaa7f699f77b942b613e1d6d5f02f",
+        "scope": "New Arabic NAFES math RTL default; explicit existing LTR preserved. Bounded RTL grammar shared lint/composer, unsupported makes source visible and warns. Greek/geometry/basic sets, signed comparisons, repeating decimal, arrow, mixed fractions and exponents. Bidi fields, bounded per-item lint, difficulty canonical write/legacy display, wide image and count/overlay. No mass mutation.",
+        "ownedFiles": [
+          "docs/engineering/RTL_MATH_GRAMMAR_AR.md",
+          "apps/web/src/lib/rtlMath/arabicRtlMath.ts",
+          "apps/web/src/lib/questionMathAuthoring.ts",
+          "apps/web/tests/e2e/question-rich-package-live.spec.ts"
+        ],
+        "next": "Exact expanded candidate local acceptance and hosted CI; no publication until approval. Advanced Arabic RTL matrix/cases/integrals not certified; evaluate standards-based MathML across browsers separately. Authors individually correct prior workaround content."
       }
     ]
   },

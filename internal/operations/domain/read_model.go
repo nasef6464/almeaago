@@ -104,7 +104,8 @@ type ObservabilitySnapshot struct {
 	HTTP             observability.HTTPSnapshot    `json:"http"`
 	Runtime          observability.RuntimeSnapshot `json:"runtime"`
 	Dependencies     DependencyHealth              `json:"dependencies"`
-	Counts           OperationalCounts             `json:"counts"`
+	Counts           *OperationalCounts            `json:"counts,omitempty"`
+	CountsAvailable  bool                          `json:"countsAvailable"`
 	SentryConfigured bool                          `json:"sentryConfigured"`
 	OTelConfigured   bool                          `json:"otelConfigured"`
 }

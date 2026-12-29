@@ -31,13 +31,27 @@ export function applyBulkDifficultyToJson(
   return JSON.stringify(next, null, 2);
 }
 
-export function applyBulkMainSkillToJson(text: string, mainSkillId: string): string | null {
+type ImportSkill = { id: string; kind: string; parentSkillId?: string; status?: string };
+export function applyBulkMainSkillToJson(text: string, mainSkillId: string, skills: ImportSkill[]): string | null {
+  const active = skills.filter(skill => skill.status === undefined || skill.status === 'active');
+  const byId = new Map(active.map(skill => [skill.id, skill]));
+  if (byId.get(mainSkillId)?.kind !== 'main' || byId.get(mainSkillId)?.parentSkillId) throw new Error('اختر مهارة رئيسية صالحة من المادة الحالية.');
   const parsed: unknown = JSON.parse(text);
   if (!Array.isArray(parsed) || parsed.length === 0) return null;
   const next = (parsed as EditableImportItem[]).map((cur) => {
     const otherLinks = (
       Array.isArray(cur.version?.skillLinks) ? cur.version!.skillLinks : []
     ).filter((l) => l?.relationType !== 'main');
+    const subLinks = otherLinks.filter(link => link?.relationType === 'sub');
+    if (!subLinks.length && active.some(skill => skill.kind === 'sub' && skill.parentSkillId === mainSkillId)) {
+      throw new Error('لم تُعدّل الدفعة: المهارة الرئيسية تتطلب مهارة فرعية. راجع تصنيف كل سؤال أولًا.');
+    }
+    if (subLinks.some(link => !link.skillId || byId.get(link.skillId)?.kind !== 'sub' || byId.get(link.skillId)?.parentSkillId !== mainSkillId)) {
+      throw new Error('لم تُعدّل الدفعة: توجد مهارات فرعية لا تنتمي للمهارة المختارة. راجع تصنيف كل سؤال أولًا.');
+    }
+    if (otherLinks.some(link => !link.skillId || !byId.has(link.skillId) || link.skillId === mainSkillId)) {
+      throw new Error('لم تُعدّل الدفعة: توجد روابط غير متوافقة مع المهارة الرئيسية المختارة.');
+    }
     return {
       ...cur,
       version: {

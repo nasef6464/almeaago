@@ -48,3 +48,18 @@ test('embedded validator source matches the reference contract and runs', async 
   assert.ok(mod.validatePackage(bad,snapshot).some((issue)=>issue.code==='unknown_skill'));
   assert.equal(mod.splitBatches(new Array(1000).fill(1)).length,10);
 });
+
+test('offline validator derives selectable skill codes and rejects parent-only packages', async()=>{
+  const mod=await import('data:text/javascript;base64,'+Buffer.from(FACTORY_PACKAGE_VALIDATOR_SOURCE,'utf8').toString('base64')) as {
+    selectableSkillCodes:(skills:unknown[])=>Set<string>;
+    validatePackage:(pkg:unknown,snapshot:{id:string;skillCodes:Set<string>})=>Array<{code:string}>;
+  };
+  const skills=[{id:'main',code:'ALG',kind:'main'},{id:'sub',code:'ALG-LIN',kind:'sub',parentSkillId:'main'},{id:'leaf',code:'NUM',kind:'main'},{id:'orphan',code:'BAD',kind:'sub',parentSkillId:'missing'}];
+  const selected=mod.selectableSkillCodes(skills);
+  assert.deepEqual([...selected],['ALG-LIN','NUM']);
+  const pkg=JSON.parse(readFileSync(new URL('./factoryPackage.example.json',import.meta.url),'utf8'));
+  pkg.items[0].skillCode='ALG';
+  assert.ok(mod.validatePackage(pkg,{id:pkg.taxonomySnapshot,skillCodes:selected}).some(issue=>issue.code==='unknown_skill'));
+  pkg.items[0].skillCode='ALG-LIN';
+  assert.deepEqual(mod.validatePackage(pkg,{id:pkg.taxonomySnapshot,skillCodes:selected}),[]);
+});

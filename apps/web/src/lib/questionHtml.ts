@@ -47,6 +47,8 @@ function appendMath(parent: Node, value: string, display: boolean, raw: string):
       displayMode: display,
       throwOnError: true,
       trust: false,
+      maxExpand: 100,
+      maxSize: 10,
       output: 'htmlAndMathml',
     });
     parent.appendChild(wrapper);
@@ -92,6 +94,25 @@ export function normalizeQuestionHtml(value?: string | null, mathDirection: Ques
       if (segment.kind === 'math') {
         if (mathDirection === 'rtl') appendRtlMath(replacement, segment.value, segment.display, segment.raw);
         else appendMath(replacement, segment.value, segment.display, segment.raw);
+      } else if (segment.kind === 'ltr-notation' || segment.kind === 'repeating-decimal') {
+        const isolate = document.createElement('bdi');
+        isolate.dir = 'ltr';
+        isolate.className = 'question-ltr-notation';
+        if (segment.kind === 'repeating-decimal') {
+          // Draw the authored combining-overline explicitly; the Arabic font
+          // may otherwise fall back to a missing/free-standing combining glyph.
+          for (const part of segment.value.split(/((?:[0-9٠-٩۰-۹]\u0305)+)/u)) {
+            if (!part) continue;
+            if (part.includes('\u0305')) {
+              const repeated = document.createElement('span');
+              repeated.className = 'question-repeating-digits';
+              repeated.textContent = part.replaceAll('\u0305', '');
+              repeated.setAttribute('aria-label', part);
+              isolate.appendChild(repeated);
+            } else isolate.appendChild(document.createTextNode(part));
+          }
+        } else isolate.textContent = segment.value;
+        replacement.appendChild(isolate);
       } else if (segment.kind === 'ltr-sequence') {
         const isolate = document.createElement('bdi');
         isolate.dir = 'ltr';

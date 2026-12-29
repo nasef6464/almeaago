@@ -6,7 +6,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import type { QuestionFilters, QuestionSummary, QuestionWorkflowStatus } from '../api/questionbank-client';
-import { questionStatusLabel as statusLabel } from '../questionLabels';
+import { questionStatusLabel as statusLabel,normalizeQuestionDifficulty,questionDifficultyLabel } from '../questionLabels';
 import { resolveQuestionMedia } from '../utils/questionMedia';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import { optionLabel, pathPresentation, showOptionText } from '../../../shared/questionPresentation';
@@ -268,23 +268,23 @@ export function QuestionBankTable({
                     <td className="px-6 py-4 align-top whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${
-                          row.difficulty === 'Easy'
+                          normalizeQuestionDifficulty(row.difficulty) === 'easy'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
-                            : row.difficulty === 'Medium'
+                            : normalizeQuestionDifficulty(row.difficulty) === 'medium'
                               ? 'bg-amber-50 text-amber-700 border-amber-200/70'
-                              : 'bg-red-50 text-red-700 border-red-200/70'
+                              : normalizeQuestionDifficulty(row.difficulty) === 'hard' ? 'bg-red-50 text-red-700 border-red-200/70' : 'bg-slate-50 text-slate-500 border-slate-200/70'
                         }`}
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            row.difficulty === 'Easy'
+                            normalizeQuestionDifficulty(row.difficulty) === 'easy'
                               ? 'bg-emerald-500'
-                              : row.difficulty === 'Medium'
+                              : normalizeQuestionDifficulty(row.difficulty) === 'medium'
                                 ? 'bg-amber-500'
-                                : 'bg-red-500'
+                                : normalizeQuestionDifficulty(row.difficulty) === 'hard' ? 'bg-red-500' : 'bg-slate-400'
                           }`}
                         />
-                        {row.difficulty === 'Easy' ? 'سهل' : row.difficulty === 'Hard' ? 'صعب' : 'متوسط'}
+                        {questionDifficultyLabel(row.difficulty)}
                       </span>
                     </td>
 

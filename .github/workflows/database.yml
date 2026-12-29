@@ -329,6 +329,9 @@ jobs:
           npx playwright test tests/e2e/question-rich-authoring-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-authoring.log
           grep -q '4 passed' /tmp/factory-rich-authoring.log
           npx playwright test tests/e2e/question-rich-package-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_SUBSKILL_IMPORT' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_NAFES_MATH_IMPORT_PREVIEW_LEARNER' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_NAFES_CANONICAL_RTL_IMPORT_LEARNER' /tmp/factory-rich-package.log
           grep -q '1 passed' /tmp/factory-rich-package.log
           npx playwright test tests/e2e/question-comparison-roundtrip-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-comparison-browser.log
           grep -q 'ACTUAL_COMPARISON_ROUNDTRIP' /tmp/factory-comparison-browser.log
@@ -362,6 +365,7 @@ jobs:
           npx playwright test tests/e2e/question-legacy-figure-conversion-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-conversion-browser.log
           grep -q 'ACTUAL_LEGACY_FIGURE_CONVERSION_RETAIN_AND_REPLACE' /tmp/factory-conversion-browser.log
           grep -q 'ACTUAL_LEGACY_FIGURE_BULK_WRITTEN_CONVERSION' /tmp/factory-conversion-browser.log
+          grep -q 'ACTUAL_NEW_WRITTEN_FIGURE_REVISION_ONE_PENDING' /tmp/factory-conversion-browser.log
           grep -q '1 passed' /tmp/factory-conversion-browser.log
           # Reuse the same isolated administrator stack; never touch hosted school data.
           SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-import-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-import-browser.log

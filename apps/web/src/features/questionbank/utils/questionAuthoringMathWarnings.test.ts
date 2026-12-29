@@ -14,3 +14,30 @@ test('math warning is localized to canonical question field, preserves Unicode a
   assert.equal(input[0].options[1].text,'$\\sqrt{$');
   assert.match(authoringMathWarningLabel(inspectAuthoringMath(input)[0]),/الخيار 2/);
 });
+
+test('large valid batches are fully checked and a late syntax error identifies its question', async () => {
+  const {inspectImportAuthoringMath}=await import('./questionAuthoringMathWarnings.ts');
+  const versions=Array.from({length:100},()=>({text:'$x$ $y$ $z$',options:[{text:'$a$'},{text:'$b$'}]}));
+  assert.deepEqual(await inspectImportAuthoringMath(versions),[]);
+  versions[99].text='$\\frac{1}{$';
+  assert.deepEqual(await inspectImportAuthoringMath(versions),[{label:'سؤال 100 — نص السؤال',warning:'invalid_tex'}]);
+});
+
+test('oversized math is identified by question without pretending it is invalid, and a changed draft cancels checking', async () => {
+  const {inspectImportAuthoringMath}=await import('./questionAuthoringMathWarnings.ts');
+  const warnings=await inspectImportAuthoringMath([{text:'$'+'x'.repeat(2500)+'$'},{text:'$x$'}]);
+  assert.deepEqual(warnings,[{label:'سؤال 1 — نص السؤال',warning:'limit'}]);
+  assert.match(authoringMathWarningLabel(warnings![0]),/ليست نتيجة خطأ/);
+  let checks=0;
+  assert.equal(await inspectImportAuthoringMath([{text:'$x$'},{text:'$y$'}],()=>++checks<2),null);
+});
+
+test('direction-aware import identifies unsupported Arabic math without blocking valid English math or flipping source',async()=>{
+ const {inspectImportAuthoringMath}=await import('./questionAuthoringMathWarnings.ts');
+ const original='$\\int_0^1 x^2\\,dx$';
+ const versions=[{text:original,sourceMeta:{learnerPresentation:{mathDirection:'rtl'}}},{text:original,sourceMeta:{learnerPresentation:{mathDirection:'ltr'}}}];
+ const warnings=await inspectImportAuthoringMath(versions);
+ assert.deepEqual(warnings,[{label:'سؤال 1 — نص السؤال',warning:'unsupported_rtl'}]);
+ assert.match(authoringMathWarningLabel(warnings![0]),/العرض العربي/);
+ assert.equal(versions[0].text,original);
+});

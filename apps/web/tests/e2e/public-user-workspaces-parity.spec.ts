@@ -329,8 +329,8 @@ test('learner reporting entry opens the already-certified report without duplica
   test.setTimeout(120_000);
   await page.route('**/api/v1/auth/me',route=>json(route,{user:student}));
   await page.route('**/api/v1/taxonomy/bootstrap?phase=core',route=>json(route,{paths:[],subjects:[]}));
-  await page.route('**/api/v1/reports/overview',route=>json(route,{scope:{canExport:false,isTruncated:false},assessment:{averageScore:0,passRate:0,passed:0,resultCount:0,resultsTruncated:false,attemptsTruncated:false},weakestSkills:[]}));
-  await page.route('**/api/v1/reports/results?page=1&limit=20',route=>json(route,{items:[],page:1,limit:20,total:0}));
+  await page.route('**/api/v1/reports/overview',route=>json(route,{scope:{kind:'student',studentCount:1,sampledStudentCount:1,isTruncated:false,limits:{students:500,results:2000,attempts:3000},canDetail:true,canExport:true},assessment:{averageScore:0,passRate:0,passed:0,failed:0,resultCount:0,sampledResultCount:0,resultsTruncated:false,attemptCount:0,sampledAttemptCount:0,attemptsTruncated:false},weakestSkills:[]}));
+  await page.route('**/api/v1/reports/results?page=1&limit=20',route=>json(route,{items:[],page:1,limit:20,total:0,hasMore:false}));
   await page.setViewportSize({width:390,height:844});
   await page.goto('/dashboard');
   await page.getByRole('button',{name:'فتح قائمة لوحة الطالب'}).click();

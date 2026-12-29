@@ -1,4 +1,5 @@
 import type { QuestionFactoryKit } from './questionFactoryKit';
+import { factorySkillLinks } from './factoryContract.ts';
 
 export type AuthoringSourceDeclaration = {
   mode: 'original' | 'authorized_reference';
@@ -42,6 +43,7 @@ export function buildFactoryAuthoringRequest(kit: QuestionFactoryKit, options: A
     (sourceDeclaration.mode==='authorized_reference'&&!sourceDeclaration.title.trim()&&!sourceDeclaration.reference.trim()))throw new Error('invalid_source_declaration');
   const skills = new Map(kit.skills.map(skill => [skill.code, skill]));
   if (skills.size !== kit.skills.length || options.skillCodes.some(code => !skills.has(code))) throw new Error('unknown_skill');
+  if (options.skillCodes.some(code => !factorySkillLinks(kit, code))) throw new Error('اختر المهارة الفرعية النشطة بدلًا من الرئيسية المتفرعة.');
   const allocation = allocateAuthoringRequest(options.count, options.skillCodes);
   const documentCode = 'ORIG-' + options.requestId;
   const slots = allocation.flatMap(({ skillCode, count }) => Array.from({ length: count }, () => ({ skillCode })))

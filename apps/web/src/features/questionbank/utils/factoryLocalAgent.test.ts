@@ -23,7 +23,7 @@ const good: Handler = (path) => path === '/api/tags'
   : path === '/api/show' ? {data:{model_info:{},details:{family:'qwen'}}}
   : {data:{model,response:JSON.stringify(candidate),done:true}};
 
-async function run(handler: Handler, opts: { endpoint?: string; stale?: boolean; timeout?: string; runId?:string; model?:string; skillCode?:string; overwrite?: boolean; noOffline?:boolean; packet?:BookWorkPacket } = {}) {
+async function run(handler: Handler, opts: { endpoint?: string; stale?: boolean; timeout?: string; runId?:string; model?:string; skillCode?:string; overwrite?: boolean; noOffline?:boolean; packet?:BookWorkPacket; branched?:boolean } = {}) {
   const dir=await mkdtemp(join(tmpdir(),'qf10b-'));
   const paths:string[]=[]; const bodies:string[]=[]; const headers:Array<Record<string,unknown>>=[];
   const server=createServer(async(req,res)=>{
@@ -39,7 +39,7 @@ async function run(handler: Handler, opts: { endpoint?: string; stale?: boolean;
     await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
     const address=server.address(); assert.ok(address && typeof address==='object');
     const endpoint=opts.endpoint || 'http://127.0.0.1:'+address.port;
-    const tax={schemaVersion:1,kitSchemaVersion:'almeaa-question-factory-kit/v2',taxonomySnapshot:snapshot,scope:{pathId:'path-1',pathCode:'QDR',pathName:'قدرات',subjectId:'subject-1',subjectCode:'QNT',subjectName:'كمي'},skills:[skill],presentationDefault:{optionLabelStyle:'arabic',mathDirection:'ltr'},codePrefix:'QDR-QNT'};
+    const tax={schemaVersion:1,kitSchemaVersion:'almeaa-question-factory-kit/v2',taxonomySnapshot:snapshot,scope:{pathId:'path-1',pathCode:'QDR',pathName:'قدرات',subjectId:'subject-1',subjectCode:'QNT',subjectName:'كمي'},skills:opts.branched?[skill,{id:'skill-2',code:'ALG-LIN',kind:'sub',name:'معادلات',parentSkillId:'skill-1'}]:[skill],presentationDefault:{optionLabelStyle:'arabic',mathDirection:'ltr'},codePrefix:'QDR-QNT'};
     await writeFile(join(dir,'taxonomy.json'),JSON.stringify(tax));
     await writeFile(join(dir,'manifest.json'),JSON.stringify({bundleFormat:'almeaa-question-factory-export-bundle/v1',kitSchemaVersion:tax.kitSchemaVersion,taxonomySnapshot:opts.stale?'STALE':snapshot,path:{id:tax.scope.pathId,code:tax.scope.pathCode},subject:{id:tax.scope.subjectId,code:tax.scope.subjectCode}}));
     await writeFile(join(dir,'question-factory-kit.json'),JSON.stringify({...tax,schemaVersion:tax.kitSchemaVersion}));
@@ -140,4 +140,12 @@ test('extract rejects tampered packet before network and hallucinated IDs or ans
     const r=await run((path)=>path==='/api/generate'?{data:{model,response:JSON.stringify(suggestion),done:true}}:good(path,''),{packet});
     assert.equal(r.code,1,r.stderr);assert.equal(r.pkg,null);assert.equal(r.suggestions,null);assert.ok(!r.files.includes('local-output-TEST01'));
   }
+});
+
+test('local original-question agent refuses a branched main before contacting the model runtime',async()=>{
+ const result=await run(good,{branched:true});
+ assert.equal(result.code,1);
+ assert.match(result.stderr,/unknown_skill/);
+ assert.deepEqual(result.paths,[]);
+ assert.equal(result.pkg,null);
 });

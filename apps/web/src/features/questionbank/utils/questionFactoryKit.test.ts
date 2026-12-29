@@ -54,3 +54,10 @@ test('kit builder refuses incomplete scope or missing snapshot', () => {
   assert.throws(() => buildQuestionFactoryKit({ scope: { ...scope, path: { ...scope.path, code: '' } }, taxonomySnapshot: 'x' }), /اختر المسار والمادة/);
   assert.throws(() => buildQuestionFactoryKit({ scope, taxonomySnapshot: ' ' }), /بصمة/);
 });
+
+test('factory kit template for a subskill uses its main and sub links instead of a lone sub as main', () => {
+ const branched = {...scope, skills:[{id:'sub',code:'SUB',name:'فرعية',description:'',kind:'sub',parentSkillId:'skill-1'},...scope.skills]};
+ const kit=buildQuestionFactoryKit({scope:branched,taxonomySnapshot:'TAX-TEST'});
+ assert.equal(kit.packageContract.example.skillCode,'SUB');
+ assert.deepEqual(kit.itemTemplate.version.skillLinks,[{skillId:'skill-1',relationType:'main'},{skillId:'sub',relationType:'sub'}]);
+});

@@ -169,3 +169,28 @@ func TestQuestionRichTextComparisonAndQuotedMathRoundTrip(t *testing.T) {
 		t.Fatalf("lost rich markup: %q", got)
 	}
 }
+
+func TestQuestionRichTextPolicyPreservesIsolatedComparison(t *testing.T) {
+	input := `<bdi dir="ltr" onclick="alert(1)" style="color:red">&gt;</bdi>`
+	got := sanitizeQuestionRichText(input)
+	if got != `<bdi dir="ltr">&gt;</bdi>` {
+		t.Fatalf("expected safe isolate, got %q", got)
+	}
+	if again := sanitizeQuestionRichText(got); again != got {
+		t.Fatalf("safe isolate changed on resave: %q", again)
+	}
+	if strings.Contains(sanitizeQuestionRichText(`<bdi dir="javascript">س</bdi>`), "javascript") {
+		t.Fatal("invalid direction allowed")
+	}
+}
+
+func TestNormalizeVersionCanonicalDifficulty(t *testing.T) {
+	for _, pair := range [][2]string{{" Easy ", "easy"}, {"mEDium", "medium"}, {"HARD", "hard"}, {"", ""}, {"legacy", "legacy"}} {
+		in := baseVersion()
+		in.Difficulty = pair[0]
+		cmd, err := normalizeVersion(in)
+		if err != nil || cmd.Difficulty != pair[1] {
+			t.Fatalf("%q => %q, err=%v", pair[0], cmd.Difficulty, err)
+		}
+	}
+}

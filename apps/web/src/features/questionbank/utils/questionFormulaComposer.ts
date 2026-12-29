@@ -8,7 +8,6 @@ export type FormulaRange = { source: string; start: number; end: number; initial
 
 const MAX_FORMULA = 512;
 const MAX_SOURCE = 20_000;
-const RTL_COMMANDS = new Set(['frac','dfrac','tfrac','sqrt','text','mathrm','textbf','left','right','times','div','pm','mp','cdot','le','leq','ge','geq','neq','ne','approx','infty','degree']);
 const FORBIDDEN_COMMAND = /\\(?:href|url|includegraphics|htmlClass|htmlId|htmlStyle|htmlData|def|gdef|newcommand|renewcommand|let|futurelet|csname|write|input|include)(?![A-Za-z])/i;
 
 function formulaSpans(source:string) {
@@ -110,8 +109,9 @@ export function validateFormulaLatex(latex:string,direction:QuestionMathDirectio
   if(!latex.trim())return 'أدخل معادلة أولًا.';
   if(latex.length>MAX_FORMULA)return 'المعادلة طويلة؛ قسّمها إلى معادلات أقصر.';
   if(/[\u0000-\u001f\u007f$]/.test(latex)||/\\[()[\]]/.test(latex)||FORBIDDEN_COMMAND.test(latex))return 'تحتوي المعادلة على صيغة غير مسموحة في المحرر.';
-  if(direction==='rtl'&&[...latex.matchAll(/\\([A-Za-z]+)/g)].some(m=>!RTL_COMMANDS.has(m[1])))return 'هذه الصيغة غير مدعومة في عرض الرياضيات العربي حاليًا.';
-  if(lintQuestionMathText(`$${latex}$`).length)return 'تعذر التحقق من صياغة المعادلة. راجع الأقواس والرموز.';
+  const warnings=lintQuestionMathText(`$${latex}$`,direction);
+  if(warnings.includes('unsupported_rtl'))return 'هذه الصيغة غير مدعومة في عرض الرياضيات العربي حاليًا.';
+  if(warnings.length)return 'تعذر التحقق من صياغة المعادلة. راجع الأقواس والرموز.';
   return null;
 }
 

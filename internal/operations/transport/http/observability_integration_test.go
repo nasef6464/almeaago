@@ -123,11 +123,18 @@ func TestObservabilityHTTPPostgresIntegration(t *testing.T) {
 	if err := json.Unmarshal(obsRec.Body.Bytes(), &snap); err != nil {
 		t.Fatal(err)
 	}
+	if !snap.CountsAvailable || snap.Counts == nil {
+		t.Fatalf("expected available synthetic PostgreSQL counts: %+v", snap)
+	}
 	if !snap.Dependencies.Postgres {
 		t.Fatalf("expected Postgres dependency healthy, got %#v", snap.Dependencies)
 	}
 	if snap.HTTP.Status5xx != 1 || snap.HTTP.InFlight != 1 || snap.HTTP.TotalRequests != 2 || snap.HTTP.ErrorRatePercent != 100 {
 		t.Fatalf("expected Status5xx=1, InFlight=1 (current request), TotalRequests=2, ErrorRatePercent=100, got %#v", snap.HTTP)
+	}
+	triage := snap.HTTP.ErrorTriage
+	if triage.SampleCount != 1 || triage.ServerResponses != 1 || len(triage.Groups) != 1 || triage.Groups[0].Path != "/items/{id}/panic" || triage.Groups[0].Status != 500 {
+		t.Fatalf("expected redacted triage from actual handler: %+v", triage)
 	}
 	if len(snap.HTTP.RecentErrors) != 1 || snap.HTTP.RecentErrors[0].Path != "/items/{id}/panic" {
 		t.Fatalf("expected redacted chi route pattern in recentErrors, got %#v", snap.HTTP.RecentErrors)

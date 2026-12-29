@@ -3,6 +3,8 @@ export type QuestionMathDirection = 'ltr' | 'rtl';
 export type QuestionTextSegment =
   | { kind: 'text'; value: string }
   | { kind: 'ltr-sequence'; value: string }
+  | { kind: 'ltr-notation'; value: string }
+  | { kind: 'repeating-decimal'; value: string }
   | { kind: 'math'; value: string; display: boolean; raw: string };
 
 const RTL_DIGIT = String.raw`[0-9\u0660-\u0669\u06F0-\u06F9]`;
@@ -25,8 +27,18 @@ const RADICAND = String.raw`${RTL_DIGIT}+|[A-Za-z]|[\u0621-\u063A\u0641-\u064A][
 const BARE_RADICAL = String.raw`(?<![${WORD_CHARACTER}√])√(?<radicand>${RADICAND})(?![${WORD_CHARACTER}${NUMERIC_JOINER}^]|\.\p{N}|[\p{Zs}\t]+/)`;
 const LATIN_ARROW_SEQUENCE = String.raw`(?<![${WORD_CHARACTER}→])(?<sequence>[A-Za-z](?:[ \t]*→[ \t]*[A-Za-z])+)`;
 const ISOLATED_LATIN_ARROW_SEQUENCE = /^([ \t]*)(\u2066[A-Za-z]\u2069(?:[ \t]*→[ \t]*\u2066[A-Za-z]\u2069)+)([ \t]*)$/u;
-const LTR_PLAIN_NOTATION = new RegExp(`${slashFractionPattern(String.raw`\d`)}|${LATIN_ARROW_SEQUENCE}`, 'gu');
-const RTL_PLAIN_NOTATION = new RegExp(`${slashFractionPattern(RTL_DIGIT)}|${BARE_RADICAL}|${LATIN_ARROW_SEQUENCE}`, 'gu');
+// In LTR math mode, isolate only complete simple comparisons and signed
+// numeric literals. Arabic prose remains RTL; an explicit math direction
+// is not a licence to reverse comparison signs or reorder numeric atoms.
+const PLAIN_NUMBER = String.raw`[-−]?${RTL_DIGIT}+(?:[.,٫]${RTL_DIGIT}+)?`;
+const COMPARE_ATOM = String.raw`(?:${PLAIN_NUMBER}|[A-Za-z]|[\u0621-\u063A\u0641-\u064A])`;
+const PLAIN_START = `(?<![${WORD_CHARACTER}${NUMERIC_JOINER}.+−*/√^-])`;
+const PLAIN_END = String.raw`(?![${WORD_CHARACTER}${NUMERIC_JOINER}+−*/√^-]|[.,]\p{N})`;
+const LTR_COMPARISON = String.raw`${PLAIN_START}(?<comparison>${COMPARE_ATOM}(?:[ \t]*[<>≤≥][ \t]*${COMPARE_ATOM})+)${PLAIN_END}`;
+const LTR_SIGNED_NUMBER = String.raw`${PLAIN_START}(?<signed>[-−]${RTL_DIGIT}+(?:[.,٫]${RTL_DIGIT}+)?)${PLAIN_END}`;
+const REPEATING_DECIMAL = String.raw`${PLAIN_START}(?<repeating>[-−]?${RTL_DIGIT}+[.,٫]${RTL_DIGIT}*(?:${RTL_DIGIT}\u0305)+${RTL_DIGIT}*)${PLAIN_END}`;
+const LTR_PLAIN_NOTATION = new RegExp(`${REPEATING_DECIMAL}|${LTR_COMPARISON}|${LTR_SIGNED_NUMBER}|${slashFractionPattern(String.raw`\d`)}|${LATIN_ARROW_SEQUENCE}`, 'gu');
+const RTL_PLAIN_NOTATION = new RegExp(`${REPEATING_DECIMAL}|${slashFractionPattern(RTL_DIGIT)}|${BARE_RADICAL}|${LATIN_ARROW_SEQUENCE}`, 'gu');
 const SEQUENCE_END = new RegExp(String.raw`^(?:[${WORD_CHARACTER}]|[ \t]*→)`, 'u');
 const SINGLE_DIGIT_FAMILY = /^(?:[0-9]+|[\u0660-\u0669]+|[\u06F0-\u06F9]+)$/;
 const MATH_PATTERN = /(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|(?<!\\)\\\[([\s\S]+?)\\\]|(?<!\\)\\\(([\s\S]+?)\\\)|(?<!\\)\$((?:\\\$|[^$\n])+?)(?<!\\)\$/g;
@@ -54,12 +66,24 @@ function followsBareRadical(text: string, offset: number): boolean {
   return text[index] === '√';
 }
 
+const ADJACENT_MATH_OPERATOR = /[+−*/√^<>≤≥=-]/u;
+
+function hasAdjacentMathOperator(text: string, offset: number, step: -1 | 1): boolean {
+  for (let i = offset; i >= 0 && i < text.length; i += step) {
+    if (!HORIZONTAL_SPACE.test(text[i])) return ADJACENT_MATH_OPERATOR.test(text[i]);
+  }
+  return false;
+}
+
 function withPlainNotation(text: string, direction: QuestionMathDirection): QuestionTextSegment[] {
+  // A single comparison choice names a glyph; there are no operands to reorder.
+  const lone = /^([ \t]*)([<>≤≥])([ \t]*)$/u.exec(text);
+  if (lone) return [{ kind: 'text', value: lone[1] }, { kind: 'ltr-notation', value: lone[2] }, { kind: 'text', value: lone[3] }].filter(segment => segment.value) as QuestionTextSegment[];
   const pattern = direction === 'rtl' ? RTL_PLAIN_NOTATION : LTR_PLAIN_NOTATION;
   const segments: QuestionTextSegment[] = [];
   let last = 0;
   for (const match of text.matchAll(pattern)) {
-    const { numerator, denominator, radicand, sequence } = match.groups ?? {};
+    const { numerator, denominator, radicand, sequence, comparison, signed, repeating } = match.groups ?? {};
     const raw = match[0];
     const end = match.index + raw.length;
     // Consume a candidate once, even if it ends inside a word or incomplete
@@ -71,8 +95,13 @@ function withPlainNotation(text: string, direction: QuestionMathDirection): Ques
       followsBareRadical(text, match.index) || !SINGLE_DIGIT_FAMILY.test(numerator + denominator)
     )) continue;
     if (radicand && STARTS_WITH_DIGIT.test(radicand) && !SINGLE_DIGIT_FAMILY.test(radicand)) continue;
+    // Avoid formatting a fragment of a larger arithmetic expression.
+    if ((comparison || signed || repeating) &&
+        (hasAdjacentMathOperator(text, match.index - 1, -1) || hasAdjacentMathOperator(text, end, 1))) continue;
     if (match.index > last) segments.push({ kind: 'text', value: text.slice(last, match.index) });
-    if (sequence) {
+    if (comparison || signed || repeating) {
+      segments.push({ kind: repeating ? 'repeating-decimal' : 'ltr-notation', value: raw });
+    } else if (sequence) {
       segments.push({ kind: 'ltr-sequence', value: sequence });
     } else {
       const value = radicand ? `\\sqrt{${radicand}}` : `\\frac{${numerator}}{${denominator}}`;

@@ -18,7 +18,7 @@ import {
   type BankSimilarityMeta,
 } from '../utils/questionImportBatchHelpers';
 import type { ImportPendingKind } from './useQuestionImportUpload';
-import { confirmAuthoringMathWarnings, inspectAuthoringMath } from '../utils/questionAuthoringMathWarnings';
+import { confirmAuthoringMathWarnings, inspectImportAuthoringMath } from '../utils/questionAuthoringMathWarnings';
 import type { MathAuthoringFieldWarning } from '../../../lib/questionMathAuthoring';
 import {
   applyQuestionPresentationDefaultsToImportItems,
@@ -43,6 +43,7 @@ interface UseQuestionImportBatchOptions {
   authApi?: typeof authClient;
   defaultPresentation: QuestionPresentationPreset;
   taxonomySnapshot?: string;
+  taxonomySkills: Array<{ id: string; kind: string; parentSkillId?: string }>;
 }
 
 export function useQuestionImportBatch({
@@ -63,6 +64,7 @@ export function useQuestionImportBatch({
   authApi = authClient,
   defaultPresentation,
   taxonomySnapshot,
+  taxonomySkills,
 }: UseQuestionImportBatchOptions) {
   const [allowRepeatedImages, setAllowRepeatedImages] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -213,10 +215,12 @@ export function useQuestionImportBatch({
 
   const applyBulkMainSkill = () => {
     if (!bulkMainSkillId) return;
-    runJsonEdit(
-      () => applyBulkMainSkillToJson(text, bulkMainSkillId),
-      'تعذر تطبيق المهارة الرئيسية جماعيًا لأن صيغة JSON غير صالحة.',
-    );
+    try {
+      const next = applyBulkMainSkillToJson(text, bulkMainSkillId, taxonomySkills);
+      if (next !== null) { setText(next); clearReport(); }
+    } catch (failure) {
+      setError(failure instanceof SyntaxError ? 'تعذر تطبيق المهارة الرئيسية جماعيًا لأن صيغة JSON غير صالحة.' : failure instanceof Error ? failure.message : 'تعذر تطبيق المهارة الرئيسية.');
+    }
   };
 
   const updateItem = (index: number, updater: (item: EditableImportItem) => EditableImportItem) =>
@@ -294,10 +298,10 @@ export function useQuestionImportBatch({
     }
   }
 
-  async function submit(dryRun: boolean, verified?: {snapshot:string;isCurrent:()=>boolean}) {
+  async function submit(dryRun: boolean, verified?: {snapshot?:string;isCurrent:()=>boolean}) {
     if (verified && !verified.isCurrent()) return;
     if (pending || (!dryRun && !canImport)) return;
-    if (!batchId.trim()) { clearReport(); return setError('أدخل معرف دفعة الاستيراد.'); }
+    if (!batchId.trim()) { clearReport(); return setError('أدخل معرف دفعة الاستيراد (مثال: NAFES-MATH3M-NUM1-001).'); }
     let items: unknown[];
     try {
       const parsed: unknown = JSON.parse(text);
@@ -307,15 +311,15 @@ export function useQuestionImportBatch({
       clearReport();
       return setError('أدخل قائمة بصيغة JSON تحتوي على سؤال واحد إلى 100 سؤال.');
     }
-    const warnings = inspectAuthoringMath(items.map(item => item !== null && typeof item === 'object' && 'version' in item ? item.version : {}));
-    if (!dryRun && !confirmAuthoringMathWarnings(warnings)) {
-      setMathWarnings(warnings);
-      return;
-    }
-    clearReport();
-    setMathWarnings(warnings);
     setPending(dryRun ? 'check' : 'write');
     try {
+      const current = () => mountedRef.current && (!verified || verified.isCurrent());
+      const warnings = await inspectImportAuthoringMath(items.map(item => item !== null && typeof item === 'object' && 'version' in item ? item.version : {}), current);
+      if (!warnings || !current()) return;
+      setMathWarnings(warnings);
+      if (!dryRun && !confirmAuthoringMathWarnings(warnings)) return;
+      clearReport();
+      setMathWarnings(warnings);
       const csrf=await requireCsrf();
       if(verified&&!verified.isCurrent())return;
       const report = await client.importBatch(batchId.trim(), dryRun, items, csrf, {
@@ -323,8 +327,9 @@ export function useQuestionImportBatch({
         collectionIds: collectionId ? [collectionId] : undefined,
         assignedTeacherId: assignedTeacherId || undefined,
         assignedReviewerId: assignedReviewerId || undefined,
-        taxonomySnapshot: verified ? verified.snapshot : taxonomySnapshot || undefined,
+        taxonomySnapshot: verified?.snapshot ?? (taxonomySnapshot || undefined),
       });
+      if (!current()) return;
       setResult(report);
       if (!dryRun && report.status === 'IMPORTED') {
         discardSavedDraft();

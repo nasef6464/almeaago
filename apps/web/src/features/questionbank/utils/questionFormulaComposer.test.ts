@@ -39,6 +39,8 @@ test('validates actual RTL subset without altering authored source',()=>{
   assert.equal(validateFormulaLatex('\\frac{س}{ص}','rtl'),null);
   assert.equal(validateFormulaLatex('\\sqrt[٣]{س+١}','rtl'),null);
   assert.equal(validateFormulaLatex('a<b','ltr'),null);
+  assert.equal(validateFormulaLatex('\\overleftarrow{\\text{س ص}}','rtl'),null);
+  assert.equal(validateFormulaLatex('\\pi نق^٢','rtl'),null);
   assert.notEqual(validateFormulaLatex('\\int_{0}^{1} x','rtl'),null);
   assert.notEqual(validateFormulaLatex('\\frac{x','rtl'),null);
   assert.notEqual(validateFormulaLatex('x$ y','ltr'),null);

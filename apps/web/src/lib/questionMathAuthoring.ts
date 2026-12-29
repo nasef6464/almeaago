@@ -1,7 +1,8 @@
 import katex from 'katex';
-import { splitMathSegments } from './questionMath.ts';
+import { splitMathSegments, type QuestionMathDirection } from './questionMath.ts';
+import { isRtlLatexSupported } from './rtlMath/arabicRtlMath.ts';
 
-export type MathAuthoringWarning = 'invalid_tex' | 'unclosed_delimiter' | 'limit';
+export type MathAuthoringWarning = 'invalid_tex' | 'unsupported_rtl' | 'unclosed_delimiter' | 'limit';
 
 const MAX_FIELD_LENGTH = 20000;
 const MAX_EXPRESSIONS = 30;
@@ -30,7 +31,7 @@ function hasUnclosedDelimiter(text: string): boolean {
  * author-supplied expressions; unsupported syntax is a warning, never a rewrite.
  * Bound work because this runs on the user's browser before saving a draft.
  */
-export function lintQuestionMathText(value: string): MathAuthoringWarning[] {
+export function lintQuestionMathText(value: string, mathDirection: QuestionMathDirection = 'ltr'): MathAuthoringWarning[] {
   if (value.length > MAX_FIELD_LENGTH) return ['limit'];
   const segments = splitMathSegments(value);
   const formulae = segments.filter(segment => segment.kind === 'math');
@@ -43,8 +44,10 @@ export function lintQuestionMathText(value: string): MathAuthoringWarning[] {
       if (hasUnclosedDelimiter(segment.value)) warnings.add('unclosed_delimiter');
       continue;
     }
+    const latex = mathEntities(segment.value);
+    if (mathDirection === 'rtl' && isRtlLatexSupported(latex)) continue;
     try {
-      katex.renderToString(mathEntities(segment.value), {
+      katex.renderToString(latex, {
         displayMode: segment.display,
         throwOnError: true,
         trust: false,
@@ -53,6 +56,7 @@ export function lintQuestionMathText(value: string): MathAuthoringWarning[] {
         maxSize: 10,
         output: 'mathml',
       });
+      if (mathDirection === 'rtl') warnings.add('unsupported_rtl');
     } catch {
       warnings.add('invalid_tex');
     }
@@ -63,6 +67,7 @@ export function lintQuestionMathText(value: string): MathAuthoringWarning[] {
 export interface MathAuthoringField {
   label: string;
   value: string;
+  mathDirection?: QuestionMathDirection;
 }
 export interface MathAuthoringFieldWarning {
   label: string;
@@ -86,7 +91,7 @@ export function lintQuestionMathFields(fields: readonly MathAuthoringField[]): M
         found.push({ label: 'باقي المحتوى', warning: 'limit' });
         break;
       }
-      for (const warning of lintQuestionMathText(field.value)) found.push({label: field.label, warning});
+      for (const warning of lintQuestionMathText(field.value, field.mathDirection)) found.push({label: field.label, warning});
     }
     if (found.length >= 30) {
       found.push({label:'باقي المحتوى',warning:'limit'});

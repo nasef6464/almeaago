@@ -1,6 +1,6 @@
 // Local, read-only engineering inventory and tracked-source dependency hints.
 // No package installs, network calls, production access, or source modifications.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, lstatSync } from 'node:fs';
 import { posix } from 'node:path';
 const git = (...args) => execFileSync('git', args, {encoding:'utf8',maxBuffer:32*1024*1024}).trim();
@@ -25,13 +25,23 @@ if(mode==='doctor'){
  const status=git('status','--porcelain=v1','--untracked-files=no').split('\n').filter(Boolean);
  const head=git('rev-parse','HEAD');
  const base=process.argv[3];
- let changes=null;
+ let changes=null,baseSha=null,baseRelationship='not-supplied';
  if(base){
   if(!/^[a-f0-9]{7,40}$/i.test(base)){console.error('Base must be a commit SHA');process.exit(2);}
-  const resolved=git('rev-parse','--verify',base+'^{commit}');
-  changes=git('diff','--name-only',resolved,head,'--').split('\n').filter(Boolean);
+  try{baseSha=git('rev-parse','--verify','--quiet',base+'^{commit}');}
+  catch{baseRelationship='unavailable';}
+  if(baseSha){
+   if(baseSha===head)baseRelationship='same';
+   else if(spawnSync('git',['merge-base','--is-ancestor',baseSha,head],{stdio:'ignore'}).status===0)baseRelationship='ancestor';
+   else baseRelationship='not-proven-ancestor';
+  }
+  if(baseRelationship==='same'||baseRelationship==='ancestor'){
+   changes=git('diff','--name-only',baseSha,head,'--').split('\n').filter(Boolean);
+  }else{
+   process.exitCode=1;
+  }
  }
- console.log(JSON.stringify({head,branch:git('rev-parse','--abbrev-ref','HEAD'),dirty:status.length>0,trackedChanges:status.slice(0,40),trackedChangeCount:status.length,checkpoint,plan,latestCheckpoint:latest.slice(0,2400),checkpointTruncated:latest.length>2400,changedSinceBase:changes===null?null:changes.slice(0,80),changedSinceBaseCount:changes?.length??null,skillNames:skills.map(p=>p.split('/')[2]),note:'Resume hint only. Check live PRs and ownership; verify relevant plan, source, contracts and mandatory gates. No untracked contents read; inspect untracked work separately.'},null,2));
+ console.log(JSON.stringify({head,baseSha,baseRelationship,branch:git('rev-parse','--abbrev-ref','HEAD'),dirty:status.length>0,trackedChanges:status.slice(0,40),trackedChangeCount:status.length,checkpoint,plan,latestCheckpoint:latest.slice(0,2400),checkpointTruncated:latest.length>2400,changedSinceBase:changes===null?null:changes.slice(0,80),changedSinceBaseCount:changes?.length??null,skillNames:skills.map(p=>p.split('/')[2]),note:changes===null&&base?'Cannot prove the supplied base is part of HEAD history (missing, divergent or shallow). Reconcile the checkpoint and live PRs before continuing; no assumed diff.':'Resume hint only. Check live PRs and ownership; verify relevant plan, source, contracts and mandatory gates. No untracked contents read; inspect untracked work separately.'},null,2));
 }else if(mode==='impact'){
  const base=process.argv[3];
  if(!base||!/^[a-f0-9]{7,40}$/i.test(base)){console.error('Usage: impact <base-commit-sha>');process.exit(2);}

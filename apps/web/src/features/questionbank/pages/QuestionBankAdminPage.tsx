@@ -220,8 +220,7 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
       />
 
       <QuestionFiltersPanel
-        rowsCount={list.hasCurrentResults ? list.rows.length : 0}
-        hasMore={list.hasCurrentResults && list.hasMore}
+        resultCount={list.resultCount}
         filters={workspaceTab === 'review' ? list.effectiveFilters : list.filters}
         workflowLocked={workspaceTab === 'review'}
         setFilters={list.setFilters}

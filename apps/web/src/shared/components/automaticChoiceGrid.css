@@ -101,6 +101,21 @@
   .learner-stem-figure img { inline-size: 100%; max-block-size: min(52dvh, 24rem); }
 }
 
+/* Tables and long diagrams need the whole question card, not a 46% column.
+   Only their own image load determines this exception; ordinary artwork
+   retains the compact side-by-side layout. Preserve aspect ratio without
+   upscaling past natural dimensions or the existing height budget. */
+.learner-stem-layout:has(.learner-stem-figure img[data-wide-stem-artwork]) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.learner-stem-layout:has(.learner-stem-figure img[data-wide-stem-artwork]) .learner-stem-figure { flex: none; }
+.learner-stem-figure img[data-wide-stem-artwork] {
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
 /* Review preview frame: a query container so everything inside follows the
    frame width, not the reviewer's screen. In phone mode the choice-figure
    scale also follows the frame (cqw), not the desktop viewport (vw). */

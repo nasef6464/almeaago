@@ -68,9 +68,15 @@ func (s *Service) Observability(
 		return operations.ObservabilitySnapshot{}, err
 	}
 	dependencies := s.repo.DependencyHealth(ctx)
-	counts, err := s.repo.ReadinessCounts(ctx)
-	if err != nil {
-		return operations.ObservabilitySnapshot{}, err
+	// Preserve process metrics if operational counters cannot be read, but
+	// never substitute zero counters for an unavailable database measurement.
+	var counts *operations.OperationalCounts
+	if dependencies.Postgres {
+		readCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+		defer cancel()
+		if current, err := s.repo.ReadinessCounts(readCtx); err == nil {
+			counts = &current
+		}
 	}
 	return operations.ObservabilitySnapshot{
 		CheckedAt:        s.now().UTC(),
@@ -79,6 +85,7 @@ func (s *Service) Observability(
 		Runtime:          observability.CurrentRuntimeSnapshot(),
 		Dependencies:     dependencies,
 		Counts:           counts,
+		CountsAvailable:  counts != nil,
 		SentryConfigured: s.cfg.SentryConfigured,
 		OTelConfigured:   s.cfg.OTelConfigured,
 	}, nil

@@ -54,7 +54,7 @@ const providerLabels: Record<string, string> = {
   none: 'احتياطي ذكي',
 };
 
-export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraft?: boolean }> = ({ publicHomepage = false, canPrepareBankDraft = false }) => {
+export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraft?: boolean; belowDialogs?: boolean }> = ({ publicHomepage = false, canPrepareBankDraft = false, belowDialogs = false }) => {
   const tutorSessionIdRef = useRef(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? `student:${crypto.randomUUID()}`
@@ -230,7 +230,7 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraf
   );
 
   return (
-    <div dir="rtl" data-tutor-shell className={`fixed z-50 select-none ${publicHomepage ? 'bottom-20 left-4 md:bottom-8 md:left-8' : 'bottom-6 left-6'}`}>
+    <div dir="rtl" data-tutor-shell className={`fixed ${belowDialogs ? 'z-[45]' : 'z-50'} select-none ${publicHomepage ? 'bottom-20 left-4 md:bottom-8 md:left-8' : 'bottom-6 left-6'}`}>
       {(publicHomepage || !isOpen) && (
         <button
           type="button"

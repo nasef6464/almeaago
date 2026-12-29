@@ -125,3 +125,89 @@ test('report print discloses bounded evidence and does not invent a measured zer
  await expect(preview).toContainText('الصفحة الحالية تعرض 0 من 0 نتيجة');
  await expect(preview.getByText('0%',{exact:true})).toHaveCount(0);
 });
+
+test('aggregate-only report avoids detail reads and prints the allowed overview',async({page})=>{
+ await auth(page,admin);
+ let requests=0;
+ await page.route('**/api/v1/reports/overview**',route=>json(route,{
+  scope:{kind:'platform',studentCount:10,sampledStudentCount:10,isTruncated:false,limits:{students:500,results:2000,attempts:3000},canDetail:false,canExport:false},
+  assessment:{resultCount:5,sampledResultCount:5,resultsTruncated:false,attemptCount:5,sampledAttemptCount:5,attemptsTruncated:false,averageScore:75,passed:4,failed:1,passRate:80},
+  weakestSkills:[],
+ }));
+ await page.route('**/api/v1/reports/results?**',route=>{requests++;return json(route,{message:'Forbidden'},403)});
+ await page.goto('/reports');
+ await expect(page.getByText('تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.',{exact:true})).toBeVisible();
+ expect(requests).toBe(0);
+ await expect(page.getByText('لا توجد نتائج في النطاق الحالي.',{exact:true})).toHaveCount(0);
+ await page.getByTestId('report-print-preview-btn').click();
+ const preview=page.getByTestId('report-print-preview');
+ await expect(preview).toContainText('تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.');
+ await expect(preview).not.toContainText('لا توجد نتائج في النطاق الحالي.');
+ await expect(preview).not.toContainText('الصفحة الحالية تعرض');
+ expect(requests).toBe(0);
+});
+
+test('allowed detail failure preserves valid overview and does not invent empty details',async({page})=>{
+ await auth(page,admin);
+ let fail=true;
+ await page.route('**/api/v1/reports/overview**',route=>json(route,{
+  scope:{kind:'platform',studentCount:10,sampledStudentCount:10,isTruncated:false,limits:{students:500,results:2000,attempts:3000},canDetail:true,canExport:true},
+  assessment:{resultCount:5,sampledResultCount:5,resultsTruncated:false,attemptCount:5,sampledAttemptCount:5,attemptsTruncated:false,averageScore:75,passed:4,failed:1,passRate:80},
+  weakestSkills:[],
+ }));
+ await page.route('**/api/v1/reports/results?**',route=>fail?json(route,{message:'internal backend detail'},500):json(route,{items:[],page:1,limit:20,total:0,hasMore:false}));
+ await page.goto('/reports');
+ await expect(page.getByText('تعذر تحميل تفاصيل النتائج. استخدم تحديث لإعادة المحاولة.',{exact:true})).toBeVisible();
+ await expect(page.getByText('internal backend detail')).toHaveCount(0);
+ await expect(page.getByText('لا توجد نتائج في النطاق الحالي.',{exact:true})).toHaveCount(0);
+ await page.getByTestId('report-print-preview-btn').click();
+ const preview=page.getByTestId('report-print-preview');
+ await expect(preview).toContainText('تعذر تحميل تفاصيل النتائج.');
+ await expect(preview).not.toContainText('لا توجد نتائج في النطاق الحالي.');
+ await expect(preview).not.toContainText('الصفحة الحالية تعرض');
+ fail=false;
+ await page.reload();
+ await expect(page.getByText('لا توجد نتائج في النطاق الحالي.',{exact:true})).toBeVisible();
+});
+
+test('director scope change aborts old detail read and preserves new aggregate scope',async({page})=>{
+ const director={...admin,id:'director-1',role:'school_admin',roles:['school_admin']};
+ await auth(page,director);
+ const permissions=['SCHOOL_REPORTS_AGGREGATE_VIEW'];
+ await page.route('**/api/v1/schools/context',route=>json(route,{contexts:[
+  {schoolId:'school-1',schoolName:'مدرسة أولى',role:'school_admin',permissions:[...permissions,'SCHOOL_REPORTS_DETAILED_VIEW'],modules:['SCHOOL_CORE'],source:'membership'},
+  {schoolId:'school-2',schoolName:'مدرسة ثانية',role:'school_admin',permissions,modules:['SCHOOL_CORE'],source:'membership'},
+ ]}));
+ await page.route('**/api/v1/schools/*/classes*',route=>json(route,{classes:[],pagination:{page:1,limit:100,total:0,totalPages:1}}));
+ const requestedSchools:string[]=[];
+ await page.route('**/api/v1/reports/overview**',route=>{
+  const schoolId=new URL(route.request().url()).searchParams.get('schoolId');
+  return json(route,{
+   scope:{kind:'school',schoolId,studentCount:10,sampledStudentCount:10,isTruncated:false,limits:{students:500,results:2000,attempts:3000},canDetail:schoolId==='school-1',canExport:false},
+   assessment:{resultCount:5,sampledResultCount:5,resultsTruncated:false,attemptCount:5,sampledAttemptCount:5,attemptsTruncated:false,averageScore:75,passed:4,failed:1,passRate:80},
+   weakestSkills:[],
+  });
+ });
+ let releaseDetail!:()=>void;
+ const detailBlocked=new Promise<void>(resolve=>{releaseDetail=resolve});
+ await page.route('**/api/v1/reports/results?**',async route=>{
+  const schoolId=new URL(route.request().url()).searchParams.get('schoolId')||'';
+  requestedSchools.push(schoolId);
+  if(schoolId==='school-1'){
+   await detailBlocked;
+   await json(route,{items:[{attemptId:'old-attempt',title:'نتيجة قديمة من النطاق الأول',studentName:'طالب أول',score:50,correctAnswers:1,wrongAnswers:1,unanswered:0,finalizedAt:'2026-09-27T08:00:00Z'}],page:1,limit:20,total:1,hasMore:false}).catch(()=>{});
+  }else await json(route,{message:'Forbidden'},403);
+ });
+ try{
+  await page.goto('/reports');
+  await expect(page.getByText('جاري تحميل تفاصيل النتائج...', {exact:true})).toBeVisible();
+  await expect.poll(()=>requestedSchools).toEqual(['school-1']);
+  await page.getByLabel('مدرسة التقرير').selectOption('school-2');
+  await expect(page.getByText('تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.',{exact:true})).toBeVisible();
+  releaseDetail();
+  await page.getByTestId('report-print-preview-btn').click();
+  await expect(page.getByTestId('report-print-preview')).toContainText('تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.');
+  await expect(page.getByText('نتيجة قديمة من النطاق الأول')).toHaveCount(0);
+  expect(requestedSchools).toEqual(['school-1']);
+ }finally{releaseDetail()}
+});

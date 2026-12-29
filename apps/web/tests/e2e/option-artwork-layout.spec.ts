@@ -172,3 +172,30 @@ test('wide stem and passage tables remain horizontally reachable at phone, table
     await article.screenshot({path:testInfo.outputPath(`wide-stem-passage-${width}.png`)});
   }
 });
+
+test('wide stem diagram uses the readable full card while retaining separate choices', async ({page}, testInfo) => {
+  const widthOnSource=1320, heightOnSource=240;
+  const stem='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${widthOnSource}" height="${heightOnSource}"><rect width="1320" height="240" fill="#fff"/><path d="M2 2H1318V238H2ZM330 2V238M660 2V238M990 2V238M2 120H1318" fill="none" stroke="#243045" stroke-width="4"/><text x="100" y="85" font-size="44">120</text><text x="760" y="205" font-size="44">360</text></svg>`);
+  await open(page,[{...artworkQuestion,imageUrl:stem,options:artworkQuestion.options.map(o=>({...o,imageUrl:''}))}]);
+  const layout=page.locator('.learner-stem-layout');
+  const image=layout.getByRole('img',{name:'رسمة رأس السؤال'});
+  await expect.poll(()=>image.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBe(widthOnSource);
+  for(const width of [390,820,1440]){
+    await page.setViewportSize({width,height:900});
+    await expect(layout).toHaveCSS('flex-direction','column');
+    const measure=await image.evaluate(el=>{
+      const image=el.getBoundingClientRect(), wrapper=el.closest('.learner-stem-container')!.getBoundingClientRect();
+      return {width:image.width,height:image.height,container:wrapper.width,page:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth};
+    });
+    expect(measure.width).toBeGreaterThan(measure.container*0.85);
+    expect(measure.width/measure.height).toBeCloseTo(widthOnSource/heightOnSource,1);
+    expect(measure.page).toBeLessThanOrEqual(measure.viewport+1);
+    await expect(page.getByRole('group',{name:'الاختيارات'})).toBeVisible();
+    await layout.screenshot({path:testInfo.outputPath(`wide-diagram-${width}.png`)});
+  }
+  await image.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog',{name:'تكبير صورة السؤال'})).toHaveCount(0);
+});

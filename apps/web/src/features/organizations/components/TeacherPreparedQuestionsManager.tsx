@@ -1,3 +1,4 @@
+import { questionDifficultyLabel } from '../../../shared/questionDifficulty';
 import { usePreparedQuestions } from './usePreparedQuestions';
 import React from 'react';
 import {
@@ -12,7 +13,7 @@ const questionTypeLabels: Record<ClassroomQuestionSummary['questionType'], strin
   mcq: 'اختيار من متعدد',
   true_false: 'صح أو خطأ',
 };
-const difficultyLabels: Record<string, string> = { easy: 'سهل', medium: 'متوسط', hard: 'صعب' };
+
 
 interface TeacherPreparedQuestionsManagerProps {
   schoolId: string;
@@ -234,7 +235,7 @@ export const TeacherPreparedQuestionsManager: React.FC<TeacherPreparedQuestionsM
                         </p>
                         <div className="flex flex-wrap items-center gap-2 mt-2 text-[10px] text-slate-500 font-bold">
                           <span className="rounded-md bg-slate-100 px-2 py-0.5">{questionTypeLabels[q.questionType]}</span>
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5">{difficultyLabels[q.difficulty] ?? 'صعوبة غير محددة'}</span>
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5">{questionDifficultyLabel(q.difficulty)}</span>
                           <span className="rounded-md bg-slate-100 px-2 py-0.5">الإصدار {q.version}</span>
                         </div>
                       </div>
@@ -399,7 +400,7 @@ export const TeacherPreparedQuestionsManager: React.FC<TeacherPreparedQuestionsM
                   {previewQuestion.workflowStatus === 'approved' ? 'معتمد ✓' : previewQuestion.workflowStatus}
                 </span>
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">
-                  {difficultyLabels[previewQuestion.version?.difficulty || previewQuestion.difficulty] ?? 'صعوبة غير محددة'}
+                  {questionDifficultyLabel(previewQuestion.version?.difficulty || previewQuestion.difficulty)}
                 </span>
               </div>
               <button

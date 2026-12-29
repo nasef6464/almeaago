@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	latencySampleCap = 512
-	recentErrorCap   = 10
+	latencySampleCap        = 512
+	recentErrorCap          = 10
+	triageGroupsPerCategory = 5
 )
 
 type ErrorSample struct {
@@ -25,6 +26,32 @@ type ErrorSample struct {
 	Status    int       `json:"status"`
 	LatencyMS int64     `json:"latencyMs"`
 	At        time.Time `json:"at"`
+}
+
+// ErrorTriage is an in-memory sample of the last completed requests; it is
+// neither incident history nor proof of the cause of a response status.
+type ErrorGroup struct {
+	Method   string    `json:"method"`
+	Path     string    `json:"path"`
+	Status   int       `json:"status"`
+	Count    int       `json:"count"`
+	LatestAt time.Time `json:"latestAt"`
+}
+type ErrorTriage struct {
+	SampleCount          int          `json:"sampleCount"`
+	Capacity             int          `json:"capacity"`
+	OldestAt             *time.Time   `json:"oldestAt"`
+	NewestAt             *time.Time   `json:"newestAt"`
+	ClientResponses      int          `json:"clientResponses"`
+	RateLimitedResponses int          `json:"rateLimitedResponses"`
+	ServerResponses      int          `json:"serverResponses"`
+	OmittedGroups        int          `json:"omittedGroups"`
+	Groups               []ErrorGroup `json:"groups"`
+}
+type triageSample struct {
+	at           time.Time
+	method, path string
+	status       int
 }
 
 type HTTPSnapshot struct {
@@ -42,6 +69,7 @@ type HTTPSnapshot struct {
 	RollingWindow        bool          `json:"rollingWindow"`
 	EphemeralProcessOnly bool          `json:"ephemeralProcessOnly"`
 	RecentErrors         []ErrorSample `json:"recentErrors"`
+	ErrorTriage          ErrorTriage   `json:"errorTriage"`
 }
 
 type RuntimeSnapshot struct {
@@ -61,6 +89,7 @@ type HTTPMetrics struct {
 	latenciesMS  []float64
 	latencyIndex int
 	recentErrors []ErrorSample
+	triage       [latencySampleCap]triageSample
 }
 
 var DefaultHTTPMetrics = NewHTTPMetrics()
@@ -96,29 +125,26 @@ func (m *HTTPMetrics) Middleware(next http.Handler) http.Handler {
 			m.s2xx.Add(1)
 		}
 
+		sample := triageSample{}
+		if status >= 400 && status <= 599 {
+			sample.method, sample.path, sample.status = safeMethod(r.Method), canonicalRoute(r), status
+		}
 		m.mu.Lock()
+		// Timestamp inside the lock gives the ring true completion ordering under concurrency.
+		sample.at = time.Now().UTC()
 		if len(m.latenciesMS) < latencySampleCap {
+			m.triage[len(m.latenciesMS)] = sample
 			m.latenciesMS = append(m.latenciesMS, latencyMS)
 		} else {
-			m.latenciesMS[m.latencyIndex%latencySampleCap] = latencyMS
+			index := m.latencyIndex % latencySampleCap
+			m.triage[index] = sample
+			m.latenciesMS[index] = latencyMS
 			m.latencyIndex++
 		}
 		if status >= 500 {
-			routePath := "(unmatched)"
-			if rctx := chi.RouteContext(r.Context()); rctx != nil {
-				if pattern := strings.TrimSpace(rctx.RoutePattern()); pattern != "" {
-					routePath = pattern
-				}
-			}
-			if len(routePath) > 120 {
-				routePath = routePath[:120]
-			}
 			m.recentErrors = append(m.recentErrors, ErrorSample{
-				Method:    r.Method,
-				Path:      routePath,
-				Status:    status,
-				LatencyMS: int64(latencyMS),
-				At:        time.Now().UTC(),
+				Method: safeMethod(r.Method), Path: canonicalRoute(r), Status: status,
+				LatencyMS: int64(latencyMS), At: sample.at,
 			})
 			if len(m.recentErrors) > recentErrorCap {
 				m.recentErrors = m.recentErrors[len(m.recentErrors)-recentErrorCap:]
@@ -126,6 +152,106 @@ func (m *HTTPMetrics) Middleware(next http.Handler) http.Handler {
 		}
 		m.mu.Unlock()
 	})
+}
+
+func safeMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return method
+	default:
+		return "(other)"
+	}
+}
+
+func canonicalRoute(r *http.Request) string {
+	if ctx := chi.RouteContext(r.Context()); ctx != nil {
+		if pattern := strings.TrimSpace(ctx.RoutePattern()); pattern != "" && len(pattern) <= 120 {
+			return pattern
+		}
+	}
+	return "(unmatched)"
+}
+
+func category(status int) int {
+	if status >= 500 {
+		return 0
+	}
+	if status == http.StatusTooManyRequests {
+		return 1
+	}
+	return 2
+}
+
+func errorTriage(samples []triageSample) ErrorTriage {
+	out := ErrorTriage{SampleCount: len(samples), Capacity: latencySampleCap, Groups: []ErrorGroup{}}
+	type key struct {
+		method, path string
+		status       int
+	}
+	grouped := make(map[key]ErrorGroup)
+	for _, sample := range samples {
+		if out.OldestAt == nil || sample.at.Before(*out.OldestAt) {
+			t := sample.at
+			out.OldestAt = &t
+		}
+		if out.NewestAt == nil || sample.at.After(*out.NewestAt) {
+			t := sample.at
+			out.NewestAt = &t
+		}
+		if sample.status == 0 {
+			continue
+		}
+		switch category(sample.status) {
+		case 0:
+			out.ServerResponses++
+		case 1:
+			out.RateLimitedResponses++
+		default:
+			out.ClientResponses++
+		}
+		k := key{sample.method, sample.path, sample.status}
+		g := grouped[k]
+		g.Method, g.Path, g.Status = k.method, k.path, k.status
+		g.Count++
+		if sample.at.After(g.LatestAt) {
+			g.LatestAt = sample.at
+		}
+		grouped[k] = g
+	}
+	groups := make([]ErrorGroup, 0, len(grouped))
+	for _, g := range grouped {
+		groups = append(groups, g)
+	}
+	sort.Slice(groups, func(i, j int) bool {
+		a, b := groups[i], groups[j]
+		if category(a.Status) != category(b.Status) {
+			return category(a.Status) < category(b.Status)
+		}
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		if !a.LatestAt.Equal(b.LatestAt) {
+			return a.LatestAt.After(b.LatestAt)
+		}
+		if a.Path != b.Path {
+			return a.Path < b.Path
+		}
+		if a.Method != b.Method {
+			return a.Method < b.Method
+		}
+		return a.Status < b.Status
+	})
+	var counts [3]int
+	for _, g := range groups {
+		c := category(g.Status)
+		if counts[c] >= triageGroupsPerCategory {
+			out.OmittedGroups++
+			continue
+		}
+		counts[c]++
+		out.Groups = append(out.Groups, g)
+	}
+	return out
 }
 
 func (m *HTTPMetrics) UptimeSeconds() int64 {
@@ -147,6 +273,7 @@ func (m *HTTPMetrics) Snapshot() HTTPSnapshot {
 
 	m.mu.Lock()
 	samples := append([]float64(nil), m.latenciesMS...)
+	triage := append([]triageSample(nil), m.triage[:len(samples)]...)
 	errs := make([]ErrorSample, len(m.recentErrors))
 	for i := range m.recentErrors {
 		errs[i] = m.recentErrors[len(m.recentErrors)-1-i]
@@ -181,6 +308,7 @@ func (m *HTTPMetrics) Snapshot() HTTPSnapshot {
 		RollingWindow:        true,
 		EphemeralProcessOnly: true,
 		RecentErrors:         errs,
+		ErrorTriage:          errorTriage(triage),
 	}
 }
 

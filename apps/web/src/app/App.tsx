@@ -463,7 +463,7 @@ export function App() {
 
         {!inCoursePlayer && !inAssessmentResult && location.pathname !== '/quiz' ? (
           <Suspense fallback={null}>
-            <ChatWidget publicHomepage={location.pathname === '/'} canPrepareBankDraft={user?.role === 'admin' || user?.roles?.includes('admin')} />
+            <ChatWidget publicHomepage={location.pathname === '/'} belowDialogs={inAdminWorkspace} canPrepareBankDraft={user?.role === 'admin' || user?.roles?.includes('admin')} />
             <FloatingContactWidget />
           </Suspense>
         ) : null}

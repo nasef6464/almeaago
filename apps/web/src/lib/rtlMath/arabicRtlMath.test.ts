@@ -81,3 +81,42 @@ test('supports Arabic-Indic and Western digit modes and preserves prose inequali
   assert.match(proseAndXss, /&lt;img src=x onerror=&quot;window\.xss=1&quot;&gt;/);
   assert.match(proseAndXss, /dir="rtl"/);
 });
+
+test('canonical Arabic geometry decorations and standalone comparator choices preserve meaning', () => {
+  for (const command of ['overline','overleftarrow','overrightarrow','overleftrightarrow']) {
+    const html=renderRtlLatexExpression('\\'+command+'{\\text{س ص}}');
+    assert.match(html,new RegExp('almeaa-rtl-decoration--'+command));
+    assert.match(html,/>س ص</);
+  }
+  const unknown=renderRtlLatexExpression('\\overleftarrow{\\text{<img src=x onerror=1>}}');
+  assert.doesNotMatch(unknown,/<img\b/);
+  assert.match(renderRtlLatexExpression('>'),/<bdi class="question-ltr-notation" dir="ltr">&gt;<\/bdi>/);
+  assert.match(renderRtlLatexExpression('س > ٣'),/almeaa-rtl-op">&gt;/);
+});
+
+test('supported RTL operator commands retain symbols; unsupported and malformed source is not silently reinterpreted', () => {
+ const html = renderRtlLatexExpression('س \\in \\{1,2\\}, \\angle A \\cong \\angle B, \\theta \\neq \\pi');
+ for (const symbol of ['∈','∠','≅','θ','≠','π']) assert.ok(html.includes(symbol));
+ for (const input of ['\\sin(س)', '\\begin{matrix}1&2\\end{matrix}', '\\frac{1}', 'س^2^3', '[1,2)', '\\unknown{<img src=x onerror=1>}']) {
+   const result=renderRtlLatexExpression(input);
+   assert.match(result,/almeaa-rtl-math-unsupported/);
+   assert.ok(result.includes('صيغة رياضية تحتاج مراجعة الاتجاه'));
+   assert.doesNotMatch(result,/<img\b/);
+ }
+});
+
+test('command lookup rejects inherited names and preserves composition versus degree meaning',()=>{
+  for(const command of ['\\constructor','\\toString','\\hasOwnProperty']){
+    assert.match(renderRtlLatexExpression(command),/almeaa-rtl-math-unsupported/);
+  }
+  assert.match(renderRtlLatexExpression('د\\circ هـ'),/∘/);
+  assert.match(renderRtlLatexExpression('٦٠^{\\degree}'),/°/);
+});
+
+test('ambiguous unbraced multi-token arguments and nested text commands require review',()=>{
+  for(const source of ['س^12','س^١٢','س^(س+١)','\\frac12','\\sqrt٢٣','\\text{نص \\sqrt{x}}']){
+    assert.match(renderRtlLatexExpression(source),/almeaa-rtl-math-unsupported/,source);
+  }
+  assert.doesNotMatch(renderRtlLatexExpression('س^{١٢}'),/unsupported/);
+  assert.doesNotMatch(renderRtlLatexExpression('\\text{س ص}'),/unsupported/);
+});

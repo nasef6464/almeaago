@@ -49,3 +49,10 @@ test('bank must be present and nonarchived in scoped kit; source and rights are 
  assert.throws(()=>buildFactoryAuthoringRequest(bankKit,{...options,count:20,sourceDeclaration:{...sourceDeclaration,title:'',reference:''}}));
  assert.throws(()=>buildFactoryAuthoringRequest(bankKit,{...options,count:20,sourceDeclaration:{...sourceDeclaration,title:'x'.repeat(201)}}));
 });
+
+test('authoring request refuses parent-only allocation and accepts its active subskill',()=>{
+ const branched=buildQuestionFactoryKit({scope:{...scope,skills:[...scope.skills,{id:'sub',code:'SUB',name:'فرعية',description:'',kind:'sub',parentSkillId:'skill-1'}]},taxonomySnapshot:'TAX-TEST'});
+ assert.throws(()=>buildFactoryAuthoringRequest(branched,{...options,count:1,skillCodes:['ALG']}),/فرعية/);
+ const req=buildFactoryAuthoringRequest(branched,{...options,count:1,skillCodes:['SUB']});
+ assert.equal(req.slots[0].skillCode,'SUB');
+});

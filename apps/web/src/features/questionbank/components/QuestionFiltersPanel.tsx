@@ -8,8 +8,7 @@ import { defaultQuestionFilters } from '../questionFilters';
 type FilterCollectionsState = { loading: boolean; error: string; items: QuestionCollection[] };
 
 type QuestionFiltersPanelProps = {
-  rowsCount: number;
-  hasMore: boolean;
+  resultCount: { rowsCount: number; filteredTotal: number; hasMore: boolean } | null;
   filters: QuestionFilters;
   workflowLocked?: boolean;
   setFilters: Dispatch<SetStateAction<QuestionFilters>>;
@@ -23,8 +22,7 @@ type QuestionFiltersPanelProps = {
 };
 
 export function QuestionFiltersPanel({
-  rowsCount,
-  hasMore,
+  resultCount,
   filters,
   workflowLocked = false,
   setFilters,
@@ -36,6 +34,9 @@ export function QuestionFiltersPanel({
   filterCollections,
   tahsiliPath,
 }: QuestionFiltersPanelProps) {
+  const { rowsCount, filteredTotal, hasMore } = resultCount ?? { rowsCount: 0, filteredTotal: null, hasMore: false };
+  const totalMatchesPage = filteredTotal !== null && Number.isSafeInteger(filteredTotal) &&
+    filteredTotal >= rowsCount && (!hasMore || filteredTotal > rowsCount);
   return (
     <section className="rounded-3xl border bg-white p-4 shadow-sm sm:p-5 space-y-4">
       <div className="flex items-center justify-between">
@@ -43,8 +44,10 @@ export function QuestionFiltersPanel({
           <Filter size={18} className="text-violet-700" />
           <h2 className="font-black text-gray-900">البحث وفلاتر التصفية المتقدمة</h2>
         </div>
-        <span className="text-xs font-bold text-gray-600">
-          {rowsCount} {hasMore ? '+' : ''} سؤال معروض
+        <span data-testid="question-filter-result-count" className="text-xs font-bold text-gray-600">
+          {filteredTotal === null ? 'عدد النتائج غير متاح' : totalMatchesPage
+            ? `${rowsCount} سؤال معروض من ${filteredTotal} نتيجة`
+            : `${rowsCount}${hasMore ? ' +' : ''} سؤال معروض`}
         </span>
       </div>
 

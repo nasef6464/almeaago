@@ -13,6 +13,7 @@ type AstNode =
   | { kind: 'text'; value: string }
   | { kind: 'paren'; open: string; close: string; body: AstNode }
   | { kind: 'abs'; body: AstNode }
+  | { kind: 'decoration'; decoration: 'overline' | 'overleftarrow' | 'overrightarrow' | 'overleftrightarrow'; body: AstNode }
   | { kind: 'frac'; num: AstNode; den: AstNode }
   | { kind: 'sqrt'; index: AstNode | null; body: AstNode }
   | { kind: 'script'; base: AstNode; sup: AstNode | null; sub: AstNode | null };
@@ -23,7 +24,13 @@ export interface LexToken {
 }
 const COMMAND_OPS: Readonly<Record<string, string>> = {
   times: '×', div: '÷', pm: '±', mp: '∓', cdot: '·',
-  lt: '<', gt: '>', le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠', approx: '≈', infty: '∞', degree: '°',
+  lt: '<', gt: '>', le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠', approx: '≈', infty: '∞', degree: '°', circ: '∘',
+  equiv: '≡', sim: '∼', simeq: '≃', congruent: '≅', cong: '≅', perp: '⊥', parallel: '∥',
+  angle: '∠', triangle: '△', square: '□', cup: '∪', cap: '∩', emptyset: '∅', varnothing: '∅',
+  in: '∈', notin: '∉', ni: '∋', subset: '⊂', subseteq: '⊆', supset: '⊃', supseteq: '⊇',
+  forall: '∀', exists: '∃', neg: '¬', land: '∧', lor: '∨',
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', theta: 'θ', pi: 'π', lambda: 'λ', mu: 'μ', sigma: 'σ', omega: 'ω',
+  Delta: 'Δ', Sigma: 'Σ', Omega: 'Ω',
 };
 const SIMPLE_OPS = new Set(['+', '-', '=', '<', '>', ',', ':', '؛', '،', '!', '/', '*', '%', '°']);
 const ARABIC_CHAR_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
@@ -62,7 +69,7 @@ function readBalancedBraces(src: string, openIdx: number): { text: string; nextI
     }
     i += 1;
   }
-  return { text: src.slice(openIdx + 1), nextIdx: src.length };
+  throw new Error('Unclosed text group');
 }
 
 function tokenizeLatex(input: string): LexToken[] {
@@ -86,6 +93,7 @@ function tokenizeLatex(input: string): LexToken[] {
           while (i < input.length && /\s/.test(input[i])) i += 1;
           if (input[i] === '{') {
             const grp = readBalancedBraces(input, i);
+            if (/[\\{}]/.test(grp.text)) throw new Error('Nested text command requires explicit support');
             tokens.push({ type: 'textlit', value: grp.text });
             i = grp.nextIdx;
             continue;
@@ -101,13 +109,14 @@ function tokenizeLatex(input: string): LexToken[] {
             tokens.push({ type: input[i + 1] === '|' ? 'pipe' : 'op', value: input[i + 1] });
             i += 2;
           }
+          else { throw new Error('Unsupported scalable delimiter'); }
           continue;
         }
         tokens.push({ type: 'cmd', value: cmd });
         continue;
       }
-      if (i + 1 < input.length) { tokens.push({ type: 'op', value: input[i + 1] }); i += 2; }
-      else { i += 1; }
+      if (i + 1 < input.length && /[,;:! ]/.test(input[i + 1])) { i += 2; }
+      else { throw new Error('Unsupported escaped symbol'); }
       continue;
     }
     const numMatch = DIGIT_RUN_RE.exec(input.slice(i));
@@ -163,13 +172,18 @@ class LatexParser {
 
   private parseArg(): AstNode {
     const tok = this.peek();
-    if (!tok) return { kind: 'text', value: '' };
+    if (!tok || ['rbrace', 'rparen', 'rbrack', 'caret', 'under'].includes(tok.type)) throw new Error('Missing argument');
     if (tok.type === 'lbrace') {
       this.consume();
       const inner = this.parseSequence(new Set(['rbrace']));
-      if (this.peek()?.type === 'rbrace') this.consume();
+      if (this.peek()?.type !== 'rbrace') throw new Error('Unclosed group');
+      this.consume();
       return inner;
     }
+    // In TeX a non-braced argument is a single token. Numeric/identifier
+    // runs and parenthesized expressions could otherwise be reinterpreted.
+    if ((['num','ident'].includes(tok.type) && Array.from(tok.value).length > 1)
+      || ['lparen','lbrack'].includes(tok.type)) throw new Error('Use braces for a multi-token argument');
     return this.parseAtom() ?? { kind: 'text', value: '' };
   }
 
@@ -195,17 +209,20 @@ class LatexParser {
 
     if (tok.type === 'lbrace') {
       const inner = this.parseSequence(new Set(['rbrace']));
-      if (this.peek()?.type === 'rbrace') this.consume();
+      if (this.peek()?.type !== 'rbrace') throw new Error('Unclosed group');
+      this.consume();
       return inner;
     }
     if (tok.type === 'lparen') {
       const inner = this.parseSequence(new Set(['rparen', 'rbrace']));
-      if (this.peek()?.type === 'rparen') this.consume();
+      if (this.peek()?.type !== 'rparen') throw new Error('Unclosed parenthesis');
+      this.consume();
       return { kind: 'paren', open: '(', close: ')', body: inner };
     }
     if (tok.type === 'lbrack') {
       const inner = this.parseSequence(new Set(['rbrack', 'rbrace']));
-      if (this.peek()?.type === 'rbrack') this.consume();
+      if (this.peek()?.type !== 'rbrack') throw new Error('Unclosed bracket');
+      this.consume();
       return { kind: 'paren', open: '[', close: ']', body: inner };
     }
     if (tok.type === 'pipe') {
@@ -216,6 +233,7 @@ class LatexParser {
       }
       return { kind: 'op', symbol: '|', raw: '|' };
     }
+    if (['rbrace', 'rparen', 'rbrack', 'caret', 'under'].includes(tok.type)) throw new Error('Unexpected delimiter or repeated script');
     if (tok.type === 'textlit') return { kind: 'text', value: tok.value };
     if (tok.type === 'num') return { kind: 'num', value: tok.value };
     if (tok.type === 'ident') return { kind: 'ident', value: tok.value, latin: /^[A-Za-z]+$/.test(tok.value) };
@@ -235,12 +253,16 @@ class LatexParser {
       if (this.peek()?.type === 'lbrack') {
         this.consume();
         index = this.parseSequence(new Set(['rbrack', 'rbrace']));
-        if (this.peek()?.type === 'rbrack') this.consume();
+        if (this.peek()?.type !== 'rbrack') throw new Error('Unclosed bracket');
+      this.consume();
       }
       return { kind: 'sqrt', index, body: this.parseArg() };
     }
-    if (COMMAND_OPS[cmd]) return { kind: 'op', symbol: COMMAND_OPS[cmd], raw: `\\${cmd}` };
-    return { kind: 'ident', value: cmd, latin: true };
+    if (cmd === 'overline' || cmd === 'overleftarrow' || cmd === 'overrightarrow' || cmd === 'overleftrightarrow') {
+      return { kind: 'decoration', decoration: cmd, body: this.parseArg() };
+    }
+    if (Object.hasOwn(COMMAND_OPS, cmd)) return { kind: 'op', symbol: COMMAND_OPS[cmd], raw: `\\${cmd}` };
+    throw new Error('Unsupported RTL TeX command');
   }
 }
 
@@ -280,6 +302,8 @@ function renderNode(node: AstNode, digits: RtlMathDigitsMode): string {
       );
     case 'abs':
       return `<span class="almeaa-rtl-abs">${renderNode(node.body, digits)}</span>`;
+    case 'decoration':
+      return `<span class="almeaa-rtl-decoration almeaa-rtl-decoration--${node.decoration}"><span class="almeaa-rtl-decoration-mark" aria-hidden="true"></span><span>${renderNode(node.body, digits)}</span></span>`;
     case 'frac':
       return (
         `<span class="almeaa-rtl-frac">` +
@@ -317,13 +341,41 @@ function renderNode(node: AstNode, digits: RtlMathDigitsMode): string {
   }
 }
 
+function parseBoundedRtl(latex: string): AstNode {
+    if (latex.length > 4096) throw new Error('RTL expression too long');
+    const tokens = tokenizeLatex(latex.trim());
+    if (tokens.length > 512) throw new Error('RTL expression too complex');
+    let depth = 0;
+    for (const token of tokens) {
+      if (['lbrace', 'lparen', 'lbrack'].includes(token.type)) depth += 1;
+      if (['rbrace', 'rparen', 'rbrack'].includes(token.type)) depth -= 1;
+      if (depth > 48 || depth < 0) throw new Error('Unbalanced or excessive nesting');
+    }
+    if (depth !== 0 || !tokens.length) throw new Error('Unbalanced or empty expression');
+    return new LatexParser(tokens).parseSequence(new Set());
+}
+
+/** Shared parser capability check for renderer and authoring preflight. */
+export function isRtlLatexSupported(latex: string): boolean {
+  try { parseBoundedRtl(latex); return true; } catch { return false; }
+}
+
 /**
  * Renders a pure LaTeX Qudurat math expression into deterministic, XSS-safe RTL HTML+SVG.
  */
 export function renderRtlLatexExpression(latex: string, options: RtlMathRenderOptions = {}): string {
   const digits = options.digits ?? 'preserve';
-  const ast = new LatexParser(tokenizeLatex(latex.trim())).parseSequence(new Set());
-  const inner = renderNode(ast, digits);
+  let ast: AstNode;
+  try {
+    ast = parseBoundedRtl(latex);
+  } catch {
+    // Never silently change unsupported mathematical syntax into a different expression.
+    return `<span class="almeaa-rtl-math-unsupported" dir="rtl">صيغة رياضية تحتاج مراجعة الاتجاه: <bdi dir="ltr">${escapeHtml(latex)}</bdi></span>`;
+  }
+  // A standalone sign is a literal option, not a binary relation.
+  const inner = ast.kind === 'op' && /^[<>≤≥]$/.test(ast.symbol)
+    ? `<bdi class="question-ltr-notation" dir="ltr">${escapeHtml(ast.symbol)}</bdi>`
+    : renderNode(ast, digits);
   return options.displayMode
     ? `<div class="almeaa-rtl-math-block" dir="rtl">${inner}</div>`
     : `<span class="almeaa-rtl-math" dir="rtl">${inner}</span>`;

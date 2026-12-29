@@ -13,6 +13,7 @@ export function OperationsAdminPage(){
  const{user,loading:authLoading}=useAuth();
  const[readiness,setReadiness]=useState<OperationsReadiness|null>(null);
  const[observability,setObservability]=useState<ObservabilitySnapshot|null>(null);
+ const[observabilityLoading,setObservabilityLoading]=useState(true);
  const[audit,setAudit]=useState<AuditPage|null>(null);
  const[busy,setBusy]=useState(true);
  const[error,setError]=useState('');
@@ -27,12 +28,25 @@ export function OperationsAdminPage(){
   Promise.all([
    operationsClient.readiness(controller.signal),
    operationsClient.audit({page:1,limit:50,status,action:action.trim()||undefined,resourceType:resourceType.trim()||undefined},controller.signal),
-   operationsClient.observability(controller.signal).catch(()=>null),
-  ]).then(([ready,logs,obs])=>{setReadiness(ready);setAudit(logs);setObservability(obs)})
-   .catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل مركز العمليات')})
+  ]).then(([ready,logs])=>{if(!controller.signal.aborted){setReadiness(ready);setAudit(logs)}})
+   .catch(e=>{if(!controller.signal.aborted){setReadiness(null);setAudit(null);setError(e instanceof Error?e.message:'تعذر تحميل مركز العمليات')}})
    .finally(()=>{if(!controller.signal.aborted)setBusy(false)});
   return()=>controller.abort();
  },[action,authLoading,reload,resourceType,status,user]);
+ const isAdmin=Boolean(user?.roles.includes('admin'));
+ const adminId=user?.id;
+ useEffect(()=>{
+  setObservability(null);
+  if(authLoading||!isAdmin){setObservabilityLoading(false);return;}
+  const controller=new AbortController();
+  setObservabilityLoading(true);
+  operationsClient.observability(controller.signal)
+   .then(obs=>{if(!controller.signal.aborted)setObservability(obs)})
+   .catch(()=>{if(!controller.signal.aborted)setObservability(null)})
+   .finally(()=>{if(!controller.signal.aborted)setObservabilityLoading(false)});
+  return()=>controller.abort();
+ },[authLoading,isAdmin,adminId,reload]);
+
 
  if(authLoading)return <main dir="rtl" className="p-10 text-center font-black">جاري التحقق من الحساب...</main>;
  if(!user)return <main dir="rtl" className="p-10 text-center font-black text-rose-700">سجّل الدخول لعرض مركز العمليات.</main>;
@@ -44,14 +58,6 @@ export function OperationsAdminPage(){
   </header>
 
   {error?<div role="alert" className="rounded-2xl bg-rose-50 p-4 font-bold text-rose-700">{error}</div>:null}
-  {busy?<div className="flex items-center justify-center gap-2 rounded-3xl border bg-white p-12 font-bold text-gray-500"><Loader2 size={18} className="animate-spin"/>جاري تحميل أدلة التشغيل...</div>:readiness&&audit?<>
-   <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-    <Metric icon={Database} label="PostgreSQL" value={readiness.dependencies.postgres?'متصل':'غير متاح'} ok={readiness.dependencies.postgres}/>
-    <Metric icon={Server} label="Redis" value={readiness.dependencies.redis?'متصل':'غير متاح'} ok={readiness.dependencies.redis}/>
-    <Metric icon={ShieldAlert} label="Audit خلال 24 ساعة" value={`${readiness.counts.auditBlocked24h} محجوب · ${readiness.counts.auditFailed24h} فشل`} ok={readiness.counts.auditFailed24h===0}/>
-    <Metric icon={Activity} label="الإشعارات" value={`${readiness.counts.notificationPending} انتظار · ${readiness.counts.notificationFailed} فشل`} ok={readiness.counts.notificationFailed===0}/>
-   </section>
-
    {observability?<section data-testid="operations-observability" className="rounded-3xl border bg-white p-5 shadow-sm">
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
      <div><div className="text-xs font-black text-indigo-600">RUNTIME OBSERVABILITY</div><h2 className="mt-1 text-lg font-black">قياس الأداء وزمن الاستجابة والأعطال</h2></div>
@@ -64,8 +70,20 @@ export function OperationsAdminPage(){
      <div className="rounded-2xl bg-slate-50 p-3 text-xs font-bold text-slate-600">نسبة أخطاء 5xx<div className={`mt-1 text-lg font-black ${observability.http.status5xx===0?'text-emerald-700':'text-rose-700'}`}>{observability.http.errorRatePercent}% ({observability.http.status5xx})</div></div>
      <div className="rounded-2xl bg-slate-50 p-3 text-xs font-bold text-slate-600">التتبع الخارجي<div className="mt-1 text-sm font-black text-slate-900">Sentry: {observability.sentryConfigured?'مهيأ':'لا'} · OTel: {observability.otelConfigured?'مهيأ':'لا'}</div></div>
     </div>
+    {observability.countsAvailable===false?<p role="status" className="mt-3 text-xs font-bold text-amber-800">تعذر تحميل عدادات قاعدة البيانات؛ قياسات الطلبات الحالية مستقلة عنها.</p>:null}
     {observability.http.recentErrors?.length?<div className="mt-4 space-y-1.5 rounded-2xl border border-rose-100 bg-rose-50/60 p-3"><div className="text-xs font-black text-rose-800">آخر أخطاء 5xx (مسارات منقّحة)</div>{observability.http.recentErrors.map((err,idx)=><div key={`${err.at}-${idx}`} dir="ltr" className="font-mono text-[11px] font-bold text-rose-900">{err.status} {err.method} {err.path} · {err.latencyMs}ms</div>)}</div>:null}
-   </section>:null}
+   </section>:<div role="status" className="rounded-2xl border bg-white p-4 text-sm font-bold text-gray-600">{observabilityLoading?'جاري تحميل قياسات التشغيل...':'تعذر تحميل قياسات التشغيل. حاول التحديث مجددًا.'}</div>}
+   <ErrorTriagePanel triage={observability?.http.errorTriage} loading={observabilityLoading}/>
+
+  {busy?<div className="flex items-center justify-center gap-2 rounded-3xl border bg-white p-12 font-bold text-gray-500"><Loader2 size={18} className="animate-spin"/>جاري تحميل أدلة التشغيل...</div>:readiness&&audit?<>
+   <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <Metric icon={Database} label="PostgreSQL" value={readiness.dependencies.postgres?'متصل':'غير متاح'} ok={readiness.dependencies.postgres}/>
+    <Metric icon={Server} label="Redis" value={readiness.dependencies.redis?'متصل':'غير متاح'} ok={readiness.dependencies.redis}/>
+    <Metric icon={ShieldAlert} label="Audit خلال 24 ساعة" value={`${readiness.counts.auditBlocked24h} محجوب · ${readiness.counts.auditFailed24h} فشل`} ok={readiness.counts.auditFailed24h===0}/>
+    <Metric icon={Activity} label="الإشعارات" value={`${readiness.counts.notificationPending} انتظار · ${readiness.counts.notificationFailed} فشل`} ok={readiness.counts.notificationFailed===0}/>
+   </section>
+
+
 
    <section data-testid="release-evidence" className="rounded-3xl border border-indigo-100 bg-indigo-50/60 p-5 shadow-sm">
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -100,3 +118,29 @@ export function OperationsAdminPage(){
 }
 
 function Metric({icon:Icon,label,value,ok}:{icon:typeof Database;label:string;value:string;ok:boolean}){return <div className="rounded-2xl border bg-white p-4 shadow-sm"><div className="flex items-center gap-2 text-xs font-black text-gray-500"><Icon size={15}/>{label}</div><div className={`mt-2 text-lg font-black ${ok?'text-emerald-700':'text-rose-700'}`}>{value}</div></div>}
+
+function ErrorTriagePanel({triage,loading}:{triage:ObservabilitySnapshot['http']['errorTriage'];loading:boolean}){
+ const formatAt=(at:string)=>new Date(at).toLocaleString('ar-SA');
+ return <section aria-labelledby="error-triage-heading" data-testid="operations-error-triage" className="rounded-3xl border bg-white p-5 shadow-sm">
+  <h2 id="error-triage-heading" className="text-lg font-black">متابعة الأخطاء المتكررة</h2>
+  <p className="mt-2 text-xs font-bold leading-6 text-gray-600">هذه عينة من الطلبات المكتملة في عملية الخادم الحالية، تُصفّر عند إعادة تشغيلها. لا تشمل كل الخوادم أو التاريخ، ولا تحدد السبب الجذري.</p>
+  {!triage?<p role="status" className="mt-3 text-sm font-bold text-amber-700">{loading?'جاري تحميل عينة الأخطاء...':'بيانات تجميع الأخطاء غير متاحة في الإصدار أو القياس الحالي.'}</p>:<>
+   <p className="mt-2 text-xs font-bold text-gray-600">حجم العينة: <bdi dir="ltr">{triage.sampleCount} / {triage.capacity}</bdi> طلب مكتمل{triage.oldestAt&&triage.newestAt?<> · من {formatAt(triage.oldestAt)} إلى {formatAt(triage.newestAt)}</>:null}</p>
+   {triage.sampleCount===0?<p role="status" className="mt-4 text-sm font-bold text-gray-600">لم تكتمل طلبات بعد في هذه العينة.</p>:<>
+    <div className="mt-4 grid gap-2 sm:grid-cols-3">
+     <div className="rounded-xl bg-rose-50 p-3 text-sm font-bold text-rose-800">استجابات الخادم 5xx: {triage.serverResponses}</div>
+     <div className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-900">حد الطلبات 429: {triage.rateLimitedResponses}</div>
+     <div className="rounded-xl bg-slate-50 p-3 text-sm font-bold text-slate-800">استجابات الطلب أو الصلاحية 4xx: {triage.clientResponses}</div>
+    </div>
+    <p className="mt-3 text-xs leading-6 text-gray-600">قد تكون استجابات 4xx رفضًا متوقعًا أو مدخلات غير مقبولة؛ ليست جميعها أعطالًا. راجع مسارات 5xx أولًا، وراقب تكرار 429.</p>
+    {triage.groups.length?<ul className="mt-3 divide-y rounded-xl border" aria-label="أكثر مجموعات الأخطاء تكرارًا">
+      {triage.groups.map(g=><li key={`${g.method}:${g.path}:${g.status}`} className="flex flex-wrap items-center justify-between gap-2 p-3">
+       <code dir="ltr" className="min-w-0 break-all text-xs font-mono">{g.status} {g.method} {g.path}</code>
+       <span className="text-xs font-bold">التكرار: {g.count} · آخر مرة: {formatAt(g.latestAt)}</span>
+      </li>)}
+    </ul>:<p role="status" className="mt-4 text-sm font-bold text-gray-600">لم تظهر استجابات 4xx أو 5xx في هذه العينة فقط.</p>}
+    <p className="mt-2 text-xs text-gray-600">حتى خمس مجموعات لكل فئة. مجموعات أخرى غير معروضة: {triage.omittedGroups}.</p>
+   </>}
+  </>}
+ </section>;
+}

@@ -12,3 +12,5 @@ export const questionTypeLabel: Record<QuestionType, string> = {
   true_false: 'صح / خطأ',
   essay: 'مقالي',
 };
+
+export { normalizeQuestionDifficulty, questionDifficultyLabel } from '../../shared/questionDifficulty.ts';

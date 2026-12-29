@@ -248,3 +248,50 @@ html.dark .almeaa-rtl-math-block,
 html.dark .almeaa-rtl-text {
   color: #f9fafb;
 }
+
+/* Keep geometry annotations visibly above ascenders, not through them. */
+.almeaa-rtl-decoration {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.24em;
+  vertical-align: middle;
+}
+.almeaa-rtl-decoration-mark {
+  display: block;
+  position: relative;
+  height: 0;
+  border-top: 1.5px solid currentColor;
+  margin-inline: 0.04em;
+}
+.almeaa-rtl-decoration--overleftarrow .almeaa-rtl-decoration-mark::before,
+.almeaa-rtl-decoration--overleftrightarrow .almeaa-rtl-decoration-mark::before,
+.almeaa-rtl-decoration--overrightarrow .almeaa-rtl-decoration-mark::after,
+.almeaa-rtl-decoration--overleftrightarrow .almeaa-rtl-decoration-mark::after {
+  content: '';
+  position: absolute;
+  width: 0.25em;
+  height: 0.25em;
+  border-top: 1.5px solid currentColor;
+  border-left: 1.5px solid currentColor;
+  top: -0.14em;
+}
+.almeaa-rtl-decoration--overleftarrow .almeaa-rtl-decoration-mark::before,
+.almeaa-rtl-decoration--overleftrightarrow .almeaa-rtl-decoration-mark::before {
+  left: 0;
+  transform: rotate(-45deg);
+}
+.almeaa-rtl-decoration--overrightarrow .almeaa-rtl-decoration-mark::after,
+.almeaa-rtl-decoration--overleftrightarrow .almeaa-rtl-decoration-mark::after {
+  right: 0;
+  transform: rotate(135deg);
+}
+
+.almeaa-rtl-math-unsupported {
+  display: inline-block;
+  border: 1px dashed currentColor;
+  padding-inline: .25em;
+  border-radius: .25em;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}

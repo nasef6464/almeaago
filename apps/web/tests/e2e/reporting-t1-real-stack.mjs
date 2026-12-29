@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -273,7 +274,7 @@ try {
   await waitForOk(`${API_URL}/health/live`);
   await waitForOk(`${WEB_URL}/`);
 
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}) });
   const adminPage = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ar-SA' })).newPage();
   const studentPage = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ar-SA' })).newPage();
   const teacherPage = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ar-SA' })).newPage();
@@ -407,6 +408,103 @@ try {
     throw new Error('Generated PDF missing %%EOF or /Type /Page structure');
   }
 
+  // 4. School director with aggregate permission only, then school-specific detail permission.
+  // These fixture rows are in the isolated PostgreSQL database guarded above.
+  const directorPage = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ar-SA' })).newPage();
+  const directorId = await registerAndLoginUI(directorPage, 'مدير تقارير مجمعة', `rep_director_${ts}@test.local`, 'school_admin');
+  const firstSchool = randomUUID();
+  const secondSchool = randomUUID();
+  const directorSQL = (sql) => execFileSync(PSQL_BIN, [DB_URL, '-v', 'ON_ERROR_STOP=1'], {
+    input: sql, encoding: 'utf8', env: { ...process.env, PGCLIENTENCODING: 'UTF8' },
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  directorSQL(`
+    INSERT INTO schools(id, code, name) VALUES ('${firstSchool}', 'REP-A-${ts}', 'مدرسة تقارير أولى'), ('${secondSchool}', 'REP-B-${ts}', 'مدرسة تقارير ثانية');
+    INSERT INTO school_memberships(school_id,user_id,role) VALUES ('${firstSchool}', '${directorId}', 'school_admin'), ('${secondSchool}', '${directorId}', 'school_admin');
+    INSERT INTO school_membership_permissions(membership_id,permission)
+      SELECT id, 'SCHOOL_REPORTS_AGGREGATE_VIEW' FROM school_memberships WHERE user_id='${directorId}' AND school_id IN ('${firstSchool}', '${secondSchool}');
+    INSERT INTO school_memberships(school_id,user_id,role) SELECT '${firstSchool}',id,'student' FROM users WHERE email='rep_student_${ts}@test.local';
+  `);
+  const aggregateRes = await directorPage.request.get(`${WEB_URL}/api/v1/reports/overview?schoolId=${firstSchool}`);
+  if (aggregateRes.status() !== 200) throw new Error(`Director aggregate denied: ${aggregateRes.status()}`);
+  const aggregate = await aggregateRes.json();
+  if (aggregate.scope.canDetail !== false || aggregate.scope.canExport !== false || aggregate.scope.studentCount !== 1) {
+    throw new Error('Aggregate-only scope was not resolved from the actual school membership');
+  }
+  const restrictedRes = await directorPage.request.get(`${WEB_URL}/api/v1/reports/results?schoolId=${firstSchool}&page=1&limit=20`);
+  if (restrictedRes.status() !== 403) throw new Error(`Expected aggregate-only result detail 403, got ${restrictedRes.status()}`);
+  const detailRequests = [];
+  directorPage.on('request', req => {
+    const url = new URL(req.url());
+    if (url.pathname === '/api/v1/reports/results') detailRequests.push(url.searchParams.get('schoolId'));
+  });
+  const restrictedText = 'تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.';
+  const emptyText = 'لا توجد نتائج في النطاق الحالي.';
+  await directorPage.goto(`${WEB_URL}/reports?schoolId=${firstSchool}`, { waitUntil: 'domcontentloaded' });
+  await directorPage.getByText(restrictedText, { exact: true }).waitFor({ state: 'visible', timeout: 10000 });
+  if (detailRequests.length !== 0 || await directorPage.getByText(emptyText, { exact: true }).count() !== 0) {
+    throw new Error('Restricted summary triggered unnecessary detail or claimed an empty result');
+  }
+  await directorPage.getByTestId('report-print-preview-btn').click();
+  const directorPreview = directorPage.getByTestId('report-print-preview');
+  await directorPreview.getByText(restrictedText, { exact: true }).waitFor({ state: 'visible' });
+  if (await directorPreview.getByText(emptyText, { exact: true }).count() || await directorPreview.getByText(/الصفحة الحالية تعرض/).count()) {
+    throw new Error('Aggregate-only print claimed result-page data');
+  }
+  await directorPage.reload({ waitUntil: 'domcontentloaded' });
+  await directorPage.getByText(restrictedText, { exact: true }).waitFor({ state: 'visible' });
+  directorSQL(`
+    INSERT INTO school_membership_permissions(membership_id,permission)
+      SELECT id,'SCHOOL_REPORTS_DETAILED_VIEW' FROM school_memberships WHERE user_id='${directorId}' AND school_id='${secondSchool}';
+  `);
+  const allowedRes = await directorPage.request.get(`${WEB_URL}/api/v1/reports/results?schoolId=${secondSchool}&page=1&limit=20`);
+  if (allowedRes.status() !== 200) throw new Error(`Detailed scope expected 200, got ${allowedRes.status()}`);
+  const allowed = await allowedRes.json();
+  if (allowed.items.length !== 0) throw new Error('Platform-only attempt leaked into school result detail');
+  await directorPage.getByLabel('مدرسة التقرير').selectOption(secondSchool);
+  await directorPage.getByText(emptyText, { exact: true }).waitFor({ state: 'visible', timeout: 10000 });
+  if (detailRequests.length !== 1 || detailRequests[0] !== secondSchool) throw new Error(`Unexpected school detail reads: ${JSON.stringify(detailRequests)}`);
+  await directorPage.getByLabel('مدرسة التقرير').selectOption(firstSchool);
+  await directorPage.getByText(restrictedText, { exact: true }).waitFor({ state: 'visible' });
+  if (detailRequests.length !== 1 || await directorPage.getByText(emptyText, { exact: true }).count()) {
+    throw new Error('Switching to aggregate-only scope retained stale detail or issued an unauthorized request');
+  }
+  console.log('ACTUAL_REPORT_AGGREGATE_SCOPE_READS: overview=200 detail=403 aggregateAutomaticReads=0 allowedDetail=200 allowedAutomaticReads=1 switchBack=restricted print=truthful');
+
+  // Adjacent admin operation: reuse this isolated real stack and real actors to verify
+  // that a genuine forbidden request is visible to the admin only, without raw IDs.
+  const operationPath = '/api/v1/operations/observability';
+  const guestOps = await fetch(`${API_URL}${operationPath}`);
+  const studentOps = await studentPage.request.get(`${WEB_URL}${operationPath}`);
+  if (guestOps.status !== 401 || studentOps.status() !== 403) {
+    throw new Error(`Observability auth expected 401/403; got ${guestOps.status}/${studentOps.status()}`);
+  }
+  const adminOps = await adminPage.request.get(`${WEB_URL}${operationPath}`);
+  if (adminOps.status() !== 200 || !adminOps.headers()['cache-control']?.includes('no-store')) {
+    throw new Error('Admin observability must succeed with private/no-store');
+  }
+  const ops = await adminOps.json();
+  const triage = ops.http.errorTriage;
+  if (!ops.countsAvailable || !ops.counts || !triage || triage.sampleCount > triage.capacity ||
+      triage.capacity !== 512 || triage.clientResponses < 1 ||
+      !triage.groups.some(row => row.status === 403 && row.method === 'GET' && row.path === operationPath)) {
+    throw new Error('Real bounded triage missing the authorized aggregate of forbidden operations requests');
+  }
+  if (JSON.stringify(triage).includes(firstSchool) || JSON.stringify(triage).includes(secondSchool) ||
+      JSON.stringify(triage).includes(directorId)) {
+    throw new Error('Triage returned a private resource identifier');
+  }
+  for (const width of [390, 1440]) {
+    await adminPage.setViewportSize({width,height:900});
+    await adminPage.goto(`${WEB_URL}/admin-dashboard/operations`,{waitUntil:'domcontentloaded'});
+    const triagePanel = adminPage.getByTestId('operations-error-triage');
+    await triagePanel.getByText('متابعة الأخطاء المتكررة',{exact:true}).waitFor({state:'visible',timeout:10000});
+    await triagePanel.getByText('403 GET '+operationPath,{exact:true}).waitFor({state:'visible',timeout:10000});
+    const overflow = await adminPage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 2) throw new Error(`Horizontal overflow on operations at ${width}px: ${overflow}px`);
+  }
+  console.log('ACTUAL_OPERATIONS_TRIAGE_ADMIN_ONLY: guest=401 student=403 admin=200 no-store canonical-group responsive=390/1440');
+
   console.log(JSON.stringify({
     ok: true,
     redisMode: 'owned_real_redis_server',
@@ -416,6 +514,10 @@ try {
     csvFormulaInjectionNeutralized: true,
     unscopedTeacherDeniedStatus: teacherCsvRes.status(),
     printPreviewVerified: true,
+    directorAggregateScopeVerified: true,
+    directorAggregateAutomaticDetailReads: 0,
+    directorAllowedAutomaticDetailReads: 1,
+    directorAggregatePrintVerified: true,
     generatedPdfBytes: pdfBuffer.length,
     rtlViewportsVerified: [390, 1440],
   }, null, 2));

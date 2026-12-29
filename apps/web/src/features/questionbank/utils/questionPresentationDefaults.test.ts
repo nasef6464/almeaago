@@ -4,6 +4,10 @@ import { applyQuestionPresentationDefaultsToImportItems, resolveQuestionPresenta
 
 test('subject presentation defaults match the approved subject families', () => {
   const cases: Array<[string, string, string, string, string, string]> = [
+    ['NAFES', 'نافس', 'MATH3M', 'رياضيات ثالث متوسط', 'arabic', 'rtl'],
+    ['NAFES', 'نافس', 'MATH6', 'رياضيات سادس', 'arabic', 'rtl'],
+    ['NAFES', 'نافس', 'SCI6', 'العلوم', 'arabic', 'ltr'],
+    ['NAFES', 'نافس', 'MATH-EN', 'الرياضيات بالإنجليزية', 'latin', 'ltr'],
     ['QDR', 'القدرات', 'QNT', 'الكمي', 'arabic', 'rtl'],
     ['QDR', 'القدرات', 'VRB', 'اللفظي', 'arabic', 'rtl'],
     ['tahsili', 'مسار التحصيلي العلمي', 'BIO', 'الأحياء', 'latin', 'ltr'],
@@ -47,4 +51,10 @@ test('import items receive defaults without overriding an explicit learnerPresen
     optionLabelStyle: 'arabic',
     mathDirection: 'ltr',
   });
+});
+
+test('explicit LTR override survives the new Arabic NAFES math default', () => {
+  const preset = resolveQuestionPresentationDefaults({code:'MATH6',name:'رياضيات'},{code:'NAFES',name:'نافس'});
+  const items = applyQuestionPresentationDefaultsToImportItems([{version:{sourceMeta:{learnerPresentation:{mathDirection:'ltr'}}}}],preset);
+  assert.deepEqual(items,[{version:{sourceMeta:{learnerPresentation:{optionLabelStyle:'arabic',mathDirection:'ltr'}}}}]);
 });

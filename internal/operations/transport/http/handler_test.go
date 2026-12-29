@@ -94,3 +94,23 @@ func TestOperationsIntegrationsEnforcesCSRFAndStrictJSON(t *testing.T) {
 		t.Fatalf("expected 403 for non-admin backup export, got %d", rec3.Code)
 	}
 }
+
+func TestObservabilityAdminOnly(t *testing.T) {
+	svc := operationsapp.NewService(repoStub{}, operationsapp.Config{})
+	for _, tc := range []struct {
+		role identity.Role
+		want int
+	}{{identity.RoleAdmin, 200}, {identity.RoleTeacher, 403}, {identity.RoleStudent, 403}} {
+		r := httptest.NewRecorder()
+		New(svc, authStub{user: identity.User{ID: "user", Roles: []identity.Role{tc.role}}}).ServeHTTP(r, httptest.NewRequest(http.MethodGet, "/observability", nil))
+		if r.Code != tc.want {
+			t.Fatalf("role=%s code=%d", tc.role, r.Code)
+		}
+		if tc.want == 200 && (!bytes.Contains(r.Body.Bytes(), []byte(`"errorTriage"`)) || r.Header().Get("Cache-Control") != "private, no-store") {
+			t.Fatalf("missing safe triage: %s", r.Body.String())
+		}
+		if tc.want == 403 && bytes.Contains(r.Body.Bytes(), []byte(`"errorTriage"`)) {
+			t.Fatal("unauthorized response has triage")
+		}
+	}
+}

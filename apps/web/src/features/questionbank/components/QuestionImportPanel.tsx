@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/state/AuthProvider';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { taxonomyAdminClient } from '../../taxonomy/api/taxonomy-admin-client';
 import { questionBankClient, type QuestionCollection } from '../api/questionbank-client';
+import { useFactoryImportTaxonomy } from '../hooks/useFactoryImportTaxonomy';
 import { useAuthoringRequestMatch } from '../hooks/useAuthoringRequestMatch';
 import { useQuestionImportBatch } from '../hooks/useQuestionImportBatch';
 import { useQuestionImportDraft } from '../hooks/useQuestionImportDraft';
@@ -26,6 +27,7 @@ import {
   buildFactoryTaxonomyScope,
   buildFactoryTaxonomySnapshotId,
   formatFactoryIssues,
+  type FactoryTaxonomyScope,
 } from '../utils/factoryContract';
 import { QuestionAuthoringMathWarnings } from './QuestionAuthoringMathWarnings';
 import type { BookImportHandoff } from '../utils/questionBookHandoff';
@@ -58,15 +60,7 @@ export function QuestionImportPanel(props: QuestionImportPanelProps) {
   const selectedPath = props.taxonomy?.paths.find((path) => path.id === props.defaultPathId);
   const defaultPresentation = resolveQuestionPresentationDefaults(selectedSubject, selectedPath);
   const defaultCodePrefix = questionCodePrefix(selectedPath?.code, selectedSubject?.code);
-  const [taxonomySnapshot, setTaxonomySnapshot] = useState('');
-  useEffect(() => {
-    let active = true;
-    taxonomyAdminClient.bootstrap()
-      .then((bootstrap) => { if (active) setTaxonomySnapshot(bootstrap.snapshot ?? ''); })
-      .catch(() => { if (active) setTaxonomySnapshot(''); });
-    return () => { active = false; };
-  }, [props.defaultPathId, props.defaultSubjectId]);
-  const resolvedTaxonomySnapshot = taxonomySnapshot;
+  const { snapshot, skills: taxonomySkills } = useFactoryImportTaxonomy(props.defaultPathId, props.defaultSubjectId);
   return (
     <QuestionImportPanelInner
       key={`${draftStorageKey}:${defaultPresentation.optionLabelStyle}:${defaultPresentation.mathDirection}`}
@@ -74,7 +68,8 @@ export function QuestionImportPanel(props: QuestionImportPanelProps) {
       isAdmin={isAdmin}
       defaultPresentation={defaultPresentation}
       defaultCodePrefix={defaultCodePrefix}
-      taxonomySnapshot={resolvedTaxonomySnapshot}
+      taxonomySnapshot={snapshot}
+      taxonomySkills={taxonomySkills}
       {...props}
     />
   );
@@ -97,12 +92,14 @@ function QuestionImportPanelInner({
   taxonomy,
   collections = [],
   taxonomySnapshot = '',
+  taxonomySkills,
 }: QuestionImportPanelProps & {
   draftStorageKey: string;
   isAdmin: boolean;
   defaultPresentation: QuestionPresentationPreset;
   defaultCodePrefix: string;
   taxonomySnapshot?: string;
+  taxonomySkills: FactoryTaxonomyScope['skills'];
 }) {
   const [pending, setPending] = useState<ImportPendingKind>(null);
   const authoringMatch = useAuthoringRequestMatch();
@@ -159,6 +156,7 @@ function QuestionImportPanelInner({
     onImported,
     defaultPresentation: batchPresentation,
     taxonomySnapshot,
+    taxonomySkills,
   });
 
   const submitFingerprint=JSON.stringify([draft.text,draft.batchId,batchPresentation,batch.allowRepeatedImages,batch.assignedTeacherId,batch.assignedReviewerId,defaultPathId,defaultSubjectId,collectionId]);
@@ -168,7 +166,7 @@ function QuestionImportPanelInner({
 
   async function submitWithMatch(dryRun:boolean) {
     if(matchSubmitting.current)return;
-    if(!authoringMatch.active()){void batch.submit(dryRun);return;}
+    if(!authoringMatch.active()){const revision=latestSubmit.current.revision;void batch.submit(dryRun,{isCurrent:()=>mountedRef.current&&latestSubmit.current.revision===revision});return;}
     if(pending||(!dryRun&&!batch.canImport))return;
     matchSubmitting.current=true;
     const token=authoringMatch.capture(), draftRevision=latestSubmit.current.revision;
@@ -227,7 +225,7 @@ function QuestionImportPanelInner({
     const matchToken=authoringMatch.capture();
     const fileRevision=++importRevision.current,draftRevision=latestSubmit.current.revision;
     const isCurrent=()=>mountedRef.current&&authoringMatch.isCurrent(matchToken)&&importRevision.current===fileRevision&&latestSubmit.current.revision===draftRevision;
-    if(authoringMatch.active())batch.clearReport();
+    batch.clearReport();
     if (file.size > 5 * 1024 * 1024) {
       batch.setError('حجم ملف JSON يتجاوز الحد الأقصى (5 ميجابايت).');
       return;
@@ -267,7 +265,7 @@ function QuestionImportPanelInner({
       try{authoringMatch.verifyPackage(parsed,scope,bank);}catch(cause){batch.clearReport();batch.setError(cause instanceof Error?cause.message:'تعذر مطابقة طلب التأليف.');return;}
       const adapted = adaptFactoryPackageToImportItems(parsed, scope, defaultPresentation);
       if (adapted.issues.length > 0) {
-        batch.setError('حزمة المصنع غير صالحة: ' + formatFactoryIssues(adapted.issues));
+        batch.setError('حزمة المصنع غير صالحة: ' + formatFactoryIssues(adapted.issues, buildFactoryTaxonomySnapshotId(scope)));
         return;
       }
       draft.setText(JSON.stringify(adapted.items, null, 2));
@@ -298,7 +296,7 @@ function QuestionImportPanelInner({
             استيراد ملف JSON
           </label>
           <span className="text-[11px] font-bold text-slate-500">
-            استورد حزمة التصدير الخارجية أو manifest JSON بعد التحقق منها.
+            استورد حزمة التصدير الخارجية أو manifest JSON بعد التحقق منها. رمز المستند الجديد يحدد المصدر فقط (مثل BOOK01)، دون بادئة المسار والمادة؛ لا تغيّر رموز المصادر السابقة.
           </span>
         </div>
         <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 p-2 text-xs">

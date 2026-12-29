@@ -75,7 +75,8 @@ test('does not mutate input', () => { const p = structuredClone(sample), before 
 test('batch boundaries preserve order and cap at 100', () => { const a = Array.from({ length: 1000 }, (_, i) => i); assert.equal(splitFactoryPackageBatches(a).length, 10); assert.deepEqual(splitFactoryPackageBatches(a).flat(), a); assert.deepEqual(splitFactoryPackageBatches(a.slice(0, 101)).map((x) => x.length), [100, 1]); assert.throws(() => splitFactoryPackageBatches([])); assert.throws(() => splitFactoryPackageBatches([1, 2], 101)); });
 
 test('adapter converts a valid external package to a text-only import manifest', () => {
-  const scope = buildFactoryTaxonomyScope(taxonomy(), 'p', 's');
+  const full = buildFactoryTaxonomyScope(taxonomy(), 'p', 's');
+  const scope = { ...full, skills: full.skills.filter(skill => skill.id !== 'c') };
   const pkg = structuredClone(sample);
   pkg.taxonomySnapshot = buildFactoryTaxonomySnapshotId(scope);
   pkg.items[0].skillCode = 'M';
@@ -100,7 +101,8 @@ test('adapter converts a valid external package to a text-only import manifest',
 });
 
 test('adapter requires valid snapshot and taxonomy skill and coherent question codes', () => {
-  const scope = buildFactoryTaxonomyScope(taxonomy(), 'p', 's');
+  const full = buildFactoryTaxonomyScope(taxonomy(), 'p', 's');
+  const scope = { ...full, skills: full.skills.filter(skill => skill.id !== 'c') };
   const stale = structuredClone(sample);
   stale.taxonomySnapshot = 'old';
   assert.ok(adaptFactoryPackageToImportItems(stale, scope, { optionLabelStyle: 'arabic', mathDirection: 'ltr' }).issues.some((x) => x.code === 'snapshot_mismatch'));
@@ -120,7 +122,8 @@ test('adapter requires valid snapshot and taxonomy skill and coherent question c
 });
 
 test('adapter supplies sequence coordinates when the package omits printed numbers', () => {
-  const scope = buildFactoryTaxonomyScope(taxonomy(), 'p', 's');
+  const full = buildFactoryTaxonomyScope(taxonomy(), 'p', 's');
+  const scope = { ...full, skills: full.skills.filter(skill => skill.id !== 'c') };
   const pkg = structuredClone(sample);
   pkg.taxonomySnapshot = buildFactoryTaxonomySnapshotId(scope);
   pkg.items[0].skillCode = 'M';
@@ -142,4 +145,46 @@ test('factory snapshot prefers the server-issued taxonomy snapshot', () => {
   const clientFallback = buildFactoryTaxonomyScope(taxonomy(), 'p', 's');
   assert.equal(clientFallback.snapshot, undefined);
   assert.match(buildFactoryTaxonomySnapshotId(clientFallback), /^ALMEAA-SCOPE-/);
+});
+
+test('factory adapter uses the active parent as main and selected subskill as sub', () => {
+  const scope = buildFactoryTaxonomyScope(taxonomy(), 'p', 's');
+  const pkg = structuredClone(sample);
+  pkg.taxonomySnapshot = buildFactoryTaxonomySnapshotId(scope);
+  pkg.items[0].skillCode = 'C';
+  const result = adaptFactoryPackageToImportItems(pkg, scope, { optionLabelStyle: 'arabic', mathDirection: 'ltr' });
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.items[0].version.skillLinks, [{ skillId: 'm', relationType: 'main' }, { skillId: 'c', relationType: 'sub' }]);
+  const bad = { ...scope, skills: scope.skills.filter(skill => skill.id !== 'm') };
+  pkg.taxonomySnapshot = buildFactoryTaxonomySnapshotId(bad);
+  const rejected = adaptFactoryPackageToImportItems(pkg, bad, { optionLabelStyle: 'arabic', mathDirection: 'ltr' });
+  assert.equal(rejected.items.length, 0);
+  assert.ok(rejected.issues.some(issue => issue.field === 'skillCode'));
+});
+
+test('stale package error reports fresh fingerprint but does not mutate package or allow import', () => {
+  const scope = buildFactoryTaxonomyScope(taxonomy(), 'p', 's');
+  const pkg = structuredClone(sample);
+  pkg.taxonomySnapshot = 'old';
+  pkg.items[0].skillCode = 'C';
+  const result=adaptFactoryPackageToImportItems(pkg,scope,{optionLabelStyle:'arabic', mathDirection:'ltr'});
+  assert.deepEqual(result.items,[]);
+  assert.ok(formatFactoryIssues(result.issues,buildFactoryTaxonomySnapshotId(scope)).includes(buildFactoryTaxonomySnapshotId(scope)));
+  assert.equal(pkg.taxonomySnapshot,'old');
+});
+
+test('factory adapter rejects a main with active child and accepts a main leaf', () => {
+  const scope = buildFactoryTaxonomyScope(taxonomy(), 'p', 's');
+  const pkg=structuredClone(sample);
+  pkg.taxonomySnapshot=buildFactoryTaxonomySnapshotId(scope);
+  pkg.items[0].skillCode='M';
+  const rejected=adaptFactoryPackageToImportItems(pkg,scope,{optionLabelStyle:'arabic',mathDirection:'ltr'});
+  assert.deepEqual(rejected.items,[]);
+  assert.ok(rejected.issues.some(issue=>issue.code==='skill_requires_subskill'));
+  assert.match(formatFactoryIssues(rejected.issues),/فرعية/);
+  const leaf={...scope,skills:scope.skills.filter(skill=>skill.id!=='c')};
+  pkg.taxonomySnapshot=buildFactoryTaxonomySnapshotId(leaf);
+  const accepted=adaptFactoryPackageToImportItems(pkg,leaf,{optionLabelStyle:'arabic',mathDirection:'ltr'});
+  assert.deepEqual(accepted.issues,[]);
+  assert.deepEqual(accepted.items[0].version.skillLinks,[{skillId:'m',relationType:'main'}]);
 });

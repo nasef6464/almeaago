@@ -23,6 +23,10 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	input.SolvingStrategy = strings.TrimSpace(input.SolvingStrategy)
 	input.VideoURL = strings.TrimSpace(input.VideoURL)
 	input.Difficulty = strings.TrimSpace(input.Difficulty)
+	switch canonical := strings.ToLower(input.Difficulty); canonical {
+	case "easy", "medium", "hard":
+		input.Difficulty = canonical
+	}
 	input.ExamType = strings.TrimSpace(input.ExamType)
 	input.Source = strings.TrimSpace(input.Source)
 	input.RevisionNote = strings.TrimSpace(input.RevisionNote)

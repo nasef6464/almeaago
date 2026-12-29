@@ -11,6 +11,40 @@ for (const [width, height] of [[390, 844], [820, 1180], [1280, 900], [1440, 900]
     test.use({ viewport: { width, height } });
     test.beforeEach(async ({ page }) => openFixture(page));
 
+    test('NAFES LTR math inside Arabic prose preserves stored inequality and sign order', async ({ page }) => {
+      for (const [id, notation] of [
+        ['nafes-compare', 'س < −٦'], ['nafes-chain', '٦ > س > −٤'],
+        ['nafes-inequality', 'س ≤ −٦'], ['nafes-negative', '−٤'],
+      ]) {
+        const question = page.getByTestId(id).locator('.question-rich-content');
+        const positions = await question.evaluate((root, notation) => {
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          let node: Node | null;
+          while ((node = walker.nextNode())) {
+            const start = node.textContent!.indexOf(notation);
+            if (start < 0) continue;
+            return Array.from(notation).flatMap((char, i) => {
+              if (char === ' ') return [];
+              const range = document.createRange();
+              range.setStart(node!, start + i);
+              range.setEnd(node!, start + i + 1);
+              return [range.getBoundingClientRect().left];
+            });
+          }
+          return [];
+        }, notation);
+        expect(positions.length, id).toBe(notation.replaceAll(' ', '').length);
+        expect(positions, id).toEqual([...positions].sort((a, b) => a - b));
+      }
+    });
+
+    test('NAFES repeating decimal draws an overline above only the repeated digit', async ({ page }) => {
+      const decimal = page.getByTestId('nafes-decimal').locator('.question-repeating-digits');
+      await expect(decimal).toHaveText('٥');
+      await expect(decimal).toHaveCSS('text-decoration-line', 'overline');
+      await expect(decimal.locator('..')).toHaveText('٠,٠٥');
+    });
+
     test('Arabic-Indic fraction stacks the whole numerator above the denominator', async ({ page }) => {
       const question = page.getByTestId('arabic-fraction');
       await expect(question.locator('.almeaa-rtl-frac')).toHaveCount(1);

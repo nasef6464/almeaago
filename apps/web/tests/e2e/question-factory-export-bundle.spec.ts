@@ -12,6 +12,7 @@ const taxonomy={
   skills:[
     {id:'skill-1',subjectId:'subject-1',code:'ALG',name:'الجبر',description:'العمليات الجبرية',kind:'main',sortOrder:1},
     {id:'skill-2',subjectId:'subject-1',parentSkillId:'skill-1',code:'ALG-LIN',name:'المعادلات الخطية',description:'حل المعادلات',kind:'sub',sortOrder:2},
+    {id:'skill-3',subjectId:'subject-1',code:'NUM',name:'الأعداد',description:'عمليات عددية',kind:'main',sortOrder:3},
   ],
 };
 const adminTaxonomy={...taxonomy,snapshot:'TAX-SNAPSHOT-TEST-1',levels:[],paths:taxonomy.paths.map((p)=>({...p,status:'active'})),subjects:taxonomy.subjects.map((s)=>({...s,status:'active'})),skills:taxonomy.skills.map((s)=>({...s,status:'active'}))};
@@ -68,7 +69,7 @@ test('admin downloads a complete AI export ZIP with real taxonomy, schema and a 
   ]);
   expect(download.suggestedFilename()).toBe('almeaa-question-factory-tah-mth.zip');
   expect(adminBootstrapCalls.count).toBe(1);
-  await expect(page.getByRole('status')).toContainText('2 مهارة نشطة');
+  await expect(page.getByRole('status')).toContainText('3 مهارة نشطة');
   await expect(page.getByRole('status')).toContainText('1 مجموعة');
   await page.getByRole('region',{name:'تصدير حزمة المصنع'}).scrollIntoViewIfNeeded();
   await page.screenshot({path:testInfo.outputPath('qf4d-export-panel-1440.png')});
@@ -89,14 +90,15 @@ test('admin downloads a complete AI export ZIP with real taxonomy, schema and a 
   const taxonomyDoc=JSON.parse(text('taxonomy.json')) as {taxonomySnapshot:string;skills:Array<{code:string}>;scope:{pathId:string;subjectId:string}};
   expect(taxonomyDoc.taxonomySnapshot).toBe(manifest.taxonomySnapshot);
   expect(taxonomyDoc.scope).toMatchObject({pathId:'path-1',subjectId:'subject-1'});
-  expect(taxonomyDoc.skills.map((skill)=>skill.code)).toEqual(['ALG','ALG-LIN']);
-  const guide=JSON.parse(text('skills-guide.json')) as {skills:Array<{code:string;parentSkillCode?:string}>};
+  expect(taxonomyDoc.skills.map((skill)=>skill.code)).toEqual(['ALG','ALG-LIN','NUM']);
+  const guide=JSON.parse(text('skills-guide.json')) as {skills:Array<{code:string;parentSkillCode?:string;selectableForAuthoring:boolean}>};
   expect(guide.skills.find((skill)=>skill.code==='ALG-LIN')?.parentSkillCode).toBe('ALG');
+  expect(guide.skills.filter(skill=>skill.selectableForAuthoring).map(skill=>skill.code)).toEqual(['ALG-LIN','NUM']);
   expect(JSON.parse(text('questions.schema.json')).title).toContain('ALMEAA external written MCQ package');
   const template=JSON.parse(text('questions.template.json')) as {schemaVersion:number;taxonomySnapshot:string;items:Array<{skillCode:string}>};
   expect(template.schemaVersion).toBe(1);
   expect(template.taxonomySnapshot).toBe(manifest.taxonomySnapshot);
-  expect(template.items[0].skillCode).toBe('ALG');
+  expect(template.items[0].skillCode).toBe('ALG-LIN');
   const examples=JSON.parse(text('examples.json')) as {examples:Array<{package:{items:unknown[]}}>};
   expect(examples.examples[0].package.items).toHaveLength(2);
   expect(JSON.parse(text('rendering-rules.json')).forbiddenItemKeys).toEqual(expect.arrayContaining(['imageHash','pdfPageIndex','owner','workflowStatus']));
@@ -107,6 +109,12 @@ test('admin downloads a complete AI export ZIP with real taxonomy, schema and a 
   expect(text('README_AR.md')).toContain('لا تدمج السؤال والاختيارات في صورة واحدة');
   expect(text('AGENTS.md')).toContain('never add manual option letters');
   expect(JSON.parse(text('rendering-rules.json')).rules.join(' ')).toContain('automatically');
+  const directionRules=JSON.parse(text('rendering-rules.json'));
+  expect(directionRules.canonicalMathExamples.arabicMixedNumber).toBe('$٢٣\\frac{٣}{٤}$');
+  expect(directionRules.canonicalMathExamples.arabicInequality).toBe('$س < −٦$');
+  expect(directionRules.rules.join(' ')).toContain('never reverse operands');
+  expect(text('README_AR.md')).toContain('لا تغيّر اتجاه سؤال موجود');
+
   await expect(page.getByText('التأليف المحلي بدون اشتراك إضافي (اختياري)')).toBeVisible();
   expect(JSON.parse(text('question-factory-kit.json')).schemaVersion).toBe('almeaa-question-factory-kit/v2');
 
@@ -116,6 +124,17 @@ test('admin downloads a complete AI export ZIP with real taxonomy, schema and a 
     const valid=spawnSync(process.execPath,['validate-package.mjs','questions.template.json'],{cwd:dir,encoding:'utf8'});
     expect(valid.status, valid.stderr||valid.stdout).toBe(0);
     expect(valid.stdout).toContain('"ok": true');
+    await writeFile(join(dir,'valid-example.json'),JSON.stringify(examples.examples[0].package));
+    expect(spawnSync(process.execPath,['validate-package.mjs','valid-example.json'],{cwd:dir,encoding:'utf8'}).status).toBe(0);
+    const parent=structuredClone(template); parent.items[0].skillCode='ALG';
+    await writeFile(join(dir,'branched-parent.json'),JSON.stringify(parent));
+    const invalidParent=spawnSync(process.execPath,['validate-package.mjs','branched-parent.json'],{cwd:dir,encoding:'utf8'});
+    expect(invalidParent.status).toBe(1);
+    expect(invalidParent.stdout).toContain('unknown_skill');
+    await writeFile(join(dir,'stale-package.json'),JSON.stringify({...template,taxonomySnapshot:'STALE'}));
+    const stale=spawnSync(process.execPath,['validate-package.mjs','stale-package.json'],{cwd:dir,encoding:'utf8'});
+    expect(stale.status).toBe(1);
+    expect(stale.stdout).toContain('snapshot_mismatch');
     const bad=structuredClone(template) as {items:Array<{skillCode:string}>};
     bad.items[0].skillCode='NOT-A-REAL-SKILL';
     await writeFile(join(dir,'bad-package.json'),JSON.stringify(bad));
@@ -132,7 +151,8 @@ test('admin selects actual skills and downloads exact 20 and 100 item non-import
   await openExport(page,calls);
   const panel=page.getByRole('region',{name:'طلب تأليف دفعة أسئلة'});
   await panel.getByRole('button',{name:'تحميل المهارات للتوزيع'}).click();
-  await panel.getByRole('checkbox',{name:/الجبر/}).check();
+  await expect(panel.getByRole('checkbox',{name:/الجبر/})).toHaveCount(0);
+  await panel.getByRole('checkbox',{name:/الأعداد/}).check();
   await panel.getByRole('checkbox',{name:/المعادلات الخطية/}).check();
   await panel.getByLabel('البنك المطلوب (اختياري)').selectOption('col-1');
   await panel.getByLabel('نوع المصدر').selectOption('authorized_reference');
@@ -151,7 +171,7 @@ test('admin selects actual skills and downloads exact 20 and 100 item non-import
   expect(request20.sourceDeclaration).toEqual({mode:'authorized_reference',title:'مرجع مصرح',reference:'REF-123',rights:'operator_confirmed'});
   expect(request20.questionType).toBe('mcq');
   expect(request20.slots).toHaveLength(20);
-  expect(request20.allocation).toEqual([{skillCode:'ALG',count:10},{skillCode:'ALG-LIN',count:10}]);
+  expect(request20.allocation).toEqual([{skillCode:'ALG-LIN',count:10},{skillCode:'NUM',count:10}]);
   expect(request20.taxonomySnapshot).toBe('TAX-SNAPSHOT-TEST-1');
   expect(request20.slots.every((s:Record<string,unknown>)=>!('text' in s)&&!('correctOptionIndex' in s))).toBe(true);
   expect(JSON.parse(content('questions.template.json')).items).toHaveLength(1);
@@ -170,11 +190,11 @@ test('admin selects actual skills and downloads exact 20 and 100 item non-import
   const request100=JSON.parse(await readFile((await json100.path())!,'utf8'));
   expect(request100.count).toBe(100);
   expect(request100.slots).toHaveLength(100);
-  expect(request100.allocation).toEqual([{skillCode:'ALG',count:50},{skillCode:'ALG-LIN',count:50}]);
+  expect(request100.allocation).toEqual([{skillCode:'ALG-LIN',count:50},{skillCode:'NUM',count:50}]);
   expect(request100.requestId).not.toBe(request20.requestId);
   expect(request100.language).toBe('en');
   expect(request100.presentation).toEqual({mathDirection:'ltr',optionLabelStyle:'latin'});
-  expect(request100.skills.map((s:{id:string})=>s.id)).toEqual(['skill-1','skill-2']);
+  expect(request100.skills.map((s:{id:string})=>s.id)).toEqual(['skill-2','skill-3']);
   await panel.getByLabel('عدد الأسئلة (1–100)').fill('101');
   await expect(panel.getByRole('button',{name:'تنزيل طلب التأليف (JSON)'})).toBeDisabled();
   await panel.getByRole('button',{name:'20 سؤال',exact:true}).click();

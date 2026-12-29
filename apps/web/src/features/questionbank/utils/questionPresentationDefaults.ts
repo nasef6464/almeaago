@@ -25,13 +25,16 @@ export function resolveQuestionPresentationDefaults(
   const chemistry = includesAny(subjectText, [/كيمياء/, /chemistry/, /chem/]);
   const physics = includesAny(subjectText, [/فيزياء/, /physics/, /phy/]);
   const math = includesAny(subjectText, [/رياضيات/, /mathematic/, /math/, /mth/]);
-  const english = includesAny(subjectText, [/إنجليز/, /انجليز/, /english/]);
+  const english = includesAny(subjectText, [/إنجليز/, /انجليز/, /english/, /(?:^|[-_\s])en(?:$|[-_\s])/]);
+  const nafes = includesAny(pathText, [/نافس/, /nafes/]);
 
   // Owner rule: Qudurat (quantitative and verbal) is Arabic labels, RTL;
   // Tahsili in every subject is A B C D, LTR.
   if (tahsili) return { optionLabelStyle: 'latin', mathDirection: 'ltr' };
   if (qudurat || verbal) return { optionLabelStyle: 'arabic', mathDirection: 'rtl' };
   if (english && (math || physics)) return { optionLabelStyle: 'latin', mathDirection: 'ltr' };
+  // Saudi Arabic mathematics, not all NAFES subjects or existing revisions.
+  if (nafes && math && !english) return { optionLabelStyle: 'arabic', mathDirection: 'rtl' };
   return { optionLabelStyle: 'arabic', mathDirection: 'ltr' };
 }
 

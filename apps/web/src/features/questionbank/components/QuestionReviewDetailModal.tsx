@@ -8,7 +8,7 @@ import { ChoiceArtwork } from '../../learning/components/ChoiceArtwork';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import type { QuestionDetail, QuestionWorkflowStatus } from '../api/questionbank-client';
-import { questionStatusLabel as statusLabel, questionTypeLabel as typeLabel } from '../questionLabels';
+import { questionStatusLabel as statusLabel, questionTypeLabel as typeLabel,questionDifficultyLabel } from '../questionLabels';
 import { EditQuestionCollections } from './QuestionCollections';
 import { QuestionCodeDisclosure } from './QuestionCodeDisclosure';
 import { QuestionContentEditor } from './QuestionContentEditor';
@@ -151,7 +151,14 @@ export function QuestionReviewDetailModal({
                   {media.resolvedImage ? (
                     <img loading="lazy" decoding="async" src={media.resolvedImage} alt={detail.version.imageAlt?.trim() || detail.questionCode}
                       className="mx-auto w-full rounded-xl object-contain cursor-zoom-in"
-                      onClick={() => setZoomImageUrl(media.resolvedImage || null)} />
+                      tabIndex={0}
+                      onClick={() => setZoomImageUrl(media.resolvedImage || null)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setZoomImageUrl(media.resolvedImage || null);
+                        }
+                      }} />
                   ) : (
                     <QuestionAssetImage assetId={detail.version.imageAssetId} alt={detail.version.imageAlt?.trim() || detail.questionCode}
                       onZoom={(url) => setZoomImageUrl(url)} />
@@ -186,7 +193,7 @@ export function QuestionReviewDetailModal({
           </div>
           <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
             <span>{typeLabel[detail.version.type]}</span><span>•</span>
-            <span>الصعوبة: {detail.version.difficulty || 'متوسط'}</span>
+            <span>الصعوبة: {questionDifficultyLabel(detail.version.difficulty)}</span>
             {detail.version.source ? (<><span>•</span><span>المصدر: {detail.version.source}</span></>) : null}
           </div>
         </div>

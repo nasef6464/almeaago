@@ -29,6 +29,21 @@
 | [عشرة](https://docs.10ashara.com/) و[وصف الشركة](https://3kode.com/ar/ashara) | مرجع سابق في 21/22 لاستوديو المحتوى والمهام | اقتراحات T5/RW؛ لم يثبت اقتصاد مكافآت مطابق |
 كل فكرة إضافية لا تغطيها المواصفات السابقة PROPOSED حتى مراجعة واعتماد؛ لا نسخ مميزات competitors عميانًا أو ادعاء نتائج ضمانية. الأولوية للأثر المقاس وسهولة الاستخدام والتكلفة والصلاحيات.
 
+## تحديث 29 ديسمبر 2026 — دلتا مرجعية على المنصات التعليمية
+تُضاف هذه المراجع العامة إلى الجدول السابق دون إنشاء خارطة ثانية. المرجع لا يثبت بنية المنافس الخاصة أو أداء المئة. معظم القدرات مشمولة في [26](26_PROFESSIONAL_SCHOOLS_REPORTING_EXECUTION_AR.md)، [29](29_OPERATIONS_QUALITY_RELEASE_EXECUTION_AR.md) وPlan03؛ الجرد والاختبار أولًا.
+
+| المرجع الرسمي | الدلالة المناسبة للمئة | تحقق تطبيقي داخل المالك الحالي |
+|---|---|---|
+| [Classera LMS](https://classera.com/en/products/classera-lms/)، [لوحة ولي الأمر](https://manual.classera.com/docs/personalized-child-dashboard-learning-analytics/)، [إدارة الدرجات](https://manual.classera.com/docs/grade-management-2/) | تجربة الأدوار والجدول والخطط والمهارات وتقارير الفترات | organizations/reporting/parents — عقد/استيراد/تسكين/تفويض وإلغاء، اختيار الابن، تقرير ومقام ومرشح وتصدير من نفس مصدر البيانات. T1/T4/G3؛ لا SIS أو محرك درجات موازٍ. |
+| [Noon السعودية](https://www.noonacademy.com/ar-sa)، [Noon](https://www.noonacademy.com/)، [سياسة المعلم](https://www.noonacademy.com/ar-sa/teacher-policy) | تدريب القدرات والتحصيلي، حصة جماعية وتفاعل ودعم | realtime/assessment/operations — بدء/سؤال/إعادة اتصال/انتهاء وتقارير مشاركة وصلاحية؛ بلاغات دعم مقيدة بالخصوصية. لا بث أو دردشة إضافية مدفوعة. |
+| [Khan Unit Missions](https://support.khanacademy.org/hc/en-us/articles/360030694212-How-do-I-create-Unit-Missions-for-my-students)، [Canvas contributing scores](https://community.instructure.com/en/en/kb/articles/664607-versionsinformation-foer-canvas-2026-07-18) | هدف الوحدة، مصدر الدليل وربط التجزئة بالتدخل | learning/G2–G4/T3 — سبب التوصية، مهمة صغيرة، متابعة ثم إعادة قياس، نقص الأدلة ليس ضعفًا. لا تغيير درجات رسمية أو خوارزمية ملكية. |
+| [Moodle Question Banks](https://docs.moodle.org/501/en/mod/quiz/question) | المحتوى المراجع وإصدار السؤال الثابت | questionbank/assessment/G5/G6 — استيراد/مراجعة/اعتماد/إسناد ثم تعديل السؤال دون تغيير المحاولة المثبتة، واختبار جودة الإحصاءات على عينة كافية. |
+| [1EdTech QTI](https://www.1edtech.org/standards/qti)، [OneRoster](https://www.1edtech.org/standards/oneroster) | صيغ تبادل محتوى وقوائم صفوف | جرد JSON/CSV الحالي؛ محول مستقل فقط عند حاجة مدرسة مثبتة واعتماد، دون اعتماد توافق أو تكامل مدفوع. P2. |
+| [ETEC نافس](https://etec.gov.sa/ar/programs/nafs)، [WCAG 2.2](https://www.w3.org/WAI/standards-guidelines/wcag/)، [دليل SDAIA](https://dgp.sdaia.gov.sa/) | المواءمة السعودية، الإتاحة، الخصوصية | taxonomy/learning/review/roles — المهارات والمصادر الرسمية، قارئ الشاشة وRTL، أقل بيانات وعزل المدارس/الأبناء، احتفاظ وفق سياسة معتمدة. لا شهادة رسمية دون تقييم مستقل. |
+
+### دورة القيمة التعليمية (نفس المراكز القائمة)
+من إدخال السؤال/الفيديو والمهارة والنسخة، إلى المراجعة والإتاحة والباقات، إلى الطالب والتأسيس والتدريب والمحاكاة، إلى محاولة محفوظة وتقويم وتدخل وإعادة قياس، إلى تقارير مُصرح بها وطباعة/تصدير، إلى متابعة التشغيل والتكلفة والاستعادة. لكل حلقة اختبر المدخل الصحيح/الخاطئ والحالة الفارغة والإلغاء والصلاحية والأثر في الحلقة التالية وفق الأدوار. اربطها بمحاور A–H في [الدليل الهندسي](../engineering/AGENT_ENGINEERING_HANDBOOK.md) وسجل الأدلة الحالي؛ لا تُكثّر البطاقات أو تخلط الإثبات بالمواصفة.
+
 ## خريطة التركيب (مسارات موجودة في App.tsx والقائمة، لا إثبات صلاحيتها الحية)
 
 | مركز حالي | المسار | تطوير في نفس السياق | بطاقة تنفيذ |

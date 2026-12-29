@@ -1,3 +1,4 @@
+import { normalizeQuestionDifficulty } from '../questionLabels';
 import type { Dispatch, SetStateAction } from 'react';
 import { Trash2 } from 'lucide-react';
 import { classifyVisualSimilarity, hammingDistance, suggestSkillForText } from '../utils/smartQuestionFactory';
@@ -279,11 +280,12 @@ export function QuestionImportItemReview({
                   </select>
                   <select
                     aria-label={`صعوبة السؤال ${idx + 1}`}
-                    value={v.difficulty || 'medium'}
+                    value={v.difficulty ? normalizeQuestionDifficulty(v.difficulty) : 'medium'}
                     disabled={pending !== null}
                     onChange={(e) => updateItem(idx, (cur) => ({ ...cur, version: { ...(cur.version || {}), difficulty: e.target.value as 'easy' | 'medium' | 'hard' } }))}
                     className="rounded-lg border bg-white px-2 py-1 font-bold"
                   >
+                    {v.difficulty && !normalizeQuestionDifficulty(v.difficulty) && <option value="">غير محدد</option>}
                     <option value="easy">سهل</option>
                     <option value="medium">متوسط</option>
                     <option value="hard">صعب</option>
@@ -348,6 +350,7 @@ export function QuestionImportItemReview({
                   <label className="space-y-1 font-bold sm:col-span-2">
                     <span>النص المقروء (aiContext.readableText)</span>
                     <textarea
+                      dir="auto"
                       rows={2}
                       value={aiCtx.readableText || ''}
                       onChange={(e) =>
@@ -363,6 +366,7 @@ export function QuestionImportItemReview({
                     <label key={optIdx} className="space-y-1 font-bold">
                       <span>نص الخيار ({optionLabel(optIdx, itemPresentation)}) في AI Context</span>
                       <input
+                        dir="auto"
                         value={optionTexts[optIdx] || ''}
                         onChange={(e) =>
                           updateItem(idx, (cur) => {
@@ -384,6 +388,7 @@ export function QuestionImportItemReview({
                   <label className="space-y-1 font-bold">
                     <span>وصف الرسم / الشكل (aiContext.visualDescription)</span>
                     <input
+                      dir="auto"
                       value={aiCtx.visualDescription || ''}
                       onChange={(e) =>
                         updateItem(idx, (cur) => ({
@@ -397,6 +402,7 @@ export function QuestionImportItemReview({
                   <label className="space-y-1 font-bold">
                     <span>قراءة الصوت (aiContext.speechText)</span>
                     <input
+                      dir="auto"
                       value={aiCtx.speechText || ''}
                       onChange={(e) =>
                         updateItem(idx, (cur) => ({
@@ -437,6 +443,7 @@ export function QuestionImportItemReview({
                   <label className="space-y-1 font-bold sm:col-span-2">
                     <span>الشرح المقترح في المسودة (غير معتمد أكاديميًا)</span>
                     <textarea
+                      dir="auto"
                       rows={2}
                       value={v.explanation || ''}
                       onChange={(e) =>
@@ -451,6 +458,7 @@ export function QuestionImportItemReview({
                   <label className="space-y-1 font-bold">
                     <span>التلميح</span>
                     <input
+                      dir="auto"
                       value={v.hint || ''}
                       onChange={(e) =>
                         updateItem(idx, (cur) => ({
@@ -464,6 +472,7 @@ export function QuestionImportItemReview({
                   <label className="space-y-1 font-bold">
                     <span>استراتيجية الحل</span>
                     <input
+                      dir="auto"
                       value={v.solvingStrategy || ''}
                       onChange={(e) =>
                         updateItem(idx, (cur) => ({

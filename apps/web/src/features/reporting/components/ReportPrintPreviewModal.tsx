@@ -12,6 +12,7 @@ export function ReportPrintPreviewModal({
   dateTo,
   overview,
   results,
+  detailMessage,
   onClose,
 }: {
   title: string;
@@ -20,6 +21,7 @@ export function ReportPrintPreviewModal({
   dateTo: string;
   overview: ReportingOverview;
   results: ReportingResultPage | null;
+  detailMessage: string;
   onClose: () => void;
 }) {
   const { scope, assessment } = overview;
@@ -154,7 +156,7 @@ export function ReportPrintPreviewModal({
               </table>
             </div>
           ) : (
-            <p className="rounded-xl bg-slate-50 p-3 text-xs font-bold text-slate-500">لا توجد نتائج في النطاق الحالي.</p>
+            <p className="rounded-xl bg-slate-50 p-3 text-xs font-bold text-slate-500">{detailMessage}</p>
           )}
         </div>
       </div>

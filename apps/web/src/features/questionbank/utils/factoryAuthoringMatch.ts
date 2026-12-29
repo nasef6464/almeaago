@@ -1,7 +1,7 @@
-import type { FactoryTaxonomyScope } from './factoryContract';
+import { factorySkillLinks, type FactorySkillLink, type FactoryTaxonomyScope } from './factoryContract.ts';
 
 type Bank = { id: string; name: string };
-type MatchSlot = { clientKey: string; skillCode: string; skillId: string; documentCode: string; sourceItemId: string };
+type MatchSlot = { clientKey: string; skillCode: string; skillLinks: FactorySkillLink[]; documentCode: string; sourceItemId: string };
 export type AuthoringMatch = { count: number; pathId: string; subjectId: string; snapshot: string; prefix: string; bank: Bank | null; slots: MatchSlot[] };
 const obj = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> => obj(value) && Object.keys(value).length === keys.length && Object.keys(value).every(key => keys.includes(key));
@@ -45,7 +45,9 @@ export function parseAuthoringRequestMatch(raw: unknown, scope: FactoryTaxonomyS
     if(!exact(s,['clientKey','skillCode','source'])||s.clientKey!==clientKey||typeof s.skillCode!=='string'||!allocation.has(s.skillCode)||
       !exact(s.source,['documentCode','sourceItemId'])||s.source.documentCode!==documentCode||s.source.sourceItemId!==clientKey)return fail('معرفات خانات الطلب أو مصادرها غير صالحة.');
     actual.set(s.skillCode,(actual.get(s.skillCode)??0)+1);
-    return {clientKey,skillCode:s.skillCode,skillId:skills.get(s.skillCode)!,documentCode,sourceItemId:clientKey};
+    const skillLinks=factorySkillLinks(scope,s.skillCode);
+    if(!skillLinks)return fail('فرع المهارة في طلب التأليف غير صالح.');
+    return {clientKey,skillCode:s.skillCode,skillLinks,documentCode,sourceItemId:clientKey};
   });
   if([...allocation].some(([code,count])=>actual.get(code)!==count))return fail('خانات طلب التأليف لا تطابق توزيع المهارات.');
   const prefix=[scope.path.code,scope.subject.code].map(value=>value.trim().toUpperCase().replace(/[^A-Z0-9_-]+/g,'_')).filter(Boolean).join('-')||'QDR-QNT';
@@ -92,7 +94,7 @@ export function matchAuthoringManifest(expected:AuthoringMatch,items:unknown,pat
       return fail('بيانات المصدر أو الترتيب الاصطناعي لا تطابق الطلب. أزل الطلب إذا أردت الاستيراد المعتاد بمصدر مختلف.');
     ordinals.add(ordinal);
     return {key:source.externalClientKey,matches:slot=>obj(item)&&item.questionCode===expected.prefix+'-'+slot.documentCode+'-P001-Q'+String(ordinal).padStart(2,'0')&&v.pathId===pathId&&v.subjectId===subjectId&&v.type==='mcq'&&!v.imageAssetId&&v.optionsEmbeddedInImage===false&&
-      source.documentCode===slot.documentCode&&source.sourceItemId===slot.sourceItemId&&Array.isArray(v.skillLinks)&&v.skillLinks.length===1&&
-      obj(v.skillLinks[0])&&v.skillLinks[0].skillId===slot.skillId&&v.skillLinks[0].relationType==='main'};
+      source.documentCode===slot.documentCode&&source.sourceItemId===slot.sourceItemId&&Array.isArray(v.skillLinks)&&v.skillLinks.length===slot.skillLinks.length&&
+      slot.skillLinks.every(expectedLink=>(v.skillLinks as unknown[]).some(link=>exact(link,['skillId','relationType'])&&link.skillId===expectedLink.skillId&&link.relationType===expectedLink.relationType))};
   });
 }

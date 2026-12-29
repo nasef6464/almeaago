@@ -140,12 +140,24 @@ export interface ObservabilitySnapshot {
   p95Ms: number;
   p99Ms: number;
   recentErrors: ObservabilityErrorSample[];
+  errorTriage?: {
+   sampleCount: number;
+   capacity: number;
+   oldestAt: string | null;
+   newestAt: string | null;
+   clientResponses: number;
+   rateLimitedResponses: number;
+   serverResponses: number;
+   omittedGroups: number;
+   groups: {method: string; path: string; status: number; count: number; latestAt: string}[];
+  };
  };
  runtime: {
   goroutines: number;
   allocMb: number;
  };
  dependencies: { postgres: boolean; redis: boolean };
+ countsAvailable?: boolean;
  sentryConfigured: boolean;
  otelConfigured: boolean;
 }

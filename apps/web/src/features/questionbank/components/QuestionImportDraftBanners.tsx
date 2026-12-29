@@ -100,11 +100,13 @@ export function QuestionImportDraftBanners({
           <span>معرف دفعة الاستيراد</span>
           <input
             dir="ltr"
+            placeholder="NAFES-MATH3M-NUM1-001"
             value={batchId}
             onChange={(event) => onBatchIdChange(event.target.value)}
             disabled={pending !== null}
             className="block w-full rounded-xl border p-2.5 text-sm"
           />
+          <span className="block text-xs font-normal text-slate-600">8–160 حرفًا: حروف لاتينية كبيرة، أرقام، نقطة أو شرطة أو شرطة سفلية. احتفظ بالمعرف عند إعادة الفحص.</span>
         </label>
         <label className="min-w-0 space-y-1 text-sm font-bold">
           <span>عناصر الدفعة بصيغة JSON</span>

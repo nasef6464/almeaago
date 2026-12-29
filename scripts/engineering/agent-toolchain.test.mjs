@@ -64,3 +64,25 @@ test('docs-check, ledgers, budget, and maturity dispatch through CLI',t=>{
  assert.equal(mv.gates.progressiveDisclosure.status,'VERIFIED');
  assert.equal(mv.gates.architectureGuard.status,'VERIFIED');
 });
+
+test('resume proves the checkpoint base is an ancestor before listing changes',t=>{
+ const f=fixture(t);const base=f.git('rev-parse','HEAD').toString().trim();
+ f.put('src/b.ts','export const b=2;');f.git('add','--all');
+ f.git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','continued');
+ const r=f.run('resume',base);const v=JSON.parse(r.stdout);
+ assert.equal(r.status,0,r.stderr);assert.equal(v.baseRelationship,'ancestor');
+ assert.equal(v.baseSha,base);assert.deepEqual(v.changedSinceBase,['src/b.ts']);
+ const current=f.run('resume',v.head);assert.equal(current.status,0,current.stderr);
+ assert.equal(JSON.parse(current.stdout).baseRelationship,'same');
+});
+test('resume refuses to treat divergent or missing base as a valid continuation',t=>{
+ const f=fixture(t);const common=f.git('rev-parse','HEAD').toString().trim();
+ f.git('switch','-qc','other');f.put('src/b.ts','export const b=2;');f.git('add','--all');f.git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','other');
+ const sibling=f.git('rev-parse','HEAD').toString().trim();
+ f.git('switch','-qc','continuation',common);f.put('src/b.ts','export const b=3;');f.git('add','--all');f.git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','continuation');
+ for(const [base,relationship] of [[sibling,'not-proven-ancestor'],['f'.repeat(40),'unavailable']]){
+  const r=f.run('resume',base);assert.equal(r.status,1,r.stderr);
+  const v=JSON.parse(r.stdout);assert.equal(v.baseRelationship,relationship);
+  assert.equal(v.changedSinceBase,null);assert.equal(v.changedSinceBaseCount,null);
+ }
+});
