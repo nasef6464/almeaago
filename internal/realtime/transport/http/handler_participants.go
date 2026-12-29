@@ -46,16 +46,25 @@ func (h *Handler) joinSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) studentState(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	authenticated, ok := h.authenticate(w, r, false)
 	if !ok {
 		return
 	}
-	out, err := h.service.StudentState(r.Context(), authenticated.User, chi.URLParam(r, "sessionId"))
+	out, err := h.service.StudentCurrent(r.Context(), authenticated.User, chi.URLParam(r, "sessionId"), r.URL.Query().Get("stateToken"))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"state": presentStudentState(out)})
+	if out.Unchanged {
+		writeJSON(w, http.StatusOK, map[string]any{"unchanged": true, "stateToken": out.StateToken, "serverNow": out.ServerNow})
+		return
+	}
+	body := map[string]any{"state": presentStudentState(*out.State)}
+	if out.StateToken != "" {
+		body["stateToken"] = out.StateToken
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 type answerPayload struct {
@@ -108,6 +117,24 @@ func (h *Handler) aggregate(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) presentation(w http.ResponseWriter, r *http.Request) {
 	authenticated, ok := h.authenticate(w, r, false)
 	if !ok {
+		return
+	}
+	if r.URL.Query().Get("view") == "projector" {
+		out, status, err := h.service.ProjectorProgress(r.Context(), authenticated.User, chi.URLParam(r, "sessionId"))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"progress": out, "status": status})
+		return
+	}
+	if r.URL.Query().Get("view") == "student" {
+		out, err := h.service.StudentResponseDetail(r.Context(), authenticated.User, chi.URLParam(r, "sessionId"), r.URL.Query().Get("studentId"))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"responses": out})
 		return
 	}
 	out, err := h.service.Presentation(r.Context(), authenticated.User, chi.URLParam(r, "sessionId"))

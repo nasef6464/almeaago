@@ -97,6 +97,11 @@ func (w *AdminScopeWriter) syncSchoolMembershipTx(
 
 	schoolID := strings.TrimSpace(*command.SchoolID)
 	if schoolID != "" && command.Role != identity.RoleAdmin {
+		if command.Role == identity.RoleStudent {
+			if err := enforceSchoolCapacityTx(ctx, tx, schoolID, "student", command.UserID); err != nil {
+				return err
+			}
+		}
 		tag, err := tx.Exec(ctx, `
 				INSERT INTO school_memberships (
 					school_id, user_id, role, status

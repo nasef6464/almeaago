@@ -63,15 +63,7 @@ func (r *Repository) ValidateSelfQuizSection(ctx context.Context, input assessme
 	return nil
 }
 
-// ListSelfQuizCandidates streams all eligible candidates without a page limit.
-// Platform question membership in a paid assessment does not itself lock the
-// standalone self quiz; legacy access applied package rules to content items.
-func (r *Repository) ListSelfQuizCandidates(ctx context.Context, input assessment.SelfQuizInput) ([]assessment.EligibleSelfQuizQuestion, error) {
-	in, err := assessment.NormalizeSelfQuizInput(input)
-	if err != nil {
-		return nil, err
-	}
-	query := selfQuizVisibleScope + `
+const selfQuizCandidateSQL = selfQuizVisibleScope + `
  SELECT q.id::text,q.version,vs.path_id::text,vs.id::text,v.question_type,COALESCE(v.difficulty,''),links.active_skills,COALESCE(q.section_id::text,'')
  FROM published_question_revisions q
  JOIN question_versions v ON v.question_id=q.id AND v.version=q.version
@@ -91,6 +83,16 @@ func (r *Repository) ListSelfQuizCandidates(ctx context.Context, input assessmen
  AND ($3='all' OR v.question_type=$3)
  AND ($4='' OR q.section_id=NULLIF($4,'')::uuid)
 `
+
+// ListSelfQuizCandidates streams all eligible candidates without a page limit.
+// Platform question membership in a paid assessment does not itself lock the
+// standalone self quiz; legacy access applied package rules to content items.
+func (r *Repository) ListSelfQuizCandidates(ctx context.Context, input assessment.SelfQuizInput) ([]assessment.EligibleSelfQuizQuestion, error) {
+	in, err := assessment.NormalizeSelfQuizInput(input)
+	if err != nil {
+		return nil, err
+	}
+	query := selfQuizCandidateSQL
 	args := []any{in.PathID, in.SubjectID, in.QuestionType, in.SectionID}
 	if in.CollectionID != "" {
 		query += ` AND EXISTS (SELECT 1 FROM published_question_collection_members m JOIN question_collections c ON c.id=m.collection_id
@@ -98,7 +100,11 @@ func (r *Repository) ListSelfQuizCandidates(ctx context.Context, input assessmen
        AND CASE $6 WHEN 'skills' THEN c.show_skills ELSE c.show_practice END)`
 		args = append(args, in.CollectionID, in.CollectionSurface)
 	}
-	rows, err := r.db.Query(ctx, query+` ORDER BY q.id`, args...)
+	return r.readEligibleQuestionPins(ctx, query+` ORDER BY q.id`, args...)
+}
+
+func (r *Repository) readEligibleQuestionPins(ctx context.Context, query string, args ...any) ([]assessment.EligibleSelfQuizQuestion, error) {
+	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, mapError(err)
 	}

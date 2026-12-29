@@ -1,8 +1,8 @@
-import { Award, BarChart3, Bell, ClipboardList, Clock, Download, Dumbbell, Eye, FileText, Layers, Loader2, RefreshCw, Users, GraduationCap } from 'lucide-react';
+import { Award, BarChart3, ClipboardList, Clock, Dumbbell, Eye, FileText, Layers, Loader2, RefreshCw, Users, GraduationCap } from 'lucide-react';
 import { useSupervisorTestsModel } from './SupervisorTestsContext';
 
 export function SupervisorTestsResults() {
-  const { setFeedback, taxonomyPaths, taxonomySubjects, loading, error, viewMode, filtered, resetFilters, previewLoading, handleOpenPreview, handleOpenAssign, workflowStatusBadge, workflowActionButton, handleRemindAbsent, exportQuizResultsCSV, schoolListReadOnly } = useSupervisorTestsModel();
+  const { schoolId, openResultReport, taxonomyPaths, taxonomySubjects, loading, error, viewMode, filtered, resetFilters, previewLoading, handleOpenPreview, handleOpenAssign, workflowStatusBadge, workflowActionButton, schoolListReadOnly } = useSupervisorTestsModel();
 
   return (
     <>
@@ -39,19 +39,15 @@ export function SupervisorTestsResults() {
                   <th className="p-4">المسار والمادة</th>
                   <th className="p-4">المرحلة والفصل</th>
                   <th className="p-4">المدة والأسئلة</th>
-                  <th className="p-4 text-center">المشاركة</th>
-                  <th className="p-4 text-center">المتوسط</th>
+
                   <th className="p-4 text-center">الحالة</th>
                   <th className="p-4 text-center">الإجراءات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 font-medium">
                 {filtered.map((quiz) => {
-                  const isMock = quiz.kind === 'mock' || quiz.title.includes('محاكي');
-                  const isDrill = quiz.kind === 'drill' || quiz.title.includes('تدريب');
-                  const partRate = quiz.stats?.participationRate || 0;
-                  const avgScore = quiz.stats?.avgScore || 0;
-                  const scoreColor = !quiz.stats ? 'text-gray-600 bg-gray-50 border-gray-200' : avgScore >= 75 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : avgScore >= 60 ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-rose-700 bg-rose-50 border-rose-200';
+                  const isMock = quiz.kind === 'mock';
+                  const isDrill = quiz.kind === 'drill';
 
                   return (
                     <tr key={quiz.id} className="hover:bg-indigo-50/30 transition-colors">
@@ -81,15 +77,6 @@ export function SupervisorTestsResults() {
                       <td className="p-4 whitespace-nowrap text-gray-600">
                         <span>{quiz.durationMinutes ?? 'غير محددة'} دقيقة</span> • <span>{quiz.totalQuestions ?? 'غير متاح'} سؤالاً</span>
                       </td>
-                      <td className="p-4 text-center whitespace-nowrap font-bold">
-                        <span className="text-gray-900">{quiz.stats ? `${partRate}%` : 'غير متاح'}</span>
-                        <span className="text-[10px] text-gray-400 block">{quiz.stats ? `(${quiz.stats.participantsCount}/${quiz.stats.totalTargetStudents})` : ''}</span>
-                      </td>
-                      <td className="p-4 text-center whitespace-nowrap">
-                        <span className={`rounded-lg px-2 py-0.5 text-xs font-black border ${scoreColor}`}>
-                          {quiz.stats ? `${avgScore}%` : 'غير متاح'}
-                        </span>
-                      </td>
                       <td className="p-4 text-center whitespace-nowrap">
                         <div className="flex flex-col items-center gap-1.5">
                           {workflowStatusBadge(quiz)}
@@ -107,7 +94,8 @@ export function SupervisorTestsResults() {
                             <Eye size={13} />
                           </button>
                           <button
-                            onClick={() => setFeedback('تحليل النتائج غير متاح حتى يُربط بالبيانات الحقيقية.')}
+                            onClick={() => openResultReport(quiz)}
+                            disabled={!schoolId || !quiz.isPublished}
                             className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 cursor-pointer"
                             title="تحليل النتائج"
                           >
@@ -115,17 +103,11 @@ export function SupervisorTestsResults() {
                           </button>
                           <button
                             onClick={() => handleOpenAssign(quiz)}
+                            disabled={schoolListReadOnly || !quiz.isPublished}
                             className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 cursor-pointer"
                             title="توجيه / إعدادات"
                           >
                             <RefreshCw size={13} />
-                          </button>
-                          <button
-                            onClick={() => exportQuizResultsCSV(quiz)}
-                            className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 cursor-pointer"
-                            title="تصدير Excel"
-                          >
-                            <Download size={13} />
                           </button>
                         </div>
                       </td>
@@ -140,13 +122,12 @@ export function SupervisorTestsResults() {
         /* CARDS VIEW (عرض البطاقات الذكية غير المكدسة) */
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((quiz) => {
-            const isMock = quiz.kind === 'mock' || quiz.title.includes('محاكي');
-            const isDrill = quiz.kind === 'drill' || quiz.title.includes('تدريب');
-            const partRate = quiz.stats?.participationRate || 0;
-            const avgScore = quiz.stats?.avgScore || 0;
+            const isMock = quiz.kind === 'mock';
+            const isDrill = quiz.kind === 'drill';
+
+
             const resolvedPathName = quiz.pathName || taxonomyPaths.find((p) => p.id === quiz.pathId)?.name || '';
             const resolvedSubjectName = quiz.subjectName || taxonomySubjects.find((s) => s.id === quiz.subjectId)?.name || '';
-            const scoreColor = !quiz.stats ? 'text-gray-600 bg-gray-50 border-gray-200' : avgScore >= 75 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : avgScore >= 60 ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-rose-700 bg-rose-50 border-rose-200';
 
             return (
               <div
@@ -161,7 +142,7 @@ export function SupervisorTestsResults() {
                         isMock ? 'bg-violet-100 text-violet-800' : isDrill ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'
                       }`}>
                         {isMock ? <Award size={12} /> : isDrill ? <Dumbbell size={12} /> : <FileText size={12} />}
-                        {isMock ? 'محاكي قياس' : isDrill ? 'تدريب علاجي' : 'اختبار تخصصي'}
+                        {isMock ? 'محاكي مدرسي' : isDrill ? 'تدريب علاجي' : 'اختبار تخصصي'}
                       </span>
                       {resolvedPathName && (
                         <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600">
@@ -209,28 +190,7 @@ export function SupervisorTestsResults() {
                     )}
                   </div>
 
-                  {/* Metrics Bar */}
-                  <div className="mt-4 rounded-2xl bg-gray-50/80 border border-gray-100 p-3 space-y-2.5">
-                    <div className="flex items-center justify-between text-xs font-bold">
-                      <span className="text-gray-500">نسبة الإنجاز والمشاركة</span>
-                      <span className="font-black text-gray-900">{quiz.stats ? `${partRate}% (${quiz.stats.participantsCount}/${quiz.stats.totalTargetStudents} طالب)` : 'غير متاح'}</span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          partRate >= 75 ? 'bg-emerald-500' : partRate >= 50 ? 'bg-indigo-500' : 'bg-rose-500'
-                        }`}
-                        style={{ width: `${partRate}%` }}
-                      />
-                    </div>
 
-                    <div className="flex items-center justify-between pt-1 border-t border-gray-200/60 text-xs">
-                      <span className="font-bold text-gray-500">المتوسط العام للدرجات:</span>
-                      <span className={`rounded-lg px-2.5 py-0.5 text-xs font-black border ${scoreColor}`}>
-                        {quiz.stats ? `${avgScore}%` : 'غير متاح'}
-                      </span>
-                    </div>
-                  </div>
                 </div>
 
                 {/* Card Action Buttons (Clasera-style Quick Actions) */}
@@ -244,7 +204,8 @@ export function SupervisorTestsResults() {
                       <Eye size={14} className="text-slate-500" /> معاينة
                     </button>
                     <button
-                      onClick={() => setFeedback('تحليل النتائج غير متاح حتى يُربط بالبيانات الحقيقية.')}
+                      onClick={() => openResultReport(quiz)}
+                            disabled={!schoolId || !quiz.isPublished}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-700 hover:bg-indigo-100 transition-all cursor-pointer shadow-2xs"
                     >
                       <BarChart3 size={14} className="text-indigo-600" /> تحليل النتائج
@@ -254,23 +215,12 @@ export function SupervisorTestsResults() {
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       onClick={() => handleOpenAssign(quiz)}
+                            disabled={schoolListReadOnly || !quiz.isPublished}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-black text-blue-700 hover:bg-blue-100 transition-all cursor-pointer shadow-2xs"
                     >
                       <RefreshCw size={13} className="text-blue-600" /> توجيه / إعدادات
                     </button>
-                    <button
-                      onClick={() => exportQuizResultsCSV(quiz)}
-                      className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-700 hover:bg-emerald-100 transition-all cursor-pointer shadow-2xs"
-                    >
-                      <Download size={13} className="text-emerald-600" /> تصدير Excel
-                    </button>
                   </div>
-
-                  {quiz.stats && partRate < 100 && (
-                    <button onClick={() => handleRemindAbsent(quiz)} className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100">
-                      <Bell size={14} /> تذكير المتأخرين
-                    </button>
-                  )}
                 </div>
               </div>
             );

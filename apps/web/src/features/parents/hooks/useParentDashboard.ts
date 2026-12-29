@@ -11,9 +11,8 @@ import type {
   RecentlyUnlinkedStudent,
 } from '../api/parents-types';
 import {
-  formatParentDate,
-  describeParentWeeklyAverage,
-  formatParentScore,
+  describeParentSkillEvidence,
+  parentWeeklySummaryText,
   type ParentTab,
 } from '../pages/parent-dashboard/parentDashboardHelpers';
 
@@ -208,7 +207,7 @@ export function useParentDashboard() {
     () =>
       data?.children
         .flatMap((child) => child.weakSkills.map((skill) => ({ child, skill })))
-        .sort((a, b) => a.skill.mastery - b.skill.mastery)
+        .sort((a,b)=>{const am=describeParentSkillEvidence(a.skill).measured,bm=describeParentSkillEvidence(b.skill).measured;return am===bm?(am?a.skill.mastery-b.skill.mastery:a.skill.skillName.localeCompare(b.skill.skillName,"ar")):am?-1:1;})
         .slice(0, 3) || [],
     [data],
   );
@@ -216,28 +215,15 @@ export function useParentDashboard() {
   const coachRecommendation = useMemo(() => {
     if (!selected) return 'استمر في التحفيز الهادئ ومتابعة حل الاختبارات الدورية بانتظام.';
     if (selected.weakSkills.length > 0) {
-      return `نوصي بالتركيز هذا الأسبوع على مهارة (${selected.weakSkills[0].skillName}) وحل 5 أسئلة يومياً لرفع نسبة الإتقان عن 75%.`;
+      const lead=selected.weakSkills[0];return `مهارة (${lead.skillName}): ${describeParentSkillEvidence(lead).action}`;
     }
     if (!selected.hasLearningEvidence) {
       return 'بيانات غير كافية عن مهارات هذا الطالب بعد — فلا يمكن الحكم على مستوى الإتقان.';
     }
-    return 'مستوى الطالب متقدم وثابت؛ نوصي باستمرار التدريب على المحاكيات الكاملة لضبط إدارة الوقت.';
+    return 'لا تظهر مهارات تستوفي شرط المتابعة في السجل الحالي. راجع قياسًا مستقلاً وحديثًا؛ لا تكفي هذه الشواهد للحكم على الجاهزية.';
   }, [selected]);
 
-  const weeklySummaryText = useMemo(() => {
-    if (!weekly) return '';
-    return [
-      'ملخص متابعة ولي الأمر - منصة المئة',
-      `الفترة: ${formatParentDate(weekly.periodStart)} — ${formatParentDate(weekly.periodEnd)}`,
-      ...weekly.children.flatMap((row) => [
-        `${row.name}: ${row.assessmentCount} اختبار · المتوسط ${describeParentWeeklyAverage(row.assessmentCount, row.averageScore).display} · ${row.studyMinutes} دقيقة تقييم`,
-        row.weakSkills.length
-          ? `أولوية المهارات: ${row.weakSkills.slice(0, 3).map((skill) => `${skill.skillName} ${formatParentScore(skill.mastery)}`).join('، ')}`
-          : 'لا توجد مهارات ضعيفة مسجلة حاليًا.',
-        `الخطوة التالية: ${row.nextAction || 'استمرار المتابعة الهادئة وإعادة القياس عند توفر دليل جديد.'}`,
-      ]),
-    ].join('\n');
-  }, [weekly]);
+  const weeklySummaryText = useMemo(() => weekly ? parentWeeklySummaryText(weekly) : '', [weekly]);
 
   async function copyWeeklySummary() {
     if (!weeklySummaryText) return;

@@ -35,6 +35,7 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 
 	for _, table := range []string{
 		"schools",
+		"users",
 		"school_memberships",
 		"school_membership_permissions",
 		"school_contracts",
@@ -147,9 +148,29 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		}
 	}
 
+	// A real published assignment must reference a pinned version and licensed
+	// path. Temp tables omit foreign keys, so explicitly seed that invariant.
+	const assignmentPath = "20000000-0000-4000-8000-000000000091"
+	const assignmentSubject = "20000000-0000-4000-8000-000000000092"
+	if _, err := db.Exec(ctx, `INSERT INTO paths(id,code,name) VALUES($1,'ASS-P','Path')`, assignmentPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO subjects(id,path_id,code,name) VALUES($1,$2,'ASS-S','Subject')`, assignmentSubject, assignmentPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO assessment_versions(assessment_id,version,title,path_id,subject_id,assessment_kind,normal_mode,access_type,version_status,published_at)
+	VALUES($1,1,'School test',$3,$4,'normal','exam','private','published',now()),($2,1,'Assigned teacher test',$3,$4,'normal','exam','private','published',now())`, schoolAssessment, schoolAssessmentWithTeacher, assignmentPath, assignmentSubject); err != nil {
+		t.Fatal(err)
+	}
+
 	repo := New(db, operationspg.NewAuditWriter())
 
-	// 1. CanManageSchool must accept school_supervisor_scopes and active school_memberships, and reject cross-school / archived.
+	// Mirror the production AdminScopeWriter lifecycle: scope is not independent membership.
+	if _, err := db.Exec(ctx, `INSERT INTO school_memberships(school_id,user_id,role,status) VALUES
+		($1::uuid,$2::uuid,'supervisor','active'),($3::uuid,$2::uuid,'supervisor','active'),($4::uuid,$5::uuid,'supervisor','active'),($1::uuid,$6::uuid,'supervisor','active')`, schoolA, supervisorUser, archivedSchool, schoolB, foreignSupervisor, classScopedSupervisor); err != nil {
+		t.Fatal(err)
+	}
+	// 1. School-assessment management needs membership and applicable delegation; foreign/archived schools denied.
 	for _, tc := range []struct {
 		name     string
 		userID   string
@@ -218,6 +239,27 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if err != nil || classScopedCreated.ID == "" {
 		t.Fatalf("class-scoped supervisor should assign classA: %+v err=%v", classScopedCreated, err)
 	}
+	// Individual targets use the same class authority as class-wide assignments.
+	const studentA = "20000000-0000-4000-8000-000000000081"
+	const studentB = "20000000-0000-4000-8000-000000000082"
+	if _, err := db.Exec(ctx, `INSERT INTO class_memberships(class_id,user_id,status) VALUES($1::uuid,$2::uuid,'active'),($3::uuid,$4::uuid,'active')`, classA, studentA, classB, studentB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO users(id,email,name,password_hash) VALUES($1,'scope-student-a@example.invalid','Student A','x'),($2,'scope-student-b@example.invalid','Student B','x')`, studentA, studentB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1,$2,'student','active'),($1,$3,'student','active')`, schoolA, studentA, studentB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO user_roles(user_id,role) VALUES($1::uuid,'student'),($2::uuid,'student')`, studentA, studentB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateAssignment(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{SchoolID: schoolA, UserIDs: []string{studentB}}); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("class-scoped supervisor assigned foreign student: %v", err)
+	}
+	if item, err := repo.CreateAssignment(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{SchoolID: schoolA, UserIDs: []string{studentA}}); err != nil || len(item.UserIDs) != 1 || item.UserIDs[0] != studentA {
+		t.Fatalf("class-scoped supervisor cannot assign own student: %+v %v", item, err)
+	}
 	fullClassBCreated, err := repo.CreateAssignment(ctx, supervisorUser, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{
 		SchoolID: schoolA,
 		ClassIDs: []string{classB},
@@ -273,6 +315,45 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		}
 	}
 
+	// Revoked membership must block read, write and school management even if the stale delegation remains.
+	if _, err := db.Exec(ctx, `UPDATE school_memberships SET status='revoked' WHERE school_id=$1::uuid AND user_id=$2::uuid`, schoolA, classScopedSupervisor); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanManageSchool(ctx, classScopedSupervisor, schoolA); err != nil || allowed {
+		t.Errorf("revoked membership management=%v err=%v", allowed, err)
+	}
+	if _, err := repo.CreateAssignment(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{SchoolID: schoolA, ClassIDs: []string{classA}}); !errors.Is(err, assessment.ErrConflict) {
+		t.Errorf("revoked membership created assignment: %v", err)
+	}
+	if _, err := repo.SetAssignmentStatus(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, classScopedCreated.ID, assessment.AssignmentClosed); !errors.Is(err, assessment.ErrConflict) {
+		t.Errorf("revoked membership closed assignment: %v", err)
+	}
+	var originalStatus string
+	if err := db.QueryRow(ctx, `SELECT status FROM assessment_assignments WHERE id=$1::uuid`, classScopedCreated.ID).Scan(&originalStatus); err != nil || originalStatus != "active" {
+		t.Errorf("denied assignment mutation changed state=%s err=%v", originalStatus, err)
+	}
+	if page, err := repo.ListAssignments(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, 1, 100); err != nil || len(page.Items) != 0 {
+		t.Errorf("revoked membership list %d err=%v", len(page.Items), err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE school_memberships SET status='active' WHERE school_id=$1::uuid AND user_id=$2::uuid;`, schoolA, classScopedSupervisor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE school_supervisor_scopes SET status='revoked' WHERE school_id=$1::uuid AND supervisor_user_id=$2::uuid`, schoolA, classScopedSupervisor); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanManageSchool(ctx, classScopedSupervisor, schoolA); err != nil || allowed {
+		t.Errorf("membership-only management=%v err=%v", allowed, err)
+	}
+	if _, err := repo.CreateAssignment(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{SchoolID: schoolA, ClassIDs: []string{classA}}); !errors.Is(err, assessment.ErrConflict) {
+		t.Errorf("membership-only assignment=%v", err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE school_supervisor_scopes SET status='active' WHERE school_id=$1::uuid AND supervisor_user_id=$2::uuid`, schoolA, classScopedSupervisor); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanManageSchool(ctx, classScopedSupervisor, schoolA); err != nil || !allowed {
+		t.Errorf("restored scoped management=%v err=%v", allowed, err)
+	}
+
 	// 5. School director can also assign school-owned assessment.
 	dirCreated, err := repo.CreateAssignment(ctx, directorUser, []identity.Role{identity.RoleSchoolAdmin}, schoolAssessment, assessment.AssignmentWrite{
 		SchoolID: schoolA,
@@ -307,6 +388,55 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		}
 	}
 
+	if allowed, err := repo.CanManageSchool(ctx, foreignSupervisor, schoolB); err != nil || allowed {
+		t.Errorf("supervisor without contract granted assessment management: %v %v", allowed, err)
+	}
+	// Keep the teacher account and role active; only the school membership
+	// changes during the following scope regression.
+	if _, err := db.Exec(ctx, `INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,'scope-teacher@example.invalid','Scope Teacher','x','active')`, foreignTeacher); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO user_roles(user_id,role) VALUES($1::uuid,'teacher')`, foreignTeacher); err != nil {
+		t.Fatal(err)
+	}
+	// Stale active teaching assignments left by a same-role school move are
+	// not independent authority. Existing rows / school history stay untouched.
+	if _, err := db.Exec(ctx, `INSERT INTO teaching_assignments(school_id,teacher_id,class_id,status) VALUES($1::uuid,$2::uuid,$3::uuid,'active')`, schoolA, foreignTeacher, classA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,'teacher','revoked')`, schoolA, foreignTeacher); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateAssignment(ctx, foreignTeacher, []identity.Role{identity.RoleTeacher}, schoolAssessmentWithTeacher, assessment.AssignmentWrite{SchoolID: schoolA, ClassIDs: []string{classA}}); !errors.Is(err, assessment.ErrConflict) {
+		t.Errorf("stale assignment with revoked teacher membership granted exam delivery: %v", err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE school_memberships SET status='active' WHERE school_id=$1::uuid AND user_id=$2::uuid AND role='teacher'`, schoolA, foreignTeacher); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.CreateAssignment(ctx, foreignTeacher, []identity.Role{identity.RoleTeacher}, schoolAssessmentWithTeacher, assessment.AssignmentWrite{SchoolID: schoolA, ClassIDs: []string{classA}}); err != nil || got.ID == "" {
+		t.Fatalf("active teacher assignment should work within licensed class: %+v %v", got, err)
+	}
+	if _, err := repo.CreateAssignment(ctx, foreignTeacher, []identity.Role{identity.RoleTeacher}, schoolAssessmentWithTeacher, assessment.AssignmentWrite{SchoolID: schoolA, ClassIDs: []string{classB}}); !errors.Is(err, assessment.ErrConflict) {
+		t.Errorf("teacher outside assigned class permitted: %v", err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE school_contract_modules SET enabled=false WHERE contract_id=$1::uuid`, contractA); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanManageSchool(ctx, supervisorUser, schoolA); err != nil || allowed {
+		t.Errorf("disabled assessments module still allowed supervisor: %v %v", allowed, err)
+	}
+	if _, err := repo.CreateAssignment(ctx, supervisorUser, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{SchoolID: schoolA, ClassIDs: []string{classA}}); !errors.Is(err, assessment.ErrConflict) {
+		t.Errorf("disabled module allowed assignment: %v", err)
+	}
+	if _, err := repo.SetAssignmentStatus(ctx, supervisorUser, []identity.Role{identity.RoleSupervisor}, fullClassBCreated.ID, assessment.AssignmentClosed); !errors.Is(err, assessment.ErrConflict) {
+		t.Errorf("disabled module allowed assignment status mutation: %v", err)
+	}
+	if page, err := repo.ListAssignments(ctx, supervisorUser, []identity.Role{identity.RoleSupervisor}, schoolAssessment, 1, 100); err != nil || len(page.Items) != 0 {
+		t.Errorf("disabled module leaked assignments: %d %v", len(page.Items), err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE school_contract_modules SET enabled=true WHERE contract_id=$1::uuid`, contractA); err != nil {
+		t.Fatal(err)
+	}
 	// 8. Challenge 2: validateRefs blocks cross-school / foreign-teacher / unapproved-platform question embedding.
 	const path1 = "20000000-0000-4000-8000-000000000061"
 	const subj1 = "20000000-0000-4000-8000-000000000062"
@@ -413,7 +543,17 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	schBOnly, err := repo.Create(ctx, foreignTeacher, makeWrite("SCH-LIST-B", assessment.OwnerSchool, "", schoolB, qSchoolB))
+	// School B intentionally has no contract; a platform admin can seed
+	// the independent foreign-school fixture without giving its teacher any
+	// staff authoring authority.
+	const fixtureAdmin = "20000000-0000-4000-8000-000000000019"
+	if _, err := db.Exec(ctx, `INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,'scope-admin@example.invalid','Fixture Admin','x','active')`, fixtureAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO user_roles(user_id,role) VALUES($1::uuid,'admin')`, fixtureAdmin); err != nil {
+		t.Fatal(err)
+	}
+	schBOnly, err := repo.Create(ctx, fixtureAdmin, makeWrite("SCH-LIST-B", assessment.OwnerSchool, "", schoolB, qSchoolB))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +584,7 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	pageA, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	pageA, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, PathID: path1, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
 	if err != nil {
 		t.Fatalf("teacher list schoolA failed: %v", err)
 	}
@@ -452,7 +592,7 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		t.Fatalf("expected only assigned schoolA assessment %s, got %+v", schAssigned.ID, pageA.Items)
 	}
 
-	pageB, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolB, TeacherScopeUserID: teacherUser})
+	pageB, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, PathID: path1, OwnerSchoolID: schoolB, TeacherScopeUserID: teacherUser})
 	if err != nil {
 		t.Fatalf("teacher list schoolB failed: %v", err)
 	}
@@ -463,7 +603,7 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if _, err := db.Exec(ctx, `UPDATE school_memberships SET status = 'revoked' WHERE school_id = $1::uuid AND user_id = $2::uuid`, schoolA, teacherUser); err != nil {
 		t.Fatal(err)
 	}
-	pageRevoked, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	pageRevoked, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, PathID: path1, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
 	if err != nil {
 		t.Fatalf("teacher list after revoke failed: %v", err)
 	}
@@ -482,14 +622,14 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET subject_id = $1::uuid WHERE school_id = $2::uuid AND teacher_id = $3::uuid AND class_id = $4::uuid`, subjOther, schoolA, teacherUser, classA1); err != nil {
 		t.Fatal(err)
 	}
-	pageWrongSubj, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	pageWrongSubj, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, PathID: path1, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
 	if err != nil || len(pageWrongSubj.Items) != 0 {
 		t.Fatalf("expected 0 items for wrong subject in same class, got %+v err=%v", pageWrongSubj.Items, err)
 	}
 	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET subject_id = $1::uuid, status = 'ended' WHERE school_id = $2::uuid AND teacher_id = $3::uuid AND class_id = $4::uuid`, subj1, schoolA, teacherUser, classA1); err != nil {
 		t.Fatal(err)
 	}
-	pageEndedTA, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	pageEndedTA, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, PathID: path1, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
 	if err != nil || len(pageEndedTA.Items) != 0 {
 		t.Fatalf("expected 0 items for ended teaching assignment, got %+v err=%v", pageEndedTA.Items, err)
 	}
@@ -503,14 +643,14 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if _, err := db.Exec(ctx, `UPDATE assessments SET assigned_teacher_id = $1::uuid WHERE id = $2::uuid`, teacherUser, schUnassigned.ID); err != nil {
 		t.Fatal(err)
 	}
-	pageEndedExplicit, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	pageEndedExplicit, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, PathID: path1, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
 	if err != nil || len(pageEndedExplicit.Items) != 0 {
 		t.Fatalf("expected no explicitly assigned assessment without active teaching scope, got %+v err=%v", pageEndedExplicit.Items, err)
 	}
 	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET status = 'active' WHERE school_id = $1::uuid AND teacher_id = $2::uuid AND class_id = $3::uuid`, schoolA, teacherUser, classA1); err != nil {
 		t.Fatal(err)
 	}
-	pageMatching, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	pageMatching, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, PathID: path1, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
 	if err != nil || len(pageMatching.Items) != 2 {
 		t.Fatalf("expected explicit assessment and class-assigned assessment with matching active subject, got %+v err=%v", pageMatching.Items, err)
 	}
@@ -524,7 +664,7 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if _, err := db.Exec(ctx, `UPDATE assessments SET created_by = $1::uuid WHERE id = $2::uuid`, teacherUser, schUnassigned.ID); err != nil {
 		t.Fatal(err)
 	}
-	pageCreatedByOnly, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	pageCreatedByOnly, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, PathID: path1, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
 	if err != nil || len(pageCreatedByOnly.Items) != 0 {
 		t.Fatalf("expected 0 items for unassigned created_by assessment, got %+v err=%v", pageCreatedByOnly.Items, err)
 	}
@@ -534,7 +674,7 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if _, err := db.Exec(ctx, `UPDATE classes SET status = 'archived' WHERE id = $1::uuid`, classA1); err != nil {
 		t.Fatal(err)
 	}
-	pageArchivedClass, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	pageArchivedClass, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, PathID: path1, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
 	if err != nil || len(pageArchivedClass.Items) != 0 {
 		t.Fatalf("expected 0 items for archived class, got %+v err=%v", pageArchivedClass.Items, err)
 	}

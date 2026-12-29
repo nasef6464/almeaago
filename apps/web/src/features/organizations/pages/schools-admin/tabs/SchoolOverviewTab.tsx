@@ -1,11 +1,13 @@
 import { CheckCircle2, Key, UserCheck, Users } from 'lucide-react';
 import { useSchoolsAdmin } from '../SchoolsAdminContext';
+import { SchoolSuccessPanel } from './SchoolSuccessPanel';
 
 export function SchoolOverviewTab() {
-  const { setActiveTab, classes, students, teachers, directorsList, accessCodes, activeAccessCodesCount, openAssignDirectorModal } = useSchoolsAdmin();
+  const { setActiveTab, setSelectedClassId, classes, studentActiveCount, teachers, contractData, directorsList, accessCodes, activeAccessCodesCount, openAssignDirectorModal } = useSchoolsAdmin();
 
   return (
     <div className="space-y-6">
+      <SchoolSuccessPanel />
       <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm space-y-4">
         <h2 className="text-lg font-black text-gray-900">الملخص التنفيذي للمدرسة</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -51,7 +53,7 @@ export function SchoolOverviewTab() {
               <span>حالة التشغيل الأكاديمي</span>
             </div>
             <p className="mt-2 text-xs font-bold text-gray-600 leading-5">
-              المدرسة مربوطة بالكامل بنظام الفصول الذكية، والمنهج الوطني متوافق مع خطط التدريب.
+              {contractData?.modules.includes('SMART_CLASSROOM') ? 'الفصول الذكية مفعّلة في العقد.' : 'راجع الوحدات المتاحة في تبويب العقد والإعدادات.'}
             </p>
           </div>
           <div className="rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
@@ -60,7 +62,7 @@ export function SchoolOverviewTab() {
               <span>توزيع المنسوبين</span>
             </div>
             <p className="mt-2 text-xs font-bold text-gray-600 leading-5">
-              {classes.length} فصول معتمدة، {students.length} طالب مسجل، {teachers.length} معلمين مسندين.
+              {classes.length} فصول معتمدة، {studentActiveCount ?? "غير متاح"} طالب نشط، {teachers.length} معلمين مسندين.
             </p>
           </div>
           <div className="rounded-2xl border border-amber-100 bg-amber-50/50 p-4">
@@ -99,7 +101,7 @@ export function SchoolOverviewTab() {
                   <span className="text-[10px] font-bold text-gray-400">{cls.code}</span>
                 </div>
                 <div className="mt-2 text-xs font-bold text-gray-500">
-                  الطلاب: {students.filter((s) => s.classId === cls.id).length} طالب
+                  <button type="button" className="text-indigo-700 underline" onClick={()=>{setSelectedClassId(cls.id);setActiveTab('classes');}}>عرض كشف الفصل</button>
                 </div>
               </div>
             ))}

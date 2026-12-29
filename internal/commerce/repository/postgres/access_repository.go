@@ -147,6 +147,22 @@ FOR UPDATE OF c,pk
 		return commerce.AccessCodeRedemption{}, mapError(err)
 	}
 
+	// A retry remains idempotent only while the school membership is current.
+	// Code pause/expiry does not retroactively cancel an existing active grant.
+
+	if c.SchoolID != "" {
+		member := false
+		for _, id := range schoolIDs {
+			if id == c.SchoolID {
+				member = true
+				break
+			}
+		}
+		if !member {
+			return commerce.AccessCodeRedemption{}, commerce.ErrConflict
+		}
+	}
+
 	var existingEntitlementID string
 	err = tx.QueryRow(ctx, `SELECT entitlement_id::text FROM commerce_access_code_redemptions WHERE access_code_id=$1::uuid AND user_id=$2::uuid`, c.ID, userID).Scan(&existingEntitlementID)
 	if err == nil {
@@ -169,18 +185,6 @@ FOR UPDATE OF c,pk
 	now := time.Now().UTC()
 	if c.Status != commerce.AccessCodeActive || now.Before(c.StartsAt) || !now.Before(c.ExpiresAt) || c.CurrentUses >= c.MaxUses {
 		return commerce.AccessCodeRedemption{}, commerce.ErrConflict
-	}
-	if c.SchoolID != "" {
-		member := false
-		for _, id := range schoolIDs {
-			if id == c.SchoolID {
-				member = true
-				break
-			}
-		}
-		if !member {
-			return commerce.AccessCodeRedemption{}, commerce.ErrConflict
-		}
 	}
 	if seatCapacity != nil {
 		var used int

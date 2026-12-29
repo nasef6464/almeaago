@@ -1,4 +1,5 @@
-import { organizationsClient } from '../../api/organizations-client';
+import { useRef } from 'react';
+import { OrganizationsApiError, organizationsClient } from '../../api/organizations-client';
 import { PACKAGE_TIERS } from '../../utils/schoolContractModules';
 import type { SchoolWorkspaceState } from './useSchoolWorkspaceState';
 import { useAuth } from '../../../auth/state/AuthProvider';
@@ -6,8 +7,9 @@ import { useAuth } from '../../../auth/state/AuthProvider';
 export type SchoolContractActions = ReturnType<typeof useSchoolContractActions>;
 
 export function useSchoolContractActions(workspace: SchoolWorkspaceState) {
-  const { selectedSchool, contractData, setContractData, contractModules, setContractModules, contractStatus, contractValidFrom, contractValidUntil, contractAllowedPaths, setContractAllowedPaths, contractLogoUrl, contractMaxSeats, setContractMaxSeats, contractMaxClasses, setContractMaxClasses, contractTier, setContractTier, setContractSaving, setContractNotice, contractError, setContractError } = workspace;
+  const { selectedSchool, activeSchoolIdRef, contractData, setContractData, contractModules, setContractModules, contractStatus, contractValidFrom, contractValidUntil, contractAllowedPaths, setContractAllowedPaths, contractLogoUrl, contractMaxSeats, setContractMaxSeats, contractMaxClasses, setContractMaxClasses, contractTier, setContractTier, setContractSaving, setContractNotice, contractLoadFailed, setContractError } = workspace;
   const { getCsrfToken } = useAuth();
+  const saving = useRef(false);
 
   const handleSelectPackageTier = (tierId: string) => {
       setContractTier(tierId);
@@ -35,11 +37,19 @@ export function useSchoolContractActions(workspace: SchoolWorkspaceState) {
     };
 
   const handleSaveContract = async () => {
-      if (!selectedSchool || contractError) return;
+      if (!selectedSchool || contractLoadFailed || saving.current) return;
+      if (!Number.isInteger(contractMaxSeats)||contractMaxSeats<1||contractMaxSeats>100000||!Number.isInteger(contractMaxClasses)||contractMaxClasses<1||contractMaxClasses>10000) {
+        setContractError('أدخل سعة صحيحة بالأعداد الموجبة للمقاعد والفصول.'); return;
+      }
+      if (contractModules.includes('PATHS_AND_COURSES') && contractAllowedPaths.length===0) {
+        setContractError('حدد مساراً تعليمياً واحداً على الأقل عند تفعيل وحدة المسارات. القائمة الفارغة في العقود القديمة تعني إتاحة جميع المسارات.');return;
+      }
       if (contractValidFrom && contractValidUntil && contractValidUntil < contractValidFrom) {
         setContractError('تاريخ انتهاء العقد يجب ألا يسبق تاريخ البداية.');
         return;
       }
+      const schoolId=selectedSchool.id;
+      saving.current=true;
       try {
         setContractSaving(true);
         setContractError(null);
@@ -52,27 +62,34 @@ export function useSchoolContractActions(workspace: SchoolWorkspaceState) {
           validUntil: contractValidUntil ? new Date(contractValidUntil).toISOString() : null,
           expectedRevision: contractData?.revision || 0,
           metadata: {
+            ...contractData?.metadata,
             packageTier: contractTier,
             allowedPaths: contractAllowedPaths,
             maxSeats: Number(contractMaxSeats) || 0,
             maxClasses: Number(contractMaxClasses) || 0,
             logoUrl: contractLogoUrl.trim(),
             branding: {
+              ...contractData?.metadata?.branding,
               subtitle: `${selectedSchool.name} - ترخيص معتمد`,
             },
           },
         };
 
-        const res = await organizationsClient.updateContract(selectedSchool.id, payload, csrf);
-        if (res && res.contract) {
-          setContractData(res.contract);
-          setContractNotice('✅ تم حفظ بنود العقد والهوية بنجاح وتحديث التراخيص.');
-        }
+        const res = await organizationsClient.updateContract(schoolId, payload, csrf);
+        if(activeSchoolIdRef.current!==schoolId)return;
+        const saved=res.contract;
+        if (!saved||saved.schoolId!==schoolId||saved.revision!==payload.expectedRevision+1||saved.status!==payload.status||
+            JSON.stringify([...saved.modules].sort())!==JSON.stringify([...payload.modules].sort())||
+            JSON.stringify([...(saved.metadata?.allowedPaths||[])].sort())!==JSON.stringify([...payload.metadata.allowedPaths].sort())||
+            saved.metadata?.maxSeats!==payload.metadata.maxSeats||saved.metadata?.maxClasses!==payload.metadata.maxClasses||saved.metadata?.packageTier!==payload.metadata.packageTier)throw new Error('تعذر تأكيد حفظ جميع بنود العقد. أعد تحميل العقد قبل إعادة المحاولة.');
+        setContractData(saved);
+        setContractNotice('تم حفظ بنود العقد والهوية بنجاح.');
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'تعذر حفظ إعدادات العقد';
-        setContractError(msg);
+        const msg = err instanceof OrganizationsApiError&&err.status===409?'تغيرت نسخة العقد أو تعارضت البنود. أعد فتح العقد ثم راجع التعديلات.':err instanceof Error ? err.message : 'تعذر حفظ إعدادات العقد';
+        if(activeSchoolIdRef.current===schoolId)setContractError(msg);
       } finally {
-        setContractSaving(false);
+        saving.current=false;
+        if(activeSchoolIdRef.current===schoolId)setContractSaving(false);
       }
     };
 

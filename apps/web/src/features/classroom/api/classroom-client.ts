@@ -3,7 +3,7 @@ import type{
  ClassroomAggregate,ClassroomAttendance,ClassroomAttendanceStatus,ClassroomBatch,ClassroomChallenge,
  ClassroomCompetition,ClassroomHandRaiseSummary,ClassroomLivePoll,ClassroomParticipant,ClassroomPresentation,
  ClassroomPublishedMode,ClassroomQuestionPage,ClassroomRemedialSchedule,ClassroomReport,
- ClassroomSession,ClassroomStudentState,ClassroomWhiteboardState,PollType,SchoolContract,
+ ClassroomSession,ClassroomStudentCurrentReply,ClassroomWhiteboardState,PollType,SchoolContract,
  WhiteboardElement,WhiteboardTheme,XAPIStatement
 }from'./classroom-types';
 
@@ -18,6 +18,12 @@ function query(values:Record<string,string|number|undefined>){
 export const classroomClient={
  questions(input:{schoolId:string;classId:string;subjectId:string;search?:string;page?:number;limit?:number},signal?:AbortSignal){
   return request<ClassroomQuestionPage>('/api/v1/classroom/questions?'+query({...input,page:input.page||1,limit:input.limit||30}),{},signal);
+ },
+ periodReport(input:{schoolId:string;classId?:string;subjectId?:string;studentId?:string;reportDays:30|60;page:number},signal?:AbortSignal){
+  return request<{period:import('./classroom-types').ClassroomPeriod}>('/api/v1/classroom/teacher/sessions?'+query(input),{},signal);
+ },
+ history(input:{schoolId:string;classId?:string;subjectId?:string;historyDays?:1|7|30|60;page:number},signal?:AbortSignal){
+  return request<{sessions:ClassroomSession[];page:number;hasMore:boolean}>('/api/v1/classroom/teacher/sessions?'+query({...input,history:'true'}),{},signal);
  },
  teacherSessions(schoolIdOrSignal?:string|AbortSignal,signal?:AbortSignal){
   let schoolId:string|undefined;
@@ -39,11 +45,14 @@ export const classroomClient={
  publish(id:string,ordinal:number,csrf:string){return request<{session:ClassroomSession}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/publish/${ordinal}`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
  reveal(id:string,ordinal:number,csrf:string){return request<{question:unknown}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/reveal/${ordinal}`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
  endBatch(id:string,batchId:string,csrf:string){return request<{batch:ClassroomBatch}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/batches/${encodeURIComponent(batchId)}/end`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
+ studentLiveSessions(signal?:AbortSignal){return request<{sessions:import('../utils/studentLiveDiscovery').StudentLiveSession[]}>('/api/v1/classroom/student/live-sessions',{},signal)},
  joinByPin(pin:string,csrf:string,method:'pin'|'qr'='pin'){return request<{participant:ClassroomParticipant;session:ClassroomSession}>(`/api/v1/classroom/join-by-pin`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({pin,method})})},
  join(id:string,csrf:string){return request<{participant:ClassroomParticipant;session:ClassroomSession}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/join`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
- current(id:string,signal?:AbortSignal){return request<{state:ClassroomStudentState}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/current`,{},signal)},
+ current(id:string,signal?:AbortSignal,stateToken?:string){const q=stateToken?'?'+query({stateToken}):'';return request<ClassroomStudentCurrentReply>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/current${q}`,{},signal)},
  answer(id:string,ordinal:number,selectedOptionIndex:number,csrf:string){return request<{response:{questionOrdinal:number;selectedOptionIndex:number;submittedAt:string;updatedAt:string}}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/answers/${ordinal}`,{method:'PUT',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({selectedOptionIndex})})},
  aggregate(id:string,signal?:AbortSignal){return request<{aggregate:ClassroomAggregate}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/aggregate`,{},signal)},
+ studentResponseDetail(id:string,studentId:string,signal?:AbortSignal){return request<{responses:Array<{ordinal:number;selectedOptionIndex:number;correct:boolean}>}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/presentation?view=student&studentId=${encodeURIComponent(studentId)}`,{},signal)},
+ projectorProgress(id:string,signal?:AbortSignal){return request<{status:import('./classroom-types').ClassroomSessionStatus;progress:Array<{studentId:string;studentName:string;answered:number;expected:number}>}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/presentation?view=projector`,{},signal)},
  presentation(id:string,signal?:AbortSignal){return request<{presentation:ClassroomPresentation}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/presentation`,{},signal)},
  attendanceSnapshot(id:string,signal?:AbortSignal){return request<{attendance:ClassroomAttendance}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/attendance`,{},signal)},
  attendance(id:string,studentId:string,status:ClassroomAttendanceStatus,csrf:string){return request<{participant:unknown}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/participants/${encodeURIComponent(studentId)}/attendance`,{method:'PATCH',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({status})})},

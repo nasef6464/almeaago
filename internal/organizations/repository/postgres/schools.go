@@ -94,6 +94,9 @@ func buildSchoolListWhere(
 		clauses = append(clauses, `EXISTS (
 			SELECT 1
 			FROM school_supervisor_scopes scope
+			JOIN school_memberships sm ON sm.school_id = scope.school_id
+			  AND sm.user_id = scope.supervisor_user_id
+			  AND sm.role = 'supervisor' AND sm.status = 'active'
 			WHERE scope.school_id = s.id
 			  AND scope.supervisor_user_id = $`+n+`::uuid
 			  AND scope.status = 'active'

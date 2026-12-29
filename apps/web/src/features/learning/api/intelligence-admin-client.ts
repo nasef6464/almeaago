@@ -1,0 +1,14 @@
+import {request} from './learning-request';
+export interface GoalPolicyDraftInput {pathId:string;minimumEvidence:number;maxEvidenceAgeDays:number;skills:Array<{skillId:string;weight:number}>}
+export interface GoalPolicyDraft {goalId:string;version:string;policyVersion:string;status:'draft';pathId:string;minimumEvidence:number;maxEvidenceAgeDays:number;skills:Array<{skillId:string;subjectId:string;parentSkillId?:string;weight:number}>}
+export interface CTTDiagnosticItem {questionId:string;questionVersion:number;status:string;administered:number|null;answered:number|null;correct:number|null;wrong:number|null;unanswered:number|null;correctPerAnswered:number|null;correctPerAdministered:number|null;optionCounts:Record<string,number>|null;completeCases:number|null;correctedItemRestCorrelation:number|null}
+export interface CTTDiagnostic {assessmentId:string;assessmentVersion:number;pathId:string;subjectId:string;month:string;policyVersion:string;dataRevision?:string;status:'awaiting_privacy_policy'|'insufficient_cohort'|'suppressed_items'|'available';includedLearners:number|null;minimumCohort:number;minimumComplete:number;calibrated:false;items:CTTDiagnosticItem[]}
+export type ContentPriorityKind='question_bank'|'published_content';
+export interface ContentPriorityTask {skillId:string;kind:ContentPriorityKind;required:number;effortMinutes:number;priorityPoints:number}
+export interface ContentPriorityInput {goalId:string;goalVersion:string;pathId:string;subjectId:string;budgetMinutes:number;tasks:ContentPriorityTask[]}
+export interface ContentPriorityResult {goalId:string;goalVersion:string;pathId:string;subjectId:string;asOf:string;budgetMinutes:number;revision:string;tasks:Array<ContentPriorityTask&{taskId:string;available:number}>;selectedTaskIds:string[];deferred:Array<{taskId:string;reason:'no_verified_gap'|'effort_exceeds_budget'|'budget_tradeoff'}>;minutes:number;priorityPoints:number}
+export const intelligenceAdminClient={
+ contentPriority(input:ContentPriorityInput,csrf:string,signal?:AbortSignal){return request<ContentPriorityResult>('/api/v1/mastery/admin/content-priority-preview',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(input),signal,cache:'no-store'})},
+ createGoalDraft(input:GoalPolicyDraftInput,csrf:string){return request<GoalPolicyDraft>('/api/v1/mastery/goal-policy-drafts',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(input)})},
+ itemStatistics(input:{assessmentId:string;assessmentVersion:number;pathId:string;subjectId:string;month:string},signal?:AbortSignal){const p=new URLSearchParams({...input,assessmentVersion:String(input.assessmentVersion)});return request<CTTDiagnostic>('/api/v1/mastery/admin/item-statistics?'+p,{signal,cache:'no-store'})},
+};

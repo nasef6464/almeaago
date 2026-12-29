@@ -25,6 +25,8 @@ func (s *Service) DirectorCreateAssessment(
 	input.TargetScope = strings.TrimSpace(input.TargetScope)
 	input.RequestKey = strings.TrimSpace(input.RequestKey)
 	input.AssessmentKind = strings.TrimSpace(input.AssessmentKind)
+	input.NormalMode = strings.TrimSpace(input.NormalMode)
+	input.PracticeFeedbackMode = strings.TrimSpace(input.PracticeFeedbackMode)
 	input.MockCategory = strings.TrimSpace(input.MockCategory)
 	input.MockPresentationMode = strings.TrimSpace(input.MockPresentationMode)
 	if input.TargetScope == "" {
@@ -47,6 +49,17 @@ func (s *Service) DirectorCreateAssessment(
 		return org.DirectorAssessmentCreated{}, ErrInvalidInput
 	}
 	if input.AssessmentKind == "normal" {
+		if input.NormalMode == "" {
+			input.NormalMode = "exam"
+		}
+		if input.PracticeFeedbackMode == "" {
+			input.PracticeFeedbackMode = "after_submission"
+		}
+		if (input.NormalMode != "exam" && input.NormalMode != "practice") ||
+			(input.PracticeFeedbackMode != "after_submission" && input.PracticeFeedbackMode != "after_answer") ||
+			(input.PracticeFeedbackMode == "after_answer" && input.NormalMode != "practice") {
+			return org.DirectorAssessmentCreated{}, ErrInvalidInput
+		}
 		if !directorSchoolUUIDPattern.MatchString(input.SubjectID) ||
 			input.MockCategory != "" || input.MockTargetScore != nil ||
 			input.MockStrictSectionLock != nil || input.MockPresentationMode != "" ||
@@ -55,6 +68,9 @@ func (s *Service) DirectorCreateAssessment(
 			return org.DirectorAssessmentCreated{}, ErrInvalidInput
 		}
 	} else {
+		if input.NormalMode != "" || input.PracticeFeedbackMode != "" {
+			return org.DirectorAssessmentCreated{}, ErrInvalidInput
+		}
 		if input.SubjectID != "" && !directorSchoolUUIDPattern.MatchString(input.SubjectID) {
 			return org.DirectorAssessmentCreated{}, ErrInvalidInput
 		}

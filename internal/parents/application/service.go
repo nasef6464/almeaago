@@ -243,11 +243,11 @@ func (s *Service) Dashboard(ctx context.Context, actor identity.User, page, limi
 			WeeklyAssessmentCount: a.WeeklyAssessmentCount,
 			WeeklyAverageScore:    a.WeeklyAverageScore,
 			RecentResults:         a.RecentResults,
-			WeakSkills:            l.WeakSkills,
+			WeakSkills:            parentEvidenceActions(l.WeakSkills, s.now()),
 			HasLearningEvidence:   l.HasLearningEvidence,
 		}
 		if len(l.WeakSkills) > 0 {
-			child.NextAction = l.WeakSkills[0].RecommendedAction
+			child.NextAction = parentEvidenceAction(l.WeakSkills[0], s.now())
 		}
 		out.Children = append(out.Children, child)
 		out.Summary.WeeklyAssessmentCount += a.WeeklyAssessmentCount
@@ -378,10 +378,10 @@ func (s *Service) WeeklyReportsForParents(
 				AssessmentCount: a.WeeklyAssessmentCount,
 				AverageScore:    a.WeeklyAverageScore,
 				StudyMinutes:    (a.WeeklyStudySeconds + 30) / 60,
-				WeakSkills:      l.WeakSkills,
+				WeakSkills:      parentEvidenceActions(l.WeakSkills, s.now()),
 			}
 			if len(l.WeakSkills) > 0 {
-				row.NextAction = l.WeakSkills[0].RecommendedAction
+				row.NextAction = parentEvidenceAction(l.WeakSkills[0], s.now())
 			}
 			report.Children = append(report.Children, row)
 		}
@@ -438,14 +438,33 @@ func (s *Service) WeeklyReport(ctx context.Context, actor identity.User, page, l
 			AssessmentCount: a.WeeklyAssessmentCount,
 			AverageScore:    a.WeeklyAverageScore,
 			StudyMinutes:    (a.WeeklyStudySeconds + 30) / 60,
-			WeakSkills:      l.WeakSkills,
+			WeakSkills:      parentEvidenceActions(l.WeakSkills, s.now()),
 		}
 		if len(l.WeakSkills) > 0 {
-			row.NextAction = l.WeakSkills[0].RecommendedAction
+			row.NextAction = parentEvidenceAction(l.WeakSkills[0], s.now())
 		}
 		out.Children = append(out.Children, row)
 	}
 	return out, nil
+}
+
+// Parent coaching is advisory and must not infer mastery/readiness from small or stale samples.
+func parentEvidenceActions(rows []learning.ParentWeakSkill, now time.Time) []learning.ParentWeakSkill {
+	out := append([]learning.ParentWeakSkill{}, rows...)
+	for i := range out {
+		out[i].RecommendedAction = parentEvidenceAction(out[i], now)
+	}
+	return out
+}
+
+func parentEvidenceAction(skill learning.ParentWeakSkill, now time.Time) string {
+	if skill.EvidenceCount < 3 {
+		return "استكمل قياس المهارة قبل الحكم على مستواها."
+	}
+	if skill.LastEvidenceAt.IsZero() || skill.LastEvidenceAt.After(now) || now.Sub(skill.LastEvidenceAt) > 60*24*time.Hour {
+		return "أعد قياس المهارة للحصول على دليل حديث."
+	}
+	return "راجع المهارة ثم أعد قياسها؛ لا يكفي هذا السجل للحكم على الجاهزية."
 }
 
 func hasActiveChild(authority org.ParentAuthority, studentID string) bool {
@@ -479,7 +498,7 @@ func (s *Service) SendWeeklyReport(ctx context.Context, actor identity.User) (pa
 			line = fmt.Sprintf("%s: %d اختبار (متوسط %.0f%%)", child.Name, child.AssessmentCount, math.Round(child.AverageScore))
 		}
 		if len(child.WeakSkills) > 0 {
-			line += fmt.Sprintf(" — مهارة للمتابعة: %s", child.WeakSkills[0].SkillName)
+			line += fmt.Sprintf(" — مهارة للمتابعة من السجل الحالي: %s", child.WeakSkills[0].SkillName)
 		}
 		lines = append(lines, line)
 	}

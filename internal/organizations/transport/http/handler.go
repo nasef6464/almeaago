@@ -53,9 +53,19 @@ func New(service *orgapp.Service, auth Authenticator, inquiryService ...*orgapp.
 
 	r.Get("/{schoolId}/roster", h.roster)
 	r.Post("/{schoolId}/students", h.addStudent)
+	// Share the existing scoped student operations, never the director's role.
+	studentControls := &LegacyHandler{service: service, auth: auth, adminStudentControls: true}
+	r.Get("/{schoolId}/students", studentControls.directorStudents)
+	r.Put("/{schoolId}/students/{studentId}/class", studentControls.directorMoveStudent)
+	r.Patch("/{schoolId}/students/{studentId}", studentControls.directorUpdateStudentBasic)
+	r.Patch("/{schoolId}/students/{studentId}/active", studentControls.directorSetStudentActive)
+	r.Get("/{schoolId}/supervisor/enrollment-quota", h.supervisorEnrollmentQuota)
+	r.Post("/{schoolId}/supervisor/students", h.supervisorAddStudent)
 	r.Put("/{schoolId}/supervisor/students/{studentId}/class", h.supervisorMoveStudent)
 
 	r.Put("/{schoolId}/memberships", h.upsertMembership)
+	r.Get("/{schoolId}/supervisors", h.listSupervisorPlacements)
+	r.Put("/{schoolId}/supervisors/{userId}", h.setSupervisorPlacement)
 	r.Get("/{schoolId}/directors", h.listDirectors)
 	r.Put("/{schoolId}/directors/{userId}", h.upsertDirector)
 	r.Get("/{schoolId}/assignments", h.listAssignments)
@@ -349,6 +359,8 @@ func (h *Handler) authenticate(
 	r *http.Request,
 	requireCSRF bool,
 ) (identityapp.Authenticated, bool) {
+	// School data and permission failures must not survive a scope revocation in a cache.
+	w.Header().Set("Cache-Control", "private, no-store")
 	if h.auth == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"message": "Authentication service unavailable"})
 		return identityapp.Authenticated{}, false
@@ -501,10 +513,14 @@ func writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, orgapp.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid request"})
-	case errors.Is(err, orgapp.ErrForbidden):
+	case errors.Is(err, orgapp.ErrForbidden), errors.Is(err, orgdomain.ErrForbidden):
 		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Forbidden"})
 	case errors.Is(err, orgdomain.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"message": "Organization record not found"})
+	case errors.Is(err, orgdomain.ErrSupervisorQuota):
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "وصل المشرف إلى الحد المسموح لإضافة الطلاب."})
+	case errors.Is(err, orgdomain.ErrSchoolCapacity):
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "تم بلوغ السعة المحددة في عقد المدرسة. راجع عدد المقاعد أو الفصول."})
 	case errors.Is(err, orgdomain.ErrConflict):
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "Organization record conflicts with an existing record"})
 	default:

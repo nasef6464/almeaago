@@ -1,26 +1,30 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { AdminUser } from '../../../auth/api/auth-types';
-import { type ImportSummary, type ImportCredentialItem } from '../../components/SchoolImportPanel';
-import { type ImportRow } from '../../utils/importRowParsing';
 import { organizationsClient, OrganizationsApiError, type SchoolSummary, type SchoolClass, type DirectorStudent, type DirectorTeacher, type DirectorAssignment, type SchoolContractData, type SchoolDirectorRecord } from '../../api/organizations-client';
-import { commerceClient } from '../../../commerce/api/commerce-client';
+import { loadAllSchoolAccessCodes,loadAllSchoolPackageProducts } from './schoolCommerceDirectory';
 import type { CommerceAccessCode, CommerceProduct } from '../../../commerce/api/commerce-types';
 import type { SchoolsDirectoryState } from './useSchoolsDirectory';
 
 export type SchoolWorkspaceState = ReturnType<typeof useSchoolWorkspaceState>;
 
 export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState, 'setError'>) {
-  const [selectedSchool, setSelectedSchool] = useState<SchoolSummary | null>(null);
+  const [selectedSchool, setSelectedSchoolState] = useState<SchoolSummary | null>(null);
+  const activeSchoolIdRef = useRef('');
+  const loadVersion = useRef(0);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'classes' | 'packages' | 'relations' | 'import' | 'reports' | 'contract'>('overview');
 
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [classesLoaded, setClassesLoaded] = useState(false);
+  const [directorsLoaded, setDirectorsLoaded] = useState(false);
+  const [contractKnown, setContractKnown] = useState(false);
 
   const [selectedClassId, setSelectedClassId] = useState<string>('');
 
   const [students, setStudents] = useState<DirectorStudent[]>([]);
+  const [studentActiveCount,setStudentActiveCount] = useState<number|null>(null);
 
   const [teachers, setTeachers] = useState<DirectorTeacher[]>([]);
 
@@ -53,6 +57,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
   const [contractNotice, setContractNotice] = useState<string | null>(null);
 
   const [contractError, setContractError] = useState<string | null>(null);
+  const [contractLoadFailed,setContractLoadFailed]=useState(false);
 
   const [directorsList, setDirectorsList] = useState<SchoolDirectorRecord[]>([]);
 
@@ -98,30 +103,31 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
 
   const [accessCodes, setAccessCodes] = useState<CommerceAccessCode[]>([]);
 
-  const [importRows, setImportRows] = useState<ImportRow[]>([]);
-
-  const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
-
-  const [isImporting, setIsImporting] = useState(false);
-
-  const [importCredentials, setImportCredentials] = useState<ImportCredentialItem[]>([]);
-
-  const [importError, setImportError] = useState<string | null>(null);
-
-  const [importPreviewStats, setImportPreviewStats] = useState({
-      classNames: [] as string[],
-      rowsWithoutPassword: 0,
-      duplicateEmails: [] as string[],
-      existingEmails: [] as string[],
-    });
+  function setSelectedSchool(school: SchoolSummary | null) {
+    const nextId = school?.id ?? '';
+    if (activeSchoolIdRef.current !== nextId) {
+      activeSchoolIdRef.current = nextId;
+      ++loadVersion.current;
+      setClasses([]); setClassesLoaded(false); setDirectorsLoaded(false); setContractKnown(false); setStudents([]); setStudentActiveCount(null); setTeachers([]); setSupervisorsCount(0);
+      setAssignments([]); setDirectorsList([]); setAccessCodes([]); setCodeActionBusy(false); setPackageProducts([]);
+      setSelectedClassId(''); setSelectedProductId(''); setContractData(null);
+      setNewStudentForm({name:'',email:'',password:'',classId:''}); setIsAddStudentOpen(false);
+      setContractModules([]); setContractAllowedPaths([]); setContractError(null); setContractLoadFailed(false); setContractSaving(false);
+      setContractNotice(null); setWorkspaceLoading(Boolean(school));
+    }
+    setSelectedSchoolState(school);
+  }
 
   const loadSchoolWorkspace = async (school: SchoolSummary) => {
+      setSelectedSchool(school);
+      const version = ++loadVersion.current;
+      const isCurrent = () => loadVersion.current === version && activeSchoolIdRef.current === school.id;
       try {
         setWorkspaceLoading(true);
         setError(null);
         setContractError(null);
+        setContractLoadFailed(false);
         setContractNotice(null);
-        setSelectedSchool(school);
         setRenameValue(school.name);
 
         const [
@@ -135,22 +141,24 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           productsRes,
           accessCodesRes,
         ] = await Promise.allSettled([
-          organizationsClient.classes(school.id),
-          organizationsClient.roster(school.id, { role: 'student', limit: 100 }),
+          organizationsClient.allActiveClasses(school.id),
+          organizationsClient.roster(school.id, { role: 'student', isActive:true, limit: 1 }),
           organizationsClient.roster(school.id, { role: 'teacher', limit: 100 }),
           organizationsClient.roster(school.id, { role: 'supervisor', limit: 100 }),
           organizationsClient.assignments(school.id),
           organizationsClient.contract(school.id),
           organizationsClient.directors(school.id),
-          commerceClient.products(1, 50, 'package'),
-          commerceClient.accessCodes(1, 100, school.id),
+          loadAllSchoolPackageProducts(),
+          loadAllSchoolAccessCodes(school.id),
         ]);
+        if (!isCurrent()) return;
 
         const loadedClasses =
           classesRes.status === 'fulfilled' && Array.isArray(classesRes.value.classes)
             ? classesRes.value.classes
             : [];
         setClasses(loadedClasses);
+        setClassesLoaded(classesRes.status === 'fulfilled' && Array.isArray(classesRes.value.classes));
         if (loadedClasses.length > 0) {
           setSelectedClassId((prev) => (prev && loadedClasses.some((c) => c.id === prev) ? prev : loadedClasses[0].id));
         } else {
@@ -159,6 +167,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
         const classNameMap = new Map(loadedClasses.map((c) => [c.id, c.name]));
 
         if (studentRosterRes.status === 'fulfilled' && Array.isArray(studentRosterRes.value.members)) {
+          setStudentActiveCount(studentRosterRes.value.pagination?.total ?? null);
           setStudents(
             studentRosterRes.value.members.map((m) => {
               const firstClassId = m.classIds?.[0] || null;
@@ -174,6 +183,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
             }),
           );
         } else {
+          setStudentActiveCount(null);
           setStudents([]);
         }
 
@@ -215,6 +225,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           setAssignments([]);
         }
 
+        setDirectorsLoaded(directorsRes.status === 'fulfilled' && Array.isArray(directorsRes.value?.directors));
         if (directorsRes.status === 'fulfilled' && directorsRes.value && Array.isArray(directorsRes.value.directors)) {
           setDirectorsList(directorsRes.value.directors);
         } else {
@@ -237,6 +248,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           setAccessCodes([]);
         }
 
+        setContractKnown(contractRes.status === 'fulfilled' && Boolean(contractRes.value.contract));
         if (contractRes.status === 'fulfilled' && contractRes.value.contract) {
           const c = contractRes.value.contract;
           setContractData(c);
@@ -250,9 +262,10 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           setContractMaxSeats(typeof meta.maxSeats === 'number' ? meta.maxSeats : 500);
           setContractMaxClasses(typeof meta.maxClasses === 'number' ? meta.maxClasses : 15);
           setContractTier(meta.packageTier || 'tier_excellence');
-        } else if (contractRes.status === 'rejected') {
-          const isNotFound = contractRes.reason instanceof OrganizationsApiError && contractRes.reason.status === 404;
+        } else {
+          const isNotFound = contractRes.status === 'rejected' && contractRes.reason instanceof OrganizationsApiError && contractRes.reason.status === 404;
           if (isNotFound) {
+            setContractKnown(true);
             setContractData(null);
             setContractModules(['SCHOOL_CORE']);
             setContractStatus('active');
@@ -267,14 +280,14 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           } else {
             setContractData(null);
             setContractModules([]);
+            setContractLoadFailed(true);
             setContractError('تعذر قراءة العقد من الخادم. لم يتم تغيير أي بيانات محليًا.');
           }
         }
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'تعذر تحميل بيانات المدرسة';
-        setError(msg);
+        if (isCurrent()) setError(err instanceof Error ? err.message : 'تعذر تحميل بيانات المدرسة');
       } finally {
-        setWorkspaceLoading(false);
+        if (isCurrent()) setWorkspaceLoading(false);
       }
     };
 
@@ -290,14 +303,14 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
       const hasContract = contractData?.status === 'active' || (selectedSchool?.stats?.activePackagesCount ?? 0) > 0;
       const checks = [
         classes.length > 0,
-        students.length > 0,
+        (studentActiveCount ?? 0) > 0,
         teachers.length > 0 || supervisorsCount > 0,
         hasContract,
         activeAccessCodesCount > 0,
       ];
       const done = checks.filter(Boolean).length;
       return { done, total: checks.length, percent: done * 20 };
-    }, [classes.length, students.length, teachers.length, supervisorsCount, contractData?.status, selectedSchool?.stats?.activePackagesCount, activeAccessCodesCount]);
+    }, [classes.length, studentActiveCount, teachers.length, supervisorsCount, contractData?.status, selectedSchool?.stats?.activePackagesCount, activeAccessCodesCount]);
 
   const paidPackageProducts = useMemo(
       () => packageProducts.filter((p) => p.status === 'active' && p.accessMode === 'paid'),
@@ -317,11 +330,16 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
     workspaceLoading,
     setWorkspaceLoading,
     classes,
+    classesLoaded,
+    directorsLoaded,
+    contractKnown,
     setClasses,
     selectedClassId,
     setSelectedClassId,
     students,
     setStudents,
+    studentActiveCount,
+    setStudentActiveCount,
     teachers,
     setTeachers,
     supervisorsCount,
@@ -353,6 +371,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
     contractNotice,
     setContractNotice,
     contractError,
+    contractLoadFailed,
     setContractError,
     directorsList,
     setDirectorsList,
@@ -398,18 +417,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
     setCodeActionBusy,
     accessCodes,
     setAccessCodes,
-    importRows,
-    setImportRows,
-    importSummary,
-    setImportSummary,
-    isImporting,
-    setIsImporting,
-    importCredentials,
-    setImportCredentials,
-    importError,
-    setImportError,
-    importPreviewStats,
-    setImportPreviewStats,
+    activeSchoolIdRef,
     loadSchoolWorkspace,
     activeAccessCodesCount,
     workspaceReadiness,

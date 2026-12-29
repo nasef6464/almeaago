@@ -245,13 +245,16 @@ test('teacher assessments load from server and learning evidence supports 5-stat
     const reqUrl = route.request().url();
     assessmentRequests.push(reqUrl);
     const query = new URL(reqUrl).searchParams;
-    if (query.get('limit') === '100') {
-      expect(query.get('ownerSchoolId')).toBe('school-a');
+    if (query.get('ownedByMe') === 'true') {
+      expect(query.has('schoolId')).toBe(false);
+      return json(route, { ownedByMe: true, items: [], page: 1, limit: 20, hasMore: false });
     }
+    expect(query.get('schoolId')).toBe('school-a');
+    expect(['100', '25']).toContain(query.get('limit'));
     return json(route, {
       items: [
-        { id: 'srv-1', code: 'TCH-1', title: 'اختبار خادمي موجه', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 10 },
-      ],
+        { id: 'srv-1', code: 'TCH-1', title: 'اختبار خادمي موجه', kind: 'normal', normalMode: 'exam', workflowStatus: 'draft', isPublished: false, totalQuestions: 10 },
+      ], page: 1, limit: Number(query.get('limit')), hasMore: false,
     });
   });
 
@@ -331,7 +334,7 @@ test('teacher assessments load from server and learning evidence supports 5-stat
     await expect(page.getByRole('button', { name: label, exact: true })).toHaveCount(0);
   }
   await expect(page.getByText('المسودات والتكليفات المحفوظة محلياً')).toHaveCount(0);
-  expect(assessmentRequests.some((u) => new URL(u).searchParams.get('ownerSchoolId') === 'school-a')).toBe(true);
+  expect(assessmentRequests.some((u) => { const query = new URL(u).searchParams; return query.get('schoolId') === 'school-a' && query.get('limit') === '25'; })).toBe(true);
 });
 
 test('teacher workspace A -> B -> A school switch discards delayed B assessment response', async ({ page }) => {
@@ -350,30 +353,83 @@ test('teacher workspace A -> B -> A school switch discards delayed B assessment 
   }));
   await page.route('**/api/v1/assessments*', async (route) => {
     const query = new URL(route.request().url()).searchParams;
-    if (query.get('limit') !== '100') {
-      return json(route, { items: [] });
+    if (query.get('ownedByMe') === 'true') {
+      expect(query.has('schoolId')).toBe(false);
+      return json(route, { ownedByMe: true, items: [], page: 1, limit: 20, hasMore: false });
     }
-    const ownerSchoolId = query.get('ownerSchoolId');
-    expect(ownerSchoolId).toBeTruthy();
-    if (ownerSchoolId === 'school-b') {
+    expect(['100', '25']).toContain(query.get('limit'));
+    const schoolId = query.get('schoolId');
+    expect(['school-a', 'school-b']).toContain(schoolId);
+    if (schoolId === 'school-b') {
       await new Promise((r) => setTimeout(r, 450));
       return json(route, {
-        items: [{ id: 'b-1', code: 'B-1', title: 'اختبار مدرسة باء المتأخر', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 5 }],
+        items: [{ id: 'b-1', code: 'B-1', title: 'اختبار مدرسة باء المتأخر', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 5 }], page: 1, limit: Number(query.get('limit')), hasMore: false,
       });
     }
     return json(route, {
-      items: [{ id: 'a-1', code: 'A-1', title: 'اختبار مدرسة ألف المعتمد', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 8 }],
+      items: [{ id: 'a-1', code: 'A-1', title: 'اختبار مدرسة ألف المعتمد', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 8 }], page: 1, limit: Number(query.get('limit')), hasMore: false,
     });
   });
 
   await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=assessments');
   await expect(page.getByText('اختبار مدرسة ألف المعتمد')).toBeVisible();
 
-  // Switch A -> B -> A rapidly while B is delayed
+  // Switch A -> B -> A while the delayed B list request is actually outstanding.
+  const requestedB = page.waitForRequest(req => { const url = new URL(req.url()); return url.pathname === '/api/v1/assessments' && url.searchParams.get('schoolId') === 'school-b' && url.searchParams.get('limit') === '25'; });
   await page.getByLabel('المدرسة الحالية').selectOption('school-b');
+  await requestedB;
   await page.getByLabel('المدرسة الحالية').selectOption('school-a');
   await page.waitForTimeout(600);
 
   await expect(page.getByText('اختبار مدرسة ألف المعتمد')).toBeVisible();
   await expect(page.getByText('اختبار مدرسة باء المتأخر')).toHaveCount(0);
+});
+
+for(const assignmentOutcome of ['saved','uncertain'] as const) test(`teacher support group handoff only assigns chosen evidenced students, never a whole class (${assignmentOutcome})`, async ({page})=>{
+ await auth(page);
+ await page.route('**/api/v1/schools/teacher-workspace',route=>json(route,{personas:{platformTrainer:false,schoolTeacher:true},schools}));
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=core',route=>json(route,{paths:[{id:'p',name:'قدرات',code:'p'}],subjects:[{id:'math-a',pathId:'p',name:'قدرات كمي',code:'m'}],levels:[]}));
+ await page.route('**/api/v1/learning/evidence*',route=>json(route,{subjectId:'math-a',source:'school_assessment',days:30,page:1,limit:30,total:4,filteredTotal:4,coverage:'school_scoped_students',
+   policy:{minimumAnswers:5,supportBelow:60,readyFrom:80},summary:{support:2,insufficient:1,ready:1,developing:0,unmeasured:0},students:[
+   ...[['s1','طالب دعم أول',5,1,20,'support'],['s2','طالب دعم ثان',6,2,33.3,'support'],['s3','طالب ناقص الأدلة',2,0,0,'insufficient'],['s4','طالب جيد',5,5,100,'ready']].map(([id,name,questions,correct,accuracy,status])=>({id,name,status,skillCount:1,skills:[{id:'skill-a',name:'الكسور',questions,correct,accuracy,status,tests:1}]}))]}));
+ await page.route('**/api/v1/assessments*',route=>{
+   const owns=new URL(route.request().url()).searchParams.get('ownedByMe')==='true';
+   const exam={id:'published-math',code:'T1',title:'تدريب الكسور المنشور',kind:'normal',normalMode:'practice',pathId:'p',subjectId:'math-a',schoolDraftSchoolId:'school-a',workflowStatus:'approved',isPublished:true};
+   return json(route,{ownedByMe:owns,page:1,limit:20,hasMore:false,items:owns?[exam,{...exam,id:'other',title:'اختبار مادة أخرى',subjectId:'math-b'}]:[]});
+ });
+ await page.route('**/api/v1/auth/csrf', route=>json(route,{csrfToken:'csrf-synthetic'}));
+ await page.route('**/api/v1/schools/school-a/roster*',route=>json(route,{members:[{userId:'s1',name:'طالب دعم أول',status:'active',roles:['student'],classIds:['class-a']}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
+ const payloads: unknown[]=[];
+ await page.route('**/api/v1/assessments/published-math/assignments',route=>{payloads.push(route.request().postDataJSON());return assignmentOutcome==='saved'?json(route,{id:'assignment'},201):json(route,{message:'server error'},503)});
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=skills-radar');
+ await page.getByRole('combobox',{name:'الفصل لرادار المهارات'}).selectOption('class-a');
+ await page.getByRole('button',{name:'عرض الشواهد الفردية'}).click();
+ const dialog=page.getByRole('dialog',{name:'شواهد مهارة الكسور'});
+ await expect(dialog.getByText('مجموعة دعم مقترحة (2)')).toBeVisible();
+ await dialog.getByRole('button',{name:'تكليف مجموعة الدعم بتدريب منشور'}).click();
+ await expect(page.getByText('مجموعة دعم مهارة الكسور · 2 طالبًا')).toBeVisible();
+ await expect(page.getByRole('button',{name:'اختيار لمجموعة الدعم'})).toHaveCount(1);
+ await page.getByRole('button',{name:'اختيار لمجموعة الدعم'}).click();
+ const group=page.getByRole('group',{name:'مجموعة دعم الكسور'});
+ await expect(group.getByLabel('طالب دعم أول')).toBeChecked();
+ await expect(group.getByLabel('طالب دعم ثان')).toBeChecked();
+ await expect(group.getByLabel('طالب ناقص الأدلة')).toHaveCount(0);
+ await expect(page.getByText('الفصول الدراسية المستهدفة')).toHaveCount(0);
+ expect(payloads).toEqual([]);
+ await expect(page.getByRole('button',{name:/حفظ التكليف/})).toBeDisabled();
+ await group.getByLabel(/راجعت الاختبار المختار/).check();
+ await page.getByRole('button',{name:/حفظ التكليف/}).click();
+ await expect(page.getByRole('alert').filter({hasText:/تعذر تأكيد عضوية/})).toBeVisible();
+ expect(payloads).toEqual([]);
+ await group.getByLabel('طالب دعم ثان').uncheck();
+ await page.getByRole('button',{name:/حفظ التكليف/}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({schoolId:'school-a',classIds:[],userIds:['s1']});
+ await expect(page.getByText('مجموعة دعم مهارة الكسور · 2 طالبًا')).toHaveCount(0);
+ if(assignmentOutcome==='uncertain'){
+  await expect(page.getByText(/تعذر التأكد من حفظ التكليف/)).toBeVisible();
+  await expect(page.getByRole('button',{name:/حفظ التكليف/})).toHaveCount(0);
+  expect(payloads.length).toBe(1);
+ }
 });

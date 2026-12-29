@@ -55,7 +55,7 @@ export function DirectorAssessmentsSection({
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border shadow-2xs">
         <div>
           <h2 className="text-lg font-black text-slate-900">إدارة الاختبارات والتدريبات المركزية</h2>
-          <p className="text-xs text-slate-500">نظام كلاسيرا المتكامل: بطاقات ذكية، فلترة متعددة الأبعاد، تحليل إحصائي وتصدير فوري.</p>
+          <p className="text-xs text-slate-500">إنشاء الاختبارات والتدريبات من مصدر واحد، ثم متابعة النتائج وإدارة التكليفات المدرسية.</p>
         </div>
         <div className="flex items-center gap-2">
           <span className="rounded-xl bg-indigo-50 px-4 py-2 text-sm font-black text-indigo-800">
@@ -74,10 +74,11 @@ export function DirectorAssessmentsSection({
         </div>
       </div>
 
-      {showAssessmentCreator && assessmentWorkspace ? (
+      {showAssessmentCreator && assessmentWorkspace && has('SCHOOL_ASSESSMENTS_MANAGE') && selectedSchool.modules.includes('SCHOOL_ASSESSMENTS') ? (
         <DirectorAssessmentCreator
           key={`${selectedSchool.schoolId}-${schoolVisitEpochRef.current}`}
           schoolId={selectedSchool.schoolId}
+          bankFiltersEnabled={selectedSchool.modules.includes('QUESTION_BANK') && selectedSchool.modules.includes('SCHOOL_ASSESSMENTS') && has('SCHOOL_ASSESSMENTS_MANAGE')}
           classes={assessmentWorkspace.classes}
           paths={paths}
           subjects={subjects}
@@ -127,12 +128,13 @@ export function DirectorAssessmentsSection({
         </div>
       ) : null}
 
-      <SupervisorTestsManager
+      {!showAssessmentCreator && has('SCHOOL_ASSESSMENTS_MANAGE') && selectedSchool.modules.includes('SCHOOL_ASSESSMENTS')?<SupervisorTestsManager
+        key={`${selectedSchool.schoolId}-${schoolVisitEpochRef.current}-${assessmentWorkspace?.assessments.map(item=>item.id).join(',')||''}`}
         schoolId={selectedSchool.schoolId}
         roleMode="director"
         classes={classes.map((c) => ({ id: c.id, name: c.name }))}
         students={students.map((s) => ({ id: s.studentId, name: s.name, className: s.className || '' }))}
-      />
+      />:null}
     </section>
   );
 }

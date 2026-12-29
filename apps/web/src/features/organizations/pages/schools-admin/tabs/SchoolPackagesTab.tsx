@@ -1,11 +1,15 @@
+import { SchoolEntitlementPanel } from './SchoolEntitlementPanel';
+import { useState } from 'react';
 import { Download, Key } from 'lucide-react';
 import { useSchoolsAdmin } from '../SchoolsAdminContext';
 
 export function SchoolPackagesTab() {
   const { packageProducts, selectedProductId, setSelectedProductId, newCodeMaxUses, setNewCodeMaxUses, newCodeDurationDays, setNewCodeDurationDays, codeActionBusy, accessCodes, paidPackageProducts, handleGenerateAccessCode, handleToggleAccessCodeStatus, handleExportAccessCodesCsv } = useSchoolsAdmin();
+  const [page,setPage]=useState(1);
 
   return (
     <div className="space-y-6">
+      <SchoolEntitlementPanel/>
       <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -26,12 +30,12 @@ export function SchoolPackagesTab() {
             </button>
             <button
               type="button"
-              onClick={handleExportAccessCodesCsv}
-              disabled={accessCodes.length === 0}
+              onClick={()=>void handleExportAccessCodesCsv()}
+              disabled={accessCodes.length === 0 || codeActionBusy}
               className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50 cursor-pointer"
             >
               <Download size={15} />
-              <span>تصدير Excel</span>
+              <span>تصدير CSV (Excel)</span>
             </button>
           </div>
         </div>
@@ -105,7 +109,7 @@ export function SchoolPackagesTab() {
                   </td>
                 </tr>
               ) : (
-                accessCodes.map((code) => {
+                accessCodes.slice((page-1)*25,page*25).map((code) => {
                   const pkgName = packageProducts.find((p) => p.id === code.productId)?.name || code.productId;
                   const expired = new Date(code.expiresAt).getTime() <= Date.now();
                   return (
@@ -141,7 +145,7 @@ export function SchoolPackagesTab() {
                         {code.status !== 'archived' ? (
                           <button
                             type="button"
-                            disabled={codeActionBusy}
+                            disabled={codeActionBusy || (code.status==="paused" && (expired||code.currentUses>=code.maxUses))}
                             onClick={() => void handleToggleAccessCodeStatus(code)}
                             className="rounded-lg border border-gray-200 px-2.5 py-1 text-[11px] font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-50"
                           >
@@ -158,6 +162,7 @@ export function SchoolPackagesTab() {
             </tbody>
           </table>
         </div>
+        {accessCodes.length>25&&<div className="flex justify-between p-3 text-xs"><button type="button" disabled={page===1||codeActionBusy} onClick={()=>setPage(page-1)}>السابق</button><span>{page}/{Math.ceil(accessCodes.length/25)}</span><button type="button" disabled={page*25>=accessCodes.length||codeActionBusy} onClick={()=>setPage(page+1)}>التالي</button></div>}
       </div>
     </div>
   );

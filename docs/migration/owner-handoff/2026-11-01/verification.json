@@ -1,5 +1,22 @@
 {
   "schemaVersion": 2,
+  "current20261229G2Adaptive": {
+    "dateRiyadh": "2026-12-29",
+    "targetBaselineSha": "4dd72bad051321d2564979437a8353f89e60e932",
+    "programStatus": "PARTIAL",
+    "checks": [
+      {
+        "command": "TestAdaptiveSelection* domain and isolated PostgreSQL",
+        "result": "PASS",
+        "evidence": "Existing golden cases unchanged, future events excluded before latest five, future aggregates retained after current candidates. HTTP and optional subject checked."
+      },
+      {
+        "command": "profile-notifications.spec.ts and isolated Go/PostgreSQL/Redis/Chromium",
+        "result": "PASS",
+        "evidence": "Student and parent, RTL 390/820/1440, inbox HTTP 200 and reload, zero preference writes. Parent digest restricted to parent."
+      }
+    ]
+  },
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-28",
     "targetBaselineSha": "95d2d6a99c19e695d40b2efcf37043c3219c56c4",
@@ -1053,6 +1070,39 @@
         "command": "Production goal calibration and activation",
         "result": "UNVERIFIED",
         "evidence": "Flag remains off; no production writes, no authorized calibration or new official score."
+      }
+    ]
+  },
+  "current20261229GoalCoverage": {
+    "dateRiyadh": "2026-12-29",
+    "targetBaselineSha": "4dd72bad051321d2564979437a8353f89e60e932",
+    "pr": 699,
+    "programStatus": "PARTIAL",
+    "checks": [
+      {
+        "command": "Go suite and isolated bounded readiness PostgreSQL tests",
+        "result": "PASS",
+        "evidence": "78 packages, 5 DB cases. Scope mismatch 2 to 0. Matching scope 2 to 2."
+      },
+      {
+        "command": "Local Go/PostgreSQL/Redis/Chromium goal-coverage-real-stack.mjs",
+        "result": "PASS",
+        "evidence": "Synthetic diagnostic, lesson, practice, independent recheck 0/1 to 1/1 before count refactor. No deployment."
+      },
+      {
+        "command": "student-goal-coverage.spec.ts, npm test, npm run build, scoped ESLint",
+        "result": "PASS",
+        "evidence": "8 browser cases, 390/820/1440 RTL, 352 unit tests, build and lint passed."
+      },
+      {
+        "command": "learning-review.spec.ts + student-goal-coverage.spec.ts",
+        "result": "PASS",
+        "evidence": "Two failures reproduced before fix. 18 passed after, including delayed writes, subject switch, recovery, and only one review request per tab switch. After isolating ReviewReadinessPanel, all 10 review cases, ESLint, build and architecture guard passed again."
+      },
+      {
+        "command": "goal-coverage-real-stack.mjs with synthetic student and local PostgreSQL/Redis/Go",
+        "result": "PASS",
+        "evidence": "Personal goal created, reloaded, archived, reloaded. Published revision unchanged. Diagnostic and practice 0/1, independent recheck 1/1."
       }
     ]
   }

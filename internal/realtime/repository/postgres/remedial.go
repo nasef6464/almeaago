@@ -195,8 +195,8 @@ func (r *Repository) ListTeacherRemedialSchedules(
 	limit int,
 ) ([]realtime.RemedialSchedule, error) {
 	rows, err := r.db.Query(ctx, remedialScheduleSelect+`
-		WHERE teacher_id=$1::uuid
-		  AND ($2 = '' OR school_id=$2::uuid)
+		WHERE `+teacherRealtimeScopeSQL("classroom_remedial_schedules")+`
+		AND ($2 = '' OR school_id=$2::uuid)
 		  AND ($3 = '' OR source_session_id=$3::uuid)
 		ORDER BY scheduled_at DESC,created_at DESC
 		LIMIT $4
@@ -213,17 +213,7 @@ func (r *Repository) ListSupervisorRemedialSchedules(
 	limit int,
 ) ([]realtime.RemedialSchedule, error) {
 	rows, err := r.db.Query(ctx, remedialScheduleSelect+`
-		WHERE EXISTS (
-			SELECT 1
-			FROM school_supervisor_scopes ss
-			WHERE ss.supervisor_user_id=$1::uuid
-			  AND ss.school_id=classroom_remedial_schedules.school_id
-			  AND ss.status='active'
-			  AND (
-				ss.scope_type='school'
-				OR (ss.scope_type='class' AND ss.class_id=classroom_remedial_schedules.class_id)
-			  )
-		)
+		WHERE `+supervisorRealtimeScopeSQL("classroom_remedial_schedules")+`
 		AND ($2 = '' OR school_id=$2::uuid)
 		AND ($3 = '' OR source_session_id=$3::uuid)
 		ORDER BY scheduled_at DESC,created_at DESC
@@ -241,20 +231,7 @@ func (r *Repository) ListSchoolAdminRemedialSchedules(
 	limit int,
 ) ([]realtime.RemedialSchedule, error) {
 	rows, err := r.db.Query(ctx, remedialScheduleSelect+`
-		WHERE EXISTS (
-			SELECT 1
-			FROM school_memberships sm
-			WHERE sm.user_id=$1::uuid
-			  AND sm.school_id=classroom_remedial_schedules.school_id
-			  AND sm.role='school_admin'
-			  AND sm.status='active'
-			  AND EXISTS (
-				SELECT 1
-				FROM school_membership_permissions p
-				WHERE p.membership_id=sm.id
-				  AND p.permission='SCHOOL_SMART_CLASSROOM_VIEW'
-			  )
-		)
+		WHERE `+directorRealtimeScopeSQL("classroom_remedial_schedules")+`
 		AND ($2 = '' OR school_id=$2::uuid)
 		AND ($3 = '' OR source_session_id=$3::uuid)
 		ORDER BY scheduled_at DESC,created_at DESC

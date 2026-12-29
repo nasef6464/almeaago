@@ -122,3 +122,20 @@ test('mobile due review hides answer key until server-scored submission and adva
   await page.getByRole('button', { name: 'التالي' }).click();
   await expect(page.getByRole('heading', { name: 'اكتملت دفعة المراجعة' })).toBeVisible();
 });
+
+test('failed due review never claims no due cards and can retry', async ({ page }) => {
+  await auth(page);
+  let calls=0;
+  let fail=true;
+  await page.route('**/api/v1/review/practice?**', route => {
+    calls++;
+    return fail?json(route, {},503):json(route,{items:[],page:1,limit:20,hasMore:false});
+  });
+  await page.goto('/review/practice?pathId=path-1&subjectId=subject-1&tab=all');
+  await expect(page.getByRole('alert')).toContainText('تعذر تحميل بطاقات المراجعة');
+  await expect(page.getByText('لا توجد بطاقات مستحقة الآن')).toHaveCount(0);
+  fail=false;
+  await page.getByRole('button',{name:'إعادة تحميل المراجعة'}).click();
+  await expect(page.getByText('لا توجد بطاقات مستحقة الآن')).toBeVisible();
+  expect(calls).toBeGreaterThanOrEqual(2);
+});

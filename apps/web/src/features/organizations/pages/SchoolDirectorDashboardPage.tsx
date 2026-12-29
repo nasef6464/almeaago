@@ -8,6 +8,7 @@ import {
     Upload
 } from 'lucide-react';
 
+import { DirectorExecutiveExports } from '../components/DirectorExecutiveExports';
 import { DirectorSmartClassrooms } from '../components/DirectorSmartClassrooms';
 import { DirectorAssessmentReportPanel } from '../components/DirectorAssessmentReportPanel';
 import { DirectorAssessmentsSection } from '../components/DirectorAssessmentsSection';
@@ -31,13 +32,14 @@ export function SchoolDirectorDashboardPage(){
     editing, setEditing, newClassName, setNewClassName, rename,
     setRename, assignment, setAssignment, smartSessions, classOverviews,
     interventions, interventionsLoading, interventionsError, setInterventionsReload, activeSchoolId,
+    interventionStatus,interventionPage,interventionHasMore,changeInterventionStatus,changeInterventionPage,
     schoolVisitEpoch, selectedSchool, has, canOptional, navItems,
     section, showImportModal, setShowImportModal, importRows, importSummary,
     isImporting, importCredentials, importFailures, importError, importPreviewStats,
     clearDirectorImport, handleDirectorImportFile, handleDirectorStartImport, downloadDirectorTemplate, downloadDirectorCredentials,
     refresh, addStudent, moveStudent, saveStudent, toggleStudent,
     createClass, renameClass, saveAssignment, stopAssignment, changeSchool,
-    exportStudentsCSV,
+    exportStudentsCSV, exportingStudents,
   } = useSchoolDirectorDashboard();
 
   if(authLoading||busy&&schools.length===0)return <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-slate-50 px-4 py-6 text-slate-900 sm:px-8"><div className="mx-auto max-w-7xl"><SchoolDirectorDashboardSkeleton/></div></main>;
@@ -133,6 +135,7 @@ export function SchoolDirectorDashboardPage(){
     {section==='smart-classrooms' ? <DirectorSmartClassrooms
       key={selectedSchool.schoolId}
       schoolId={selectedSchool.schoolId}
+      canViewIndividual={has('SCHOOL_REPORTS_DETAILED_VIEW')}
       classes={classes.length ? classes : (overview?.classes ?? []).map(item => ({ id: item.classId, name: item.className }))}
       subjects={subjects}
       teachers={teachers}
@@ -146,64 +149,21 @@ export function SchoolDirectorDashboardPage(){
       interventions={interventions}
       interventionsLoading={interventionsLoading}
       interventionsError={interventionsError}
+      status={interventionStatus} page={interventionPage} hasMore={interventionHasMore}
+      onStatusChange={changeInterventionStatus} onPageChange={changeInterventionPage}
       students={students}
       classes={classes}
       subjects={subjects}
       canMoveClass={has('SCHOOL_STUDENTS_MOVE_CLASS')}
+      canManage={has('SCHOOL_INTERVENTIONS_MANAGE')}
       onReload={() => setInterventionsReload((x) => x + 1)}
       onMoveStudent={moveStudent}
     />:null}
 
     {/* SECTION: REPORTS & EXPORTS */}
-    {section==='reports-export'?<section aria-label="التقارير والتصدير التنفيذي" className="mt-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-3xl border shadow-sm">
-        <div>
-          <span className="text-xs font-black text-indigo-600 flex items-center gap-1.5"><FileText size={14} /> التصدير والتقارير التنفيذية</span>
-          <h2 className="text-xl font-black text-slate-900 mt-1">مركز تصدير تقارير المدرسة</h2>
-          <p className="text-xs text-slate-500 mt-0.5">استخراج وتصدير الكشوف الأكاديمية والبيانات المعتمدة للمدرسة بصيغة Excel و PDF</p>
-        </div>
-        <button
-          onClick={exportStudentsCSV}
-          className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-black text-white hover:bg-emerald-800 shadow-2xs"
-        >
-          <Download size={15} /> تصدير كشف الطلاب (Excel / CSV)
-        </button>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><Download size={20} /></span>
-            <div>
-              <h3 className="font-black text-slate-900 text-sm">كشف بيانات الطلاب المسجلين</h3>
-              <p className="text-xs text-slate-500">يتضمن الأسماء، البريد، الفصول، وأرقام التواصل بترميز UTF-8 مع BOM العربي.</p>
-            </div>
-          </div>
-          <button
-            onClick={exportStudentsCSV}
-            className="mt-4 w-full rounded-xl border border-emerald-300 bg-emerald-50/50 py-2 text-xs font-black text-emerald-800 hover:bg-emerald-100"
-          >
-            تحميل ملف الـ CSV المعتمد
-          </button>
-        </article>
-
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700"><FileText size={20} /></span>
-            <div>
-              <h3 className="font-black text-slate-900 text-sm">التقرير الأكاديمي التنفيذي (طباعة)</h3>
-              <p className="text-xs text-slate-500">ملخص إحصائي شامل لنسب إتقان الفصول، مخرجات التعلم، ومؤشرات الأداء.</p>
-            </div>
-          </div>
-          <button
-            onClick={() => window.print()}
-            className="mt-4 w-full rounded-xl border border-indigo-300 bg-indigo-50/50 py-2 text-xs font-black text-indigo-800 hover:bg-indigo-100"
-          >
-            طباعة التقرير الشامل (PDF)
-          </button>
-        </article>
-      </div>
-    </section>:null}
+    {section==='reports-export' ? <DirectorExecutiveExports schoolId={selectedSchool.schoolId} schoolName={selectedSchool.schoolName} overview={overview}
+      canExportStudents={has('SCHOOL_STUDENTS_VIEW')&&has('SCHOOL_REPORTS_EXPORT')}
+      loadingStudents={exportingStudents} onExportStudents={()=>void exportStudentsCSV()} /> : null}
 
     {/* SECTION: STUDENTS */}
     {section==='students'&&has('SCHOOL_STUDENTS_VIEW')?<section className="mt-7 rounded-3xl border bg-white p-5 shadow-sm sm:p-6">
@@ -212,7 +172,7 @@ export function SchoolDirectorDashboardPage(){
       <p className="mt-2 text-xs font-bold text-slate-500">عدد الطلاب في القائمة: {studentTotal}</p>
       {showAdd&&has('SCHOOL_STUDENTS_ADD')?<div className="mt-5 grid gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 sm:grid-cols-2 xl:grid-cols-5"><input aria-label="اسم الطالب الجديد" value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})} placeholder="اسم الطالب" className="rounded-xl border px-3 py-2 text-sm"/><input aria-label="بريد الطالب الجديد" value={draft.email} onChange={e=>setDraft({...draft,email:e.target.value})} placeholder="البريد الإلكتروني" className="rounded-xl border px-3 py-2 text-sm"/><input aria-label="كلمة مرور الطالب الجديد" type="password" value={draft.password} onChange={e=>setDraft({...draft,password:e.target.value})} placeholder="كلمة مرور مؤقتة" className="rounded-xl border px-3 py-2 text-sm"/><select aria-label="فصل الطالب الجديد" value={draft.classId} onChange={e=>setDraft({...draft,classId:e.target.value})} className="rounded-xl border px-3 py-2 text-sm"><option value="">اختر الفصل</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><button type="button" disabled={pending==='add'} onClick={()=>void addStudent()} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-black text-white disabled:opacity-50">إنشاء وربط</button></div>:null}
 
-      {!has('SCHOOL_STUDENTS_VIEW')?<div className="mt-6 rounded-2xl border border-dashed p-8 text-center text-sm text-slate-500">صلاحية عرض الطلاب غير مفعلة لهذا الربط.</div>:students.length===0&&!busy?<div className="mt-6 rounded-2xl border border-dashed p-8 text-center text-sm text-slate-500">لا يوجد طلاب مطابقون حاليًا.</div>:<div className="mt-5 overflow-hidden rounded-2xl border"><div className="hidden bg-slate-50 px-4 py-3 text-xs font-black text-slate-500 lg:grid lg:grid-cols-[1.4fr_.55fr_1fr_auto] lg:items-center lg:gap-3"><span>الطالب</span><span>الحالة</span><span>الفصل</span><span>عمليات مفوضة</span></div><div className="divide-y">{students.map(student=>editing.studentId===student.studentId?<article key={student.studentId} className="grid gap-3 p-4 lg:grid-cols-[1fr_auto] lg:items-center"><div className="grid gap-2 sm:grid-cols-2"><input aria-label="تعديل اسم الطالب" value={editing.name} onChange={e=>setEditing({...editing,name:e.target.value})} className="rounded-xl border px-3 py-2"/><input aria-label="تعديل جوال الطالب" value={editing.phone} onChange={e=>setEditing({...editing,phone:e.target.value})} className="rounded-xl border px-3 py-2" placeholder="رقم الجوال"/><p className="text-xs font-bold text-slate-500 sm:col-span-2">تعديل بيانات أساسية فقط؛ لا تغيير للبريد أو الدور.</p></div><div className="flex gap-2"><button type="button" onClick={()=>void saveStudent()} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white">حفظ</button><button type="button" onClick={()=>setEditing({studentId:'',name:'',phone:''})} className="rounded-xl border bg-white px-4 py-2 text-xs font-black text-slate-600">إلغاء</button></div></article>:<article key={student.studentId} className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_.55fr_1fr_auto] lg:items-center"><div className="min-w-0"><b className="block truncate">{student.name}</b><span className="mt-1 block break-all text-xs font-bold text-slate-500">{student.email}{student.phone?` · ${student.phone}`:''}</span></div><span className={`w-fit rounded-full px-2.5 py-1 text-[11px] font-black ${student.isActive?'bg-emerald-50 text-emerald-700':'bg-rose-50 text-rose-700'}`}>{student.isActive?'نشط':'موقوف'}</span><div>{has('SCHOOL_STUDENTS_MOVE_CLASS')?<select aria-label={`فصل ${student.name}`} value={student.classId||''} disabled={pending===student.studentId} onChange={e=>void moveStudent(student.studentId,e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm"><option value="">بدون فصل</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>:<span className="text-sm font-bold">{student.className||'بدون فصل'}</span>}</div><div className="flex gap-2 sm:justify-end">{canOptional('SCHOOL_STUDENTS_UPDATE_BASIC')?<button aria-label={`تعديل ${student.name}`} type="button" onClick={()=>setEditing({studentId:student.studentId,name:student.name,phone:student.phone||''})} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border bg-white text-indigo-700"><Pencil size={15}/></button>:null}{canOptional('SCHOOL_STUDENTS_DEACTIVATE')?<button aria-label={student.isActive?`تعطيل ${student.name}`:`تفعيل ${student.name}`} type="button" onClick={()=>void toggleStudent(student)} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border bg-white"><Power size={15}/></button>:null}</div></article>)}</div></div>}
+      {!has('SCHOOL_STUDENTS_VIEW')?<div className="mt-6 rounded-2xl border border-dashed p-8 text-center text-sm text-slate-500">صلاحية عرض الطلاب غير مفعلة لهذا الربط.</div>:students.length===0&&!busy?<div className="mt-6 rounded-2xl border border-dashed p-8 text-center text-sm text-slate-500">لا يوجد طلاب مطابقون حاليًا.</div>:<div className="mt-5 overflow-hidden rounded-2xl border"><div className="hidden bg-slate-50 px-4 py-3 text-xs font-black text-slate-500 lg:grid lg:grid-cols-[1.4fr_.55fr_1fr_auto] lg:items-center lg:gap-3"><span>الطالب</span><span>الحالة</span><span>الفصل</span><span>عمليات مفوضة</span></div><div className="divide-y">{students.map(student=>editing.studentId===student.studentId?<article key={student.studentId} className="grid gap-3 p-4 lg:grid-cols-[1fr_auto] lg:items-center"><div className="grid gap-2 sm:grid-cols-2"><input aria-label="تعديل اسم الطالب" value={editing.name} onChange={e=>setEditing({...editing,name:e.target.value})} className="rounded-xl border px-3 py-2"/><input aria-label="تعديل جوال الطالب" value={editing.phone} onChange={e=>setEditing({...editing,phone:e.target.value})} className="rounded-xl border px-3 py-2" placeholder="رقم الجوال"/><p className="text-xs font-bold text-slate-500 sm:col-span-2">تعديل بيانات أساسية فقط؛ لا تغيير للبريد أو الدور.</p></div><div className="flex gap-2"><button type="button" onClick={()=>void saveStudent()} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white">حفظ</button><button type="button" onClick={()=>setEditing({studentId:'',name:'',phone:''})} className="rounded-xl border bg-white px-4 py-2 text-xs font-black text-slate-600">إلغاء</button></div></article>:<article key={student.studentId} className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_.55fr_1fr_auto] lg:items-center"><div className="min-w-0"><b className="block truncate">{student.name}</b><span className="mt-1 block break-all text-xs font-bold text-slate-500">{student.email}{student.phone?` · ${student.phone}`:''}</span></div><span className={`w-fit rounded-full px-2.5 py-1 text-[11px] font-black ${student.isActive?'bg-emerald-50 text-emerald-700':'bg-rose-50 text-rose-700'}`}>{student.isActive?'نشط':'موقوف'}</span><div>{has('SCHOOL_STUDENTS_MOVE_CLASS')?<select aria-label={`فصل ${student.name}`} value={student.classId||''} disabled={pending===student.studentId} onChange={e=>void moveStudent(student.studentId,e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm"><option value="">بدون فصل</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>:<span className="text-sm font-bold">{student.className||'بدون فصل'}</span>}</div><div className="flex gap-2 sm:justify-end">{canOptional('SCHOOL_STUDENTS_UPDATE_BASIC')?<button aria-label={`تعديل ${student.name}`} type="button" onClick={()=>setEditing({studentId:student.studentId,name:student.name,phone:student.phone||''})} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border bg-white text-indigo-700"><Pencil size={15}/></button>:null}{canOptional('SCHOOL_STUDENTS_DEACTIVATE')?<button aria-label={student.isActive?`تعليق عضوية ${student.name}`:`تفعيل عضوية ${student.name}`} type="button" onClick={()=>void toggleStudent(student)} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border bg-white"><Power size={15}/></button>:null}</div></article>)}</div></div>}
 
       {studentTotal > STUDENT_PAGE_SIZE ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-slate-50/70 px-4 py-3 text-xs font-bold text-slate-600" aria-label="شريط تصفح صفحات الطلاب">

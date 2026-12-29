@@ -20,6 +20,8 @@ function json(route: Route, body: unknown, status = 200) {
 
 async function setup(page: Page) {
   await installBaselineMocks(page);
+  await page.route('**/api/v1/content/public-announcement-ads', route => json(route, { announcementAds: [] }));
+  await page.route('**/api/v1/study-plans?*', route => json(route, { items: [], hasMore: false }));
   await page.route('**/api/v1/auth/me', route => json(route, { user: student }));
   await page.route('**/api/v1/taxonomy/bootstrap*', route => json(route, {
     paths: [
@@ -97,6 +99,8 @@ for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
 test('changing scope hides prior data and unavailable path and permits retry after error', async ({ page }) => {
   await setup(page);
   let firstRequests = 0;
+  let finishRetry = () => {};
+  const retryResponse = new Promise<void>(resolve => { finishRetry = resolve; });
   let phase: 'slow' | 'error' | 'ok' = 'slow';
   let releaseFirst: () => void = () => {};
   const delayed = new Promise<void>(resolve => { releaseFirst = resolve; });
@@ -110,6 +114,7 @@ test('changing scope hides prior data and unavailable path and permits retry aft
       return;
     }
     if (phase === 'error') return json(route, {}, 500);
+    await retryResponse;
     return json(route, { ...goalCoverage, coverage: 1, coveredSkills: 1, missingSkills: [] });
   });
 
@@ -125,10 +130,18 @@ test('changing scope hides prior data and unavailable path and permits retry aft
   await select.selectOption(firstPath);
   await expect(page.getByText('تعذر تحميل تغطية مهارات الهدف.')).toBeVisible();
   phase = 'ok';
-  await page.getByRole('button', { name: 'إعادة تحميل تغطية الهدف' }).click();
+  const retry = page.getByRole('button', { name: 'إعادة تحميل تغطية الهدف' });
+  await retry.click();
+  try {
+    await expect(retry).toBeDisabled();
+    await expect(page.getByText('جارٍ تحميل التغطية…')).toBeVisible();
+  } finally {
+    finishRetry();
+  }
   const card = page.getByRole('region', { name: label });
   await expect(card).toContainText('اكتملت تغطية مهارات الهدف');
   await expect(card).not.toContainText('جاهز');
+  await expect(card).not.toContainText('الخطوة التالية');
 });
 
 test('does not request a goal for an unscoped or undisclosed result', async ({ page }) => {
@@ -148,4 +161,73 @@ test('does not request a goal for an unscoped or undisclosed result', async ({ p
   await expect(page.getByRole('heading', { name: 'تقارير الأداء', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: label })).toHaveCount(0);
   expect(calls).toBe(0);
+});
+
+test('explains missing skills once per reason and gives one next step for 3 of 10', async ({ page }) => {
+  await setup(page);
+  const reasons = ['STALE_EVIDENCE', 'INSUFFICIENT_EVIDENCE', 'NOT_MEASURED',
+    'NOT_MEASURED', 'STALE_EVIDENCE', 'NOT_MEASURED', 'NOT_MEASURED'];
+  await page.route('**/api/v1/mastery/goal-coverage?*', route => json(route, {
+    ...goalCoverage, totalSkills: 10, coveredSkills: 3, coverage: 0.3,
+    missingSkills: reasons.map((reason, i) => ({ subjectId: subject, skillId: skill.slice(0, -1) + i, reason })),
+  }));
+  await page.goto('/plan', { waitUntil: 'domcontentloaded' });
+  const card = page.getByRole('region', { name: label });
+  await expect(card.locator('bdi')).toHaveText(['٣', '١٠']);
+  await expect(card.getByRole('listitem')).toHaveText([
+    'لم تُقَس بعد (٤)', 'أدلة غير كافية (١)', 'أدلة قديمة (٢)',
+  ]);
+  await expect(card.getByText(/الخطوة التالية/)).toHaveCount(1);
+  await expect(card).toContainText('نحتاج قياسًا');
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});
+
+for (const [reason, advice] of [
+  ['INSUFFICIENT_EVIDENCE', 'أجب عن أسئلة مختلفة'],
+  ['STALE_EVIDENCE', 'أعد قياس المهارات'],
+]) {
+  test(`shows a single relevant next step for ${reason}`, async ({ page }) => {
+    await setup(page);
+    await page.route('**/api/v1/mastery/goal-coverage?*', route => json(route, {
+      ...goalCoverage, missingSkills: [{ subjectId: subject, skillId: skill, reason }],
+    }));
+    await page.goto('/plan', { waitUntil: 'domcontentloaded' });
+    const card = page.getByRole('region', { name: label });
+    await expect(card.getByRole('listitem')).toHaveCount(1);
+    await expect(card.locator('p').filter({ hasText: 'الخطوة التالية' })).toContainText(advice);
+    await expect(card).not.toContainText('نحتاج قياسًا');
+  });
+}
+test('smart path visibly separates unmeasured, insufficient, stale and observed support without inventing exam readiness',async({page})=>{
+ await setup(page);
+ const fresh = new Date().toISOString(),old = new Date(Date.now()-61*86_400_000).toISOString();
+ let failed=true;
+ await page.route('**/api/v1/mastery/progress*',route=>{
+  const p=new URL(route.request().url()).searchParams;
+  if(p.get('pathId')===otherPath)return failed?json(route,{},503):json(route,{items:[],page:1,limit:50,hasMore:false});
+  const base={pathId:firstPath,subjectId:subject,mastery:5,status:'weak',attempts:3,evidenceCount:3,lastEvidenceAt:fresh,recommendedAction:''};
+  return json(route,{items:[{...base,skillId:'low-sample',skillTitle:'دليل وحيد منخفض',evidenceCount:1},{...base,skillId:'low-measured',skillTitle:'ضعف مقاس'},{...base,skillId:'stale',skillTitle:'إتقان قديم',mastery:95,status:'mastered',evidenceCount:8,lastEvidenceAt:old},{...base,skillId:'none',skillTitle:'لا قياس',evidenceCount:0},{...base,skillId:'medium',skillTitle:'مستوى متوسط',mastery:65,status:'average',evidenceCount:4}],page:1,limit:50,hasMore:true});
+ });
+ await page.route('**/api/v1/mastery/goal-coverage?*',route=>json(route,{...goalCoverage,coverage:1,coveredSkills:1,missingSkills:[]}));
+ await page.goto('/dashboard?tab=smart-path');
+ await expect(page.getByRole('region',{name:'خطوة اليوم'})).toContainText('نحتاج قياسًا حديثًا أو أدلة إضافية');
+ await expect(page.getByRole('link',{name:'راجع البطاقات المستحقة'})).toHaveAttribute('href',/tab=all$/);
+ await expect(page.getByRole('region',{name:'مهارات تحتاج أدلة إضافية'})).toContainText('دليل وحيد منخفض');
+ await expect(page.getByRole('region',{name:'مهارات تحتاج دعمًا'})).toContainText('ضعف مقاس');
+ await expect(page.getByRole('region',{name:'مهارات تحتاج قياسًا حديثًا'})).toContainText('إتقان قديم');
+ await expect(page.getByRole('region',{name:'مهارات غير مقاسة'})).toContainText('لا قياس');
+ await expect(page.getByRole('region',{name:'مهارات قيد التطور'})).toContainText('مستوى متوسط');
+ for(const name of ['مهارات تحتاج أدلة إضافية','مهارات تحتاج قياسًا حديثًا','مهارات غير مقاسة'])await expect(page.getByRole('region',{name})).not.toContainText('%');
+ await expect(page.getByText(/أول 50 مهارة فقط/)).toBeVisible();
+ await expect(page.getByText(/لا يمكن الحكم على جاهزية الاختبار من سجل المهارات وحده/)).toBeVisible();
+ await expect(page.getByRole('region',{name:label})).toContainText('اكتملت تغطية مهارات الهدف');
+ await expect(page.getByRole('region',{name:label})).not.toContainText('جاهز');
+ await page.getByRole('combobox',{name:'اختيار المسار'}).selectOption(otherPath);
+ await expect(page.getByText('ضعف مقاس')).toHaveCount(0);
+ await expect(page.getByText('تعذر تحميل سجل المهارات.')).toBeVisible();failed=false;
+ await page.getByRole('button',{name:'إعادة تحميل سجل المهارات'}).click();
+ await expect(page.getByText(/عدم وجود قياس لا يعني ضعفًا/)).toBeVisible();
 });

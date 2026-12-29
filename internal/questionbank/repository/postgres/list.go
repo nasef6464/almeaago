@@ -279,10 +279,15 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
 	if query.OwnerSchoolID != "" {
 		args = append(args, query.OwnerSchoolID)
 		index := len(args)
-		clauses = append(clauses, fmt.Sprintf(
-			"((q.owner_type='school' AND q.owner_id=$%d::uuid) OR (q.workflow_status='approved' AND q.owner_type = 'platform'))",
+		scope := fmt.Sprintf(
+			"((q.owner_type='school' AND q.owner_id=$%d::uuid) OR (q.workflow_status='approved' AND q.owner_type = 'platform')",
 			index,
-		))
+		)
+		if query.AssessmentPickerVisibleOnly && query.TeacherPickerUserID != "" {
+			args = append(args, query.TeacherPickerUserID)
+			scope += fmt.Sprintf(" OR (q.owner_type='teacher' AND q.owner_id=$%d::uuid)", len(args))
+		}
+		clauses = append(clauses, scope+")")
 	}
 	if query.TeacherPickerUserID != "" {
 		// Approved picker universe for a teacher: platform questions, the
@@ -339,7 +344,7 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
 		pattern := literalLikePattern(query.Search)
 		args = append(args, pattern)
 		index := len(args)
-		if query.TeacherPickerUserID != "" {
+		if query.TeacherPickerUserID != "" || query.AssessmentPickerVisibleOnly {
 			// Picker summaries carry no explanation or key; search must not
 			// become an oracle into either.
 			clauses = append(clauses, fmt.Sprintf(
@@ -357,7 +362,24 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
 		add("q.path_id=$%d::uuid", query.PathID)
 	}
 	if query.CollectionID != "" {
-		add("EXISTS (SELECT 1 FROM effective_question_collection_members bcm WHERE bcm.question_id=q.id AND bcm.collection_id=$%d::uuid)", query.CollectionID)
+		if query.AssessmentPickerVisibleOnly {
+			// Filter before pagination. Same flags/taxonomy as the public catalog,
+			// current approved items only, independent from editorial collections.
+			args = append(args, query.CollectionID, query.AssessmentPickerSurface)
+			idParam, surfaceParam := fmt.Sprintf("$%d::uuid", len(args)-1), fmt.Sprintf("$%d", len(args))
+			clauses = append(clauses, `q.id IN (
+			 WITH RECURSIVE `+activeCollectionPathsCTE+`
+			 SELECT bcm.question_id FROM published_question_collection_members bcm
+			 JOIN question_collections c ON (c.id,c.path_id,c.subject_id)=(bcm.collection_id,bcm.path_id,bcm.subject_id)
+			 JOIN active_paths p ON p.id=c.path_id
+			 JOIN subjects s ON s.id=c.subject_id AND s.path_id=c.path_id
+			 LEFT JOIN levels l ON l.id=s.level_id
+			 WHERE c.id=`+idParam+` AND NOT c.is_archived
+			 AND `+visibleCollectionSubjectSQL+` AND `+visibleCollectionSurfaceSQL(surfaceParam)+`
+			)`)
+		} else {
+			add("EXISTS (SELECT 1 FROM effective_question_collection_members bcm WHERE bcm.question_id=q.id AND bcm.collection_id=$%d::uuid)", query.CollectionID)
+		}
 	}
 	if query.SubjectID != "" {
 		add("q.subject_id=$%d::uuid", query.SubjectID)

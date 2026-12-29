@@ -90,12 +90,12 @@ export const StudentMembershipBadge: React.FC<StudentMembershipBadgeProps> = ({
     if (serverSummary?.schoolName) {
       schoolContract = {
         schoolName: serverSummary.schoolName,
-        allowedPaths: serverSummary.schoolAllowedPaths?.length ? serverSummary.schoolAllowedPaths : ['qudurat_general'],
+        allowedPaths: serverSummary.schoolAllowedPaths || [],
       };
-    } else if (fallbackUser && (fallbackUser.schoolName || fallbackUser.schoolId)) {
+    } else if (!serverSummary && fallbackUser && (fallbackUser.schoolName || fallbackUser.schoolId)) {
       schoolContract = {
         schoolName: fallbackUser.schoolName || 'المدرسة الشريكة',
-        allowedPaths: fallbackUser.schoolAllowedPaths || ['qudurat_general'],
+        allowedPaths: fallbackUser.schoolAllowedPaths || [],
         validUntil: fallbackUser.schoolValidUntil || undefined,
         logoUrl: fallbackUser.schoolLogoUrl || undefined,
       };
@@ -107,10 +107,10 @@ export const StudentMembershipBadge: React.FC<StudentMembershipBadgeProps> = ({
       individualEntitlements.push({
         tierId: serverSummary.activeTierId,
         validUntil: serverSummary.validUntil || undefined,
-        allowedPaths: serverSummary.allowedPaths?.length ? serverSummary.allowedPaths : ['*'],
+        allowedPaths: serverSummary.allowedPaths || [],
         status: 'active',
       });
-    } else if (fallbackUser?.membershipTier) {
+    } else if (!serverSummary && fallbackUser?.membershipTier) {
       individualEntitlements.push({
         tierId: fallbackUser.membershipTier,
         validUntil: fallbackUser.membershipValidUntil,

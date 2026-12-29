@@ -1,9 +1,10 @@
 import {Activity,CheckCircle2,Loader2,Plus,RefreshCcw,School,Target,Users} from 'lucide-react';
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {useAuth} from '../../auth/state/AuthProvider';
 import {contentClient} from '../../content/api/content-client';
 import type {TaxonomyFull} from '../../content/api/content-types';
 import {organizationsClient,type RosterMember,type SchoolClass,type SchoolContext} from '../../organizations/api/organizations-client';
+import {InterventionSchedulePreview} from '../components/InterventionSchedulePreview';
 import {interventionClient,type InterventionOutcome,type InterventionStatus,type SchoolIntervention} from '../api/learning-client';
 
 const interventionStatusLabels: Record<InterventionStatus,string> = {
@@ -39,11 +40,13 @@ export function SchoolInterventionsPage(){
   const[error,setError]=useState('');
   const[notice,setNotice]=useState('');
   const[reload,setReload]=useState(0);
+  const scopeEpoch=useRef(0);
+  const clearScope=()=>{++scopeEpoch.current;setRows([]);setOutcomes({});setHasMore(false);setError('');setNotice('');setSaving(false)};
 
   const isSupervisor=Boolean(user?.roles.includes('supervisor'));
   const selectedContext=contexts.find(x=>x.schoolId===schoolId);
   const canManage=Boolean(
-    selectedContext && (
+    selectedContext?.modules.includes('INTERVENTION_CENTER') && (
       selectedContext.role==='supervisor' ||
       selectedContext.permissions.includes('SCHOOL_INTERVENTIONS_MANAGE')
     )
@@ -51,10 +54,11 @@ export function SchoolInterventionsPage(){
 
   useEffect(()=>{
     if(authLoading||!user)return;
-    const c=new AbortController();setBusy(true);
+    const c=new AbortController();setBusy(true);++scopeEpoch.current;setContexts([]);setRows([]);setOutcomes({});setSchoolId('');setClassId('');setStudents([]);setStudentId('');
     Promise.all([organizationsClient.contexts(c.signal),contentClient.taxonomyFull(c.signal)])
       .then(([org,tax])=>{
-        const allowed=org.contexts.filter(x=>x.role==='supervisor'||x.permissions.includes('SCHOOL_INTERVENTIONS_VIEW')||x.permissions.includes('SCHOOL_INTERVENTIONS_MANAGE'));
+        if(c.signal.aborted)return;
+        const allowed=org.contexts.filter(x=>x.modules.includes('INTERVENTION_CENTER')&&(x.role==='supervisor'||x.permissions.includes('SCHOOL_INTERVENTIONS_VIEW')||x.permissions.includes('SCHOOL_INTERVENTIONS_MANAGE')));
         setContexts(allowed);setTaxonomy(tax);
         if(allowed.length)setSchoolId(x=>x||allowed[0].schoolId);
         if(tax.paths.length)setPathId(x=>x||tax.paths[0].id);
@@ -66,18 +70,18 @@ export function SchoolInterventionsPage(){
 
   useEffect(()=>{
     if(!schoolId){setClasses([]);setClassId('');return}
-    const c=new AbortController();
+    const c=new AbortController();setClasses([]);
     organizationsClient.classes(schoolId,c.signal).then(r=>{
-      setClasses(r.classes);setClassId(x=>r.classes.some(v=>v.id===x)?x:(r.classes[0]?.id||''));
+      if(c.signal.aborted)return;const list=r.classes.filter(v=>v.schoolId===schoolId);setClasses(list);setClassId(x=>list.some(v=>v.id===x)?x:(list[0]?.id||''));
     }).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل الفصول')});
     return()=>c.abort();
   },[schoolId]);
 
   useEffect(()=>{
     if(!schoolId||!classId){setStudents([]);setStudentId('');return}
-    const c=new AbortController();
+    const c=new AbortController();setStudents([]);setStudentId('');
     organizationsClient.students(schoolId,classId,c.signal).then(r=>{
-      setStudents(r.members);setStudentId(x=>r.members.some(v=>v.userId===x)?x:(r.members[0]?.userId||''));
+      if(c.signal.aborted)return;const list=r.members.filter(v=>v.classIds.includes(classId)&&v.status==='active');setStudents(list);setStudentId(x=>list.some(v=>v.userId===x)?x:(list[0]?.userId||''));
     }).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل طلاب الفصل')});
     return()=>c.abort();
   },[classId,schoolId]);
@@ -90,8 +94,8 @@ export function SchoolInterventionsPage(){
 
   useEffect(()=>{
     if(!schoolId||!classId){setRows([]);setHasMore(false);return}
-    const c=new AbortController();setBusy(true);setError('');
-    interventionClient.staff(schoolId,classId,status,1,50,c.signal).then(r=>{setRows(r.items);setHasMore(r.hasMore)})
+    const c=new AbortController();setBusy(true);setError('');setRows([]);setHasMore(false);
+    interventionClient.staff(schoolId,classId,status,1,50,c.signal).then(r=>{if(!c.signal.aborted){setRows(r.items.filter(i=>i.schoolId===schoolId&&i.classId===classId&&i.status===status));setHasMore(r.hasMore)}})
       .catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل التدخلات')})
       .finally(()=>{if(!c.signal.aborted)setBusy(false)});
     return()=>c.abort();
@@ -99,7 +103,7 @@ export function SchoolInterventionsPage(){
 
   async function create(){
     if(!canManage||!schoolId||!classId||!studentId||!pathId||!subjectId||!skillId){setError('أكمل المدرسة والفصل والطالب والمسار والمادة والمهارة.');return}
-    setSaving(true);setError('');setNotice('');
+    const epoch=scopeEpoch.current;setSaving(true);setError('');setNotice('');
     try{
       const csrf=await getCsrfToken();
       await interventionClient.create({
@@ -108,30 +112,30 @@ export function SchoolInterventionsPage(){
         remediationThreshold:threshold===''?null:Number(threshold),
         minimumEvidence,
       },csrf);
-      setNotice('تم إنشاء التدخل وخطة علاج الطالب لمدة 14 يومًا.');
+      if(epoch!==scopeEpoch.current)return;setNotice('تم إنشاء التدخل وخطة علاج الطالب لمدة 14 يومًا.');
       setReload(x=>x+1);
-    }catch(e){setError(e instanceof Error?e.message:'تعذر إنشاء التدخل')}
-    finally{setSaving(false)}
+    }catch(e){if(epoch===scopeEpoch.current)setError(e instanceof Error?e.message:'تعذر إنشاء التدخل')}
+    finally{if(epoch===scopeEpoch.current)setSaving(false)}
   }
 
   async function measure(row:SchoolIntervention){
-    setSaving(true);setError('');
+    if(row.schoolId!==schoolId||row.classId!==classId)return;const epoch=scopeEpoch.current;setSaving(true);setError('');
     try{
       const csrf=await getCsrfToken();
       const r=await interventionClient.measure(row,csrf);
-      setOutcomes(x=>({...x,[row.id]:r.outcome}));setReload(x=>x+1);
-    }catch(e){setError(e instanceof Error?e.message:'تعذر قياس نتيجة التدخل')}
-    finally{setSaving(false)}
+      if(epoch!==scopeEpoch.current)return;setOutcomes(x=>({...x,[row.id]:r.outcome}));setReload(x=>x+1);
+    }catch(e){if(epoch===scopeEpoch.current)setError(e instanceof Error?e.message:'تعذر قياس نتيجة التدخل')}
+    finally{if(epoch===scopeEpoch.current)setSaving(false)}
   }
 
   async function complete(row:SchoolIntervention){
-    setSaving(true);setError('');
+    if(row.schoolId!==schoolId||row.classId!==classId)return;const epoch=scopeEpoch.current;setSaving(true);setError('');
     try{
       const csrf=await getCsrfToken();
       await interventionClient.patch(row,{status:'completed',followUpAt:row.followUpAt,remediationThreshold:row.remediationThreshold,minimumEvidence:row.minimumEvidence},csrf);
-      setReload(x=>x+1);
-    }catch(e){setError(e instanceof Error?e.message:'تعذر إكمال التدخل')}
-    finally{setSaving(false)}
+      if(epoch===scopeEpoch.current)setReload(x=>x+1);
+    }catch(e){if(epoch===scopeEpoch.current)setError(e instanceof Error?e.message:'تعذر إكمال التدخل')}
+    finally{if(epoch===scopeEpoch.current)setSaving(false)}
   }
 
   if(authLoading||busy&&contexts.length===0)return <main className="p-10 text-center font-black">جاري تحميل التدخلات...</main>;
@@ -145,9 +149,9 @@ export function SchoolInterventionsPage(){
     {error?<div className="rounded-xl bg-rose-50 p-3 font-bold text-rose-700">{error}</div>:null}{notice?<div className="rounded-xl bg-emerald-50 p-3 font-bold text-emerald-700">{notice}</div>:null}
 
     <section className="grid gap-3 rounded-2xl border bg-white p-4 md:grid-cols-3">
-      <label className="space-y-1"><span className="text-xs font-black">المدرسة</span><select aria-label="المدرسة" value={schoolId} onChange={e=>setSchoolId(e.target.value)} className="w-full rounded-xl border p-2.5">{contexts.map(x=><option key={x.schoolId} value={x.schoolId}>{x.schoolName}</option>)}</select></label>
-      <label className="space-y-1"><span className="text-xs font-black">الفصل</span><select aria-label="الفصل" value={classId} onChange={e=>setClassId(e.target.value)} className="w-full rounded-xl border p-2.5"><option value="">اختر الفصل</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-      <label className="space-y-1"><span className="text-xs font-black">الحالة</span><select aria-label="حالة التدخل" value={status} onChange={e=>setStatus(e.target.value as InterventionStatus)} className="w-full rounded-xl border p-2.5">{Object.entries(interventionStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label className="space-y-1"><span className="text-xs font-black">المدرسة</span><select aria-label="المدرسة" value={schoolId} onChange={e=>{clearScope();setClasses([]);setClassId('');setStudents([]);setStudentId('');setSchoolId(e.target.value)}} className="w-full rounded-xl border p-2.5">{contexts.map(x=><option key={x.schoolId} value={x.schoolId}>{x.schoolName}</option>)}</select></label>
+      <label className="space-y-1"><span className="text-xs font-black">الفصل</span><select aria-label="الفصل" value={classId} onChange={e=>{clearScope();setStudents([]);setStudentId('');setClassId(e.target.value)}} className="w-full rounded-xl border p-2.5"><option value="">اختر الفصل</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+      <label className="space-y-1"><span className="text-xs font-black">الحالة</span><select aria-label="حالة التدخل" value={status} onChange={e=>{clearScope();setStatus(e.target.value as InterventionStatus)}} className="w-full rounded-xl border p-2.5">{Object.entries(interventionStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
     </section>
 
     {canManage?<section className="space-y-4 rounded-3xl border bg-white p-4 shadow-sm sm:p-6">
@@ -164,6 +168,7 @@ export function SchoolInterventionsPage(){
       <button type="button" disabled={saving} onClick={()=>void create()} className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 font-black text-slate-950 disabled:opacity-40">{saving?<Loader2 size={18} className="animate-spin"/>:<Plus size={18}/>}إنشاء خطة علاج</button>
     </section>:null}
 
+    {canManage&&status==="active"&&!busy&&<InterventionSchedulePreview key={schoolId+":"+classId} interventions={rows} classes={classes} subjects={taxonomy.subjects} students={students.map(st=>({studentId:st.userId,name:st.name}))}/>}
     <section aria-labelledby="intervention-list-heading" className="overflow-hidden rounded-2xl border bg-white">
       <div className="flex items-center justify-between gap-2 border-b p-4">
         <h2 id="intervention-list-heading" className="flex items-center gap-2 font-black">
@@ -192,15 +197,16 @@ export function SchoolInterventionsPage(){
                   </span>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-3 text-xs font-bold text-gray-500">
-                  <span>دقة الإجابات قبل التدخل: {accuracy(row.baseline.accuracy)} ({row.baseline.evidenceCount} أدلة)</span>
+                  <span>دقة الإجابات قبل التدخل: {row.baseline.evidenceCount>=row.minimumEvidence?accuracy(row.baseline.accuracy):'أدلة غير كافية'} ({row.baseline.evidenceCount} أدلة)</span>
                   {row.studyPlanId && <span>خطة علاج مرتبطة</span>}
                   {row.followUpAt && <span>متابعة: {new Date(row.followUpAt).toLocaleString('ar-SA')}</span>}
                 </div>
+                {!outcome&&!measuredEvidence&&<p className="mt-2 text-xs text-slate-600">لا قياس لاحق مسجل.</p>}
                 {(outcome || measuredEvidence) && (
                   <div className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">
-                    النتيجة: {accuracy(measuredEvidence?.accuracy)}{' '}
+                    القياس اللاحق: {measuredEvidence&&measuredEvidence.evidenceCount>=row.minimumEvidence?accuracy(measuredEvidence.accuracy):'غير كافٍ'}{' '}
                     {outcome?.confidence === 'measured' && outcome.delta != null
-                      ? <span>· التحسن {outcome.delta.toFixed(1)} نقطة</span>
+                      ? <span>· فرق وصفي {outcome.delta.toFixed(1)} نقطة (لا يثبت أثر التدخل)</span>
                       : <span>· الأدلة غير كافية للحكم</span>}
                   </div>
                 )}

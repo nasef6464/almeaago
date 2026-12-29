@@ -412,11 +412,12 @@ test('admin shell exposes every official UI-6 control panel on mobile and deskto
 test('supervisor root restores legacy section hierarchy without inventing unsupported owner flows',async({page})=>{
   await page.route('**/api/v1/auth/me',route=>json(route,{user:supervisor}));
   await page.route('**/api/v1/schools/context',route=>json(route,{contexts:[
-    {schoolId:'school-1',schoolName:'مدرسة المئة',role:'supervisor',permissions:['SCHOOL_REPORTS_AGGREGATE_VIEW','SCHOOL_INTERVENTIONS_VIEW'],modules:['SCHOOL_CORE','REPORTING'],source:'scope'},
+    {schoolId:'school-1',schoolName:'مدرسة المئة',role:'supervisor',permissions:['SCHOOL_REPORTS_AGGREGATE_VIEW','SCHOOL_INTERVENTIONS_VIEW'],modules:['SCHOOL_CORE','REPORTING','SMART_CLASSROOM','SCHOOL_ASSESSMENTS'],source:'scope'},
   ]}));
   await page.setViewportSize({width:390,height:844});
   await page.goto('/supervisor-dashboard');
   await expect(page.getByRole('heading',{name:'لوحة الإشراف'})).toBeVisible();
+  await expect(page.getByLabel('المدرسة')).toHaveValue('school-1');
   const nav=page.getByRole('navigation',{name:'أقسام لوحة المشرف'});
   const original=['الملخص العام','تعلم الطلاب وجاهزيتهم','الحصص المباشرة','الاختبارات والتحليل','المراقبة الحية','خريطة المهارات','تقارير الأداء'];
   expect((await nav.locator('button').allTextContents()).map(text=>text.trim())).toEqual(original);
@@ -443,6 +444,9 @@ test('supervisor and admin roots expose real scoped workspaces',async({page})=>{
   await expect(page.getByLabel('المدرسة')).toHaveValue('school-1');
   await expect(page.getByLabel('المدرسة').locator('option')).toContainText(['مدرسة المئة']);
   await expect(page.getByRole('navigation',{name:'أقسام لوحة المشرف'}).getByRole('button',{name:'تعلم الطلاب وجاهزيتهم'})).toHaveAttribute('aria-current','page');
+  const restrictedNav=page.getByRole('navigation',{name:'أقسام لوحة المشرف'});
+  await expect(restrictedNav.getByRole('button',{name:'الحصص المباشرة',exact:true})).toBeDisabled();
+  for(const label of ['الاختبارات والتحليل','المراقبة الحية']) await expect(restrictedNav.getByRole('button',{name:label,exact:true})).toHaveCount(0);
   await expect(page.getByRole('link',{name:/التدخلات والخطط العلاجية/})).toHaveCount(0);
 
   await page.unroute('**/api/v1/auth/me');

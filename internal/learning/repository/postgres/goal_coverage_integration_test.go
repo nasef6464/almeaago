@@ -122,4 +122,27 @@ func TestGoalCoverageEvidencePostgres(t *testing.T) {
 	if err != nil || coverage.CoveredSkills != 1 || coverage.Coverage != 1.0/3 {
 		t.Fatalf("one target has eligible evidence: %+v, %v", coverage, err)
 	}
+
+	// Simulate historic evidence whose scope disagrees with the source version.
+	for _, tc := range []struct {
+		name, path, subject string
+		want                int
+	}{
+		{"other path", outside, evidenceSubject, 0},
+		{"other subject", evidencePath, outside, 0},
+		{"matching subject", evidencePath, evidenceSubject, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := f.db.Exec(f.ctx, "UPDATE assessment_versions SET path_id=$2, subject_id=$3 WHERE assessment_id=$1", evidencePath, tc.path, tc.subject); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := f.repo.ReadGoalSkillEvidence(f.ctx, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) != tc.want {
+				t.Fatalf("got %d evidence summaries, want %d", len(rows), tc.want)
+			}
+		})
+	}
 }

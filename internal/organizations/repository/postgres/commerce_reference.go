@@ -26,3 +26,53 @@ ORDER BY sm.school_id::text
 	}
 	return out, rows.Err()
 }
+
+// ActiveSchoolIDsForLicensedContent projects only the school grants that can
+// fund this exact path and content kind. Individual entitlements are outside
+// this projection. An older school without a contract retains its established
+// Commerce behavior; a saved inactive/expired contract must not fund access.
+func (r *Repository) ActiveSchoolIDsForLicensedContent(ctx context.Context, userID, pathID, contentType string) ([]string, error) {
+	module := "PATHS_AND_COURSES"
+	switch contentType {
+	case "banks":
+		module = "QUESTION_BANK"
+	case "tests", "mock_exams":
+		module = "SCHOOL_ASSESSMENTS"
+	}
+	rows, err := r.db.Query(ctx, `
+ WITH RECURSIVE `+SchoolPathLicenseCTE("$2::uuid")+`
+ SELECT DISTINCT s.id::text
+ FROM school_memberships sm JOIN schools s ON s.id=sm.school_id
+ LEFT JOIN school_contracts sc ON sc.school_id=s.id
+ WHERE sm.user_id=$1::uuid AND sm.status='active' AND s.status='active'
+ AND EXISTS(SELECT 1 FROM lineage)
+ AND (sc.id IS NULL OR (
+    sc.status='active' AND (sc.valid_from IS NULL OR sc.valid_from<=now())
+    AND (sc.valid_until IS NULL OR sc.valid_until>=now())
+    AND EXISTS(SELECT 1 FROM school_contract_modules m WHERE m.contract_id=sc.id AND m.module_code=$3 AND m.enabled)
+    AND `+SchoolPathLicenseMetadataSQL("sc.metadata")+`
+ ))
+ ORDER BY s.id::text
+ `, userID, pathID, module)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// IsActiveSchoolForCommerce verifies the target school lifecycle without
+// letting the Commerce layer mutate school membership.
+func (r *Repository) IsActiveSchoolForCommerce(ctx context.Context, schoolID string) (bool, error) {
+	var allowed bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM schools WHERE id=$1::uuid AND status='active')`, schoolID).Scan(&allowed)
+	return allowed, err
+}

@@ -264,10 +264,10 @@ func TestPublishedQuestionScopeWorkflowAndRollbackPostgres(t *testing.T) {
 	if got, e := repo.SearchPublicQuestions(ctx, v2.TextContent, 4); e != nil || len(got) != 0 {
 		t.Fatalf("pending public title: %+v, %v", got, e)
 	}
-	if got, e := repo.ClassroomBatch(ctx, []string{id}, subject); e != nil || len(got) != 1 || got[0].Version != 1 {
+	if got, e := repo.ClassroomBatch(ctx, []string{id}, subject, question.ClassroomScope{}); e != nil || len(got) != 1 || got[0].Version != 1 {
 		t.Fatalf("old classroom version: %+v, %v", got, e)
 	}
-	if got, e := repo.ClassroomBatch(ctx, []string{id}, other); e != nil || len(got) != 0 {
+	if got, e := repo.ClassroomBatch(ctx, []string{id}, other, question.ClassroomScope{}); e != nil || len(got) != 0 {
 		t.Fatalf("pending classroom scope: %+v, %v", got, e)
 	}
 	publish(2, question.WorkflowPendingReview, question.WorkflowRejected)

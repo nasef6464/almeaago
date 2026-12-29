@@ -7,6 +7,7 @@ import (
 
 var (
 	ErrNotFound            = errors.New("rewards record not found")
+	ErrReviewForbidden     = errors.New("budget review not permitted")
 	ErrConflict            = errors.New("rewards state conflict")
 	ErrInsufficientBalance = errors.New("insufficient AP balance")
 	ErrBudgetExhausted     = errors.New("reward budget exhausted")
@@ -138,6 +139,7 @@ type Budget struct {
 	Revision      int           `json:"revision"`
 	CreatedAt     time.Time     `json:"createdAt"`
 	UpdatedAt     time.Time     `json:"updatedAt"`
+	ApprovedAt    *time.Time    `json:"approvedAt,omitempty"`
 }
 
 type Rule struct {
@@ -192,9 +194,19 @@ type Redemption struct {
 	UpdatedAt       time.Time        `json:"updatedAt"`
 }
 
+// ReviewBudget contains only the platform draft fields needed for a financial decision.
+type ReviewBudget struct {
+	BudgetID string `json:"budgetId"`
+	Code     string `json:"code"`
+	Title    string `json:"title"`
+	Revision int    `json:"revision"`
+	APCap    int64  `json:"apCap"`
+}
+
 type AccountSummary struct {
-	Account Account       `json:"account"`
-	Entries []LedgerEntry `json:"entries"`
+	CanReviewBudgets bool          `json:"canReviewBudgets,omitempty"`
+	Account          Account       `json:"account"`
+	Entries          []LedgerEntry `json:"entries"`
 }
 
 type ReconciliationReport struct {
@@ -213,12 +225,13 @@ type ReconciliationReport struct {
 }
 
 type BudgetReconciliationReport struct {
-	BudgetID        string `json:"budgetId"`
-	BudgetAPCap     int64  `json:"budgetApCap"`
-	BudgetAPSpent   int64  `json:"budgetApSpent"`
-	LedgerGrantedAP int64  `json:"ledgerGrantedAp"`
-	WithinCap       bool   `json:"withinCap"`
-	Consistent      bool   `json:"consistent"`
+	BudgetID         string `json:"budgetId"`
+	BudgetAPReserved int64  `json:"budgetApReserved"`
+	BudgetAPCap      int64  `json:"budgetApCap"`
+	BudgetAPSpent    int64  `json:"budgetApSpent"`
+	LedgerGrantedAP  int64  `json:"ledgerGrantedAp"`
+	WithinCap        bool   `json:"withinCap"`
+	Consistent       bool   `json:"consistent"`
 }
 
 type KillSwitchState struct {

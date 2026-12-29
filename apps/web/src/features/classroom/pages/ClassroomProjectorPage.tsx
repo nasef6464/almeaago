@@ -7,7 +7,6 @@ import {
   Users,
   PenTool,
   HelpCircle,
-  Trophy,
   QrCode,
 } from 'lucide-react';
 import { ClassroomJoinQR } from '../components/ClassroomJoinQR';
@@ -18,6 +17,7 @@ import { optionLabel } from '../../../shared/questionPresentation';
 export function ClassroomProjectorPage() {
   const {
     sessionId,
+    terminal,
     presentation,
     error,
     mode,
@@ -26,13 +26,15 @@ export function ClassroomProjectorPage() {
     whiteboardElements,
     whiteboardTheme,
     activePoll,
-    competition,
+    progress,
     pin,
     active,
     agg,
     remaining,
     toggleFullscreen,
   } = useClassroomProjector();
+
+  if (terminal) return <main dir="rtl" className="min-h-screen bg-slate-950 p-8 text-white"><section role="status" className="mx-auto max-w-2xl rounded-3xl border border-white/10 bg-white/5 p-10 text-center"><h1 className="text-3xl font-black">انتهت الحصة الذكية</h1><p className="mt-4 text-slate-300">تم إغلاق العرض. يمكنك إغلاق هذه الشاشة الآن.</p></section></main>;
 
   return (
     <main dir="rtl" className="min-h-screen bg-slate-950 p-4 text-white sm:p-8">
@@ -52,6 +54,7 @@ export function ClassroomProjectorPage() {
           <div className="flex flex-wrap items-center gap-3">
             {/* View Mode Pills for Projector */}
             <div className="flex items-center gap-1 rounded-2xl bg-white/10 p-1 border border-white/10">
+              <button type="button" onClick={() => setMode('progress')} className={`rounded-xl px-3 py-1.5 text-xs font-black ${mode === 'progress' ? 'bg-indigo-600 text-white' : 'text-slate-300'}`}>متابعة الإنجاز</button>
               <button
                 type="button"
                 onClick={() => setMode('question')}
@@ -91,20 +94,6 @@ export function ClassroomProjectorPage() {
                 رمز الدخول
               </button>
 
-              {presentation?.challenge?.competitionEnabled ? (
-                <button
-                  type="button"
-                  onClick={() => setMode('podium')}
-                  className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
-                    mode === 'podium'
-                      ? 'bg-violet-600 text-white'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <Trophy size={14} />
-                  الصدارة
-                </button>
-              ) : null}
             </div>
 
             {presentation?.challenge?.competitionEnabled ? (
@@ -126,7 +115,7 @@ export function ClassroomProjectorPage() {
                 المنضمون
               </div>
               <div className="mt-0.5 text-2xl font-black text-cyan-300">
-                {presentation?.aggregate.joinedCount || 0}
+                {mode === 'progress' ? progress.length : presentation?.aggregate.joinedCount || 0}
               </div>
             </div>
 
@@ -157,7 +146,7 @@ export function ClassroomProjectorPage() {
         ) : null}
 
         {/* Active Live Poll Overlay Banner */}
-        {activePoll && activePoll.status === 'active' && (
+        {mode === 'question' && activePoll && activePoll.status === 'active' && (
           <section
             data-testid="projector-live-poll"
             className="rounded-3xl border border-amber-400/40 bg-amber-500/15 p-6 shadow-xl"
@@ -169,9 +158,6 @@ export function ClassroomProjectorPage() {
             <h2 className="mt-2 text-2xl font-black text-white">{activePoll.prompt}</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {activePoll.options.map((opt, idx) => {
-                const count = activePoll.counts?.[String(idx)] || 0;
-                const total = activePoll.totalVotes || 0;
-                const pct = total > 0 ? Math.round((count / total) * 100) : 0;
                 return (
                   <div
                     key={idx}
@@ -179,9 +165,7 @@ export function ClassroomProjectorPage() {
                   >
                     <div className="flex items-center justify-between">
                       <span>{opt}</span>
-                      <span className="font-mono text-amber-300">
-                        {pct}% ({count})
-                      </span>
+
                     </div>
                   </div>
                 );
@@ -231,36 +215,17 @@ export function ClassroomProjectorPage() {
           </section>
         )}
 
-        {/* Projector Mode 3: Challenge Podium */}
-        {mode === 'podium' && (
-          <section className="rounded-[2.5rem] border border-violet-400/30 bg-violet-950/30 p-8 text-center shadow-2xl sm:p-12">
-            <Trophy className="mx-auto text-amber-400" size={52} />
-            <h2 className="mt-4 text-3xl font-black text-white">منصة صدارة التحدي</h2>
-            {competition?.leaderboard && competition.leaderboard.length > 0 ? (
-              <div className="mt-8 grid gap-4 sm:grid-cols-3">
-                {competition.leaderboard.slice(0, 3).map((item, idx) => (
-                  <div
-                    key={item.studentId}
-                    className="rounded-3xl border border-white/15 bg-white/10 p-6 text-center"
-                  >
-                    <div className="text-3xl">{['🥇', '🥈', '🥉'][idx] || `#${idx + 1}`}</div>
-                    <div className="mt-2 text-xl font-black text-white">
-                      {item.studentName || item.studentId}
-                    </div>
-                    <div className="mt-2 font-mono text-3xl font-black text-amber-300">
-                      {item.score}
-                    </div>
-                    <div className="mt-1 text-xs font-bold text-slate-300">
-                      {item.correct}/{item.answered} · {item.accuracy}%
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-4 text-sm font-bold text-slate-300">
-                بانتظار إجابات الطلاب في التحدي التنافسي.
-              </p>
-            )}
+        {mode === 'progress' && (
+          <section className="rounded-3xl border border-white/10 bg-white/5 p-5">
+            <h2 className="text-2xl font-black">متابعة إنجاز الطلاب</h2>
+            <p className="mt-1 text-sm text-slate-300">تظهر حالة الإنجاز فقط، دون الإجابات أو الدرجات.</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {progress.map(row=><div key={row.studentId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 p-4">
+                <span className="font-bold">{row.studentName}</span>
+                <span className={row.expected>0 && row.answered===row.expected?'text-emerald-300':'text-slate-300'}>{row.expected===0?'منضم':row.answered===row.expected?'أكمل':row.answered>0?`أجاب ${row.answered} من ${row.expected}`:'بانتظار الإجابة'}</span>
+              </div>)}
+            </div>
+            {!progress.length && <p className="mt-4 text-slate-400">بانتظار انضمام الطلاب</p>}
           </section>
         )}
 
@@ -288,9 +253,6 @@ export function ClassroomProjectorPage() {
                 <div className="mt-10 grid gap-5 sm:grid-cols-2">
                   {active.options.map((o) => {
                     const isCorrect = active.revealed && active.correctOptionIndex === o.index;
-                    const count = agg?.distribution[String(o.index)] || 0;
-                    const total = agg?.responseCount || 0;
-                    const percent = total > 0 ? Math.round((count / total) * 100) : 0;
 
                     return (
                       <div
@@ -301,13 +263,6 @@ export function ClassroomProjectorPage() {
                             : 'border-slate-200 bg-slate-50/50 text-slate-900'
                         }`}
                       >
-                        <div
-                          className={`absolute inset-y-0 right-0 opacity-20 transition-all duration-700 ${
-                            isCorrect ? 'bg-emerald-500' : 'bg-indigo-600'
-                          }`}
-                          style={{ width: `${percent}%` }}
-                        />
-
                         <div className="relative flex items-center justify-between gap-4">
                           <div className="flex items-center gap-4">
                             <span
@@ -322,12 +277,7 @@ export function ClassroomProjectorPage() {
                             <span>{o.text || `خيار ${o.index + 1}`}</span>
                           </div>
 
-                          <div className="flex items-center gap-2 text-xl font-mono">
-                            <span>{percent}%</span>
-                            <span className="rounded-xl bg-white px-3 py-1 text-sm font-bold text-slate-600 shadow-xs">
-                              {count}
-                            </span>
-                          </div>
+
                         </div>
                       </div>
                     );

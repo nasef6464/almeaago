@@ -446,3 +446,11 @@ type XAPIStatement struct {
 	Object    XAPIObject  `json:"object"`
 	Result    *XAPIResult `json:"result,omitempty"`
 }
+
+// ProjectorProgressRow intentionally contains no answer or achievement data.
+type ProjectorProgressRow struct {
+	StudentID   string `json:"studentId"`
+	StudentName string `json:"studentName"`
+	Answered    int    `json:"answered"`
+	Expected    int    `json:"expected"`
+}

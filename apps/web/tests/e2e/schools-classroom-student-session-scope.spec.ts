@@ -18,6 +18,13 @@ async function setup(page: Page) {
   await page.routeWebSocket('**/api/v1/classroom/sessions/**/stream', () => {});
 }
 
+function joined(sessionId: string) {
+  return {
+    participant: { sessionId, studentId: student.id, joinedAt: '2026-11-28T10:00:00Z', joinedMethod: 'dashboard_cta', attendanceStatus: 'present', attendanceOverriddenBy: '', attendanceOverriddenAt: null },
+    session: { id: sessionId, schoolId: 'school-1', classId: 'class-1', subjectId: 'subject-1', teacherId: 'teacher-1', status: 'live', day: '2026-11-28', period: 1, publishedMode: 'single', activeBatchId: 'batch-1', activeQuestionOrdinal: 0, pinExpiresAt: '2026-11-28T11:00:00Z', revision: 1, startedAt: '2026-11-28T10:00:00Z', endedAt: null, createdAt: '2026-11-28T10:00:00Z', updatedAt: '2026-11-28T10:00:00Z', totalQuestions: 1 },
+  };
+}
+
 function state(sessionId: string, question: string) {
   return {
     state: {
@@ -42,11 +49,11 @@ test('a question challenge locks only its own answer on the server clock', async
   const timed = { ...snapshot.state.questions[0], challengeEndsAt: '2026-11-28T10:00:30Z' };
   const ordinary = { ...snapshot.state.questions[0], ordinal: 1, text: 'سؤال عادي' };
   const endpoint = '**/api/v1/classroom/sessions/' + sessionId;
-  await page.route(endpoint + '/join', route => json(route, { joined: true }));
+  await page.route(endpoint + '/join', route => json(route, joined(sessionId)));
   await page.route(endpoint + '/current', route => json(route, {
     state: { ...snapshot.state, publishedMode: 'batch', serverNow: '2026-11-28T10:00:00Z', questions: [timed, ordinary] },
   }));
-  await page.route(endpoint + '/answers/1', route => json(route, { response: { selectedOptionIndex: 0 } }));
+  await page.route(endpoint + '/answers/1', route => json(route, { response: { questionOrdinal: 1, selectedOptionIndex: 0, submittedAt: '2026-11-28T10:00:31Z', updatedAt: '2026-11-28T10:00:31Z' } }));
 
   await page.goto('/classroom/' + sessionId);
   await expect(page.getByTestId('question-challenge-0')).toContainText('ثانية');
@@ -74,11 +81,11 @@ for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await setup(page);
     let allowB = false, joinsB = 0, readsB = 0;
-    await page.route('**/api/v1/classroom/sessions/session-a/join', route => json(route, { joined: true }));
+    await page.route('**/api/v1/classroom/sessions/session-a/join', route => json(route, joined('session-a')));
     await page.route('**/api/v1/classroom/sessions/session-a/current', route => json(route, state('session-a', 'سؤال خاص بالجلسة أ')));
     await page.route('**/api/v1/classroom/sessions/session-b/join', route => {
       joinsB++;
-      return allowB ? json(route, { joined: true }) : json(route, { message: 'لا تملك عضوية هذه الحصة' }, 403);
+      return allowB ? json(route, joined('session-b')) : json(route, { message: 'لا تملك عضوية هذه الحصة' }, 403);
     });
     await page.route('**/api/v1/classroom/sessions/session-b/current', route => {
       readsB++;
@@ -107,7 +114,7 @@ for (const width of [390, 820, 1440]) {
     let seenA!: () => void;
     const aStarted = new Promise<void>(resolve => { seenA = resolve; });
     const aRelease = new Promise<void>(resolve => { releaseA = resolve; });
-    await page.route('**/api/v1/classroom/sessions/*/join', route => json(route, { joined: true }));
+    await page.route('**/api/v1/classroom/sessions/*/join', route => json(route, joined(new URL(route.request().url()).pathname.split('/').at(-2)!)));
     await page.route('**/api/v1/classroom/sessions/session-a/current', async route => {
       seenA();
       await aRelease;
@@ -129,7 +136,7 @@ for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await setup(page);
     let failRead = false;
-    await page.route('**/api/v1/classroom/sessions/session-a/join', route => json(route, { joined: true }));
+    await page.route('**/api/v1/classroom/sessions/session-a/join', route => json(route, joined('session-a')));
     await page.route('**/api/v1/classroom/sessions/session-a/current', route =>
       failRead ? json(route, { message: 'تعذر تحديث حالة الحصة' }, 503) : json(route, state('session-a', 'سؤال قابل للحفظ')));
     await page.goto('/classroom/session-a');

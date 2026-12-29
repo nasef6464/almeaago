@@ -23,9 +23,10 @@ type Authenticator interface {
 }
 
 type Handler struct {
-	service  *communicationapp.Service
-	auth     Authenticator
-	realtime communication.InboxRealtime
+	service          *communicationapp.Service
+	auth             Authenticator
+	realtime         communication.InboxRealtime
+	learningReminder *communicationapp.LearningReminderService
 }
 
 func New(service *communicationapp.Service, auth Authenticator) http.Handler {
@@ -36,12 +37,19 @@ func NewWithRealtime(
 	service *communicationapp.Service,
 	auth Authenticator,
 	realtime communication.InboxRealtime,
+	reminders ...*communicationapp.LearningReminderService,
 ) http.Handler {
 	h := &Handler{service: service, auth: auth, realtime: realtime}
+	if len(reminders) > 0 {
+		h.learningReminder = reminders[0]
+	}
 	r := chi.NewRouter()
 	r.Get("/me", h.inbox)
 	r.Get("/me/unread-count", h.unreadCount)
 	r.Get("/me/preferences", h.preferences)
+	r.Get("/me/learning-reminder-policy", h.getLearningReminderPolicy)
+	r.Put("/me/learning-reminder-policy", h.putLearningReminderPolicy)
+	r.Post("/me/learning-reminder-policy/preview", h.previewLearningReminderPolicy)
 	r.Patch("/me/preferences", h.updatePreferences)
 	r.Get("/stream", h.stream)
 	r.Patch("/me/read-all", h.readAll)

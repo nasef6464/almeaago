@@ -211,8 +211,11 @@ export function useClassroomTeacherLive(options: UseClassroomTeacherLiveOptions)
     void engine.runNow(FULL_REFRESH_PATHS).then(() => {
       mountCycleDone = true;
     });
+    let safetyTicks=0;
     const pollTimer = window.setInterval(() => {
-      if (!disposed) void engine.runNow(FULL_REFRESH_PATHS);
+      if (!disposed && (socket?.readyState!==WebSocket.OPEN||++safetyTicks>=6)) {
+        safetyTicks=0;void engine.runNow(FULL_REFRESH_PATHS);
+      }
     }, SAFETY_POLL_MS);
 
     return () => {

@@ -261,7 +261,13 @@ test('projector lobby exposes PIN and QR without student identity',async({page})
   sessionId:'session-1',status:'live',publishedMode:'single',activeBatchId:'',activeQuestionOrdinal:null,questions:[],challenge:null,
   aggregate:{sessionId:'session-1',status:'live',activeBatchId:'',activeQuestionOrdinal:null,joinedCount:0,questions:[]}
  }}));
+ await page.route('**/api/v1/classroom/sessions/session-1/presentation?view=projector',route=>json(route,{status:'live',progress:[{studentId:'student-1',studentName:'سارة',answered:1,expected:1},{studentId:'student-2',studentName:'طالب ثان',answered:0,expected:1}]}));
  await page.goto('/classroom/session-1/projector');
+ await expect(page.getByText('سارة',{exact:true})).toBeVisible();
+ await expect(page.getByText('أكمل',{exact:true})).toBeVisible();
+ await expect(page.getByText('بانتظار الإجابة',{exact:true})).toBeVisible();
+ await expect(page.getByText('درجة',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'رمز الدخول'}).click();
  await expect(page.getByTestId('classroom-join-qr')).toBeVisible();
  await expect(page.locator('section').getByText('654321',{exact:true})).toBeVisible();
  await expect(page.getByText('سارة',{exact:true})).toHaveCount(0);
@@ -380,10 +386,17 @@ test('M4 teacher tools: whiteboard, live poll, roster drawer, remedial scheduler
    sessionId:'session-1',schoolId:'school-1',classId:'class-1',subjectId:'subject-1',teacherId:'teacher-1',status:'ended',
    startedAt:'2026-09-28T09:01:00Z',endedAt:'2026-09-28T09:10:00Z',durationMinutes:9,
    roster:{expected:2,joined:2,absentFromSession:0,present:2,late:0,absent:0,excused:0},
-   attendance:[{studentId:'student-1',studentName:'سارة',status:'present',joinedAt:'2026-09-28T09:01:00Z',joinedMethod:'qr',attendanceOverriddenBy:'',attendanceOverriddenAt:null}],
+   attendance:[
+    {studentId:'student-1',studentName:'سارة',status:'present',joinedAt:'2026-09-28T09:01:00Z',joinedMethod:'qr',attendanceOverriddenBy:'',attendanceOverriddenAt:null},
+    {studentId:'student-2',studentName:'أحمد',status:'present',joinedAt:'2026-09-28T09:01:30Z',joinedMethod:'pin',attendanceOverriddenBy:'',attendanceOverriddenAt:null}
+   ],
    batches:[],
-   questions:[{ordinal:0,questionId:'question-1',questionVersion:3,answered:2,correct:1,wrong:1,unanswered:0,distribution:{'0':1,'1':1},skillIds:['skill-1']}],
-   totals:{responses:2,correct:1}
+   studentResponses:[0,1,2].flatMap(ordinal=>[
+    {studentId:'student-1',ordinal,selectedOptionIndex:0,correct:false},
+    {studentId:'student-2',ordinal,selectedOptionIndex:1,correct:true}
+   ]),
+   questions:[0,1,2].map(ordinal=>({ordinal,questionId:'question-'+(ordinal+1),questionVersion:3,publishedAt:'2026-09-28T09:02:00Z',answered:2,correct:1,wrong:1,unanswered:0,distribution:{'0':1,'1':1},skillIds:['skill-1']})),
+   totals:{responses:6,correct:3}
   },finalizedAt:'2026-09-28T09:10:00Z'});
  });
 
@@ -431,6 +444,7 @@ test('M4 teacher tools: whiteboard, live poll, roster drawer, remedial scheduler
  await page.getByRole('button',{name:/جدولة حصة دعم/}).click();
  await page.getByRole('button',{name:'اعتماد وجدولة حصة الدعم فوراً'}).click();
  await expect(page.getByText(/حصص الدعم المجدولة لهذه الجلسة/)).toBeVisible();
+ expect(schedules[0].targetStudentIds).toEqual(['student-1']);
 
  await page.getByRole('button',{name:'سجل نشاط xAPI'}).click();
  await expect(page.getByText('انضم للحصة الذكية',{exact:true})).toHaveCount(1);

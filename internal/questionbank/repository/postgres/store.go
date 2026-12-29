@@ -535,48 +535,38 @@ func validateSchoolTx(ctx context.Context, tx pgx.Tx, schoolID string) error {
 	return nil
 }
 
+// CanManageSchool authorizes school-bank administration, not personal teacher
+// authorship. A current school role and its matching delegation are required;
+// neither historical membership nor a stale delegation independently grants access.
 func (r *Repository) CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error) {
 	var ok bool
 	err := r.db.QueryRow(ctx, `
 		SELECT EXISTS(
-			SELECT 1
-			FROM schools s
-			WHERE s.id = $2::uuid
-			  AND s.status = 'active'
-			  AND (
-				EXISTS(
-					SELECT 1
-					FROM school_memberships sm
-					JOIN school_membership_permissions smp ON smp.membership_id = sm.id
-					JOIN school_contracts sc ON sc.school_id = s.id
-					JOIN school_contract_modules scm ON scm.contract_id = sc.id
-					WHERE sm.user_id = $1::uuid
-					  AND sm.school_id = s.id
-					  AND sm.role = 'school_admin'
-					  AND sm.status = 'active'
-					  AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE'
-					  AND sc.status = 'active'
-					  AND (sc.valid_from IS NULL OR sc.valid_from <= now())
-					  AND (sc.valid_until IS NULL OR sc.valid_until >= now())
-					  AND scm.module_code = 'SCHOOL_ASSESSMENTS'
-					  AND scm.enabled = true
-				)
-				OR EXISTS(
-					SELECT 1
-					FROM school_memberships sm
-					WHERE sm.user_id = $1::uuid
-					  AND sm.school_id = s.id
-					  AND sm.role = 'supervisor'
-					  AND sm.status = 'active'
-				)
-				OR EXISTS(
-					SELECT 1
-					FROM school_supervisor_scopes ss
-					WHERE ss.supervisor_user_id = $1::uuid
-					  AND ss.school_id = s.id
-					  AND ss.status = 'active'
-				)
-			  )
+			SELECT 1 FROM schools s
+			JOIN users u ON u.id=$1::uuid AND u.status='active'
+			JOIN school_memberships sm ON sm.user_id=u.id AND sm.school_id=s.id AND sm.status='active'
+			JOIN user_roles ur ON ur.user_id=u.id AND ur.role=sm.role
+			JOIN school_contracts sc ON sc.school_id=s.id AND sc.status='active'
+			WHERE s.id=$2::uuid AND s.status='active'
+			  AND (sc.valid_from IS NULL OR sc.valid_from<=now())
+			  AND (sc.valid_until IS NULL OR sc.valid_until>=now())
+			  AND EXISTS(SELECT 1 FROM school_contract_modules bcm
+			    WHERE bcm.contract_id=sc.id AND bcm.module_code='QUESTION_BANK' AND bcm.enabled)
+			  AND EXISTS(SELECT 1 FROM school_contract_modules acm
+			    WHERE acm.contract_id=sc.id AND acm.module_code='SCHOOL_ASSESSMENTS' AND acm.enabled)
+			  AND CASE sm.role
+			    WHEN 'school_admin' THEN EXISTS(
+			      SELECT 1 FROM school_membership_permissions p
+			      WHERE p.membership_id=sm.id AND p.permission='SCHOOL_ASSESSMENTS_MANAGE')
+			    WHEN 'supervisor' THEN EXISTS(
+			      SELECT 1 FROM school_supervisor_scopes ss
+			      WHERE ss.school_id=s.id AND ss.supervisor_user_id=u.id AND ss.status='active'
+			        AND (ss.scope_type='school' OR (ss.scope_type='class' AND EXISTS(
+			          SELECT 1 FROM classes c WHERE c.id=ss.class_id AND c.school_id=s.id AND c.status='active'
+			        )))
+			    )
+			    ELSE false
+			  END
 		)
 	`, userID, schoolID).Scan(&ok)
 	return ok, mapError(err)

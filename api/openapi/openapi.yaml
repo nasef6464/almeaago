@@ -180,7 +180,7 @@ paths:
         - { in: query, name: search, schema: { type: string, maxLength: 200 } }
         - { in: query, name: pathId, schema: { type: string } }
         - { in: query, name: subjectId, schema: { type: string } }
-        - { in: query, name: collectionId, schema: { type: string, format: uuid }, description: Administrator-only collection filter. }
+        - { in: query, name: collectionId, schema: { type: string, format: uuid }, description: Administrator collection filter or approved visible assessment picker bank. }
         - { in: query, name: mainSkillId, schema: { type: string } }
         - { in: query, name: skillId, schema: { type: string }, description: Repeatable skill filter; any matching skill qualifies. }
         - { in: query, name: linked, schema: { type: boolean } }
@@ -190,7 +190,9 @@ paths:
         - { in: query, name: source, schema: { type: string } }
         - { in: query, name: year, schema: { type: integer } }
         - { in: query, name: workflowStatus, schema: { type: string, enum: [draft, pending_review, approved, rejected, archived] } }
-        - { in: query, name: picker, schema: { type: boolean }, description: "Assessment picker. For a teacher, exact pathId+subjectId author scope is required, approval is forced, limit is capped at 50, schoolId switching is rejected, and results are approved platform, own, and own-school questions only; summaries carry no answer or explanation and search does not probe explanations." }
+        - { in: query, name: picker, schema: { type: boolean }, description: "Assessment picker. For a teacher, exact pathId+subjectId author scope is required, approval is forced, limit is capped at 50, schoolId selects the exact licensed school and active class/subject assignment. Authorized school supervisors/directors require both active SCHOOL_ASSESSMENTS and QUESTION_BANK modules. School results are approved platform and selected-school items, plus own teacher items for teachers; named banks honor surface visibility. Summaries carry no answer or explanation and search does not probe explanations." }
+        - { in: query, name: schoolId, schema: { type: string, format: uuid }, description: Exact school scope for staff assessment picker. }
+        - { in: query, name: surface, schema: { type: string, enum: [tests, training, mocks] }, description: Learner-visible bank surface for assessment picker; defaults to tests. }
         - { in: query, name: includeOptions, schema: { type: boolean }, description: "Opt-in staff review projection of option index, text and asset ID from current version; no answer key. Admin or exact authorized teacher subject scope only, never picker. Unauthorized reviewer rows omit options." }
         - { in: query, name: withImage, schema: { type: boolean }, description: "Filter by question image before pagination (asset or supported legacy image reference)." }
         - { in: query, name: withVideo, schema: { type: boolean } }
@@ -1061,6 +1063,8 @@ paths:
         (nullable) and targetClassNames (distinct active-assignment class names
         restricted to the owner school; empty when not targeted to a class).
       parameters:
+        - { in: query, name: schoolId, schema: { type: string, format: uuid } }
+        - { in: query, name: classId, schema: { type: string, format: uuid }, description: Exact active target class; requires schoolId. }
         - { in: query, name: pathId, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, schema: { type: string, format: uuid } }
         - { in: query, name: normalMode, schema: { type: string, enum: [practice, exam] } }
@@ -1106,6 +1110,48 @@ paths:
         "400": { description: Invalid draft or practice feedback mode }
         "403": { description: Staff scope or CSRF denied }
         "409": { description: Invalid or infeasible bank mix or other assessment conflict }
+
+  /api/v1/assessments/ata-preview:
+    post:
+      operationId: assessmentATAPreview
+      description: >
+        Platform-admin-only, CSRF-protected, read-only balanced assembly preview.
+        Uses current approved platform question pins in the exact path and subject,
+        with optional tests-visible named bank, exact count and selected skill counts.
+        Multiskill items count once toward each matching skill. Excludes canonical
+        passage questions and unscorable content. No psychometric, exposure,
+        family, scoring, timing or official-exam equivalence claim. No draft is saved.
+        A bounded incomplete pool or search can return UNKNOWN, not false infeasibility.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pathId, subjectId, count, skillQuotas]
+              properties:
+                pathId: { type: string, format: uuid }
+                subjectId: { type: string, format: uuid }
+                collectionId: { type: string, format: uuid }
+                count: { type: integer, minimum: 1, maximum: 120 }
+                skillQuotas:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [skillId, count]
+                    properties:
+                      skillId: { type: string, format: uuid }
+                      count: { type: integer, minimum: 1, maximum: 120 }
+      responses:
+        "200": { description: "Verified FEASIBLE proposal, INFEASIBLE complete eligible pool, or UNKNOWN bounded search" }
+        "400": { description: Invalid exact scope or quotas }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator or CSRF denied }
+        "409": { description: Preview source unavailable or invalid state }
 
   /api/v1/assessments/{id}:
     get:
@@ -1742,6 +1788,154 @@ paths:
         "403": { description: Student role required }
 
 
+  /api/v1/mastery/admin/item-statistics:
+    get:
+      operationId: learningAdminCTTDiagnostic
+      description: >-
+        Platform-admin only descriptive CTT shadow for an exact published direct
+        platform normal-exam form and one completed UTC calendar month.
+        No student identifiers, no grade/readiness changes, no calibration claim.
+        The server suppresses small cohorts and small outcome/option cells.
+        Revision fingerprints only the released aggregate snapshot when metrics
+        are available; it cannot fingerprint hidden evidence. No other filters.
+      parameters:
+        - { in: query, name: assessmentId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: assessmentVersion, required: true, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: month, required: true, schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' } }
+      responses:
+        "200":
+          description: Descriptive shadow diagnostic; small cells are null or omitted.
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: ["private, no-store"] }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assessmentId, assessmentVersion, pathId, subjectId, month, policyVersion, status, includedLearners, minimumCohort, minimumComplete, calibrated, items]
+                properties:
+                  assessmentId: { type: string, format: uuid }
+                  assessmentVersion: { type: integer }
+                  pathId: { type: string, format: uuid }
+                  subjectId: { type: string, format: uuid }
+                  month: { type: string }
+                  policyVersion: { type: string }
+                  dataRevision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  status: { type: string, enum: [awaiting_privacy_policy, insufficient_cohort, suppressed_items, available] }
+                  includedLearners: { type: [integer, 'null'] }
+                  minimumCohort: { type: integer }
+                  minimumComplete: { type: integer }
+                  calibrated: { type: boolean, const: false }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [questionId, questionVersion, status, administered, answered, correct, wrong, unanswered, correctPerAnswered, correctPerAdministered, optionCounts, completeCases, correctedItemRestCorrelation]
+                      properties:
+                        questionId: { type: string, format: uuid }
+                        questionVersion: { type: integer }
+                        status: { type: string, enum: [suppressed, available] }
+                        administered: { type: [integer, 'null'] }
+                        answered: { type: [integer, 'null'] }
+                        correct: { type: [integer, 'null'] }
+                        wrong: { type: [integer, 'null'] }
+                        unanswered: { type: [integer, 'null'] }
+                        correctPerAnswered: { type: [number, 'null'], minimum: 0, maximum: 1 }
+                        correctPerAdministered: { type: [number, 'null'], minimum: 0, maximum: 1 }
+                        optionCounts: { type: [object, 'null'], additionalProperties: { type: integer } }
+                        completeCases: { type: [integer, 'null'] }
+                        correctedItemRestCorrelation: { type: [number, 'null'], minimum: -1, maximum: 1 }
+        "400": { description: Invalid exact scope or month }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin required }
+        "404": { description: No eligible fixed form }
+        "409": { description: Offline cohort limit exceeded }
+
+  /api/v1/mastery/goal-policy-drafts:
+    post:
+      operationId: learningCreateGoalPolicyDraft
+      description: >-
+        Active platform admin with valid CSRF only. Creates a new UUID goal with
+        server-controlled v1 and shadow-v1 policy version, draft status, and
+        reviewed question families required before any future publication.
+        Does not publish, enable shadow computation, or modify learner data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pathId, minimumEvidence, maxEvidenceAgeDays, skills]
+              properties:
+                pathId: { type: string, format: uuid }
+                minimumEvidence: { type: integer, minimum: 1, maximum: 100 }
+                maxEvidenceAgeDays: { type: integer, minimum: 1, maximum: 365 }
+                skills:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [skillId, weight]
+                    properties:
+                      skillId: { type: string, format: uuid }
+                      weight: { type: integer, minimum: 1, maximum: 1000 }
+      responses:
+        "201": { description: "Draft created and audited transactionally, not published" }
+        "400": { description: "Invalid input, inactive or mixed-path skills, duplicate or parent-child overlap" }
+        "401": { description: Authentication required }
+        "403": { description: Active admin role or CSRF denied }
+        "503": { description: Service unavailable }
+
+  /api/v1/mastery/admin/content-priority-preview:
+    post:
+      operationId: learningAdminContentPriorityPreview
+      description: >-
+        Read-only platform-admin preview requiring CSRF. Verifies the exact
+        published goal, current active skills, subject and path; computes
+        inventory from canonical published platform question revisions and
+        approved visible platform lessons directly targeting each skill.
+        Required inventory, effort and priority points are explicit planning
+        inputs, not mastery thresholds, access entitlements or inferred gains.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [goalId, goalVersion, pathId, subjectId, budgetMinutes, tasks]
+              properties:
+                goalId: { type: string, format: uuid }
+                goalVersion: { type: string, minLength: 1, maxLength: 128 }
+                pathId: { type: string, format: uuid }
+                subjectId: { type: string, format: uuid }
+                budgetMinutes: { type: integer, minimum: 0, maximum: 4800 }
+                tasks:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [skillId, kind, required, effortMinutes, priorityPoints]
+                    properties:
+                      skillId: { type: string, format: uuid }
+                      kind: { type: string, enum: [question_bank, published_content] }
+                      required: { type: integer, minimum: 1, maximum: 10000 }
+                      effortMinutes: { type: integer, minimum: 1, maximum: 100000 }
+                      priorityPoints: { type: integer, minimum: 1, maximum: 10000 }
+      responses:
+        "200": { description: Unapplied optimal proposal for explicitly supplied points and effort; verified counts and deferred reasons }
+        "400": { description: Invalid or duplicate input }
+        "401": { description: Authentication required }
+        "403": { description: Admin role or CSRF denied }
+        "404": { description: Published goal or exact authorized active target unavailable }
+
   /api/v1/mastery/goal-coverage:
     get:
       operationId: learningGoalCoverageShadow
@@ -1948,6 +2142,23 @@ paths:
         "403": { description: Student role or CSRF required }
         "409": { description: Referenced learning state conflict }
 
+  /api/v1/study-plans/preview:
+    post:
+      operationId: learningStudyPlanPreview
+      description: >
+        CSRF-protected student-only read-only partial scheduling preview using the same
+        Study Plan configuration as create. The server selects at most 40 authorized,
+        currently published, timed normal platform assessment placements in training
+        and tests, not courses, foundation, school or mock content. This is an equal
+        priority daily schedule, not mastery-based advice or a saved plan. Deferred
+        and omitted activities are reported; legacy create remains unchanged.
+      responses:
+        "200": { description: "Assessment-only preview, scheduled and deferred arrays, omitted counts and total minutes" }
+        "400": { description: Invalid plan configuration }
+        "401": { description: Authentication required }
+        "403": { description: Student role or CSRF required }
+        "409": { description: Preview source unavailable or invalid learning state }
+
   /api/v1/study-plans/{id}:
     get:
       operationId: learningStudyPlanDetail
@@ -1987,6 +2198,80 @@ paths:
         "403": { description: Student role or CSRF required }
         "404": { description: Study Plan not found for learner }
 
+
+  /api/v1/interventions/staff/schedule-options:
+    get:
+      operationId: learningSupportScheduleOptions
+      description: >
+        Active director or delegated supervisor picker for one exact school,
+        class, licensed path, subject and active skill. Returns only active
+        assignment ID, teacher ID and teacher name (up to 50, hasMore).
+        Does not confirm availability or grant schedule write rights.
+      parameters:
+        - { in: query, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: classId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: skillId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Bounded scoped teaching assignment options and hasMore }
+        "400": { description: Invalid exact scope }
+        "401": { description: Authentication required }
+        "403": { description: Current school manager scope or license denied }
+
+  /api/v1/interventions/staff/schedule-preview:
+    post:
+      operationId: learningSupportSchedulePreview
+      description: >
+        CSRF-protected read-only provisional session proposal for an active
+        school director or delegated supervisor, one exact class/subject/skill,
+        active interventions and licensed school scope. Staff-entered windows
+        are NOT teacher-confirmed availability. Teacher assignments and active
+        student membership are server-resolved; recorded same-school remedial
+        sessions are checked for conflicts, not a complete school timetable.
+        Up to 50 interventions and 50 provisional slots, future 30-day horizon,
+        15-180-minute windows with capacity 1-50. Nothing is booked or saved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [schoolId, classId, pathId, subjectId, skillId, windowStart, windowEnd, interventionIds, slots]
+              properties:
+                schoolId: { type: string, format: uuid }
+                classId: { type: string, format: uuid }
+                pathId: { type: string, format: uuid }
+                subjectId: { type: string, format: uuid }
+                skillId: { type: string, format: uuid }
+                windowStart: { type: string, format: date-time }
+                windowEnd: { type: string, format: date-time }
+                interventionIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+                slots:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [slotId, assignmentId, start, end, capacity]
+                    properties:
+                      slotId: { type: string, minLength: 1, maxLength: 80 }
+                      assignmentId: { type: string, format: uuid }
+                      start: { type: string, format: date-time }
+                      end: { type: string, format: date-time }
+                      capacity: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        "200": { description: Provisional sessions and deferred interventions }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: "Current school scope, assignment, license, or CSRF denied" }
+        "409": { description: Preview sources unavailable or conflict set exceeds bounds }
 
   /api/v1/interventions/staff:
     get:
@@ -2870,6 +3155,163 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Role/school/class/assignment/report permission denied }
 
+  /api/v1/reports/intelligence/overview:
+    get:
+      operationId: reportingIntelligenceOverview
+      description: >
+        Platform admin only, observed independent exam evidence within an exact active path/subject.
+        Direct platform exams and school-assigned exams are distinct sources, not additive business cohorts.
+        Earliest answered evidence per student/question within each source; first submitted attempt only.
+        Numeric fields are null for samples under the minimum cohort. No identifiable data or target
+        population denominator is returned. Raw accuracy is not a readiness or calibrated score.
+        Learner aggregates are withheld pending an approved release policy; releaseStatus is awaiting_privacy_policy outside disposable local fixtures.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: days, schema: { type: integer, enum: [30, 60, 90], default: 30 } }
+      responses:
+        "200":
+          description: Source-separated observed exam aggregates with privacy suppression
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [releaseStatus, pathId, subjectId, fromAt, asOf, minimumCohort, targetPopulationKnown, sources]
+                properties:
+                  releaseStatus: { type: string, enum: [awaiting_privacy_policy, synthetic_preview] }
+                  pathId: { type: string, format: uuid }
+                  subjectId: { type: string, format: uuid }
+                  fromAt: { type: string, format: date-time }
+                  asOf: { type: string, format: date-time }
+                  minimumCohort: { type: integer, minimum: 1 }
+                  targetPopulationKnown: { type: boolean }
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [source, suppressed, measuredStudents, distinctResponses, correctResponses, rawAccuracy]
+                      properties:
+                        source: { type: string, enum: [platform_direct_exam, school_assigned_exam] }
+                        suppressed: { type: boolean }
+                        measuredStudents: { type: [integer, 'null'], minimum: 0 }
+                        distinctResponses: { type: [integer, 'null'], minimum: 0 }
+                        correctResponses: { type: [integer, 'null'], minimum: 0 }
+                        rawAccuracy: { type: [number, 'null'], minimum: 0, maximum: 100 }
+        "400": { description: Invalid scope identifier or unsupported window }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "404": { description: Active subject does not belong to the selected active path }
+
+  /api/v1/reports/intelligence/skills:
+    get:
+      operationId: reportingIntelligenceSkills
+      description: >
+        Platform admin only; source-separated qualified skill sample. Distinct observed item evidence
+        must identify one skill, optionally its parent; ambiguous attribution is omitted. Per-student
+        accuracy is equally weighted across students meeting the existing evidence minimum. Numeric
+        fields and ranking are suppressed for smaller samples. No goal readiness or target denominator.
+        Learner aggregates are withheld pending an approved release policy; releaseStatus is awaiting_privacy_policy outside disposable local fixtures.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: source, required: true, schema: { type: string, enum: [platform_direct_exam, school_assigned_exam] } }
+        - { in: query, name: days, schema: { type: integer, enum: [30, 60, 90], default: 30 } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 50 } }
+      responses:
+        "200": { description: Bounded source-separated skill rows with nullable suppressed metrics and explicit minimum cohort/evidence counts }
+        "400": { description: Invalid query }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "404": { description: Active subject does not belong to active path }
+
+  /api/v1/reports/content-quality:
+    get:
+      operationId: reportingContentQuality
+      description: >
+        Platform administrator only. Bounded published platform bank inventory for an exact active
+        path and subject, including active skills without a directly linked published question.
+        Counts older published revisions while edits await review; excludes school/teacher banks.
+        This measures content inventory, not student mastery, readiness or calibrated item quality.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200":
+          description: Published bank totals and paginated active skill rows (including zero counts)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pathId, subjectId, publishedQuestions, questionsWithoutDirectSkill, activeSkills, skillsWithoutQuestions, page, limit, hasMore, items]
+                properties:
+                  pathId: { type: string, format: uuid }
+                  subjectId: { type: string, format: uuid }
+                  publishedQuestions: { type: integer, minimum: 0 }
+                  questionsWithoutDirectSkill: { type: integer, minimum: 0 }
+                  activeSkills: { type: integer, minimum: 0 }
+                  skillsWithoutQuestions: { type: integer, minimum: 0 }
+                  page: { type: integer, minimum: 1 }
+                  limit: { type: integer, minimum: 1, maximum: 100 }
+                  hasMore: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [skillId, name, kind, hasActiveChildren, publishedQuestionCount]
+                      properties:
+                        skillId: { type: string, format: uuid }
+                        name: { type: string }
+                        kind: { type: string, enum: [main, sub] }
+                        hasActiveChildren: { type: boolean }
+                        publishedQuestionCount: { type: integer, minimum: 0 }
+        "400": { description: Invalid scope identifier or page limit }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "404": { description: Active subject does not belong to the selected active path }
+
+  /api/v1/reports/intelligence/goals:
+    get:
+      operationId: reportingIntelligenceGoals
+      description: >
+        Platform-admin-only paginated actual draft/published goal policy versions and subject target counts.
+        Global shadow feature flag read-only; publication is not activation. Active plan activity totals
+        suppressed for small cohorts; upcoming minutes are scheduled rather than completed.
+        Learner aggregates are withheld pending an approved release policy; releaseStatus is awaiting_privacy_policy outside disposable local fixtures.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200": { description: Read-only goal versions and suppressed plan activity inventory }
+        "400": { description: Invalid query }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "404": { description: Active subject does not belong to active path }
+
+  /api/v1/reports/intelligence/schools:
+    get:
+      operationId: reportingIntelligenceSchools
+      description: >
+        Platform-admin-only paginated active school intervention inventory within exact scope and window.
+        Small cohorts and complementary outcome groups suppressed; no student identities, causal impact claims or ranking.
+        Learner aggregates are withheld pending an approved release policy; releaseStatus is awaiting_privacy_policy outside disposable local fixtures.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: days, schema: { type: integer, enum: [30, 60, 90], default: 30 } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200": { description: Bounded school rows; nullable suppressed counts }
+        "400": { description: Invalid query }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "404": { description: Active subject does not belong to active path }
+
   /api/v1/reports/trainer-overview:
     get:
       operationId: reportingTrainerOverview
@@ -2894,6 +3336,10 @@ paths:
         - { in: query, name: classId, schema: { type: string, format: uuid } }
         - { in: query, name: pathId, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, schema: { type: string, format: uuid } }
+        - { in: query, name: assessmentId, schema: { type: string, format: uuid } }
+        - { in: query, name: studentId, schema: { type: string, format: uuid } }
+        - { in: query, name: dateFrom, schema: { type: string, format: date } }
+        - { in: query, name: dateTo, schema: { type: string, format: date } }
         - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
@@ -2915,6 +3361,8 @@ paths:
         - { in: query, name: classId, schema: { type: string, format: uuid } }
         - { in: query, name: pathId, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, schema: { type: string, format: uuid } }
+        - { in: query, name: assessmentId, schema: { type: string, format: uuid } }
+        - { in: query, name: studentId, schema: { type: string, format: uuid } }
         - { in: query, name: dateFrom, schema: { type: string, format: date } }
         - { in: query, name: dateTo, schema: { type: string, format: date } }
       responses:
@@ -3500,6 +3948,34 @@ paths:
         "400": { description: Invalid scope/questions/mode }
         "403": { description: Teaching assignment or active SMART_CLASSROOM contract denied }
 
+  /api/v1/classroom/student/live-sessions:
+    get:
+      operationId: classroomStudentLiveSessions
+      description: Authenticated student-only discovery of up to ten currently live sessions in their active classes with active SMART_CLASSROOM contracts. No PIN or question content; entering a session revalidates membership.
+      responses:
+        "200":
+          description: Current live session invitations (empty if none)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions]
+                properties:
+                  sessions:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: object
+                      required: [id, schoolName, className, subjectName, teacherName, startedAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        schoolName: { type: string }
+                        className: { type: string }
+                        subjectName: { type: string }
+                        teacherName: { type: string }
+                        startedAt: { type: string, format: date-time }
+        "403": { description: Student role required }
+
   /api/v1/classroom/join-by-pin:
     post:
       operationId: classroomJoinByPin
@@ -3557,8 +4033,9 @@ paths:
         includes serverNow and a challengeEndsAt deadline on each timed question.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: stateToken, schema: { type: string }, description: "Prior opaque actor/session token. After fresh authorization an unchanged version returns only unchanged, stateToken and serverNow." }
       responses:
-        "200": { description: Student-safe classroom snapshot }
+        "200": { description: Student-safe classroom snapshot or compact unchanged reply }
         "403": { description: Participant or active module denied }
 
   /api/v1/classroom/sessions/{sessionId}/answers/{ordinal}:
@@ -3582,12 +4059,16 @@ paths:
     get:
       operationId: classroomPresentation
       description: >
-        Authorized teacher/supervisor/projector projection with small live aggregates. Correct
-        option and explanation are included only for revealed questions.
+        Authorized teacher/supervisor presentation with live aggregates. Correct
+        option and explanation are included only for revealed questions. With view=projector
+        returns only joined student names and completion counts for the active question or batch,
+        not selections, correctness, marks or ranking. Explicit view=student is private staff detail for one joined participant with individual report authority.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: view, required: false, schema: { type: string, enum: [projector, student] } }
+        - { in: query, name: studentId, schema: { type: string, format: uuid }, description: Required for a private student response detail view }
       responses:
-        "200": { description: Projector-safe live state }
+        "200": { description: Staff presentation or completion-only projector state containing progress rows and session status (terminal status has empty progress) }
         "403": { description: Staff scope or module denied }
 
   /api/v1/classroom/sessions/{sessionId}/end:
@@ -3595,7 +4076,7 @@ paths:
       operationId: classroomEnd
       description: >
         CSRF-protected teacher finalization using the canonical Organizations class roster. Writes
-        one immutable PostgreSQL report snapshot with attendance and response aggregates.
+        one immutable PostgreSQL report snapshot with attendance, published questions, sparse individual responses and aggregates.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -3617,9 +4098,16 @@ paths:
   /api/v1/classroom/teacher/sessions:
     get:
       operationId: classroomTeacherSessionsAlias
-      description: Up to 50 recent classroom sessions visible to the authenticated staff account within its role and school scope.
+      description: Up to 50 recent classroom sessions, paginated historical ended sessions, or paginated 30/60-day individual evidence aggregates within current staff scope.
       parameters:
         - { in: query, name: schoolId, schema: { type: string, format: uuid }, description: Scope the list to the selected school }
+        - { in: query, name: history, schema: { type: boolean }, description: When true lists ended or archived sessions ordered by end time; 25 per page. }
+        - { in: query, name: historyDays, schema: { type: integer, enum: [1, 7, 30, 60] }, description: Optional calendar-day range in Riyadh; omit for all history. }
+        - { in: query, name: reportDays, schema: { type: integer, enum: [30, 60] }, description: Request individual period summary; schoolId required }
+        - { in: query, name: studentId, schema: { type: string, format: uuid }, description: Optional student filter for reportDays; never widens staff scope }
+        - { in: query, name: classId, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000 } }
       responses:
         "200": { description: Recent classroom sessions }
         "400": { description: Invalid school identifier }
@@ -3702,8 +4190,9 @@ paths:
       description: Alias for student-safe classroom resume snapshot.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: stateToken, schema: { type: string }, description: "Prior opaque actor/session token. After fresh authorization an unchanged version returns only unchanged, stateToken and serverNow." }
       responses:
-        "200": { description: Student-safe classroom snapshot }
+        "200": { description: Student-safe classroom snapshot or compact unchanged reply }
 
   /api/v1/classroom/sessions/{sessionId}/aggregate:
     get:
@@ -4237,6 +4726,21 @@ paths:
         "403": { description: School/role/class scope denied }
 
   /api/v1/schools/{schoolId}/students:
+    get:
+      operationId: organizationsAdminSchoolStudents
+      description: Platform-admin-only paginated active and suspended school student records.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: search, schema: { type: string, maxLength: 120 } }
+        - { in: query, name: classId, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 500 } }
+      responses:
+        "200": { description: "School-scoped students with contact, class and account state; page, limit and total" }
+        "400": { description: Invalid filter or school ID }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin required or school inactive }
+        "404": { description: School not found }
     post:
       operationId: organizationsAddSchoolStudent
       description: >
@@ -4265,6 +4769,161 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Class-management scope or CSRF denied }
         "409": { description: Student email belongs to non-student or active in another school }
+
+  /api/v1/schools/{schoolId}/students/{studentId}/class:
+    put:
+      operationId: organizationsAdminMoveSchoolStudent
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [classId]
+              properties:
+                classId: { type: string, format: uuid }
+      responses:
+        "200": { description: Student class changed; includes idempotent flag }
+        "403": { description: Platform admin required or CSRF denied }
+        "404": { description: Student or class outside school }
+        "409": { description: Student is currently enrolled in another school }
+
+  /api/v1/schools/{schoolId}/students/{studentId}:
+    patch:
+      operationId: organizationsAdminUpdateSchoolStudent
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                phone: { type: string, maxLength: 40 }
+      responses:
+        "200": { description: Basic name and contact fields updated }
+        "403": { description: Platform admin required or CSRF denied }
+        "404": { description: Student outside school }
+        "409": { description: Identity value conflict or current enrollment in another school }
+
+  /api/v1/schools/{schoolId}/students/{studentId}/active:
+    patch:
+      operationId: organizationsAdminSetSchoolStudentActive
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isActive]
+              properties:
+                isActive: { type: boolean }
+      responses:
+        "200": { description: Account and membership state changed atomically }
+        "403": { description: Platform admin required or CSRF denied }
+        "404": { description: Student outside school }
+        "409": { description: Student is currently enrolled in another school }
+
+  /api/v1/schools/{schoolId}/supervisors:
+    get:
+      operationId: organizationsAdminListSupervisorPlacements
+      description: Platform-admin-only current supervisor links and their explicit school/class grants.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { description: Paginated supervisor identities and effective scope }
+        "403": { description: Platform admin required or school inactive }
+        "404": { description: School missing }
+
+  /api/v1/schools/{schoolId}/supervisors/{userId}:
+    put:
+      operationId: organizationsAdminSetSupervisorPlacement
+      description: Replaces only this supervisor's delegation for this school; other school membership and scopes remain untouched. An empty class list never implies school-wide access.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: userId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope, classIds]
+              properties:
+                scope: { type: string, enum: [school, classes, none] }
+                classIds: { type: array, maxItems: 200, uniqueItems: true, items: { type: string, format: uuid } }
+                enrollmentLimit: { type: integer, minimum: 0, maximum: 100000, description: Optional cumulative unique student enrollment grant; zero disables; omitted preserves active grant. Revocation clears it. }
+      responses:
+        "200": { description: School-specific delegation committed atomically }
+        "400": { description: Invalid scope or class selection }
+        "403": { description: Platform admin required or CSRF denied }
+        "404": { description: "Unknown school, user or class outside school" }
+        "409": { description: Supervisor account inactive or wrong role; quota below prior usage }
+
+  /api/v1/schools/{schoolId}/supervisor/enrollment-quota:
+    get:
+      operationId: organizationsSupervisorEnrollmentQuota
+      description: Current supervisor's cumulative unique student enrollment delegation for the selected school. An exhausted grant remains enabled for safe retries.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Current scoped quota
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowed, limit, used, remaining]
+                properties:
+                  allowed: { type: boolean }
+                  limit: { type: integer, minimum: 0 }
+                  used: { type: integer, minimum: 0 }
+                  remaining: { type: integer, minimum: 0 }
+        "403": { description: Active supervisor membership required }
+
+  /api/v1/schools/{schoolId}/supervisor/students:
+    post:
+      operationId: organizationsSupervisorAddStudent
+      description: >
+        Add a student to an active delegated class under an active SCHOOL_CORE contract and explicit cumulative quota.
+        An existing active student in the same class does not consume quota twice; transfers and reactivation require their separate capabilities.
+        Account creation, membership, class assignment, overall school capacity, quota ledger and audit commit atomically.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, classId]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+                classId: { type: string, format: uuid }
+      responses:
+        "200": { description: Existing student linked or safe retry }
+        "201": { description: New student account and enrollment created }
+        "400": { description: Invalid request }
+        "403": { description: "Delegation, active contract, class scope or CSRF denied" }
+        "409": { description: Enrollment quota or school capacity exhausted; conflicting membership }
 
   /api/v1/schools/{schoolId}/supervisor/students/{studentId}/class:
     put:
@@ -6065,6 +6724,88 @@ paths:
         "409": { description: A featured entity reference is missing or invalid; entire write rolled back }
         "413": { description: JSON payload exceeds source 5MiB transport limit }
         "500": { description: Storage or audit failure; entire write rolled back }
+  /api/v1/rewards/appeals:
+    get: {
+      "operationId": "rewardsMyAppeals",
+      "summary": "Student appeal history for the current account",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "parameters": [{"name": "before", "in": "query", "schema": {"type": "string", "format": "uuid"}, "description": "Exclusive last appeal ID from the previous page"}],
+      "responses": {
+        "200": {
+          "description": "Newest IDs first, private, no-store",
+          "content": {
+            "application/json": {"schema": {"type": "object", "required": ["appeals"], "properties": {"appeals": {"type": "array", "maxItems": 30, "items": {"$ref": "#/components/schemas/RewardAppeal"}}}}}
+          }
+        },
+        "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "403": {"description": "Wrong role or invalid CSRF", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "500": {"description": "Unexpected error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}
+      }
+    }
+  /api/v1/rewards/appeals/{entryId}:
+    post: {
+      "operationId": "rewardsSubmitAppeal",
+      "summary": "Student submits one appeal for an owned ledger entry",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "parameters": [{"name": "entryId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 500}}}}
+        }
+      },
+      "responses": {
+        "204": {"description": "Recorded and audited"},
+        "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "403": {"description": "Wrong role or invalid CSRF", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "404": {"description": "Entry not owned or appeal unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "409": {"description": "Duplicate appeal", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "500": {"description": "Unexpected error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}
+      }
+    }
+  /api/v1/rewards/admin/appeals:
+    get: {
+      "operationId": "rewardsPendingAppeals",
+      "summary": "Platform administrator pending appeal queue",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "parameters": [{"name": "before", "in": "query", "schema": {"type": "string", "format": "uuid"}, "description": "Exclusive last appeal ID from the previous page"}],
+      "responses": {
+        "200": {
+          "description": "Newest IDs first, private, no-store",
+          "content": {
+            "application/json": {"schema": {"type": "object", "required": ["appeals"], "properties": {"appeals": {"type": "array", "maxItems": 30, "items": {"$ref": "#/components/schemas/RewardAppeal"}}}}}
+          }
+        },
+        "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "403": {"description": "Wrong role or invalid CSRF", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "500": {"description": "Unexpected error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}
+      }
+    }
+  /api/v1/rewards/admin/appeals/{appealId}/reply:
+    post: {
+      "operationId": "rewardsReplyAppeal",
+      "summary": "Platform administrator replies once without changing points",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "parameters": [{"name": "appealId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 500}}}}
+        }
+      },
+      "responses": {
+        "204": {"description": "Recorded and audited"},
+        "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "403": {"description": "Wrong role or invalid CSRF", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "404": {"description": "Entry not owned or appeal unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "409": {"description": "Duplicate appeal", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "500": {"description": "Unexpected error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}
+      }
+    }
   /api/v1/rewards/me:
     get: {
       "operationId": "rewardsMySummary",
@@ -6109,6 +6850,7 @@ paths:
                   "entries"
                 ],
                 "properties": {
+                  "canReviewBudgets": {"type": "boolean", "description": "Display hint only. Each request checks the assignment again."},
                   "account": {
                     "$ref": "#/components/schemas/RewardAccount"
                   },
@@ -6300,6 +7042,9 @@ paths:
     get: {
       "operationId": "rewardsAdminCampaigns",
       "summary": "List campaigns",
+      "parameters": [
+        {"in": "query", "name": "activity", "schema": {"type": "string", "enum": ["recent"]}, "description": "Include rule versions, budgets and up to 30 latest ledger entries without event metadata."}
+      ],
       "description": "Platform administrator only.  Response is private, no-store.",
       "security": [
         {
@@ -6328,6 +7073,29 @@ paths:
                   "campaigns"
                 ],
                 "properties": {
+                  "activity": {
+                    "type": "object",
+                    "required": ["budgets", "entries", "rules"],
+                    "properties": {
+                      "rules": {"type": "array", "items": {"$ref": "#/components/schemas/RewardRule"}},
+                      "budgets": {"type": "array", "items": {"$ref": "#/components/schemas/RewardBudget"}},
+                      "entries": {
+                        "type": "array", "maxItems": 30,
+                        "items": {
+                          "type": "object",
+                          "required": ["id", "accountId", "currency", "entryType", "signedDelta", "createdAt"],
+                          "properties": {
+                            "id": {"type": "string"},
+                            "accountId": {"type": "string"},
+                            "currency": {"type": "string", "enum": ["xp", "ap"]},
+                            "entryType": {"type": "string"},
+                            "signedDelta": {"type": "integer", "format": "int64"},
+                            "createdAt": {"type": "string", "format": "date-time"}
+                          }
+                        }
+                      }
+                    }
+                  },
                   "campaigns": {
                     "type": [
                       "array",
@@ -7105,6 +7873,66 @@ paths:
         }
       }
     }
+  /api/v1/rewards/finance/budgets:
+    get: {
+      "operationId": "rewardsPendingPlatformBudgets",
+      "summary": "List unapproved, unused platform draft budgets for an explicitly assigned rewards reviewer",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "responses": {
+        "200": {
+          "description": "Excludes drafts created by the reviewer. Private, no-store.",
+          "content": {"application/json": {"schema": {
+            "type": "object", "required": ["budgets"],
+            "properties": {"budgets": {"type": "array", "items": {"$ref": "#/components/schemas/RewardReviewBudget"}}}
+          }}}
+        },
+        "401": {"description": "Authentication required"},
+        "403": {"description": "Explicit active reviewer assignment required"},
+        "500": {"description": "Review unavailable"}
+      }
+    }
+  /api/v1/rewards/finance/budgets/{budgetId}/approve:
+    post: {
+      "operationId": "rewardsApprovePlatformBudget",
+      "summary": "Record one audited approval per draft budget revision without activating grants",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "parameters": [
+        {"name": "budgetId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+        {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+      ],
+      "requestBody": {"required": true, "content": {"application/json": {"schema": {
+        "type": "object", "additionalProperties": false, "required": ["revision", "apCap"],
+        "properties": {"revision": {"type": "integer", "minimum": 1}, "apCap": {"type": "integer", "format": "int64", "minimum": 0}}
+      }}}},
+      "responses": {
+        "204": {"description": "Approval recorded, private, no-store"},
+        "400": {"description": "Invalid input"},
+        "401": {"description": "Authentication required"},
+        "403": {"description": "Missing reviewer assignment, self-approval or invalid CSRF"},
+        "409": {"description": "Unavailable draft, stale amount or revision, or already approved"},
+        "500": {"description": "Approval unavailable"}
+      }
+    }
+  /api/v1/rewards/admin/reconcile-budgets:
+    get: {
+      "operationId": "rewardsAdminReconcileBudgets",
+      "summary": "Compare every campaign budget to gross AP grants in one read-only snapshot",
+      "description": "Platform administrator only. This does not approve budgets or change points.",
+      "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
+      "responses": {
+        "200": {
+          "description": "Budget reconciliation reports",
+          "headers": {"Cache-Control": {"schema": {"type": "string", "const": "private, no-store"}}},
+          "content": {"application/json": {"schema": {
+            "type": "object", "required": ["budgets"],
+            "properties": {"budgets": {"type": "array", "items": {"$ref": "#/components/schemas/RewardBudgetReconciliationReport"}}}
+          }}}
+        },
+        "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "403": {"description": "Administrator required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}},
+        "500": {"description": "Review unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}
+      }
+    }
   /api/v1/rewards/admin/reconcile-budget/{budgetId}:
     get: {
       "operationId": "rewardsAdminReconcileBudget",
@@ -7761,6 +8589,74 @@ paths:
         "401": { description: "Authentication required or credentials rejected" }
         "403": { description: "Insufficient scope or invalid CSRF token" }
         "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/notifications/me/learning-reminder-policy:
+    get:
+      operationId: myLearningReminderPolicy
+      summary: "Read own student learning reminder preference (delivery disabled)"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      responses:
+        "200":
+          description: "Student preference and inactive delivery state"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningReminderPolicyResponse' }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Student scope required" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+    put:
+      operationId: saveMyLearningReminderPolicy
+      summary: "Save own explicit student preference without sending or scheduling notifications"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LearningReminderPolicyWrite' }
+      responses:
+        "200":
+          description: "Saved preference, including new revision; delivery remains disabled"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningReminderPolicyResponse' }
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Student scope or CSRF invalid" }
+        "409": { description: "Preference revision conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+  /api/v1/notifications/me/learning-reminder-policy/preview:
+    post:
+      operationId: previewMyLearningReminderPolicy
+      summary: "Compute hypothetical upcoming local wall-clock slots without persisting or delivering"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LearningReminderPolicyPreviewWrite' }
+      responses:
+        "200":
+          description: "Unique future UTC occurrences in seven local calendar dates; no scheduled or sent messages"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [occurrences, deliveryEnabled]
+                properties:
+                  occurrences: {type: array, maxItems: 3, uniqueItems: true, items: {type: string, format: date-time}}
+                  deliveryEnabled: {type: boolean, const: false}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Student scope or CSRF invalid" }
         "500": { description: "Internal server error" }
         "503": { description: "Service unavailable" }
 
@@ -9045,6 +9941,8 @@ paths:
                 questionIds: { type: array, maxItems: 500, items: { type: string, format: uuid } }
                 settings: { $ref: '#/components/schemas/SchoolDirectorAssessmentSettings' }
                 assessmentKind: { type: string, enum: [normal, mock], default: normal }
+                normalMode: { type: string, enum: [exam, practice], default: exam, description: Normal assessments only. }
+                practiceFeedbackMode: { type: string, enum: [after_submission, after_answer], default: after_submission, description: Normal assessments only; after_answer requires practice. }
                 mockCategory: { type: string, enum: [qudrat, tahsili, specialized] }
                 mockTargetScore: { type: number, minimum: 0, maximum: 100, description: Defaults to 80 for mock only. }
                 mockStrictSectionLock: { type: boolean, description: Defaults to true for mock only. }
@@ -9083,6 +9981,8 @@ paths:
                       studentIds: { type: array, items: { type: string, format: uuid } }
                       targetScope: { type: string, enum: [school, class, classes, selected] }
                       assessmentKind: { type: string, enum: [normal, mock] }
+                      normalMode: { type: string, enum: [exam, practice] }
+                      practiceFeedbackMode: { type: string, enum: [after_submission, after_answer] }
         "400": { description: Invalid creation payload or missing request key }
         "401": { description: Authentication required }
         "403": { description: CSRF or school scope permission denied }
@@ -9127,6 +10027,8 @@ paths:
                   questionVersions: { type: array, items: { type: integer, minimum: 1 } }
                   settings: { $ref: '#/components/schemas/SchoolDirectorAssessmentSettings' }
                   assessmentKind: { type: string, enum: [normal, mock] }
+                  normalMode: { type: string, enum: [exam, practice] }
+                  practiceFeedbackMode: { type: string, enum: [after_submission, after_answer] }
                   mockCategory: { type: string }
                   mockTargetScore: { type: number }
                   mockStrictSectionLock: { type: boolean }
@@ -10210,6 +11112,52 @@ components:
     RewardsSessionCookie: { type: apiKey, in: cookie, name: almeaa_access_token }
     RewardsBearer: { type: http, scheme: bearer }
   schemas:
+    LearningReminderPolicy:
+      type: object
+      additionalProperties: false
+      required: [enabled, timezone, days, minuteOfDay, quietStartMinute, quietEndMinute, maxPerWeek, revision]
+      properties:
+        enabled: {type: boolean}
+        timezone: {type: string, minLength: 1, maxLength: 64, description: "Valid IANA time zone"}
+        days: {type: array, minItems: 1, maxItems: 3, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 7}, description: "ISO weekday Monday 1 through Sunday 7; count must not exceed maxPerWeek"}
+        minuteOfDay: {type: integer, minimum: 0, maximum: 1439}
+        quietStartMinute: {type: integer, minimum: 0, maximum: 1439}
+        quietEndMinute: {type: integer, minimum: 0, maximum: 1439}
+        maxPerWeek: {type: integer, minimum: 1, maximum: 3}
+        revision: {type: integer, minimum: 0}
+    LearningReminderPolicyWrite:
+      type: object
+      additionalProperties: false
+      required: [enabled, timezone, days, minuteOfDay, quietStartMinute, quietEndMinute, maxPerWeek, expectedRevision]
+      properties:
+        enabled: {type: boolean}
+        timezone: {type: string, minLength: 1, maxLength: 64, description: "Valid IANA time zone"}
+        days: {type: array, minItems: 1, maxItems: 3, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 7}, description: "ISO weekday Monday 1 through Sunday 7; count must not exceed maxPerWeek"}
+        minuteOfDay: {type: integer, minimum: 0, maximum: 1439}
+        quietStartMinute: {type: integer, minimum: 0, maximum: 1439}
+        quietEndMinute: {type: integer, minimum: 0, maximum: 1439}
+        maxPerWeek: {type: integer, minimum: 1, maximum: 3}
+        expectedRevision: {type: integer, minimum: 0}
+    LearningReminderPolicyPreviewWrite:
+      type: object
+      additionalProperties: false
+      required: [enabled, timezone, days, minuteOfDay, quietStartMinute, quietEndMinute, maxPerWeek]
+      properties:
+        enabled: {type: boolean}
+        timezone: {type: string, minLength: 1, maxLength: 64, description: "Valid IANA time zone"}
+        days: {type: array, minItems: 1, maxItems: 3, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 7}, description: "ISO weekday Monday 1 through Sunday 7; count must not exceed maxPerWeek"}
+        minuteOfDay: {type: integer, minimum: 0, maximum: 1439}
+        quietStartMinute: {type: integer, minimum: 0, maximum: 1439}
+        quietEndMinute: {type: integer, minimum: 0, maximum: 1439}
+        maxPerWeek: {type: integer, minimum: 1, maximum: 3}
+        expectedRevision: {type: integer, minimum: 0}
+    LearningReminderPolicyResponse:
+      type: object
+      additionalProperties: false
+      required: [policy, deliveryEnabled]
+      properties:
+        policy: { $ref: '#/components/schemas/LearningReminderPolicy' }
+        deliveryEnabled: {type: boolean, const: false}
     PracticeFeedbackMode:
       type: string
       enum: [after_submission, after_answer]
@@ -10636,6 +11584,13 @@ components:
         }
       }
     }
+    RewardReviewBudget: {
+      "type": "object", "required": ["budgetId", "code", "title", "revision", "apCap"],
+      "properties": {
+        "budgetId": {"type": "string", "format": "uuid"}, "code": {"type": "string"}, "title": {"type": "string"},
+        "revision": {"type": "integer", "minimum": 1}, "apCap": {"type": "integer", "format": "int64", "minimum": 0}
+      }
+    }
     RewardBudget: {
       "type": "object",
       "required": [
@@ -10650,6 +11605,7 @@ components:
         "updatedAt"
       ],
       "properties": {
+        "approvedAt": {"type": "string", "format": "date-time"},
         "id": {
           "type": "string"
         },
@@ -10691,6 +11647,22 @@ components:
           "type": "string",
           "format": "date-time"
         }
+      }
+    }
+    RewardAppeal: {
+      "type": "object",
+      "required": ["id", "entryId", "currency", "signedDelta", "entryType", "entryAt", "createdAt", "reason"],
+      "properties": {
+        "id": {"type": "string", "format": "uuid"},
+        "entryId": {"type": "string", "format": "uuid"},
+        "currency": {"type": "string", "enum": ["xp", "ap"]},
+        "signedDelta": {"type": "integer", "format": "int64"},
+        "entryType": {"type": "string"},
+        "entryAt": {"type": "string", "format": "date-time"},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 500},
+        "reply": {"type": "string", "minLength": 1, "maxLength": 500},
+        "reviewedAt": {"type": "string", "format": "date-time"}
       }
     }
     RewardRule: {
@@ -10919,6 +11891,7 @@ components:
       "required": [
         "budgetId",
         "budgetApCap",
+        "budgetApReserved",
         "budgetApSpent",
         "ledgerGrantedAp",
         "withinCap",
@@ -10932,6 +11905,7 @@ components:
           "type": "integer",
           "format": "int64"
         },
+        "budgetApReserved": {"type": "integer", "format": "int64"},
         "budgetApSpent": {
           "type": "integer",
           "format": "int64"

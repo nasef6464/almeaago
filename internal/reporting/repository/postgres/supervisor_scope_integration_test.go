@@ -257,6 +257,16 @@ func TestSupervisorClassScopeReportingPostgres(t *testing.T) {
 		t.Fatalf("unexpected classA2 results: %+v", classTwoResults)
 	}
 
+	// A requested exam ID must never export or display other school results.
+	filtered, err := svc.Results(ctx, supClassActor, reporting.Query{SchoolID: schoolA, AssessmentID: assessmentID}, 1, 20)
+	if err != nil || filtered.Total != unionResults.Total {
+		t.Fatalf("exact assessment report lost intended rows: %+v %v", filtered, err)
+	}
+	none, err := svc.Results(ctx, supClassActor, reporting.Query{SchoolID: schoolA, AssessmentID: "61000000-0000-4000-8000-000000099999"}, 1, 20)
+	if err != nil || none.Total != 0 {
+		t.Fatalf("unknown assessment returned other results: %+v %v", none, err)
+	}
+
 	// 3. Negative security: unauthorized/revoked/archived/cross-school classes or schools must fail with ErrForbidden (403).
 	forbiddenQueries := []struct {
 		name  string
@@ -297,6 +307,14 @@ func TestSupervisorClassScopeReportingPostgres(t *testing.T) {
 		if _, err := svc.Overview(ctx, supSchoolActor, reporting.Query{SchoolID: schoolA, ClassID: badClass}); !errors.Is(err, reporting.ErrForbidden) {
 			t.Fatalf("school-wide supervisor with invalid/foreign class %s must return ErrForbidden, got %v", badClass, err)
 		}
+	}
+
+	// An orphaned scope must not become a reporting permission on its own.
+	if _, err := tx.Exec(ctx, `DELETE FROM school_memberships WHERE school_id=$1::uuid AND user_id=$2::uuid AND role='supervisor'`, schoolA, supSchoolWideID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Overview(ctx, supSchoolActor, reporting.Query{SchoolID: schoolA}); !errors.Is(err, reporting.ErrForbidden) {
+		t.Fatalf("orphaned scope must fail closed: %v", err)
 	}
 
 	// 5. Archived-only class scope and revoked membership supervisor must fail closed.

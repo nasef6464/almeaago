@@ -69,7 +69,7 @@ func TestListSchoolsCapsPageSizeAndRejectsLongSearch(t *testing.T) {
 	}
 }
 
-func TestSupervisorNeedsSchoolWideScopeForSchoolMutation(t *testing.T) {
+func TestSchoolScopeDoesNotGrantPlatformSchoolMutation(t *testing.T) {
 	repo := &repositoryMock{manageAllowed: false}
 	service := NewService(repo)
 	name := "Updated"
@@ -85,11 +85,12 @@ func TestSupervisorNeedsSchoolWideScopeForSchoolMutation(t *testing.T) {
 
 	repo.manageAllowed = true
 	if _, err := service.UpdateSchool(
-		context.Background(),
-		actor("supervisor-1", identity.RoleSupervisor),
-		"school-1",
-		UpdateSchoolInput{Name: &name},
-	); err != nil {
+		context.Background(), actor("supervisor-1", identity.RoleSupervisor),
+		"school-1", UpdateSchoolInput{Name: &name},
+	); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("school scope must not grant mutation privileges: %v", err)
+	}
+	if _, err := service.UpdateSchool(context.Background(), actor("admin-1", identity.RoleAdmin), "school-1", UpdateSchoolInput{Name: &name}); err != nil {
 		t.Fatal(err)
 	}
 }

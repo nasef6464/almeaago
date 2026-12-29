@@ -18,6 +18,7 @@ type teacherWorkspaceSchoolResponse struct {
 	SchoolID    string                               `json:"schoolId"`
 	SchoolName  string                               `json:"schoolName"`
 	Source      string                               `json:"source"`
+	Modules     []string                             `json:"modules"`
 	Assignments []teacherWorkspaceAssignmentResponse `json:"assignments"`
 }
 
@@ -72,6 +73,7 @@ func presentTeacherWorkspaceSchool(school orgdomain.TeacherWorkspaceSchool) teac
 		SchoolID:    school.SchoolID,
 		SchoolName:  school.SchoolName,
 		Source:      school.Source,
+		Modules:     append([]string{}, school.Modules...),
 		Assignments: assignments,
 	}
 }

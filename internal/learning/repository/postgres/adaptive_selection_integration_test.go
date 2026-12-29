@@ -160,7 +160,7 @@ func (a adaptiveHTTPAuth) Authenticate(context.Context, string) (identityapp.Aut
 func (a adaptiveHTTPAuth) VerifyCSRF(identityapp.Authenticated, string) error { return nil }
 
 func TestAdaptiveSelectionHistoryPostgres(t *testing.T) {
-	for _, scenario := range []string{"event grouping", "latest five", "missing timestamp", "candidate cap", "optional subject"} {
+	for _, scenario := range []string{"event grouping", "latest five", "future history", "future candidates", "future aggregate only", "missing timestamp", "candidate cap", "optional subject"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := newEvidenceFixture(t)
 			const skill = "00000000-0000-0000-0000-000000000082"
@@ -194,6 +194,27 @@ func TestAdaptiveSelectionHistoryPostgres(t *testing.T) {
 					add(fmt.Sprint(i), 0, correct, f.now.Add(time.Duration(i-6)*time.Hour))
 				}
 				wantTrend = "improving"
+			case "future history":
+				add("earlier", 0, false, f.now.Add(-2*time.Hour))
+				add("latest", 0, true, f.now.Add(-time.Hour))
+				// These rows must not displace eligible events from the five-event window.
+				for i := 1; i <= 5; i++ {
+					add(fmt.Sprintf("future-%d", i), 0, false, f.now.Add(time.Duration(i)*time.Hour))
+				}
+				wantTrend = "improving"
+			case "future aggregate only":
+				_, err = f.db.Exec(f.ctx, "UPDATE skill_progress SET last_evidence_at=$2 WHERE student_id=$1", evidenceStudent, f.now.Add(time.Hour))
+				if err != nil {
+					t.Fatal(err)
+				}
+			case "future candidates":
+				// Filtering after LIMIT would leave no recommendation for the learner.
+				_, err = f.db.Exec(f.ctx, `INSERT INTO skill_progress(student_id,path_id,subject_id,skill_id,mastery,status,attempts,evidence_count,last_evidence_at,recommended_action)
+    SELECT $1,$2,$3,md5(n::text)::uuid,10,'weak',3,3,$4,'stored' FROM generate_series(1,100)n`, evidenceStudent, evidencePath, evidenceSubject, f.now.Add(time.Hour))
+				if err != nil {
+					t.Fatal(err)
+				}
+				subject = ""
 			case "missing timestamp":
 				_, err = f.db.Exec(f.ctx, "UPDATE skill_progress SET last_evidence_at=NULL WHERE student_id=$1", evidenceStudent)
 				if err != nil {

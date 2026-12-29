@@ -7,10 +7,10 @@ interface TeacherOverviewTabProps {
   userName?: string;
   selectedSchool: TeacherWorkspaceSchool | undefined;
   studentsCount: number;
-  assessmentsCount: number;
+  assessmentsCount: string;
   onOpenScheduler: (classId?: string) => void;
   onOpenCertificateModal: () => void;
-  onOpenReports: () => void;
+  onOpenReports: (classId?:string) => void;
 }
 
 /**
@@ -25,6 +25,7 @@ export function TeacherOverviewTab({
   onOpenCertificateModal,
   onOpenReports,
 }: TeacherOverviewTabProps) {
+  const classroomEnabled = selectedSchool?.modules === undefined || selectedSchool.modules.includes("SMART_CLASSROOM");
   return (
     <div className="space-y-6 animate-fade-in">
       <header className="rounded-3xl bg-gradient-to-l from-indigo-800 via-indigo-900 to-slate-900 p-6 sm:p-8 text-white shadow-lg">
@@ -78,7 +79,7 @@ export function TeacherOverviewTab({
             </button>
             <button
               type="button"
-              onClick={onOpenReports}
+              onClick={()=>onOpenReports()}
               className="rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 px-4 py-2 text-xs font-black text-indigo-700"
             >
               راجع الفجوات
@@ -103,8 +104,8 @@ export function TeacherOverviewTab({
             <span className="text-xs font-bold text-slate-500">الحصص الذكية</span>
             <Presentation size={20} className="text-indigo-600" />
           </div>
-          <div className="mt-3 text-2xl font-black text-slate-900">مفعلة 🟢</div>
-          <p className="mt-1 text-[11px] text-slate-400">جاهزة للبث التفاعلي</p>
+          <div className="mt-3 text-2xl font-black text-slate-900">{classroomEnabled ? "مفعلة" : "غير مشمولة"}</div>
+          <p className="mt-1 text-[11px] text-slate-400">{classroomEnabled ? "جاهزة للتفاعل الصفي" : "راجع عقد المدرسة"}</p>
         </div>
 
         <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-xs">
@@ -149,7 +150,7 @@ export function TeacherOverviewTab({
                   </span>
                 </div>
                 <p className="mt-2 text-xs text-slate-500">
-                  المادة: القدرات العامة والتحصيلي · نظام الحصص الذكية المباشر
+                  المادة: {assignment.subjectName || "غير محددة"}
                 </p>
                 <p className="mt-1 text-xs font-bold text-emerald-700">
                   {assignment.studentCount ?? 0} طالب
@@ -160,15 +161,15 @@ export function TeacherOverviewTab({
               </div>
 
               <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between gap-2">
-                <Link
+                {classroomEnabled && <Link
                   to={`/school-teacher-dashboard/classroom?schoolId=${encodeURIComponent(selectedSchool?.schoolId || '')}&assignmentId=${encodeURIComponent(assignment.assignmentId || '')}`}
                   className="flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-xs font-black text-white active:scale-95 transition-all"
                 >
                   <Presentation size={14} /> بدء حصة ذكية لهذا الفصل
-                </Link>
+                </Link>}
                 <button
                   type="button"
-                  onClick={onOpenReports}
+                  onClick={()=>onOpenReports(assignment.classId)}
                   className="text-xs font-bold text-slate-600 hover:text-indigo-600 transition-colors"
                 >
                   تقارير الفصل ←

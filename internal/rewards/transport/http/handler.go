@@ -31,11 +31,18 @@ func New(service *rewardsapp.Service, auth Authenticator) http.Handler {
 	r := chi.NewRouter()
 	r.Get("/me", h.getMySummary)
 	r.Get("/achievements", h.listMyAchievements)
+	r.Get("/appeals", h.appeals(false, false))
+	r.Post("/appeals/{entryId}", h.appeals(false, true))
+	r.Get("/admin/appeals", h.appeals(true, false))
+	r.Post("/admin/appeals/{appealId}/reply", h.appeals(true, true))
+	r.Get("/finance/budgets", h.pendingBudgets)
+	r.Post("/finance/budgets/{budgetId}/approve", h.approveBudget)
 	r.Get("/admin/campaigns", h.listCampaigns)
 	r.Post("/admin/campaigns", h.createCampaign)
 	r.Post("/admin/rules", h.createRule)
 	r.Post("/admin/adjust", h.recordAdjustment)
 	r.Get("/admin/reconcile/{accountId}", h.reconcile)
+	r.Get("/admin/reconcile-budgets", h.reconcileBudgets)
 	r.Get("/admin/reconcile-budget/{budgetId}", h.reconcileBudget)
 	r.Get("/admin/settings/kill-switch", h.getKillSwitch)
 	r.Put("/admin/settings/kill-switch", h.setKillSwitch)
@@ -105,7 +112,16 @@ func (h *Handler) listCampaigns(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"campaigns": items})
+	response := map[string]any{"campaigns": items}
+	if r.URL.Query().Get("activity") == "recent" {
+		activity, err := h.service.AdminActivity(r.Context())
+		if err != nil {
+			writeDomainError(w, err)
+			return
+		}
+		response["activity"] = activity
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (h *Handler) createCampaign(w http.ResponseWriter, r *http.Request) {
@@ -250,6 +266,24 @@ func (h *Handler) reconcile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"reconciliation": rep})
 }
 
+func (h *Handler) reconcileBudgets(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	if !isAdmin(a.User) {
+		writeError(w, http.StatusForbidden, "forbidden", "Admin role required.")
+		return
+	}
+	reports, err := h.service.ReconcileBudgets(r.Context())
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"budgets": reports})
+}
+
 func (h *Handler) reconcileBudget(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authn(w, r, false)
@@ -314,6 +348,8 @@ func (h *Handler) setKillSwitch(w http.ResponseWriter, r *http.Request) {
 
 func writeDomainError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, rewards.ErrReviewForbidden):
+		writeError(w, http.StatusForbidden, "forbidden", "Independent budget reviewer required.")
 	case errors.Is(err, rewards.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input", err.Error())
 	case errors.Is(err, rewards.ErrNotFound):

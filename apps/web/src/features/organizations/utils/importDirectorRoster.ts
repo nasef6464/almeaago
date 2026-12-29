@@ -18,15 +18,20 @@ function rowError(error: unknown, fallback: string) {
   }
 }
 
-export async function importDirectorRoster(schoolId: string, rows: ImportRow[], csrf: string, isCurrent: () => boolean) {
+export async function importDirectorRoster(schoolId: string, rows: ImportRow[], csrf: string, isCurrent: () => boolean, mode: 'director' | 'admin' = 'director') {
   const credentials: { name: string; email: string; className: string; password: string }[] = [];
   const failures: DirectorImportFailure[] = [];
   const classIds = new Set<string>();
   let linked = 0;
   const classrooms = new Map<string, string>();
+  const ambiguous = new Set<string>();
   for (let page = 1; isCurrent(); page++) {
     const result = await organizationsClient.classes(schoolId, undefined, page);
-    for (const classroom of result.classes) classrooms.set(classroom.name.trim(), classroom.id);
+    for (const classroom of result.classes) {
+      const name = classroom.name.trim();
+      if (classrooms.has(name) && classrooms.get(name) !== classroom.id) ambiguous.add(name);
+      classrooms.set(name, classroom.id);
+    }
     if (page >= result.pagination.totalPages) break;
   }
 
@@ -38,6 +43,10 @@ export async function importDirectorRoster(schoolId: string, rows: ImportRow[], 
       failures.push({ row, message: 'أضف اسم الفصل في الكشف.' });
       continue;
     }
+    if (ambiguous.has(className)) {
+      failures.push({ row, message: 'يوجد أكثر من فصل بهذا الاسم. ميّز أسماء الفصول أولًا.' });
+      continue;
+    }
     let classId = classrooms.get(className);
     if (!classId) {
       const failedEarlier = failedClassNames.get(className);
@@ -46,9 +55,11 @@ export async function importDirectorRoster(schoolId: string, rows: ImportRow[], 
         continue;
       }
       try {
-        const { classroom } = await organizationsClient.createDirectorClass(schoolId, className, csrf);
-        if (!classroom?.classId) throw new Error('Missing classroom confirmation');
-        classId = classroom.classId;
+        const confirmedId = mode === 'admin'
+          ? (await organizationsClient.createClass(schoolId, { name: className }, csrf)).class?.id
+          : (await organizationsClient.createDirectorClass(schoolId, className, csrf)).classroom?.classId;
+        if (!confirmedId) throw new Error('Missing classroom confirmation');
+        classId = confirmedId;
         classrooms.set(className, classId);
       } catch (error) {
         const message = `تعذر تأكيد إنشاء الفصل. ${rowError(error, 'أعد المحاولة.')}`;
@@ -60,9 +71,10 @@ export async function importDirectorRoster(schoolId: string, rows: ImportRow[], 
     if (!isCurrent()) break;
     const password = row.password?.trim() || `Noor@${crypto.randomUUID()}`;
     try {
-      const { student, created } = await organizationsClient.addDirectorStudent(schoolId, {
-        name: row.name, email: row.email, password, classId,
-      }, csrf);
+      const input = { name: row.name, email: row.email, password, classId };
+      const { student, created } = mode === 'admin'
+        ? await organizationsClient.addSchoolStudent(schoolId, input, csrf)
+        : await organizationsClient.addDirectorStudent(schoolId, input, csrf);
       if (!student?.studentId || !student.isActive || student.classId !== classId ||
         student.email?.toLowerCase() !== row.email.toLowerCase() || typeof created !== 'boolean') {
         throw new Error('Missing enrollment confirmation');

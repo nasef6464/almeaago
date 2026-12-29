@@ -18,6 +18,39 @@ const password = process.env.G2_FIXTURE_PASSWORD;
 if (!email || !password) throw new Error('Synthetic fixture credentials required');
 const output = process.env.G2_OUTPUT_DIR || 'test-results/g2-real-stack';
 await mkdir(output, { recursive: true });
+async function verifyPersonalGoal(page, pathId, check) {
+  const before = await check(0);
+  const subject = '018f0000-0000-7000-b000-000000000001';
+  const goals = '/api/v1/mastery/goals';
+  await page.goto(`/review?pathId=${pathId}&subjectId=${subject}`);
+  const create = page.getByRole('button', { name: 'هدف قصير', exact: true });
+  await expect(create).toBeEnabled({ timeout: 15000 });
+  const created = page.waitForResponse(r => new URL(r.url()).pathname === goals && r.request().method() === 'POST');
+  await create.click();
+  const result = await created;
+  assert.ok(result.ok(), 'personal goal creation failed: ' + result.status());
+  const { goal } = await result.json();
+  assert.equal(goal.subjectId, subject);
+  assert.equal(goal.pathId, pathId);
+  assert.notEqual(goal.id, before.goalId);
+  const saved = page.getByRole('article').filter({ hasText: goal.title });
+  await expect(saved).toBeVisible();
+  await page.reload();
+  await expect(saved).toBeVisible({ timeout: 15000 });
+  await expect(create).toBeDisabled();
+  assert.equal((await check(0)).dataRevision, before.dataRevision);
+  const archived = page.waitForResponse(r => new URL(r.url()).pathname === goals + '/' + goal.id && r.request().method() === 'PATCH');
+  await saved.getByRole('button', { name: 'أرشفة' }).click();
+  const updated = await archived;
+  assert.ok(updated.ok(), 'personal goal archive failed: ' + updated.status());
+  await expect(create).toBeEnabled();
+  await page.reload();
+  await expect(create).toBeEnabled({ timeout: 15000 });
+  await expect(saved).toHaveCount(0);
+  assert.equal((await check(0)).dataRevision, before.dataRevision);
+  console.log('personal goal create/reload/archive isolated from published coverage');
+}
+
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,headless:true,args:['--no-sandbox']});
  const context=await browser.newContext({baseURL:web.href,viewport:{width:820,height:1180}});
@@ -32,6 +65,7 @@ await mkdir(output, { recursive: true });
   await page.goto('/login');await page.locator('#smart-login-input').first().fill(email);await page.locator('input[type=password],input[name=password]').first().fill(password);
   await Promise.all([page.waitForURL(u=>!u.pathname.includes('/login'),{timeout:20000}),page.locator('button[type=submit]').first().click()]);
   let me=await page.request.get('/api/v1/auth/me');assert.equal(me.status(),200);assert.ok((await me.json()).user.roles.includes('student'));
+  await verifyPersonalGoal(page, pathId, check);
   await page.goto('/dashboard?tab=smart-path');await expect(card()).toBeVisible({timeout:15000});await check(0);await page.screenshot({path:path.join(output,'before.png')});
   const submit = async (correct, count) => {
    for(let i=0;i<count;i++){

@@ -1,7 +1,7 @@
 import React from 'react';
 import { BookOpen, ChevronLeft, Clock3 } from 'lucide-react';
 import type { ParentChildSummary } from '../api/parents-types';
-import { formatParentScore } from '../pages/parent-dashboard/parentDashboardHelpers';
+import { formatParentScore,describeParentSkillEvidence } from '../pages/parent-dashboard/parentDashboardHelpers';
 
 interface ParentChildCardProps {
   child: ParentChildSummary;
@@ -21,7 +21,7 @@ export function ParentChildCard({ child, onResults, onSkills }: ParentChildCardP
           <div>
             <h2 className="font-black text-slate-900 text-sm">{child.name}</h2>
             <div className="mt-0.5 text-[11px] font-bold text-slate-400">
-              {child.schoolIds.length ? 'مدارس المئة النموذجية الأهلية' : 'علاقة ولي أمر موثقة'}
+              {child.schoolIds.length ? 'مرتبط بمدرسة' : 'علاقة ولي أمر موثقة'}
             </div>
           </div>
         </div>
@@ -40,7 +40,7 @@ export function ParentChildCard({ child, onResults, onSkills }: ParentChildCardP
         </div>
 
         <div className="mt-3 rounded-2xl bg-indigo-50/70 p-3 text-xs font-bold leading-5 text-indigo-900 border border-indigo-100/50">
-          {child.nextAction || 'لا توجد خطوة علاجية مطلوبة حالياً.'}
+          {child.weakSkills.length?describeParentSkillEvidence(child.weakSkills[0]).action:'لا تظهر مهارات تستوفي شرط المتابعة في السجل الحالي؛ لا يكفي ذلك للحكم على الجاهزية.'}
         </div>
       </div>
 

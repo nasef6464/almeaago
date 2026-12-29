@@ -69,6 +69,7 @@ func NewWithDistribution(service *app.Service, auth Authenticator, assignmentSer
 	r := chi.NewRouter()
 	r.Get("/", h.list)
 	r.Post("/", h.create)
+	r.Post("/ata-preview", h.ataPreview)
 	r.Get("/prepared-available", h.listPreparedQuizzes)
 	r.Get("/prepared-groups", h.listPreparedGroups)
 	r.Post("/prepared-groups", h.createPreparedGroup)
@@ -179,7 +180,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		ownedByMe = values[0] == "true"
 	}
 	out, e := h.service.List(r.Context(), a.User, assessment.ListQuery{
-		Page: page, Limit: limit, PathID: query.Get("pathId"), SubjectID: query.Get("subjectId"),
+		Page: page, Limit: limit, PathID: query.Get("pathId"), SubjectID: query.Get("subjectId"), ClassID: query.Get("classId"),
 		NormalMode:     assessment.NormalMode(query.Get("normalMode")),
 		Kind:           assessment.Kind(query.Get("kind")),
 		MockCategory:   query.Get("mockCategory"),
@@ -451,6 +452,7 @@ func (h *Handler) singleShotSubmit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listAssignments(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authenticate(w, r, false)
 	if !ok {
 		return
@@ -477,6 +479,7 @@ func (h *Handler) listAssignments(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, x)
 }
 func (h *Handler) createAssignment(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authenticate(w, r, true)
 	if !ok {
 		return
@@ -574,4 +577,22 @@ func (h *Handler) bulkDeleteAssessments(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) ataPreview(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	authenticated, ok := h.authenticate(w, r, true)
+	if !ok {
+		return
+	}
+	var in app.ATAPreviewInput
+	if !decode(w, r, &in) {
+		return
+	}
+	out, err := h.service.PreviewATA(r.Context(), authenticated.User, in)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }

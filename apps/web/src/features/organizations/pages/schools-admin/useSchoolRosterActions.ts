@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { organizationsClient } from '../../api/organizations-client';
 import type { SchoolWorkspaceState } from './useSchoolWorkspaceState';
 import type { SchoolsDirectoryState } from './useSchoolsDirectory';
@@ -7,61 +7,77 @@ import { useAuth } from '../../../auth/state/AuthProvider';
 export type SchoolRosterActions = ReturnType<typeof useSchoolRosterActions>;
 
 export function useSchoolRosterActions(workspace: SchoolWorkspaceState, directory: Pick<SchoolsDirectoryState, 'setError' | 'setNotice' | 'loadSchools'>) {
-  const { selectedSchool, classes, setClasses, selectedClassId, setStudents, setIsAddClassOpen, newClassName, setNewClassName, setIsAddStudentOpen, newStudentForm, setNewStudentForm } = workspace;
+  const { selectedSchool, activeSchoolIdRef, classes, setClasses, selectedClassId, setStudents, setStudentActiveCount, setIsAddClassOpen, newClassName, setNewClassName, setIsAddStudentOpen, newStudentForm, setNewStudentForm } = workspace;
   const { setError, setNotice, loadSchools } = directory;
   const { getCsrfToken } = useAuth();
+  const addPending = useRef(false);
+  const createPending=useRef(false);
+  const [classCreateBusy,setClassCreateBusy]=useState(false);
+  const [studentAddBusy,setStudentAddBusy] = useState(false);
 
   const handleCreateClass = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!selectedSchool || !newClassName.trim()) return;
+      if (createPending.current||!selectedSchool || !newClassName.trim()) return;
+      const schoolId=selectedSchool.id;
+      createPending.current=true;setClassCreateBusy(true);
       try {
         setError(null);
         const csrf = await getCsrfToken();
         await organizationsClient.createClass(
           selectedSchool.id,
-          { name: newClassName.trim(), code: `CLS-${Date.now().toString().slice(-4)}` },
+          { name: newClassName.trim() },
           csrf,
         );
+        if(activeSchoolIdRef.current!==schoolId)return;
         setNotice(`تم إنشاء الفصل «${newClassName.trim()}» بنجاح.`);
         setNewClassName('');
         setIsAddClassOpen(false);
-        const classesRes = await organizationsClient.classes(selectedSchool.id);
+        const classesRes = await organizationsClient.allActiveClasses(selectedSchool.id);
+        if(activeSchoolIdRef.current!==schoolId)return;
         if (classesRes && classesRes.classes) {
           setClasses(classesRes.classes);
         }
+        void loadSchools();
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'تعذر إنشاء الفصل';
-        setError(msg);
-      }
+        if(activeSchoolIdRef.current===schoolId)setError(msg);
+      }finally{createPending.current=false;setClassCreateBusy(false);}
     };
 
   const handleAddStudent = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!selectedSchool || !newStudentForm.name.trim() || !newStudentForm.email.trim()) return;
+      if (addPending.current || !selectedSchool || !newStudentForm.name.trim() || !newStudentForm.email.trim() || !newStudentForm.password) return;
+      const schoolId = selectedSchool.id;
+      addPending.current = true;
+      setStudentAddBusy(true);
       try {
         setError(null);
-        const targetClassId = newStudentForm.classId || selectedClassId || (classes[0]?.id || '');
-        if (!targetClassId) {
+        const targetClassId = newStudentForm.classId || selectedClassId;
+        if (!targetClassId || !classes.some(item=>item.id===targetClassId && item.status==='active')) {
           setError('يرجى إنشاء فصل دراسي أولًا قبل إضافة طالب.');
           return;
         }
         const csrf = await getCsrfToken();
-        await organizationsClient.addSchoolStudent(
-          selectedSchool.id,
+        const result = await organizationsClient.addSchoolStudent(
+          schoolId,
           {
             name: newStudentForm.name.trim(),
             email: newStudentForm.email.trim(),
-            password: newStudentForm.password || 'Student@123456',
+            password: newStudentForm.password,
             classId: targetClassId,
           },
           csrf,
         );
-        setNotice(`تمت إضافة الطالب «${newStudentForm.name.trim()}» بنجاح.`);
+        if (activeSchoolIdRef.current !== schoolId) return;
+        if (result.student.classId !== targetClassId) throw new Error('تعذّر التحقق من الفصل المستهدف.');
+        setNotice(result.created ? `تمت إضافة الطالب «${newStudentForm.name.trim()}» بنجاح.` : 'تم ربط الحساب الموجود بالفصل؛ لم تُغيّر كلمة مروره.');
         setIsAddStudentOpen(false);
         setNewStudentForm({ name: '', email: '', password: '', classId: '' });
         const classNameMap = new Map(classes.map((c) => [c.id, c.name]));
-        const rosterRes = await organizationsClient.roster(selectedSchool.id, { role: 'student', limit: 100 });
+        const rosterRes = await organizationsClient.roster(selectedSchool.id, { role: 'student', isActive:true, limit: 1 });
+        if (activeSchoolIdRef.current !== schoolId) return;
         if (rosterRes && Array.isArray(rosterRes.members)) {
+          setStudentActiveCount(rosterRes.pagination?.total ?? null);
           setStudents(
             rosterRes.members.map((m) => {
               const firstClassId = m.classIds?.[0] || null;
@@ -80,11 +96,13 @@ export function useSchoolRosterActions(workspace: SchoolWorkspaceState, director
         void loadSchools();
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'تعذر إضافة الطالب';
-        setError(msg);
-      }
+        if (activeSchoolIdRef.current === schoolId) setError(msg);
+      } finally { addPending.current = false; setStudentAddBusy(false); }
     };
 
   return {
+    classCreateBusy,
+    studentAddBusy,
     handleCreateClass,
     handleAddStudent,
   };

@@ -412,3 +412,14 @@ func TestTeacherWorkspaceResolvesPlatformTrainerPersonaFromContent(t *testing.T)
 		t.Fatalf("expected canonical Content trainer persona: %#v", workspace)
 	}
 }
+
+func (m *repositoryMock) ListSupervisorPlacements(_ context.Context, _ string, page, limit int) (org.SupervisorPlacementPage, error) {
+	return org.SupervisorPlacementPage{Page: page, Limit: limit}, nil
+}
+func (m *repositoryMock) SetSupervisorPlacement(_ context.Context, _, _, user string, input org.SupervisorPlacementWrite) (org.SupervisorPlacement, error) {
+	return org.SupervisorPlacement{UserID: user, Scope: input.Scope, ClassIDs: input.ClassIDs}, nil
+}
+
+func (m *repositoryMock) SupervisorEnrollmentQuota(context.Context, string, string) (org.SupervisorEnrollmentQuota, error) {
+	return org.SupervisorEnrollmentQuota{}, nil
+}

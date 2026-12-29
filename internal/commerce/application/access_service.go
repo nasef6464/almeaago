@@ -55,6 +55,22 @@ func (s *AccessService) CreateAccessCode(ctx context.Context, actor identity.Use
 	if !codePattern.MatchString(in.Code) || len(in.Code) < 4 || in.ProductID == "" || in.MaxUses < 1 || in.MaxUses > 100000 {
 		return commerce.AccessCode{}, ErrInvalidInput
 	}
+	if in.SchoolID != "" {
+		if !courseIDPattern.MatchString(in.SchoolID) {
+			return commerce.AccessCode{}, ErrInvalidInput
+		}
+		if s.schools == nil {
+			return commerce.AccessCode{}, commerce.ErrConflict
+		}
+		allowed, err := s.schools.IsActiveSchoolForCommerce(ctx, in.SchoolID)
+		if err != nil {
+			return commerce.AccessCode{}, err
+		}
+		if !allowed {
+			return commerce.AccessCode{}, commerce.ErrConflict
+		}
+	}
+
 	now := time.Now().UTC()
 	if in.StartsAt == nil {
 		in.StartsAt = &now

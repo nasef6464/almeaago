@@ -78,3 +78,24 @@ test('published platform exam warns about missing placement and confirms return-
   await expect.poll(()=>workflowCalls).toBe(1);
   await expect(page.getByTestId('assessment-approved-edit-warning')).toHaveCount(0);
 });
+
+test('diagnostic draft templates use exact scope and do not overwrite authored fields', async ({page}) => {
+  await mock(page);
+  await page.goto('/admin-dashboard/assessments');
+  await page.getByRole('button', {name: 'اختبار جديد'}).click();
+  const baseline = page.getByRole('button', {name: 'استخدام قالب القياس القبلي'});
+  const followup = page.getByRole('button', {name: 'استخدام قالب القياس البعدي'});
+  await expect(baseline).toBeDisabled();
+  await page.getByLabel('مسار الاختبار').selectOption('path-1');
+  await page.getByLabel('مادة الاختبار').selectOption('subject-1');
+  await expect(baseline).toBeEnabled();
+  await baseline.click();
+  await expect(page.getByPlaceholder(/الاختبار المحاكي الشامل/)).toHaveValue('قياس قبلي — الكمي');
+  await expect(page.getByPlaceholder(/تعليمات موجهة للطالب/)).toHaveValue(/ليس درجة رسمية/);
+  await expect(followup).toBeDisabled();
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({width, height: 900});
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({path: `test-results/diagnostic-template-${width}.png`, fullPage: true});
+  }
+});

@@ -1,4 +1,4 @@
-import { Bell, BookOpen, Calculator, ChevronLeft, ClipboardList } from 'lucide-react';
+import { Bell, BookOpen, Calculator, ChevronLeft, ClipboardList, Target } from 'lucide-react';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -131,7 +131,7 @@ export function StudentDashboardPage() {
     .join('');
 
   const enrolledPathList = paths.filter((path) => enrolledPaths?.includes(path.id));
-  const nextAssignment = assignments.find((assignment) => assignment.canStart);
+  const nextAssignment = assignments.find((assignment) => assignment.canStart || assignment.canResume);
   const overviewPaths = enrolledPathList.length > 0 ? enrolledPathList.slice(0, 3) : paths.slice(0, 3);
 
   return (
@@ -250,6 +250,10 @@ export function StudentDashboardPage() {
                 tone="emerald"
               />
             </div>
+
+            <section aria-label="متابعة الاستعداد للاختبار" className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-indigo-900/60 dark:bg-indigo-950/40">
+              <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-start gap-3"><Target size={24} className="mt-1 shrink-0 text-indigo-700 dark:text-indigo-300"/><div><h2 className="font-black text-indigo-950 dark:text-indigo-100">هل أنا مستعد للاختبار؟</h2><p className="mt-1 text-sm text-slate-600 dark:text-slate-300">شاهد شواهد تعلمك وتغطية الهدف، واعرف المهارات التي تحتاج دعمًا أو قياسًا جديدًا. لا يصدر حكم جاهزية بلا دليل كافٍ.</p></div></div><Link to="/dashboard?tab=smart-path" className="rounded-xl bg-indigo-700 px-4 py-3 text-sm font-bold text-white">اعرف وضعك والخطوة التالية</Link></div>
+            </section>
 
             {/* 3. Student Tools: Qiyas Calculator & Parent Link Guidance */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">

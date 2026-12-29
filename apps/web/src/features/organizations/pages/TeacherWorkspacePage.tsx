@@ -1,6 +1,9 @@
+import { useEffect, useState } from 'react';
+import { matchesSupportAssessment, type TeacherSupportGroup } from '../utils/teacherSupportGroup';
+import type { SchoolComposeIntent } from '../components/supervisor-tests/supervisorTestsTypes';
 import { useTeacherWorkspace, TEACHER_NAV_ITEMS } from './useTeacherWorkspace';
 import { Link } from 'react-router-dom';
-import { Loader2, Presentation, School, X } from 'lucide-react';
+import { Loader2, Presentation, School } from 'lucide-react';
 
 import { TeacherCertificateModal } from '../components/TeacherCertificateModal';
 import { TeacherSmartClassroomSchedulerModal } from '../components/TeacherSmartClassroomSchedulerModal';
@@ -14,31 +17,38 @@ import { TeacherSkillsRadarTab } from '../components/teacher/TeacherSkillsRadarT
 import { TeacherSmartClassroomTab } from '../components/teacher/TeacherSmartClassroomTab';
 
 export type { TeacherTab } from './useTeacherWorkspace';
-export interface TeacherAssessmentItem {
-  id: string;
-  title: string;
-  kind: 'normal' | 'drill' | string;
-  className: string;
-  workflowStatus: 'approved' | 'rejected' | 'pending_review' | 'draft' | string;
-  isPublished: boolean;
-  dueDate?: string;
-  totalQuestions: number;
-  participantsCount: number;
-  totalStudents: number;
-  avgScore: number;
-}
-
 export function TeacherWorkspacePage() {
   const {
     user, authLoading, navigate, setSearchParams, activeTab,
     workspace, selectedSchoolId, setSelectedSchoolId, busy, workspaceError,
     feedback, setFeedback, showSchedulerModal, setShowSchedulerModal, showCertificateModal,
-    setShowCertificateModal, showCreateAssessmentModal, setShowCreateAssessmentModal, targetClassForLaunch, preparedLaunch,
-    activeSession, newQuizTitle, setNewQuizTitle, newQuizKind, setNewQuizKind,
-    newQuizClass, setNewQuizClass, isTeacher, loadWorkspace, checkActiveSessions,
-    selectedSchool, teacherClasses, teacherStudents, evidence, teacherAssessments,
-    creatingAssessment, handleTabChange, openScheduler, handleEndActiveSession, handleCreateAssessment,
+    setShowCertificateModal, targetClassForLaunch, preparedLaunch,
+    activeSession, isTeacher, loadWorkspace, checkActiveSessions,
+    selectedSchool, teacherClasses, teacherStudents, evidence, assessmentsCount,
+    handleTabChange, openScheduler, handleEndActiveSession,
   } = useTeacherWorkspace();
+
+  const [supportGroup,setSupportGroup]=useState<TeacherSupportGroup & {schoolId:string}>();
+  useEffect(()=>{setSupportGroup(undefined);},[selectedSchoolId]);
+  useEffect(()=>{if(activeTab!=='assessments')setSupportGroup(undefined);},[activeTab]);
+  const [intent, setIntent] = useState<(SchoolComposeIntent & { schoolId?: string })>();
+  const [preparedAssignmentId, setPreparedAssignmentId] = useState('');
+  const [reportClassId,setReportClassId]=useState('');
+  const preparedAssignment = selectedSchool?.assignments.find(a => a.assignmentId === preparedAssignmentId) ?? selectedSchool?.assignments[0];
+  const moduleAllowed = (module:string) => selectedSchool?.modules === undefined || selectedSchool.modules.includes(module);
+  const tabAllowed = (tab:string) => tab==='assessments'?moduleAllowed('SCHOOL_ASSESSMENTS'):
+    ['smart-classroom','prepared-questions','reports'].includes(tab)?moduleAllowed('SMART_CLASSROOM'):true;
+  const canLaunchClassroom=moduleAllowed('SMART_CLASSROOM');
+
+  function openAssessment(title = 'اختبار صفي جديد', kind: 'normal' | 'drill' = 'normal', skillId?: string) {
+    if (!moduleAllowed('SCHOOL_ASSESSMENTS')) {
+      setFeedback('الاختبارات المدرسية غير مشمولة في عقد المدرسة.');
+      return;
+    }
+    setSupportGroup(undefined);
+    setIntent({ title, kind, skillId, schoolId: selectedSchool?.schoolId, requestId: Date.now() });
+    handleTabChange('assessments');
+  }
 
   if (authLoading || (isTeacher && busy)) {
     return (
@@ -108,6 +118,8 @@ export function TeacherWorkspacePage() {
                 <button
                   key={item.id}
                   type="button"
+                  disabled={!tabAllowed(item.id)}
+                  title={!tabAllowed(item.id)?'هذه الميزة غير مشمولة في عقد المدرسة الحالي':undefined}
                   onClick={() => handleTabChange(item.id)}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-right transition-all text-xs font-bold ${
                     isActive
@@ -135,8 +147,9 @@ export function TeacherWorkspacePage() {
           <div className="mt-8 px-4">
             <button
               type="button"
+              disabled={!canLaunchClassroom}
               onClick={() => openScheduler()}
-              className="w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-indigo-700 p-3 text-xs font-black text-white shadow-md hover:from-indigo-700 hover:to-indigo-800 active:scale-95 transition-all"
+              className="disabled:opacity-40 w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-indigo-700 p-3 text-xs font-black text-white shadow-md hover:from-indigo-700 hover:to-indigo-800 active:scale-95 transition-all"
             >
               <Presentation size={15} /> بدء حصة ذكية فورية 🚀
             </button>
@@ -172,7 +185,7 @@ export function TeacherWorkspacePage() {
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => navigate(`/school-teacher-dashboard/classroom?schoolId=${selectedSchool?.schoolId || ''}&assignmentId=${selectedSchool?.assignments[0]?.assignmentId || ''}`)}
+                  onClick={() => navigate(`/classroom/${activeSession.id}/teacher`)}
                   className="flex items-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-5 py-2.5 text-xs font-black text-slate-950 shadow-md active:scale-95 transition-all"
                 >
                   العودة لشاشة الحصة 🚀
@@ -194,37 +207,40 @@ export function TeacherWorkspacePage() {
             </div>
           )}
 
+          {!tabAllowed(activeTab) && <p role="status" className="rounded-xl border bg-amber-50 p-4 text-sm font-bold text-amber-900">هذه الميزة غير مشمولة في عقد المدرسة الحالي. تواصل مع إدارة المدرسة لتفعيلها.</p>}
           {/* TAB 1: OVERVIEW */}
           {activeTab === 'overview' && (
             <TeacherOverviewTab
               userName={user?.name}
               selectedSchool={selectedSchool}
               studentsCount={studentsCount}
-              assessmentsCount={teacherAssessments.length}
-              onOpenScheduler={(classId) => openScheduler(classId)}
+              assessmentsCount={assessmentsCount}
+              onOpenScheduler={(classId) => {if(canLaunchClassroom)openScheduler(classId);else setFeedback('الفصول الذكية غير مشمولة في عقد المدرسة.');}}
               onOpenCertificateModal={() => setShowCertificateModal(true)}
-              onOpenReports={() => handleTabChange('reports')}
+              onOpenReports={(classId) => {setReportClassId(classId||'');handleTabChange('reports');}}
             />
           )}
 
           {/* TAB 2: SMART CLASSROOM */}
-          {activeTab === 'smart-classroom' && (
+          {activeTab === 'smart-classroom' && tabAllowed(activeTab) && (
             <TeacherSmartClassroomTab
               selectedSchool={selectedSchool}
-              onOpenScheduler={(classId) => openScheduler(classId)}
+              onOpenScheduler={(classId) => {if(canLaunchClassroom)openScheduler(classId);else setFeedback('الفصول الذكية غير مشمولة في عقد المدرسة.');}}
               onOpenPreparedQuestions={() => handleTabChange('prepared-questions')}
             />
           )}
 
           {/* TAB 3: PREPARED QUESTIONS */}
-          {activeTab === 'prepared-questions' && (
+          {activeTab === 'prepared-questions' && tabAllowed(activeTab) && (
+            <div className="space-y-3">
+              <label className="block text-sm font-bold">الفصل والمادة<select className="mt-2 block w-full rounded-xl border p-2" value={preparedAssignment?.assignmentId ?? ''} onChange={e => setPreparedAssignmentId(e.target.value)}>{selectedSchool?.assignments.map(a => <option key={a.assignmentId} value={a.assignmentId}>{a.className} · {a.subjectName}</option>)}</select></label>
             <TeacherPreparedQuestionsManager
-              key={JSON.stringify([selectedSchool?.schoolId, selectedSchool?.assignments[0]?.classId, selectedSchool?.assignments[0]?.subjectId])}
+              key={JSON.stringify([selectedSchool?.schoolId, preparedAssignment?.classId, preparedAssignment?.subjectId])}
               schoolId={selectedSchool?.schoolId || ''}
-              classId={selectedSchool?.assignments[0]?.classId || ''}
-              subjectId={selectedSchool?.assignments[0]?.subjectId || ''}
+              classId={preparedAssignment?.classId || ''}
+              subjectId={preparedAssignment?.subjectId || ''}
               onLaunchPreparedPackage={(questionIds, challengeIds) => {
-                const assignment = selectedSchool?.assignments[0];
+                const assignment = preparedAssignment;
                 if (!selectedSchool || !assignment?.subjectId) return;
                 openScheduler(assignment.classId, {
                   schoolId: selectedSchool.schoolId, assignmentId: assignment.assignmentId,
@@ -232,15 +248,18 @@ export function TeacherWorkspacePage() {
                 });
               }}
             />
+            </div>
           )}
 
           {/* TAB 4: REPORTS */}
-          {activeTab === 'reports' && (
+          {activeTab === 'reports' && tabAllowed(activeTab) && (
             <TeacherClassroomReportsSection
+              key={selectedSchool?.schoolId+':'+reportClassId}
+              initialClassId={reportClassId}
               schoolId={selectedSchool?.schoolId || ''}
               assignments={selectedSchool?.assignments || []}
               onPrepareIntervention={(skillOrClass) => {
-                setShowCreateAssessmentModal(true);
+                openAssessment("تدريب علاجي: " + skillOrClass, "drill");
               }}
             />
           )}
@@ -255,13 +274,19 @@ export function TeacherWorkspacePage() {
               teacherClasses={teacherClasses}
               assignments={selectedSchool?.assignments || []}
               teacherStudents={teacherStudents}
-              onCreateRemedialQuiz={(title, className) => {
-                setNewQuizTitle(title);
-                setNewQuizKind('drill');
-                setNewQuizClass(className);
-                setShowCreateAssessmentModal(true);
-              }}
-              onOpenCreateAssessmentModal={() => setShowCreateAssessmentModal(true)}
+              onEvidenceSubjectChange={evidence.setEvidenceSubjectFilter}
+              onEvidenceClassChange={evidence.setEvidenceClassFilter}
+              onEvidencePageChange={evidence.setEvidencePage}
+              evidenceLoading={evidence.evidenceLoading}
+              evidenceError={evidence.evidenceError}
+              onSelectSupportGroup={moduleAllowed('SCHOOL_ASSESSMENTS') ? group => {
+                if(!selectedSchool || !matchesSupportAssessment(group, group.subjectId, selectedSchool.assignments)) return;
+                setIntent(undefined);
+                setSupportGroup({...group,schoolId:selectedSchool.schoolId});
+                handleTabChange('assessments');
+              } : undefined}
+              onCreateRemedialQuiz={(title, _className, skillId?: string) => openAssessment(title, 'drill', skillId)}
+              onOpenCreateAssessmentModal={() => openAssessment()}
             />
           )}
 
@@ -291,18 +316,19 @@ export function TeacherWorkspacePage() {
           )}
 
           {/* TAB 6: ASSESSMENTS (اختباراتي وتكليفاتي) */}
-          {activeTab === 'assessments' && (
+          {activeTab === 'assessments' && tabAllowed(activeTab) && (
             <div className="space-y-6 animate-fade-in" data-testid="teacher-assessments-manager">
               <SupervisorTestsManager
+                key={selectedSchool?.schoolId}
                 schoolId={selectedSchool?.schoolId}
+                supportGroup={supportGroup?.schoolId === selectedSchool?.schoolId ? supportGroup : undefined}
+                onClearSupportGroup={()=>setSupportGroup(undefined)}
+                composeIntent={intent?.schoolId === selectedSchool?.schoolId ? intent : undefined}
                 classes={teacherClasses}
                 students={teacherStudents}
                 roleMode="teacher"
                 teacherAssignments={selectedSchool?.assignments ?? []}
-                onAssignToStudent={(stId, testId) => {
-                  setFeedback(`✅ تم توجيه الاختبار بنجاح للطلاب المحددين وإرسال إشعار لحظي.`);
-                  setTimeout(() => setFeedback(''), 4000);
-                }}
+
               />
             </div>
           )}
@@ -347,82 +373,6 @@ export function TeacherWorkspacePage() {
           className: s.className,
         }))}
       />
-
-      {/* 3. Create Assessment Modal */}
-      {showCreateAssessmentModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs" dir="rtl">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-black text-slate-900">إنشاء اختبار / تدريب صفي موجه</h3>
-              <button
-                type="button"
-                onClick={() => setShowCreateAssessmentModal(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">عنوان الاختبار أو التدريب</label>
-              <input
-                type="text"
-                value={newQuizTitle}
-                onChange={(e) => setNewQuizTitle(e.target.value)}
-                placeholder="مثال: تدريب علاجي مكثف - التناسب والكسور"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">نوع التكليف</label>
-              <select
-                value={newQuizKind}
-                onChange={(e) => setNewQuizKind(e.target.value === 'drill' ? 'drill' : 'test')}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
-              >
-                <option value="test">اختبار مدرسي موجه</option>
-                <option value="drill">تدريب علاجي مكثف</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">الفصل المستهدف</label>
-              <select
-                value={newQuizClass}
-                onChange={(e) => setNewQuizClass(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
-              >
-                {(selectedSchool?.assignments || []).map((a) => (
-                  <option key={a.classId} value={a.className}>{a.className}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-[11px] font-bold text-slate-500 leading-relaxed">
-              ℹ️ يتم حفظ المسودة في الخادم بحالة مسودة قبل رفعها للاعتماد الأكاديمي الرسمي عبر إدارة المدرسة.
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowCreateAssessmentModal(false)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCreateAssessment()}
-                disabled={!newQuizTitle.trim() || creatingAssessment}
-                className="rounded-xl bg-indigo-600 hover:bg-indigo-700 px-5 py-2 text-xs font-black text-white disabled:opacity-40"
-              >
-                {creatingAssessment ? 'جاري الحفظ...' : 'حفظ كمسودة'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
     </main>
   );

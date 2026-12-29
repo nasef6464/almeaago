@@ -132,8 +132,13 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
               title: 'بداية التميز',
               description: 'إكمال أول نشاط تعليمي مؤهل في نظام المكافآت.',
               badgeIcon: '🚀',
+              ruleCode: 'lesson_qualified',
               minXp: 20,
               unlocked: activeUser === 'student-rw3-1',
+            },
+            {
+              id: 'ach-2', code: 'xp_only', title: 'وسام الخبرة', badgeIcon: '⭐',
+              description: 'حد الخبرة', minXp: 160, unlocked: false,
             },
           ],
         }),
@@ -155,6 +160,7 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
     // 2. Loaded Student 1 state: new rewards ledger is isolated from legacy 9999 learning points,
     // while legacy royal_hundred progress badge retains its approved 1000-point threshold.
     await expect(card).toContainText('120');
+    await expect(card).toContainText('يتبقى 40 XP');
     await expect(card).toContainText('30');
     await expect(card).toContainText('إتقان مهارة التناسب');
     await expect(card).toContainText('بداية التميز');
@@ -175,6 +181,7 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
     activeUser = 'student-rw3-2';
     await page.goto('/achievements');
     await expect(card).not.toContainText('إتقان مهارة التناسب');
+    await expect(card).toContainText('يتبقى 160 XP');
     await expect(card).toContainText('لا توجد حركات مسجلة بعد في سجل المكافآت');
   });
 });

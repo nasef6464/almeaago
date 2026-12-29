@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+import { AssignmentStudentPicker } from './AssignmentStudentPicker';
 import { SupervisorComposeModal } from './SupervisorComposeModal';
 import { workflowActionFor } from '../supervisorTestsManagerLogic';
 import { Award, ClipboardList, Dumbbell, Loader2, RefreshCw, X } from 'lucide-react';
@@ -5,7 +7,29 @@ import { useSupervisorTestsModel } from './SupervisorTestsContext';
 import { optionLabel } from '../../../../shared/questionPresentation';
 
 export function SupervisorTestsModals() {
-  const { feedback, createModalOpen, setCreateModalOpen, setComposeModalOpen, setComposeTitle, setComposeKind, previewQuiz, setPreviewQuiz, assignQuiz, setAssignQuiz, selectedClassIds, setSelectedClassIds, dueDate, setDueDate, maxAttempts, setMaxAttempts, message, setMessage, savingAssign, handleOpenAssign, handleSaveAssign, workflowBusyId, workflowConfirm, setWorkflowConfirm, schoolPublishExam, setSchoolPublishExam, schoolPublishClasses, setSchoolPublishClasses, schoolPublishBusy, schoolPublishError, schoolPublishDialogRef, supervisorPublishLoading, schoolPublishOptions, runWorkflowAction, confirmSchoolPublish, classes, roleMode } = useSupervisorTestsModel();
+  const { feedback, createModalOpen, setCreateModalOpen, setComposeModalOpen, setComposeTitle, setComposeKind, previewQuiz, setPreviewQuiz, assignGroup, confirmedGroupSkill, setConfirmedGroupSkill, assignQuiz, setAssignQuiz, selectedClassIds, setSelectedClassIds, selectedStudentIds, setSelectedStudentIds, schoolId, teacherAssignments, dueDate, setDueDate, maxAttempts, setMaxAttempts, message, setMessage, savingAssign, handleOpenAssign, handleSaveAssign, workflowBusyId, workflowConfirm, setWorkflowConfirm, schoolPublishExam, setSchoolPublishExam, schoolPublishClasses, setSchoolPublishClasses, schoolPublishBusy, schoolPublishError, schoolPublishDialogRef, supervisorPublishLoading, schoolPublishOptions, runWorkflowAction, confirmSchoolPublish, classes, roleMode } = useSupervisorTestsModel();
+
+  const groupDialog=useRef<HTMLDivElement>(null);
+  const groupBusy=useRef(savingAssign);groupBusy.current=savingAssign;
+  useEffect(()=>{
+    if(!assignGroup || !assignQuiz)return;
+    const panel=groupDialog.current;
+    const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    panel?.focus();
+    const handleKey=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'&&!groupBusy.current){event.preventDefault();setAssignQuiz(null);}
+      if(event.key!=='Tab'||!panel)return;
+      const elements=[...panel.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled])')];
+      if(!elements.length){event.preventDefault();return;}
+      const first=elements[0],last=elements[elements.length-1];
+      if(event.shiftKey&&(document.activeElement===first||document.activeElement===panel)){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+    };
+    panel?.addEventListener('keydown',handleKey);
+    return()=>{panel?.removeEventListener('keydown',handleKey);previous?.focus();};
+  },[assignGroup,assignQuiz,setAssignQuiz]);
+
+  const eligibleClasses = roleMode==='teacher'&&assignQuiz?.subjectId ? classes.filter(c=>teacherAssignments.some(a=>a.classId===c.id&&a.subjectId===assignQuiz.subjectId)) : classes;
 
   return (
     <>
@@ -85,23 +109,24 @@ export function SupervisorTestsModals() {
       {/* 2. ASSIGNMENT & QUICK SETTINGS MODAL */}
       {assignQuiz && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden text-right animate-scale-in">
+          <div ref={groupDialog} role={assignGroup?'dialog':undefined} aria-modal={assignGroup?true:undefined} aria-label={assignGroup?'مراجعة تكليف مجموعة الدعم':undefined} tabIndex={assignGroup?-1:undefined} className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden text-right animate-scale-in">
             <div className="bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-5 text-white flex justify-between items-center">
               <div>
                 <span className="text-[10px] font-bold opacity-80">توجيه الاختبار والإعدادات السريعة</span>
                 <h3 className="text-base font-black truncate max-w-xs">{assignQuiz.title}</h3>
               </div>
-              <button onClick={() => setAssignQuiz(null)} className="rounded-lg p-1.5 hover:bg-white/20 transition-colors cursor-pointer">
+              <button aria-label="إغلاق التكليف" disabled={savingAssign} onClick={() => setAssignQuiz(null)} className="rounded-lg p-1.5 hover:bg-white/20 transition-colors cursor-pointer">
                 <X size={18} />
               </button>
             </div>
 
             <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
               {feedback && !feedback.startsWith("✅") ? <div role="alert" className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">{feedback}</div> : null}
+              {assignGroup ? <fieldset className="space-y-2 rounded-xl border border-indigo-200 p-3" disabled={savingAssign}><legend className="text-xs font-black">مجموعة دعم {assignGroup.skillName}</legend><p className="text-xs text-slate-600">مجموعة مقترحة من الشواهد السابقة في الفصل المختار. نعيد فحص العضوية قبل الحفظ؛ لا يشمل التكليف الفصل كاملًا.</p>{assignGroup.students.map(s=><label key={s.id} className="flex gap-2 rounded-lg border p-2 text-sm"><input type="checkbox" checked={selectedStudentIds.includes(s.id)} onChange={e=>setSelectedStudentIds(prev=>e.target.checked?[...new Set([...prev,s.id])]:prev.filter(id=>id!==s.id))}/>{s.name}</label>)}<label className="flex gap-2 rounded-lg border bg-indigo-50 p-2 text-xs font-bold"><input type="checkbox" checked={confirmedGroupSkill} onChange={e=>setConfirmedGroupSkill(e.target.checked)}/>راجعت الاختبار المختار وأؤكد أن أسئلته تقيس هذه المهارة؛ لا تتحقق المنصة تلقائيًا من تطابق الأسئلة.</label></fieldset> : <>
               <div>
                 <label className="text-xs font-black text-gray-700 mb-1.5 block">الفصول الدراسية المستهدفة</label>
                 <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto border border-gray-100 p-2.5 rounded-xl bg-gray-50">
-                  {classes.length > 0 ? classes.map((c) => (
+                  {eligibleClasses.length > 0 ? eligibleClasses.map((c) => (
                     <label key={c.id} className="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
                       <input
                         type="checkbox"
@@ -119,6 +144,9 @@ export function SupervisorTestsModals() {
                   )}
                 </div>
               </div>
+
+              {schoolId&&<AssignmentStudentPicker key={schoolId+assignQuiz.id} schoolId={schoolId} allowedClassIds={roleMode==='teacher'?eligibleClasses.map(c=>c.id):undefined} selected={selectedStudentIds} busy={savingAssign} onChange={(id,enabled)=>setSelectedStudentIds(prev=>enabled?[...new Set([...prev,id])]:prev.filter(x=>x!==id))}/>}
+              </>}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -174,12 +202,12 @@ export function SupervisorTestsModals() {
             </div>
 
             <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-2">
-              <button onClick={() => setAssignQuiz(null)} className="px-4 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 text-xs font-bold hover:bg-gray-100 cursor-pointer">
+              <button disabled={savingAssign} onClick={() => setAssignQuiz(null)} className="px-4 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 text-xs font-bold hover:bg-gray-100 cursor-pointer">
                 إلغاء
               </button>
               <button
                 onClick={handleSaveAssign}
-                disabled={savingAssign}
+                disabled={savingAssign || (assignGroup && !confirmedGroupSkill) || (selectedClassIds.length===0 && selectedStudentIds.length===0)}
                 className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {savingAssign ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
@@ -234,7 +262,7 @@ export function SupervisorTestsModals() {
                 <Dumbbell className="text-emerald-600 group-hover:scale-110 transition-transform" />
                 <div>
                   <p className="font-black text-sm text-emerald-950">تدريب / اختبار علاجي مخصص</p>
-                  <p className="text-xs text-emerald-700">لفصل أو طالب أو مجموعة لمعالجة الفجوات والمهارات المتدنية</p>
+                  <p className="text-xs text-emerald-700">للفصول المختارة لمعالجة الفجوات والمهارات المتدنية</p>
                 </div>
               </button>
 
@@ -242,7 +270,7 @@ export function SupervisorTestsModals() {
                 <button
                   onClick={() => {
                     setCreateModalOpen(false);
-                    setComposeTitle('اختبار محاكي قياس الشامل - مرحلي');
+                    setComposeTitle('اختبار محاكي مدرسي');
                     setComposeKind('mock');
                     setComposeModalOpen(true);
                   }}
@@ -250,8 +278,8 @@ export function SupervisorTestsModals() {
                 >
                   <Award className="text-violet-600 group-hover:scale-110 transition-transform" />
                   <div>
-                    <p className="font-black text-sm text-violet-950">محاكي قياس وطني (قدرات / تحصيلي / نافس)</p>
-                    <p className="text-xs text-violet-700">أقسام متعددة مع زمن قياسي وقفل صارم للأقسام</p>
+                    <p className="font-black text-sm text-violet-950">محاكي مدرسي مرن</p>
+                    <p className="text-xs text-violet-700">محاكي بقسم واحد وزمن قابل للتخصيص؛ ليس محاكاة معيارية رسمية</p>
                   </div>
                 </button>
               ) : null}

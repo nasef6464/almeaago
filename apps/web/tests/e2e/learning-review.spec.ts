@@ -242,13 +242,15 @@ test('mobile review library shows mistake, mastery next action and toggles saved
 });
 
 
-test('legacy favorites alias preserves review-library shell and scoped V2 truth on tablet', async ({ page }) => {
+async function setupSavedReview(page: Page) {
   await auth(page);
-  await page.setViewportSize({ width: 820, height: 1180 });
   await page.route('**/api/v1/taxonomy/bootstrap?phase=core', (route) =>
     json(route, {
       paths: [{ id: 'path-1', code: 'QDR', name: 'القدرات', description: '', sortOrder: 1 }],
-      subjects: [{ id: 'subject-1', pathId: 'path-1', code: 'QNT', name: 'الكمي', sortOrder: 1 }],
+      subjects: [
+        { id: 'subject-1', pathId: 'path-1', code: 'QNT', name: 'الكمي', sortOrder: 1 },
+        { id: 'subject-2', pathId: 'path-1', code: 'VRB', name: 'اللفظي', sortOrder: 2 },
+      ],
     }),
   );
   await page.route('**/api/v1/review/library?**', (route) =>
@@ -300,7 +302,11 @@ test('legacy favorites alias preserves review-library shell and scoped V2 truth 
   await page.route('**/api/v1/mastery/goals?**', (route) =>
     json(route, { items: [], page: 1, limit: 20, hasMore: false }),
   );
+}
 
+test('legacy favorites alias preserves review-library shell and scoped V2 truth on tablet', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await setupSavedReview(page);
   await page.goto('/favorites?pathId=path-1&subjectId=subject-1&mode=saved');
   await expect(page.getByTestId('legacy-review-library')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'أسئلتي للمراجعة' })).toBeVisible();
@@ -361,3 +367,104 @@ for (const width of [390, 820, 1440]) {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+test('review cards survive unavailable readiness and retry does not reload cards', async ({ page }) => {
+  await setupSavedReview(page);
+  let reads = 0;
+  let offline = true;
+  await page.route('**/api/v1/review/library?**', route => { reads++; return route.fallback(); });
+  await page.route('**/api/v1/mastery/readiness?**', route =>
+    offline ? json(route, {}, 503) : route.fallback());
+  await page.goto('/review?pathId=path-1&subjectId=subject-1');
+  await expect(page.getByText('سؤال المراجعة المحفوظ')).toBeVisible();
+  await expect(page.getByText('لم تحفظ أسئلة للمراجعة حتى الآن.')).toHaveCount(0);
+  const before = reads;
+  offline = false;
+  await page.getByRole('button', { name: 'إعادة تحميل مؤشرات التعلم' }).click();
+  await expect(page.getByTestId('mastery-readiness')).toContainText('نحتاج أدلة أكثر.');
+  expect(reads).toBe(before);
+});
+
+test('review never reuses goals, readiness or saved cards after a subject switch fails', async ({ page }) => {
+  await setupSavedReview(page);
+  let failing = true;
+  const first = (route: Route) => new URL(route.request().url()).searchParams.get('subjectId') === 'subject-1';
+  await page.route('**/api/v1/mastery/goals?**', route => first(route)
+    ? json(route, { items: [{ id: 'old', title: 'هدف الكمي', horizon: 'short', targetMastery: 90 }], hasMore: false })
+    : failing ? json(route, {}, 503) : route.fallback());
+  for (const api of ['review/library', 'mastery/readiness']) {
+    await page.route(`**/api/v1/${api}?**`, route => first(route) ? route.fallback()
+      : failing ? json(route, {}, 503) : json(route, { items: [], hasMore: false, readiness: null }));
+  }
+  await page.goto('/review?pathId=path-1&subjectId=subject-1');
+  await expect(page.getByText('هدف الكمي')).toBeVisible();
+  await expect(page.getByTestId('mastery-readiness')).toBeVisible();
+  await expect(page.getByText('سؤال المراجعة المحفوظ')).toBeVisible();
+  await page.getByLabel('مادة المراجعة').selectOption('subject-2');
+  await expect(page.getByText('هدف الكمي')).toHaveCount(0);
+  await expect(page.getByTestId('mastery-readiness')).toHaveCount(0);
+  await expect(page.getByText('سؤال المراجعة المحفوظ')).toHaveCount(0);
+  await expect(page.getByText('لم تحفظ أسئلة للمراجعة حتى الآن.')).toHaveCount(0);
+  const create = page.getByRole('button', { name: 'هدف قصير', exact: true });
+  await expect(create).toBeDisabled();
+  failing = false;
+  await page.getByRole('button', { name: 'إعادة تحميل الأهداف' }).click();
+  await expect(create).toBeEnabled();
+  await page.getByRole('button', { name: 'إعادة تحميل المراجعة' }).click();
+  await expect(page.getByText('لم تحفظ أسئلة للمراجعة حتى الآن.')).toBeVisible();
+});
+
+test('a delayed personal goal save cannot appear under the next subject', async ({ page }) => {
+  await setupSavedReview(page);
+  let finishSave = () => {};
+  const pending = new Promise<void>(resolve => { finishSave = resolve; });
+  await page.route('**/api/v1/mastery/goals', async route => {
+    const request = route.request();
+    expect(request.method()).toBe('POST');
+    expect(request.postDataJSON().subjectId).toBe('subject-1');
+    await pending;
+    await json(route, { goal: { ...request.postDataJSON(), id: 'saved', title: 'هدف المادة الأولى' } });
+  });
+  await page.goto('/review?pathId=path-1&subjectId=subject-1');
+  const create = page.getByRole('button', { name: 'هدف قصير', exact: true });
+  const posting = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/mastery/goals'));
+  await create.click();
+  await posting;
+  const response = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/mastery/goals'));
+  try {
+    await page.getByLabel('مادة المراجعة').selectOption('subject-2');
+    await expect(create).toBeEnabled();
+  } finally {
+    finishSave();
+  }
+  await (await response).finished();
+  await expect(page.getByLabel('مادة المراجعة')).toHaveValue('subject-2');
+  await expect(page.getByText('هدف المادة الأولى')).toHaveCount(0);
+  await expect(create).toBeEnabled();
+});
+
+test('switching review tabs fetches only cards and preserves the measured scope', async ({ page }) => {
+  await setupSavedReview(page);
+  const reads: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/v1/mastery/') || path === '/api/v1/review/library') reads.push(path);
+  });
+  await page.route('**/api/v1/mastery/readiness?**', route => json(route, {
+    readiness: { score: 98, status: 'ready_to_advance', mastery: 98, coverage: 1, evidenceConfidence: 1,
+      recency: 1, totalSkills: 3, reliableSkills: 3, totalEvidence: 12, explanation: 'قياس المهارات الثلاث' },
+  }));
+  await page.goto('/review?pathId=path-1&subjectId=subject-1');
+  const summary = page.getByTestId('mastery-readiness');
+  await expect(summary).toContainText('التغطية ضمن المهارات المسجّلة');
+  await expect(summary).toContainText('لا يشمل بالضرورة كل مهارات الهدف');
+  await expect(page.getByText('سؤال المراجعة المحفوظ')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'هدف قصير', exact: true })).toBeEnabled();
+  const before = reads.length;
+  const updated = page.waitForResponse(r => r.url().includes('/review/library?') &&
+    new URL(r.url()).searchParams.get('tab') === 'mistakes');
+  await page.getByRole('button', { name: 'أخطأت فيها', exact: true }).click();
+  await updated;
+  await expect(summary).toContainText('قياس المهارات الثلاث');
+  expect(reads.slice(before)).toEqual(['/api/v1/review/library']);
+});

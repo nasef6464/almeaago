@@ -1,11 +1,17 @@
+import type { TeacherSupportGroup } from '../../utils/teacherSupportGroup';
 import { TeacherSkillDrawer } from './TeacherSkillDrawer';
-import React, { useMemo, useState } from 'react';
-import { Award, Filter, LayoutGrid, ListFilter, RotateCcw, Search, Target, X, Zap } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Award, LayoutGrid, ListFilter, Search, Target, Zap } from 'lucide-react';
+import { contentClient } from '../../../content/api/content-client';
+import type { TaxonomyCore } from '../../../content/api/content-types';
 import type { LearningEvidenceReport } from '../../../learning/api/learning-client';
 import {
-    buildTeacherSkills,
-    filterTeacherSkills,
-    type TeacherSkillRow,
+  buildTeacherSkills,
+  EVIDENCE_STATUS_LABELS,
+  filterTeacherSkills,
+  formatSkillAccuracy,
+  type TeacherSkillFilters,
+  type TeacherSkillRow,
 } from '../../utils/teacherSkillsHelpers';
 
 export interface TeacherSkillsRadarTabProps {
@@ -16,430 +22,159 @@ export interface TeacherSkillsRadarTabProps {
   teacherClasses: Array<{ id: string; name: string }>;
   assignments: Array<{ classId: string; className: string }>;
   teacherStudents: Array<{ id: string; name: string; className: string }>;
-  onCreateRemedialQuiz: (title: string, className: string) => void;
+  onEvidenceSubjectChange?: (value: string) => void;
+  onEvidenceClassChange?: (value: string) => void;
+  onEvidencePageChange?: (page: number) => void;
+  evidenceLoading?: boolean;
+  evidenceError?: string;
+  onSelectSupportGroup?: (group: TeacherSupportGroup) => void;
+  onCreateRemedialQuiz: (title: string, className: string, skillId?: string) => void;
   onOpenCreateAssessmentModal: () => void;
 }
 
+const options: Array<TeacherSkillFilters['level']> = ['all','support','insufficient','unmeasured','developing','ready'];
+const fieldClass='mt-1 w-full rounded-xl border border-slate-200 bg-white p-2 text-xs font-bold text-slate-800';
+
+function SkillSignals({skill}:{skill:TeacherSkillRow}) {
+  return <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+    {(['support','insufficient','unmeasured','developing','ready'] as const).map(status=>{
+      const count = status==='support'?skill.supportStudents.length:status==='insufficient'?skill.insufficientStudents.length
+        :status==='unmeasured'?skill.unmeasuredStudents.length:status==='developing'?skill.developingStudents.length:skill.readyStudents.length;
+      if(!count)return null;
+      return <span key={status} className={`rounded-lg border px-2 py-1 ${EVIDENCE_STATUS_LABELS[status].badgeClass}`}>{EVIDENCE_STATUS_LABELS[status].label}: {count}</span>;
+    })}
+    {skill.missingStudents>0 && <span className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-slate-600">لا شواهد معروضة: {skill.missingStudents}</span>}
+  </div>;
+}
+
 export const TeacherSkillsRadarTab: React.FC<TeacherSkillsRadarTabProps> = ({
-  evidenceReport,
-  evidenceSubjectId,
-  evidenceSubjects,
-  evidenceClassId,
-  teacherClasses,
-  assignments,
-  teacherStudents,
-  onCreateRemedialQuiz,
-  onOpenCreateAssessmentModal,
+  evidenceReport, evidenceSubjectId, evidenceSubjects, evidenceClassId, teacherClasses,
+  onEvidenceSubjectChange,onEvidenceClassChange,onEvidencePageChange,evidenceLoading,evidenceError,
+  onCreateRemedialQuiz,onOpenCreateAssessmentModal,onSelectSupportGroup,
 }) => {
-  const [skillLevelFilter, setSkillLevelFilter] = useState<'all' | 'critical' | 'watch' | 'mastered'>('all');
-  const [skillPathFilter, setSkillPathFilter] = useState<string>('all');
-  const [skillSubjectFilter, setSkillSubjectFilter] = useState<string>('all');
-  const [skillClassFilter, setSkillClassFilter] = useState<string>('all');
-  const [skillGradeFilter, setSkillGradeFilter] = useState<string>('all');
-  const [skillStudentFilter, setSkillStudentFilter] = useState<string>('all');
-  const [skillSearchQuery, setSkillSearchQuery] = useState<string>('');
-  const [skillsViewMode, setSkillsViewMode] = useState<'cards' | 'matrix'>('cards');
-  const [activeSkillForDrawer, setActiveSkillForDrawer] = useState<TeacherSkillRow | null>(null);
+  const [taxonomy,setTaxonomy]=useState<TaxonomyCore|null>(null);
+  const [skillLevelFilter,setSkillLevelFilter]=useState<TeacherSkillFilters['level']>('all');
+  const [studentId,setStudentId]=useState('all');
+  const [search,setSearch]=useState('');
+  const [mode,setMode]=useState<'cards'|'matrix'>('cards');
+  const [selected,setSelected]=useState<{id:string;key:string}|null>(null);
 
+  useEffect(()=>{
+    const controller=new AbortController();
+    contentClient.taxonomyCore(controller.signal).then(result=>{
+      if(!controller.signal.aborted)setTaxonomy(result);
+    }).catch(()=>{}); // missing taxonomy stays unknown, never a guessed path
+    return ()=>controller.abort();
+  },[]);
+
+  const report = !evidenceLoading && !evidenceError && evidenceReport?.subjectId===evidenceSubjectId ? evidenceReport : null;
+  const scopeKey = JSON.stringify([evidenceSubjectId,evidenceClassId,report?.source,report?.days,report?.page,report?.students.map(s=>s.id)]);
   const teacherSkills = useMemo(
-    () => buildTeacherSkills(evidenceReport, evidenceSubjectId, evidenceSubjects, evidenceClassId, teacherClasses),
-    [evidenceReport, evidenceSubjectId, evidenceSubjects, evidenceClassId, teacherClasses],
+    () => buildTeacherSkills(report,evidenceSubjectId,evidenceSubjects,evidenceClassId,teacherClasses,taxonomy),
+    [report,evidenceSubjectId,evidenceSubjects,evidenceClassId,teacherClasses,taxonomy],
   );
+  const filtered = useMemo(()=>filterTeacherSkills(teacherSkills,{
+    level:skillLevelFilter,pathId:'all',subjectName:'all',classId:'all',gradeName:'all',
+    studentId:report?.students.some(student=>student.id===studentId)?studentId:'all',searchQuery:search,
+  }),[teacherSkills,skillLevelFilter,studentId,search,report]);
+  const selectedSkill=selected?.key===scopeKey?filtered.find(skill=>skill.id===selected.id):undefined;
+  const currentSubject=taxonomy?.subjects.find(subject=>subject.id===evidenceSubjectId);
+  const currentPath=taxonomy?.paths.find(path=>path.id===currentSubject?.pathId);
+  const currentName=currentSubject?.name||evidenceSubjects.find(([id])=>id===evidenceSubjectId)?.[1]||'مادة غير محددة';
+  const currentClass=teacherClasses.find(c=>c.id===evidenceClassId)?.name||'الفصول المسندة';
+  const reset=()=>{setSkillLevelFilter('all');setStudentId('all');setSearch('');setSelected(null)};
+  const prepare=(skill:TeacherSkillRow)=>onCreateRemedialQuiz(`تدريب علاجي: ${skill.skill}`,skill.className,skill.id);
+  const show=(skill:TeacherSkillRow)=>setSelected({key:scopeKey,id:skill.id});
 
-  const filteredSkillsList = useMemo(
-    () =>
-      filterTeacherSkills(teacherSkills, {
-        level: skillLevelFilter,
-        pathId: skillPathFilter,
-        subjectName: skillSubjectFilter,
-        classId: skillClassFilter,
-        gradeName: skillGradeFilter,
-        studentId: skillStudentFilter,
-        searchQuery: skillSearchQuery,
-      }),
-    [
-      teacherSkills,
-      skillLevelFilter,
-      skillPathFilter,
-      skillSubjectFilter,
-      skillClassFilter,
-      skillGradeFilter,
-      skillStudentFilter,
-      skillSearchQuery,
-    ],
-  );
-
-  const teacherSkillsCount = teacherSkills.length;
-  const hasActiveSkillFilters =
-    skillLevelFilter !== 'all' ||
-    skillPathFilter !== 'all' ||
-    skillSubjectFilter !== 'all' ||
-    skillClassFilter !== 'all' ||
-    skillGradeFilter !== 'all' ||
-    skillStudentFilter !== 'all' ||
-    skillSearchQuery.trim() !== '';
-
-  const resetSkillFilters = () => {
-    setSkillLevelFilter('all');
-    setSkillPathFilter('all');
-    setSkillSubjectFilter('all');
-    setSkillClassFilter('all');
-    setSkillGradeFilter('all');
-    setSkillStudentFilter('all');
-    setSkillSearchQuery('');
-  };
-
-  return (
-  <div className="space-y-6 animate-fade-in" data-testid="teacher-skills-radar">
-    <div className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xs space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-5">
-        <div>
-          <h2 className="flex items-center gap-2 text-xl font-black text-slate-900">
-            <Award className="text-indigo-600" size={22} /> رادار فجوات الفصول وتحليل الإتقان
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            فلترة دقيقة للمهارات حسب المسارات والمواد والمراحل والفصول والطلاب · تصنيف القوة والضعف والتدخل الفوري.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center rounded-2xl border border-slate-200 bg-white p-1 shadow-2xs">
-            <button
-              type="button"
-              onClick={() => setSkillsViewMode('cards')}
-              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
-                skillsViewMode === 'cards' ? 'bg-indigo-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <LayoutGrid size={14} />
-              <span>بطاقات المهارات</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSkillsViewMode('matrix')}
-              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
-                skillsViewMode === 'matrix' ? 'bg-indigo-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <ListFilter size={14} />
-              <span>مصفوفة الفصول</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenCreateAssessmentModal}
-            className="flex items-center gap-1.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-xs font-black text-white shadow-sm transition-all"
-          >
-            <Zap size={14} /> إنشاء تدريب علاجي للمهارات الضعيفة
-          </button>
-        </div>
+  return <section data-testid="teacher-skills-radar" dir="rtl" className="space-y-4 rounded-3xl border bg-white p-4 sm:p-6 shadow-sm">
+    <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
+      <div>
+        <h2 className="flex items-center gap-2 text-xl font-black text-slate-900"><Award className="text-indigo-600" size={22}/> رادار شواهد المهارات</h2>
+        <p className="mt-1 text-xs text-slate-600">دقة الإجابات المحفوظة، وإشارات الدعم حسب الحد الأدنى للشواهد. ليست درجة قياس أو حكمًا شاملًا على إتقان الفصل.</p>
       </div>
+      <button type="button" onClick={onOpenCreateAssessmentModal} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white"><Zap size={14}/> إنشاء تدريب</button>
+    </header>
 
-      <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 sm:p-5 shadow-2xs space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-200/70 pb-3 text-xs font-black text-slate-700">
-          <span className="flex items-center gap-1.5 text-indigo-700">
-            <Filter size={15} /> فلترة منظومة المهارات الشاملة (منع التكدس)
-          </span>
-          <span className="text-slate-500 font-bold">
-            عرض <span className="text-indigo-600 font-black">{filteredSkillsList.length}</span> من أصل{' '}
-            <span className="text-slate-900">{teacherSkillsCount}</span> مهارة
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          <div>
-            <label className="text-[11px] font-black text-slate-600 mb-1 block">مستوى التمكن</label>
-            <select
-              value={skillLevelFilter}
-              onChange={(e) => { const value = e.target.value; if (value === 'all' || value === 'critical' || value === 'watch' || value === 'mastered') setSkillLevelFilter(value); }}
-              className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            >
-              <option value="all">كل المستويات</option>
-              <option value="critical">مهارات حرجة (&lt; 60%)</option>
-              <option value="watch">قيد التعزيز (60% - 74%)</option>
-              <option value="mastered">مهارات متقنة (≥ 75%)</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-black text-slate-600 mb-1 block">المسار التعليمي</label>
-            <select
-              value={skillPathFilter}
-              onChange={(e) => setSkillPathFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            >
-              <option value="all">كل المسارات</option>
-              <option value="qudrat">القدرات العامة</option>
-              <option value="tahsili">التحصيلي العلمي</option>
-              <option value="nafes">نافس الوطني</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-black text-slate-600 mb-1 block">المادة الدراسية</label>
-            <select
-              value={skillSubjectFilter}
-              onChange={(e) => setSkillSubjectFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            >
-              <option value="all">كل المواد</option>
-              <option value="القدرات الكمي">القدرات الكمي</option>
-              <option value="القدرات اللفظي">القدرات اللفظي</option>
-              <option value="رياضيات">رياضيات التحصيلي</option>
-              <option value="فيزياء">فيزياء التحصيلي</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-black text-slate-600 mb-1 block">الفصل المسند</label>
-            <select
-              value={skillClassFilter}
-              onChange={(e) => setSkillClassFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            >
-              <option value="all">كل فصولي المسندة</option>
-              {assignments.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.className}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-black text-slate-600 mb-1 block">المرحلة الدراسية</label>
-            <select
-              value={skillGradeFilter}
-              onChange={(e) => setSkillGradeFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            >
-              <option value="all">كل المراحل</option>
-              <option value="الثالث الثانوي">الصف الثالث الثانوي</option>
-              <option value="الثاني الثانوي">الصف الثاني الثانوي</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-black text-slate-600 mb-1 block">تحديد الطالب</label>
-            <select
-              value={skillStudentFilter}
-              onChange={(e) => setSkillStudentFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            >
-              <option value="all">كل الطلاب</option>
-              {teacherStudents.map((s) => (
-                <option key={s.id} value={s.id}>{s.name} ({s.className})</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
-          <div className="relative flex-1">
-            <Search size={15} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={skillSearchQuery}
-              onChange={(e) => setSkillSearchQuery(e.target.value)}
-              placeholder="بحث باسم المهارة أو المادة أو الفصل..."
-              className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-10 pl-4 text-xs font-medium focus:border-indigo-500 focus:outline-none transition-all"
-            />
-            {skillSearchQuery && (
-              <button
-                type="button"
-                onClick={() => setSkillSearchQuery('')}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          {hasActiveSkillFilters && (
-            <button
-              type="button"
-              onClick={resetSkillFilters}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer shrink-0"
-            >
-              <RotateCcw size={13} />
-              <span>إعادة ضبط فلاتر المهارات</span>
-            </button>
-          )}
-        </div>
-
-        {hasActiveSkillFilters && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/60 text-xs">
-            <span className="font-bold text-slate-500 ml-1">تصفية المهارات النشطة:</span>
-            {skillLevelFilter !== 'all' && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
-                المستوى: {skillLevelFilter === 'critical' ? 'حرجة' : skillLevelFilter === 'watch' ? 'قيد التعزيز' : 'متقنة'}
-                <button type="button" onClick={() => setSkillLevelFilter('all')}><X size={11} /></button>
-              </span>
-            )}
-            {skillPathFilter !== 'all' && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
-                المسار: {skillPathFilter === 'qudrat' ? 'القدرات العامة' : skillPathFilter === 'tahsili' ? 'التحصيلي العلمي' : 'نافس الوطني'}
-                <button type="button" onClick={() => setSkillPathFilter('all')}><X size={11} /></button>
-              </span>
-            )}
-            {skillSubjectFilter !== 'all' && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-bold text-blue-700">
-                المادة: {skillSubjectFilter}
-                <button type="button" onClick={() => setSkillSubjectFilter('all')}><X size={11} /></button>
-              </span>
-            )}
-            {skillClassFilter !== 'all' && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                الفصل: {assignments.find((c) => c.classId === skillClassFilter)?.className || skillClassFilter}
-                <button type="button" onClick={() => setSkillClassFilter('all')}><X size={11} /></button>
-              </span>
-            )}
-            {skillStudentFilter !== 'all' && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-purple-50 border border-purple-200 px-2 py-0.5 text-[11px] font-bold text-purple-700">
-                الطالب: {teacherStudents.find((s) => s.id === skillStudentFilter)?.name || skillStudentFilter}
-                <button type="button" onClick={() => setSkillStudentFilter('all')}><X size={11} /></button>
-              </span>
-            )}
-          </div>
-        )}
+    <div className="rounded-2xl border bg-slate-50 p-4 space-y-3">
+      <p className="text-xs text-slate-600 font-bold">المسار: {currentPath?.name||'غير متاح'} · {currentName} · {currentClass}{report?` · ${report.source==='school_assessment'?'اختبارات المدرسة':'الدراسة الذاتية'} · آخر ${report.days} يومًا`:''}</p>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {onEvidenceSubjectChange && <label className="text-xs font-bold text-slate-700">المادة
+          <select aria-label="المادة لرادار المهارات" className={fieldClass} value={evidenceSubjectId} onChange={event=>{reset();onEvidenceSubjectChange(event.target.value);}}>
+            {!evidenceSubjects.length&&<option value="">لا توجد مادة مسندة</option>}
+            {evidenceSubjects.map(([id,name])=><option key={id} value={id}>{taxonomy?.subjects.find(subject=>subject.id===id)?.name||name||'مادة مسندة'}</option>)}
+          </select>
+        </label>}
+        {onEvidenceClassChange && <label className="text-xs font-bold text-slate-700">الفصل
+          <select aria-label="الفصل لرادار المهارات" className={fieldClass} value={evidenceClassId} onChange={event=>{reset();onEvidenceClassChange(event.target.value);}}>
+            <option value="">كل الفصول المسندة</option>
+            {teacherClasses.map(classroom=><option key={classroom.id} value={classroom.id}>{classroom.name}</option>)}
+          </select>
+        </label>}
+        <label className="text-xs font-bold text-slate-700">إشارة القياس لدى طالب
+          <select aria-label="حالة الشواهد" className={fieldClass} value={skillLevelFilter} onChange={event=>{
+            const value=options.find(option=>option===event.target.value);
+            if(value)setSkillLevelFilter(value);
+          }}>
+            {options.map(option=><option key={option} value={option}>{option==='all'?'كل الحالات':EVIDENCE_STATUS_LABELS[option].label}</option>)}
+          </select>
+        </label>
+        <label className="text-xs font-bold text-slate-700">طالب من هذه الصفحة
+          <select aria-label="طالب من صفحة الشواهد" className={fieldClass} value={report?.students.some(student=>student.id===studentId)?studentId:'all'} onChange={event=>setStudentId(event.target.value)}>
+            <option value="all">كل طلاب الصفحة</option>
+            {report?.students.map(student=><option key={student.id} value={student.id}>{student.name}</option>)}
+          </select>
+        </label>
       </div>
-
-      {skillsViewMode === 'cards' ? (
-        filteredSkillsList.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-200 bg-white py-16 text-center shadow-xs">
-            <Target size={40} className="mx-auto text-slate-300 mb-3" />
-            <p className="text-sm font-black text-slate-700">لا توجد مهارات تطابق هذه التصفية</p>
-            <p className="text-xs text-slate-400 mt-1">جرّب إلغاء بعض الفلاتر لاستعراض باقي المهارات الأكاديمية لفصولك.</p>
-            <button
-              type="button"
-              onClick={resetSkillFilters}
-              className="mt-4 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700"
-            >
-              عرض جميع مهارات فصولي
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredSkillsList.map((sk) => {
-              const isCritical = sk.mastery < 60;
-              const isWatch = sk.mastery >= 60 && sk.mastery < 75;
-              const cardBg = isCritical ? 'border-rose-200 bg-rose-50/20' : isWatch ? 'border-amber-200 bg-amber-50/20' : 'border-emerald-200 bg-emerald-50/20';
-              const badgeColor = isCritical ? 'bg-rose-50 text-rose-700 border-rose-200' : isWatch ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200';
-              const barColor = isCritical ? 'bg-rose-500' : isWatch ? 'bg-amber-500' : 'bg-emerald-500';
-
-              return (
-                <div
-                  key={sk.id}
-                  className={`rounded-2xl border p-4.5 shadow-xs hover:shadow-md transition-all bg-white flex flex-col justify-between ${cardBg}`}
-                >
-                  <div>
-                    <div className="flex justify-between items-start gap-2">
-                      <h4 className="text-sm font-black text-slate-900 leading-snug">{sk.skill}</h4>
-                      <span className={`rounded-lg px-2 py-0.5 text-xs font-black border shrink-0 ${badgeColor}`}>
-                        {sk.mastery}%
-                      </span>
-                    </div>
-
-                    <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px] font-bold text-slate-500">
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5">{sk.pathName}</span>
-                      <span className="rounded-md bg-indigo-50 text-indigo-700 px-2 py-0.5">{sk.subjectName}</span>
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5">{sk.className}</span>
-                    </div>
-
-                    <div className="mt-3">
-                      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                        <div className={`h-full ${barColor} rounded-full transition-all duration-700`} style={{ width: `${Math.max(6, sk.mastery)}%` }} />
-                      </div>
-                    </div>
-
-                    <div className="mt-3 flex justify-between items-center text-[11px] text-slate-500 font-bold">
-                      <span>{sk.attempts} محاولة قياس</span>
-                      {sk.atRiskStudents.length > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => setActiveSkillForDrawer(sk)}
-                          className="rounded-lg bg-rose-50 px-2 py-0.5 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors font-black cursor-pointer"
-                        >
-                          {sk.atRiskStudents.length} طلاب بحاجة دعم ←
-                        </button>
-                      ) : (
-                        <span className="text-emerald-600 font-black">متقنة بالكامل ✓</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-slate-100/80 flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onCreateRemedialQuiz(`تدريب علاجي: ${sk.skill}`, sk.className)}
-                      className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 px-3 py-2 text-xs font-black transition-colors cursor-pointer"
-                    >
-                      <Zap size={13} /> تدريب علاجي فوري
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )
-      ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full text-right text-xs">
-            <thead className="bg-slate-50 text-slate-500 font-black border-b border-slate-200">
-              <tr>
-                <th className="p-3.5">المهارة الأكاديمية</th>
-                <th className="p-3.5">المادة والمسار</th>
-                <th className="p-3.5">الفصل</th>
-                <th className="p-3.5 text-center">نسبة الإتقان</th>
-                <th className="p-3.5 text-center">الطلاب المتعثرون</th>
-                <th className="p-3.5 text-center">الإجراء</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-bold text-slate-700">
-              {filteredSkillsList.map((sk) => (
-                <tr key={sk.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="p-3.5 font-black text-slate-900">{sk.skill}</td>
-                  <td className="p-3.5 text-slate-500">{sk.subjectName} · {sk.pathName}</td>
-                  <td className="p-3.5 text-slate-600">{sk.className}</td>
-                  <td className="p-3.5 text-center">
-                    <span className={`inline-block rounded-lg px-2 py-0.5 font-black border text-xs ${
-                      sk.mastery < 60 ? 'bg-rose-50 text-rose-700 border-rose-200' : sk.mastery < 75 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    }`}>
-                      {sk.mastery}%
-                    </span>
-                  </td>
-                  <td className="p-3.5 text-center">
-                    {sk.atRiskStudents.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => setActiveSkillForDrawer(sk)}
-                        className="text-xs font-black text-rose-600 hover:underline cursor-pointer"
-                      >
-                        {sk.atRiskStudents.length} طلاب
-                      </button>
-                    ) : (
-                      <span className="text-emerald-600 font-bold">لا يوجد</span>
-                    )}
-                  </td>
-                  <td className="p-3.5 text-center">
-                    <button
-                      type="button"
-                      onClick={() => onCreateRemedialQuiz(`تدريب علاجي: ${sk.skill}`, sk.className)}
-                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-white font-black hover:bg-indigo-700 active:scale-95 transition-all cursor-pointer"
-                    >
-                      تدريب ⚡
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="relative flex-1 min-w-0">
+          <Search className="absolute right-3 top-3 text-slate-400" size={15}/>
+          <input aria-label="بحث باسم المهارة" className="w-full rounded-xl border bg-white p-2 pr-9 text-xs" value={search} onChange={event=>setSearch(event.target.value)} placeholder="بحث باسم المهارة أو المادة"/>
+        </label>
+        <button type="button" onClick={reset} className="rounded-xl border bg-white px-3 py-2 text-xs font-bold">مسح فلاتر العرض</button>
+      </div>
+      {report && <div className="space-y-2 text-xs text-slate-600">
+        <p>سياسة الشواهد: {report.policy?.minimumAnswers ?? '—'} إجابات على الأقل قبل إشارة الدعم. دعم &lt; {report.policy?.supportBelow ?? '—'}% · مستوى جيد ≥ {report.policy?.readyFrom ?? '—'}%.</p>
+        <p>صفحة {report.page} · {report.students.length} طالبًا معروضًا من {report.filteredTotal} مطابقًا ({report.total} إجمالًا). التجميع هنا من الشواهد الواردة لهذه الصفحة فقط؛ عدم ظهور مهارة لدى طالب لا يثبت ضعفها أو إتقانها.</p>
+      </div>}
     </div>
 
-    {activeSkillForDrawer && (
-      <TeacherSkillDrawer skill={activeSkillForDrawer} onClose={() => setActiveSkillForDrawer(null)} onCreateRemedialQuiz={onCreateRemedialQuiz} />
-    )}
-  </div>
-  );
+    {evidenceLoading ? <p role="status" className="p-4 text-sm text-slate-600">جارٍ تحميل شواهد المهارات…</p> : evidenceError ? <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{evidenceError}</p> : !report ? <p className="p-4 text-sm text-slate-600">لا يوجد تقرير معروض لهذه المادة. افتح مادة مسندة لعرض الشواهد.</p> : <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xs font-bold text-slate-600">عرض {filtered.length} من {teacherSkills.length} مهارة وردت في الصفحة</span>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" aria-pressed={mode==='cards'} onClick={()=>setMode('cards')} className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${mode==='cards'?'bg-indigo-600 text-white':'bg-white'}`}><LayoutGrid size={14}/> بطاقات الشواهد</button>
+          <button type="button" aria-pressed={mode==='matrix'} onClick={()=>setMode('matrix')} className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${mode==='matrix'?'bg-indigo-600 text-white':'bg-white'}`}><ListFilter size={14}/> جدول الشواهد</button>
+        </div>
+      </div>
+      {!filtered.length ? <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-slate-600"><Target className="mx-auto mb-3 text-slate-300" size={30}/>لا توجد شواهد مهارية مطابقة في هذه الصفحة؛ لا يمكن استنتاج مستوى الإتقان منها.</div>
+        : mode==='cards' ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {filtered.map(skill=><article key={skill.id} className="space-y-3 rounded-2xl border bg-white p-4">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="font-black text-slate-900">{skill.skill}</h3>
+              <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold text-slate-800" title="دقة الإجابات المحفوظة">{formatSkillAccuracy(skill.accuracy)}</span>
+            </div>
+            <p className="text-xs text-slate-600">{skill.accuracy===null?'لا توجد دقة قابلة للحساب':`${skill.correct} صحيحة من ${skill.answered} إجابة محفوظة`}</p>
+            {skill.accuracy!==null&&<div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{width:`${skill.accuracy}%`}}/></div>}
+            <SkillSignals skill={skill}/>
+            <div className="flex flex-wrap gap-2 border-t pt-3">
+              <button type="button" onClick={()=>show(skill)} className="rounded-xl border px-3 py-2 text-xs font-bold text-indigo-700">عرض الشواهد الفردية</button>
+              {skill.classId&&skill.supportStudents.length>0&&<button type="button" onClick={()=>prepare(skill)} className="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white">إعداد تدريب علاجي</button>}
+            </div>
+          </article>)}
+        </div> : <div className="overflow-x-auto rounded-2xl border">
+          <table className="w-full text-right text-xs"><thead className="bg-slate-50"><tr><th className="p-3">المهارة</th><th className="p-3">دقة الإجابات</th><th className="p-3">صحيح / إجابات</th><th className="p-3">الشواهد</th><th className="p-3">الإجراء</th></tr></thead>
+            <tbody className="divide-y">{filtered.map(skill=><tr key={skill.id}>
+              <th className="p-3 font-bold">{skill.skill}</th><td className="p-3">{formatSkillAccuracy(skill.accuracy)}</td><td className="p-3">{skill.accuracy===null?'—':`${skill.correct}/${skill.answered}`}</td><td className="p-3"><SkillSignals skill={skill}/></td>
+              <td className="p-3"><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>show(skill)} className="rounded-lg border p-2 text-indigo-700">التفاصيل</button>{skill.classId&&skill.supportStudents.length>0&&<button type="button" onClick={()=>prepare(skill)} className="rounded-lg bg-indigo-600 p-2 text-white">إعداد تدريب</button>}</div></td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      {onEvidencePageChange&&report.filteredTotal>report.limit&&<nav className="flex flex-wrap items-center justify-between gap-2" aria-label="صفحات الطلاب في الرادار">
+        <button type="button" className="rounded-lg border p-2 text-xs disabled:opacity-50" disabled={report.page<=1} onClick={()=>{reset();onEvidencePageChange(report.page-1);}}>السابق</button>
+        <span className="text-xs text-slate-600">صفحة {report.page} من {Math.ceil(report.filteredTotal/report.limit)}</span>
+        <button type="button" className="rounded-lg border p-2 text-xs disabled:opacity-50" disabled={report.page*report.limit>=report.filteredTotal} onClick={()=>{reset();onEvidencePageChange(report.page+1);}}>التالي</button>
+      </nav>}
+    </>}
+    {selectedSkill&&<TeacherSkillDrawer skill={selectedSkill} onClose={()=>setSelected(null)} onCreateRemedialQuiz={onCreateRemedialQuiz} onSelectSupportGroup={onSelectSupportGroup}/>}
+  </section>;
 };

@@ -118,7 +118,13 @@ func buildRosterWhere(
 	case hasRole(access.ActorRoles, identity.RoleSupervisor):
 		args = append(args, access.ActorUserID)
 		n := strconv.Itoa(len(args))
-		clauses = append(clauses, `(
+		clauses = append(clauses, `EXISTS (
+			SELECT 1 FROM school_memberships supervisor_membership
+			WHERE supervisor_membership.school_id = $1::uuid
+			  AND supervisor_membership.user_id = $`+n+`::uuid
+			  AND supervisor_membership.role = 'supervisor'
+			  AND supervisor_membership.status = 'active'
+		)`, `(
 			EXISTS (
 				SELECT 1
 				FROM school_supervisor_scopes school_scope

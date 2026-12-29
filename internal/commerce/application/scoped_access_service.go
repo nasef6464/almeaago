@@ -33,7 +33,7 @@ func (s *Service) checkSubjectPackageAccess(ctx context.Context, userID, pathID,
 	var schools []string
 	var err error
 	if s.schools != nil {
-		schools, err = s.schools.ActiveSchoolIDsForUser(ctx, userID)
+		schools, err = s.schools.ActiveSchoolIDsForLicensedContent(ctx, userID, pathID, string(contentType))
 		if err != nil {
 			return commerce.AccessDecision{}, err
 		}
@@ -62,7 +62,7 @@ func (s *Service) CheckAssessmentAccess(
 	var schoolIDs []string
 	var err error
 	if s.schools != nil {
-		schoolIDs, err = s.schools.ActiveSchoolIDsForUser(ctx, userID)
+		schoolIDs, err = s.schools.ActiveSchoolIDsForLicensedContent(ctx, userID, pathID, string(contentType))
 		if err != nil {
 			return commerce.AccessDecision{}, err
 		}

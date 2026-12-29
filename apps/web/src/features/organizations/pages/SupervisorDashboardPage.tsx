@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronLeft, ClipboardList, Loader2, LogOut, Target, Video } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
-import { LiveSessionsManager } from '../components/LiveSessionsManager';
+import { SupervisorClassroomSection } from '../components/SupervisorClassroomSection';
 import { StudentIntelligenceProfile } from '../components/StudentIntelligenceProfile';
 import { SupervisorTestsManager } from '../components/SupervisorTestsManager';
 import { SupervisorLiveMonitoringTab } from '../components/supervisor/SupervisorLiveMonitoringTab';
@@ -98,7 +98,7 @@ export function SupervisorDashboardPage() {
                       key={item.id}
                       type="button"
                       onClick={() => vm.selectTab(item.id)}
-                      disabled={!SUPERVISOR_ENABLED_TABS.has(item.id)}
+                      disabled={!SUPERVISOR_ENABLED_TABS.has(item.id)||!vm.tabAllowed(item.id)}
                       aria-current={vm.tab === item.id ? 'page' : undefined}
                       className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-right transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                         vm.tab === item.id
@@ -210,22 +210,13 @@ export function SupervisorDashboardPage() {
               />
             ) : null}
 
-            {vm.tab === 'live-sessions' ? (
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-                  <h2 className="flex items-center gap-2 text-lg font-bold text-gray-900">
-                    <Video className="text-indigo-600" size={22} />
-                    الحصص التفاعلية المباشرة
-                  </h2>
-                  <p className="mt-1 text-xs text-gray-500">عرض حصص الفصل الذكي داخل المنصة لهذه المدرسة.</p>
-                </div>
-                <LiveSessionsManager schoolId={vm.schoolId} />
-              </div>
-            ) : null}
+            {!vm.tabAllowed(vm.tab)&&<p role="status" className="rounded-xl border bg-amber-50 p-3 text-amber-900 font-bold">هذه الميزة غير مشمولة في عقد المدرسة الحالي.</p>}
+            {vm.tab === 'live-sessions' && vm.tabAllowed(vm.tab) ? <SupervisorClassroomSection key={vm.schoolId} schoolId={vm.schoolId} classes={vm.classes}/> : null}
 
-            {vm.tab === 'tests' ? (
+            {vm.tab === 'tests' && vm.tabAllowed(vm.tab) ? (
               <div className="space-y-4">
                 <SupervisorTestsManager
+                  key={vm.schoolId}
                   schoolId={vm.schoolId}
                   classes={vm.classes}
                   students={vm.visibleRoster.map((m) => ({
@@ -239,21 +230,14 @@ export function SupervisorDashboardPage() {
               </div>
             ) : null}
 
-            {vm.tab === 'live-monitoring' ? (
+            {vm.tab === 'live-monitoring' && vm.tabAllowed(vm.tab) ? (
               <SupervisorLiveMonitoringTab
                 sessions={vm.liveMonitoringSessions}
                 loaded={vm.liveMonitoringLoaded}
                 busy={vm.liveMonitoringBusy}
                 error={vm.liveMonitoringError}
-                alertTitle={vm.alertTitle}
-                alertBody={vm.alertBody}
-                alertSending={vm.alertSending}
-                alertFeedback={vm.alertFeedback}
-                hasRoster={vm.visibleRoster.length > 0}
+                classes={vm.classes}
                 onRetry={vm.retryLiveMonitoring}
-                onAlertTitleChange={vm.setAlertTitle}
-                onAlertBodyChange={vm.setAlertBody}
-                onSendAlert={() => void vm.sendStudentAlert()}
               />
             ) : null}
 
@@ -279,6 +263,10 @@ export function SupervisorDashboardPage() {
 
         {vm.selectedStudent && vm.currentSchool ? (
           <StudentIntelligenceProfile
+            key={`${vm.currentSchool.schoolId}:${vm.selectedStudent.userId}`}
+            schoolId={vm.currentSchool.schoolId}
+            studentId={vm.selectedStudent.userId}
+            modules={vm.currentSchool.modules || []}
             name={vm.selectedStudent.name}
             email={vm.selectedStudent.email}
             schoolName={vm.currentSchool.schoolName}

@@ -7,6 +7,9 @@ import {
   type RewardLevelCode,
 } from '../api/rewards-client';
 
+import { BudgetApproval } from './BudgetApproval';
+import { AppealInbox } from './AppealInbox';
+
 const LEVEL_LABELS: Record<RewardLevelCode, string> = {
   bronze: 'المستوى البرونزي',
   silver: 'المستوى الفضي',
@@ -72,6 +75,11 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
 
   if (!userId) return null;
 
+  // A rule-based badge cannot be inferred from XP alone.
+  const next = badges
+    .filter(badge => !badge.unlocked && !badge.ruleCode && badge.minXp > (summary?.account.xpBalance ?? 0))
+    .sort((a, b) => a.minXp - b.minXp)[0];
+
   return (
     <section
       data-testid="rewards-ledger-card"
@@ -113,7 +121,8 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
         </div>
       ) : summary ? (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {summary.canReviewBudgets && summary.account.userId === userId && <BudgetApproval key={userId} />}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-3.5">
               <div className="text-[11px] font-bold text-indigo-600">نقاط الخبرة (XP)</div>
               <div className="mt-1 text-xl font-black text-slate-900">{summary.account.xpBalance}</div>
@@ -132,11 +141,21 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
               <div className="text-[11px] font-bold text-slate-500">AP المحجوز</div>
               <div className="mt-1 text-xl font-black text-slate-800">{summary.account.apReserved}</div>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 col-span-2 sm:col-span-1">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
               <div className="text-[11px] font-bold text-slate-500">AP المستبدل</div>
               <div className="mt-1 text-xl font-black text-slate-800">{summary.account.apSpent}</div>
             </div>
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+              <div className="text-[11px] font-bold text-slate-500">AP المنتهي</div>
+              <div className="mt-1 text-xl font-black text-slate-800">{summary.account.apExpired}</div>
+            </div>
           </div>
+
+          {next && (
+            <p className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-900">
+              الهدف التالي حسب نقاط الخبرة · {next.title} · يتبقى <bdi>{next.minXp - summary.account.xpBalance} XP</bdi> للوصول إلى الحد المحدد
+            </p>
+          )}
 
           {badges.length > 0 && (
             <div className="space-y-2.5">
@@ -177,7 +196,7 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
             </h3>
             {summary.entries.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-xs font-bold text-slate-500 text-center">
-                لا توجد حركات مسجلة بعد في سجل المكافآت. تُحتسب النقاط تلقائيًا عند إتمام الأنشطة التعليمية المعتمدة.
+                لا توجد حركات مسجلة بعد في سجل المكافآت. تظهر هنا نقاطك بعد اعتمادها.
               </p>
             ) : (
               <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 overflow-hidden">
@@ -209,6 +228,7 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
               </div>
             )}
           </div>
+          <AppealInbox key={userId} entries={summary.entries} />
         </>
       ) : null}
     </section>

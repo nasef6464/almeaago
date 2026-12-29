@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
-import { attemptClient, type ResultListItem } from '../api/attempt-client';
 import {
   assessmentAssignmentClient,
   type LearnerAssessmentAssignment,
@@ -40,8 +39,6 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
   const [pagination, setPagination] = useState({ studentId: '', page: 1 });
   const [retry, setRetry] = useState(0);
   const [loadedScope, setLoadedScope] = useState('');
-  const [resultsByAssessment, setResultsByAssessment] = useState<Record<string, ResultListItem>>({});
-  const [resultsState, setResultsState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
   const startingRef = useRef(false);
   const studentId = user?.roles.includes('student') ? user.id : '';
   const page = pagination.studentId === studentId ? pagination.page : 1;
@@ -75,52 +72,9 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
     return () => controller.abort();
   }, [authLoading, embedded, studentId, page, retry, requestScope]);
 
-  // Delivered assignments are not included in the assignment payload. The
-  // learner-owned results endpoint is the real source for submitted scores and
-  // review links; a failure only hides that enrichment, never invents it.
-  useEffect(() => {
-    if (authLoading || !studentId) {
-      setResultsByAssessment({});
-      setResultsState('idle');
-      return;
-    }
-    let active = true;
-    setResultsState('loading');
-    attemptClient.results(1, 100)
-      .then((result) => {
-        if (!active) return;
-        const latest: Record<string, ResultListItem> = {};
-        for (const item of result.items ?? []) {
-          if (!latest[item.assessmentId]) latest[item.assessmentId] = item;
-        }
-        setResultsByAssessment(latest);
-        setResultsState('ready');
-      })
-      .catch(() => {
-        if (!active) return;
-        setResultsByAssessment({});
-        setResultsState('failed');
-      });
-    return () => {
-      active = false;
-    };
-  }, [authLoading, studentId]);
-
-  const pendingRows = useMemo(
-    () => rows.filter((row) => row.canResume || row.attemptCount < 1 || !resultsByAssessment[row.assessmentId]),
-    [resultsByAssessment, rows],
-  );
-  const completedRows = useMemo(
-    () =>
-      rows
-        .filter((row) => row.attemptCount > 0)
-        .flatMap((row) => {
-          const result = resultsByAssessment[row.assessmentId];
-          return result ? [{ row, result }] : [];
-        })
-        .sort((a, b) => Date.parse(b.result.finalizedAt) - Date.parse(a.result.finalizedAt)),
-    [resultsByAssessment, rows],
-  );
+  const pendingRows = useMemo(() => rows.filter(row=>row.canResume||row.canStart||!row.latestResult), [rows]);
+  const completedRows = useMemo(() => rows.flatMap(row=>row.latestResult?[{row,result:row.latestResult}]:[])
+    .sort((a,b)=>Date.parse(b.result.finalizedAt)-Date.parse(a.result.finalizedAt)), [rows]);
 
   async function start(row: LearnerAssessmentAssignment) {
     if (startingRef.current || !user?.id || (!row.canStart && !row.canResume)) return;
@@ -171,7 +125,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
             <h1 className="text-2xl font-black">الاختبارات الموجهة لك</h1>
           </div>
           <p className="mt-1 text-sm leading-6 text-slate-300">
-            اختبارات أرسلتها مدرستك — قد تكون عادية أو محاكية. تظهر فقط التكليفات الفعالة الموجهة لك أو لفصلك.
+            اختبارات أرسلتها مدرستك — قد تكون عادية أو محاكية. التكليفات المتاحة وسجل نتائج التكليفات التي سلّمتها.
           </p>
         </header>
 
@@ -188,7 +142,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
 
         {!loadError && rows.length === 0 ? (
           <section className="rounded-2xl border border-dashed bg-white p-10 text-center font-bold text-gray-500">
-            لا توجد تكليفات اختبار فعالة الآن.
+            لا توجد تكليفات متاحة أو نتائج محفوظة الآن.
           </section>
         ) : rows.length > 0 ? (
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
@@ -211,7 +165,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
                     <article key={row.assignmentId} className="flex flex-col rounded-2xl border border-gray-100 bg-white p-4 shadow-xs">
                       <div className="flex items-start justify-between gap-2">
                         <h3 className="text-sm font-black leading-snug text-gray-900 sm:text-base">{row.title}</h3>
-                        {resultsState === 'ready' ? (
+                        {(
                           <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-black ${
                             row.attemptCount > 0
                               ? 'bg-slate-100 text-slate-600'
@@ -219,7 +173,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
                           }`}>
                             {row.canResume ? 'قيد الحل' : row.attemptCount > 0 ? 'سبق البدء' : 'جديد'}
                           </span>
-                        ) : null}
+                        )}
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-bold text-gray-500">
                         <span className="rounded-lg bg-gray-50 px-2 py-1">
@@ -247,7 +201,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
                           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-black text-white transition hover:bg-indigo-700 disabled:opacity-40"
                         >
                           {starting === row.assignmentId ? <Loader2 size={18} className="animate-spin" /> : <Play size={18} />}
-                          {row.canResume ? 'استكمل الاختبار' : row.canStart ? 'ابدأ التكليف' : 'استُنفدت المحاولات'}
+                          {row.canResume ? 'استكمل الاختبار' : row.canStart ? (row.latestResult?'أعد التكليف':'ابدأ التكليف') : 'استُنفدت المحاولات'}
                         </button>
                       </div>
                     </article>
@@ -265,16 +219,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
                   {completedRows.length}
                 </span>
               </div>
-              {resultsState === 'loading' || resultsState === 'idle' ? (
-                <p className="flex items-center gap-2 rounded-2xl border border-gray-100 bg-white px-4 py-3 text-xs font-bold text-gray-500">
-                  <Loader2 size={15} className="animate-spin text-indigo-600" />
-                  جارٍ تحميل نتائجك المسلَّمة...
-                </p>
-              ) : resultsState === 'failed' ? (
-                <p className="rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs font-bold text-gray-500">
-                  تعذر تحميل النتائج المسلَّمة الآن.
-                </p>
-              ) : completedRows.length === 0 ? (
+              {completedRows.length === 0 ? (
                 <p className="rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs font-bold text-gray-500">
                   لم يتم تسليم أي تكليف من مدرستك بعد.
                 </p>
@@ -295,7 +240,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
                       <div className="flex shrink-0 items-center gap-3">
                         <div className="text-center">
                           <div className="text-2xl font-black text-emerald-600">
-                            {result.showResultsReport ? `${result.score.toFixed(1)}%` : '✓'}
+                            {result.showResultsReport && typeof result.score==='number' ? `${result.score.toFixed(1)}%` : '✓'}
                           </div>
                           <div className="text-[10px] font-bold text-gray-500">
                             {result.showResultsReport ? 'الدرجة' : 'مكتمل'}

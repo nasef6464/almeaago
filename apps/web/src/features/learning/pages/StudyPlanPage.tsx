@@ -20,6 +20,7 @@ import {useAuth} from '../../auth/state/AuthProvider';
 import {contentClient} from '../../content/api/content-client';
 import type {LearnerCourseSummary,TaxonomyCore} from '../../content/api/content-types';
 import { GoalCoverageCard } from '../components/GoalCoverageCard';
+import { StudyPlanOptimizationPreview } from '../components/StudyPlanOptimizationPreview';
 import {userFacingError} from '../../../shared/api/http';
 import {
   interventionClient,
@@ -67,10 +68,11 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
   const{user,loading:authLoading,getCsrfToken}=useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedPlanId = searchParams.get('planId') || '';
-  const selection = user ? `${user.id}:${requestedPlanId}` : null;
+  const studentOwnerId = user?.roles.includes('student') ? user.id : '';
   const[taxonomy,setTaxonomy]=useState<TaxonomyCore>({paths:[],subjects:[]});
   const[selectedPathId,setPathId]=useState('');
   const[selectedStatus,setStatusView]=useState<StudyPlanStatus>('active');
+  const selection = studentOwnerId ? JSON.stringify([studentOwnerId, requestedPlanId, requestedPlanId ? '' : selectedPathId, requestedPlanId ? '' : selectedStatus]) : null;
   const[hasPlans,setHasPlans]=useState(false);
   const[current,setCurrent]=useState<StudyPlan|null>(null);
   const [loadedSelection, setLoadedSelection] = useState<string | null>(null);
@@ -97,10 +99,10 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
   const subjects=useMemo(()=>taxonomy.subjects.filter(x=>x.pathId===pathId),[pathId,taxonomy.subjects]);
 
   useEffect(()=>{
-    if(authLoading||!user||!user.roles.includes('student'))return;
+    if(authLoading||!studentOwnerId)return;
     if(!listPathId&&!requestedPlanId){setBusy(false);setCurrent(null);setHasPlans(false);setLoadedSelection(selection);return}
     const c=new AbortController();
-    const ownerId = user.id;
+    const ownerId = studentOwnerId;
     // The selected path/status is authoritative: never keep a previous plan visible
     // while the new list or detail is loading, or after either request fails.
     setBusy(true);setCurrent(null);setHasPlans(false);setLoadError(false);setError('');
@@ -122,7 +124,7 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
     }
     loadPlan().catch(e=>{if(!c.signal.aborted){setCurrent(null);setHasPlans(false);setLoadError(true);setError(requestedPlanId?'تعذر فتح الخطة المطلوبة. تحقق من الرابط أو أعد المحاولة.':userFacingError(e,'تعذر تحميل الخطط'))}}).finally(()=>{if(!c.signal.aborted){setLoadedSelection(selection);setBusy(false)}});
     return()=>c.abort();
-  },[authLoading,listPathId,reload,requestedPlanId,selectedStatus,selection,user]);
+  },[authLoading,listPathId,reload,requestedPlanId,selectedStatus,selection,studentOwnerId]);
 
   useEffect(()=>{
     setInterventions([]);setInterventionsError(false);
@@ -277,7 +279,7 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
       </article>)}
     </section>}
 
-    {statusView==='active'&&(!requestedPlanId||openedPlan)?<details className="group" open={!current}>
+    {statusView==='active'&&Boolean(pathId)&&(!requestedPlanId||openedPlan)?<details className="group" open={!current}>
       <summary className="mb-2 cursor-pointer list-none rounded-2xl border border-gray-200 bg-white p-4 text-center font-bold text-indigo-700 shadow-sm transition hover:bg-gray-50">
         ⚙️ إعدادات الخطة (إنشاء وتعديل)
       </summary>
@@ -340,6 +342,7 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">{dayOptions.map(day=><button key={day.id} type="button" onClick={()=>toggleOffDay(day.id)} className={`rounded-2xl border px-3 py-4 text-center transition ${draft.offDays.includes(day.id)?'border-amber-300 bg-amber-50 text-amber-700':'border-gray-200 bg-white text-gray-600 hover:border-gray-300'}`}><div className="font-bold">{day.label}</div></button>)}</div>
           </div>
 
+          <StudyPlanOptimizationPreview key={JSON.stringify([user.id,pathId,draft])} draft={{...draft,pathId,status:'active'}} getCsrfToken={getCsrfToken}/>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <button type="button" disabled={saving||!pathId} onClick={()=>void save()} className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-6 py-4 font-bold text-white transition hover:bg-emerald-600 disabled:opacity-40">{saving?<Loader2 size={18} className="animate-spin"/>:<BookOpen size={18}/>} {current?'تحديث الخطة الدراسية':'إنشاء الخطة الدراسية'}</button>
             <button type="button" onClick={reset} className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gray-100 px-6 py-4 font-bold text-gray-700 transition hover:bg-gray-200"><RotateCcw size={18}/>إعادة تعيين / إلغاء</button>

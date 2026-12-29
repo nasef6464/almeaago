@@ -1,6 +1,7 @@
 import { ArrowRight, Search, Trash2, Sparkles, ZoomIn } from 'lucide-react';
 import { useAssessmentEditorModel } from './AssessmentEditorContext';
 import { presentationObject, sourceIDs } from './assessmentEditorUtils';
+import { AssessmentATAPreviewPanel } from './AssessmentATAPreviewPanel';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 
 export function AssessmentEditorQuestionsTab() {
@@ -133,6 +134,8 @@ export function AssessmentEditorQuestionsTab() {
               </div>
             </div>
           ) : null}
+
+          {p.isAdmin && !p.schoolDraftSchoolId && version.pathId && sourceSubject ? <AssessmentATAPreviewPanel key={`${version.pathId}:${sourceSubject}:${selectedSource}`} pathId={version.pathId} subjectId={sourceSubject} collectionId={selectedSource||undefined} bankName={sourceBanks.items.find(bank=>bank.id===selectedSource)?.name} getCsrfToken={p.getCsrfToken}/> : null}
 
           {/* Dual Panel: Picker on Left, Added on Right */}
           <section className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
