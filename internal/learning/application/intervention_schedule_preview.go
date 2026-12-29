@@ -211,7 +211,7 @@ func (s *InterventionService) PreviewSupportSchedule(ctx context.Context, actor 
 		out.Sessions = append(out.Sessions, SupportSchedulePreviewSession{SlotID: v.ID, AssignmentID: v.AssignmentID, TeacherID: v.TeacherID, Start: v.Start, End: v.End, InterventionIDs: p.InterventionIDs})
 	}
 	for _, d := range proposed.Deferred {
-		out.Deferred = append(out.Deferred, SupportSchedulePreviewDeferred{InterventionID: d.InterventionID, Reason: d.Reason})
+		out.Deferred = append(out.Deferred, SupportSchedulePreviewDeferred(d))
 	}
 	return out, nil
 }

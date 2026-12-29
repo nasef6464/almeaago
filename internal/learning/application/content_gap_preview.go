@@ -148,7 +148,7 @@ func (s *Service) AdminContentGapPreview(ctx context.Context, actor identity.Use
 	out.Minutes = p.Minutes
 	out.PriorityPoints = p.PriorityPoints
 	for _, d := range p.Deferred {
-		out.Deferred = append(out.Deferred, ContentGapPreviewDeferred{TaskID: d.TaskID, Reason: d.Reason})
+		out.Deferred = append(out.Deferred, ContentGapPreviewDeferred(d))
 	}
 	return out, nil
 }
