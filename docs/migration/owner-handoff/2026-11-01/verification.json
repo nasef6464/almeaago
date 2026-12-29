@@ -17,29 +17,31 @@
       }
     ]
   },
-  "canonicalSnapshot20261220": {
-    "dateRiyadh": "2026-12-28",
-    "targetBaselineSha": "95d2d6a99c19e695d40b2efcf37043c3219c56c4",
+  "canonicalSnapshot20261229": {
+    "dateRiyadh": "2026-12-29",
+    "targetBaselineSha": "dd10f0250afd4c484ecdb13da649ea9ddbd80997",
     "programStatus": "PARTIAL",
-    "historicalBlocksNote": "Current static inventory on exact 2026-12-28 base; prior checks remain historical scoped evidence, not new reruns. Root and current20261123 blocks remain historical.",
+    "historicalBlocksNote": "Earlier checks are carried forward as scoped historical evidence, not rerun; previous canonical snapshot available at dd10f025. New records below identify exact release SHA and fresh static map inventory.",
     "measuredInventory": {
-      "migrationsUp": 103,
-      "migrationsDown": 103,
-      "highestMigration": "000107_foundation_assessment_bank_labels",
-      "openApiPaths": 380,
-      "openApiOperations": 468,
+      "migrationsUp": 108,
+      "migrationsDown": 108,
+      "highestMigration": "000112_student_learning_reminder_policy",
+      "openApiPaths": 409,
+      "openApiOperations": 499,
       "githubWorkflows": 26,
       "canonicalSkills": 28,
-      "internalGoFiles": 1051,
-      "internalGoTestFiles": 432,
-      "internalGoIntegrationTestFiles": 134,
-      "webNonTestTsFiles": 777,
-      "webPageFiles": 71,
-      "webE2eSpecFiles": 192,
+      "internalGoFiles": 1204,
+      "internalGoTestFiles": 487,
+      "internalGoIntegrationTestFiles": 158,
+      "webNonTestTsFiles": 841,
+      "webPageFiles": 73,
+      "webE2eSpecFiles": 213,
       "directFetchAllowlist": 0,
       "oversizedAllowlistWeb": 0,
       "oversizedAllowlistGo": 0,
-      "webPageDirectoryTsFiles": 208
+      "webPageDirectoryTsFiles": 227,
+      "explicitReactRoutes": 101,
+      "ownedTrackedFiles": 3559
     },
     "checks": [
       {
@@ -679,8 +681,92 @@
         "evidenceType": "CI",
         "command": "gh pr checks 637 -R nasef6464/almeaago",
         "detail": "frontend 1m33s; engineering-contracts 40s; overlap 19s; e2e 10m11s/15m51s/7m10s. Squash merged f83afae4."
+      },
+      {
+        "scope": "#704 required CI on 91c562ba exact head",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "GitHub Actions workflows for PR head 91c562ba916516b55754c2170656eccba712c1f3",
+        "detail": "10/10 workflows, Database 52482573473 (actual PostgreSQL+Chromium, six-school and RW3 tests, ACTUAL_G2_REMINDER_POLICY_NO_DELIVERY, migrations/backup drill); E2E 52482573320 three shards."
+      },
+      {
+        "scope": "Post-merge main CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "GitHub Actions push dd10f0250afd4c484ecdb13da649ea9ddbd80997",
+        "detail": "5/5 workflows: Backend 52489475544, Database 52489475521, Frontend 52489475520, E2E 52489475891, Engineering 52489475616; compare candidate vs main identical file content."
+      },
+      {
+        "scope": "Production additive DDL 108–112 and deploy smoke",
+        "result": "PASS",
+        "evidenceType": "REAL_HOSTED",
+        "command": "Exact reviewed DDL transaction and read-only metadata plus bounded public health checks",
+        "detail": "5 tables, 2 valid indexes, nullable quota column and enabled trigger, zero invalid constraints/reviewer assignments/approvals/reminder policies; both hosts match dd10f025 LIVE/READY 12:18 Riyadh, route/health 200. No user rows or historical ledger modifications, no production load."
+      },
+      {
+        "scope": "Exact release map and static engineering maturity",
+        "result": "PASS",
+        "evidenceType": "STATIC",
+        "command": "node scripts/engineering/agent-toolchain.mjs resume; maturity; map",
+        "detail": "Exact dd10f025, 3559/3559 owned files, 28/28 skills, 336/336 doc links, 43/43 ledgers, zero architecture violations, 101 React routes plus wildcard, 409/499 OpenAPI paths/ops, 108 up/down, 26 workflows. Dependency map hints 2478 nodes, 5014 edges, 80 unresolved are advisory not semantic failure."
+      },
+      {
+        "scope": "Calibration and production school capacity",
+        "result": "UNVERIFIED",
+        "evidenceType": "UNKNOWN",
+        "command": "Approved representative independent evidence and bounded pilot required",
+        "detail": "600 synthetic student scale exercise and descriptive CTT evidence do not validate official scores, generalization or hosted SLA; activation remains inactive."
+      },
+      {
+        "scope": "Local integrated maintenance, support, RW3 and print candidate",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "go mod verify; go test -p 1 -count=1 -ldflags=-s\\ -w ./...; npm run typecheck; npm test; npm run build",
+        "detail": "81 Go packages, 393 web tests, typecheck/build success on combined local tree. First Go run failed solely from ENOSPC; retry after removing only disposable task-owned test artifacts succeeded fresh, no assertions weakened."
+      },
+      {
+        "scope": "Local combined PG109 migration and two exact mounted scope tests",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "Loopback PostgreSQL isolated; TestSchoolBoundAdditionalAssignmentHTTPPostgres; cmd/migrate up/down/up; TestNominationScopeIdempotencyAndReview",
+        "detail": "Actual PG support class move lock and rollback PASS 1.28s; all 109 migrations applied/rolled back/re-applied pristine; nomination scope/idempotency/concurrent revoke/audit/no grant PASS 0.60s. No production data."
+      },
+      {
+        "scope": "Mounted OpenAPI with exact released baseline",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "OPENAPI_BASE_SPEC=dd10f025 spec, go test ./cmd/api -run TestMountedOpenAPI -v",
+        "detail": "504 matched, 0 undocumented, 34 existing parameter/response observations unchanged, base compared true."
+      },
+      {
+        "scope": "Combined targeted Chromium + separate actual-stack proofs",
+        "result": "PASS",
+        "evidenceType": "MIXED",
+        "command": "Playwright reporting-operations and organizations-teacher-school-scope, targeted 5; per-slice actual evidence",
+        "detail": "5/5 mocked Chromium combined after print label correction. Independent RW3 actual teacher/supervisor role test 26.7s plus PG revocation; T1 actual student/admin/teacher scope, CSV/PDF proof before wording-only correction. Full support actual browser local blocked ENOSPC; must pass complete exact CI. Do not equate mock with real end-to-end."
+      },
+      {
+        "scope": "Required exact-head hosted CI for local followup candidate",
+        "result": "NOT_TRIGGERED",
+        "evidenceType": "CI",
+        "command": "No remote upload until owner approval",
+        "detail": "Candidate local only; actual full browser acceptance and production schema compatibility/DDL113 approval required before merge/deploy. No reward activation/sending or user data changes."
       }
-    ]
+    ],
+    "localFollowupInventory": {
+      "baseSha": "dd10f0250afd4c484ecdb13da649ea9ddbd80997",
+      "status": "LOCAL_VERIFIED_EXACT_CI_PENDING",
+      "trackedFiles": 3571,
+      "migrationsUp": 109,
+      "migrationsDown": 109,
+      "highestMigration": "000113_reward_school_nominations",
+      "openApiPaths": 413,
+      "openApiOperations": 504,
+      "explicitReactRoutes": 101,
+      "architectureViolations": 0,
+      "canonicalSkills": 28,
+      "githubWorkflows": 26
+    }
   },
   "current20261123": {
     "dateRiyadh": "2026-11-23",

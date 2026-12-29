@@ -56,6 +56,7 @@ type BudgetApprovalStore interface {
 }
 
 type Repository interface {
+	NominationStore
 	BudgetApprovalStore
 	AppealStore
 	AccountStore

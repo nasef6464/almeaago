@@ -6,6 +6,7 @@ import { SupervisorClassroomSection } from '../components/SupervisorClassroomSec
 import { StudentIntelligenceProfile } from '../components/StudentIntelligenceProfile';
 import { SupervisorTestsManager } from '../components/SupervisorTestsManager';
 import { SupervisorLiveMonitoringTab } from '../components/supervisor/SupervisorLiveMonitoringTab';
+import { SchoolNominationPanel } from '../components/SchoolNominationPanel';
 import { SupervisorOverviewTab } from '../components/supervisor/SupervisorOverviewTab';
 import { SupervisorStudentsTab } from '../components/supervisor/SupervisorStudentsTab';
 import {
@@ -185,6 +186,8 @@ export function SupervisorDashboardPage() {
                 onSelectTab={vm.selectTab}
               />
             ) : null}
+
+            {vm.tab === 'overview' && vm.currentSchool && <SchoolNominationPanel key={vm.currentSchool.schoolId} schoolId={vm.currentSchool.schoolId} review/>}
 
             {vm.tab === 'students' ? (
               <SupervisorStudentsTab

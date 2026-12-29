@@ -6,6 +6,7 @@ import (
 )
 
 var (
+	ErrNominationForbidden = errors.New("school nomination not permitted")
 	ErrNotFound            = errors.New("rewards record not found")
 	ErrReviewForbidden     = errors.New("budget review not permitted")
 	ErrConflict            = errors.New("rewards state conflict")

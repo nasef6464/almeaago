@@ -58,6 +58,30 @@ func authorizeSchoolBoundDefinition(ctx context.Context, tx pgx.Tx, actor string
 	return schoolAssessmentPathLicensed(ctx, tx, w.SchoolID, d.Path)
 }
 
+// The teacher's support-group request is conditional on the observed class.
+// Student rows serialize against the canonical school class-move transaction;
+// lock matching membership rows too so changes cannot race the insert.
+func lockSupportAssignmentRoster(ctx context.Context, tx pgx.Tx, w assessment.AssignmentWrite) error {
+	if len(w.ClassIDs) != 0 || len(w.UserIDs) == 0 || len(w.UserIDs) > 30 {
+		return assessment.ErrConflict
+	}
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`, w.UserIDs); err != nil {
+		return mapError(err)
+	}
+	tag, err := tx.Exec(ctx, `SELECT cm.user_id FROM class_memberships cm
+      JOIN classes c ON c.id=cm.class_id
+      WHERE cm.class_id=$1::uuid AND cm.user_id=ANY($2::uuid[]) AND cm.status='active'
+        AND c.school_id=$3::uuid AND c.status='active'
+      ORDER BY cm.user_id FOR SHARE OF cm, c`, w.ExpectedClassID, w.UserIDs, w.SchoolID)
+	if err != nil {
+		return mapError(err)
+	}
+	if tag.RowsAffected() != int64(len(w.UserIDs)) {
+		return assessment.ErrConflict
+	}
+	return nil
+}
+
 // The exact eligibility CTE is shared by insertion and reactivation so a
 // closed assignment cannot regain authority through a more permissive path.
 func schoolBoundTargetsCTE() string {
@@ -76,7 +100,8 @@ func schoolBoundTargetsCTE() string {
 	      AND EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.user_id=u.id AND sm.school_id=$2::uuid
 	        AND sm.role='student' AND sm.status='active')
 	      AND EXISTS(SELECT 1 FROM class_memberships cm JOIN allowed_classes c ON c.class_id=cm.class_id
-	        WHERE cm.user_id=u.id AND cm.status='active')
+	        WHERE cm.user_id=u.id AND cm.status='active'
+          AND (NULLIF($7,'') IS NULL OR cm.class_id=NULLIF($7,'')::uuid))
 	  )
 	`
 }
@@ -88,15 +113,15 @@ func insertSchoolBoundAssignmentTargets(ctx context.Context, tx pgx.Tx, actor, a
 	err := tx.QueryRow(ctx, schoolBoundTargetsCTE()+`
 	  , saved_classes AS (
 	    INSERT INTO assessment_assignment_classes(assignment_id,class_id)
-	    SELECT $7::uuid,class_id FROM eligible_classes
+	    SELECT $8::uuid,class_id FROM eligible_classes
 	    ON CONFLICT DO NOTHING RETURNING 1
 	  ), saved_users AS (
 	    INSERT INTO assessment_assignment_users(assignment_id,user_id)
-	    SELECT $7::uuid,user_id FROM eligible_users
+	    SELECT $8::uuid,user_id FROM eligible_users
 	    ON CONFLICT DO NOTHING RETURNING 1
 	  )
 	  SELECT (SELECT count(*)::int FROM saved_classes),(SELECT count(*)::int FROM saved_users)
-	`, actor, w.SchoolID, d.Subject, d.Path, w.ClassIDs, w.UserIDs, assignmentID).Scan(&classes, &users)
+	`, actor, w.SchoolID, d.Subject, d.Path, w.ClassIDs, w.UserIDs, w.ExpectedClassID, assignmentID).Scan(&classes, &users)
 	return checkSchoolBoundTargetCounts(err, classes, users, w)
 }
 
@@ -104,7 +129,7 @@ func validateSchoolBoundAssignmentTargets(ctx context.Context, tx pgx.Tx, actor 
 	var classes, users int
 	err := tx.QueryRow(ctx, schoolBoundTargetsCTE()+`
 	  SELECT (SELECT count(*)::int FROM eligible_classes),(SELECT count(*)::int FROM eligible_users)
-	`, actor, w.SchoolID, d.Subject, d.Path, w.ClassIDs, w.UserIDs).Scan(&classes, &users)
+	`, actor, w.SchoolID, d.Subject, d.Path, w.ClassIDs, w.UserIDs, w.ExpectedClassID).Scan(&classes, &users)
 	return checkSchoolBoundTargetCounts(err, classes, users, w)
 }
 

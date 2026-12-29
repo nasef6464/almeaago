@@ -21,26 +21,38 @@
       }
     ]
   },
-  "canonicalSnapshot20261220": {
-    "dateRiyadh": "2026-12-28",
-    "targetBaselineSha": "95d2d6a99c19e695d40b2efcf37043c3219c56c4",
+  "canonicalSnapshot20261229": {
+    "dateRiyadh": "2026-12-29",
+    "targetBaselineSha": "dd10f0250afd4c484ecdb13da649ea9ddbd80997",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
-    "historicalBlocksNote": "Current tracked snapshot as of 2026-12-28. Earlier snapshot values and evidence preserved in Git; current20261123 and root 2026-11-01 blocks remain historical.",
-    "inFlightOpenPrs": [],
+    "historicalBlocksNote": "Carried-forward scoped records and previous snapshot preserved in Git at dd10f025; current canonical snapshot records release #704 and verified next gaps, without reclassifying earlier checks as freshly run.",
+    "inFlightOpenPrs": [
+      694,
+      695,
+      696,
+      697,
+      618,
+      504,
+      500,
+      499,
+      496,
+      495,
+      494
+    ],
     "items": [
       {
         "id": "IDENTITY-SESSION-FENCE-20261228",
         "priority": "P0",
         "owner": "identity",
-        "status": "LOCAL_VERIFIED",
+        "status": "MERGED",
         "evidenceType": "REAL_LOCAL",
         "baseSha": "95d2d6a99c19e695d40b2efcf37043c3219c56c4",
         "scope": "Atomic verified-password session issuance and current-session password changes, failed counter fencing, fresh account status and roles. Isolated PostgreSQL 12 regression cases.",
         "ownedFiles": [
           "internal/identity/repository/postgres/password_fence_integration_test.go"
         ],
-        "next": "Exact hosted CI and coordinated release pending as of this snapshot. No production account changes; nonpassword session issuance and identity identifier reassignment remain outside scope."
+        "next": "Released #688; no production account change. Demo credential rotation requires owner coordination; other session paths remain outside the verified slice."
       },
       {
         "id": "PATH-ADMIN-20261228",
@@ -199,12 +211,12 @@
         "id": "QB-WRITTEN-MIGRATION-PR0B-TO-PR6",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "PARTIAL",
+        "status": "MERGED",
         "evidenceType": "MIXED",
         "pr": 579,
         "mergeCommit": "049f0da9",
-        "scope": "PR-0B (#579, 049f0da9) merged (superseded #571, closed); PR-1 (#582) open; PR-2..PR-6 remaining.",
-        "next": "Resolve #582 architecture-baseline conflict (keep empty per #587), merge #582, then execute PR-2 through PR-6."
+        "scope": "PR0B #579 and the individually tracked PR1–PR6 changes are merged; rich display, question authoring and bank integration released through #682/#692. Separate content, OCR and real-model acceptance remain unproven. Historical conflict/open-state narrative retained in the previous Git snapshot.",
+        "next": "Named PR0B–PR6 source changes are merged; subsequent factory #682/#692 released. Local OCR/model and content correctness are separately unproven; maintain immutable historical assets."
       },
       {
         "id": "PROD-DEPLOY-AND-SMOKE",
@@ -212,8 +224,8 @@
         "owner": "release",
         "status": "PARTIAL",
         "evidenceType": "RELEASE_SMOKE",
-        "scope": "Owner-authorized code releases through #687 deployed on Render/Vercel; exact main workflow results and direct live/ready, dormant guard and public pages verified.",
-        "next": "Do not equate smoke with full production role acceptance or backup/restore proof. No production data migration or live payment/AI calls in this batch."
+        "scope": "Production #704: exact dd10f025 on Render/Vercel, health and public smoke 200. Additive schema 108–112 verified before deploy.",
+        "next": "Do not equate smoke with all-role production acceptance; no production load or user record mutation. Historical migration ledger gap is documented, do not replay."
       },
       {
         "id": "DATA-RECONCILIATION-AND-RESTORE",
@@ -298,7 +310,7 @@
           "internal/content/transport/http/courses.go",
           "api/openapi/coverage-gaps.txt"
         ],
-        "next": "Remaining 34 pre-existing OpenAPI parameter/response issues are not missing routes (468/468 mounted). Continue concrete scoped data-integrity, recovery, performance and role parity evidence; no production restore claim."
+        "next": "499/499 mounted operations, 34 pre-existing field/response observations; continue concrete scoped integrity, recovery, performance, UX and role parity proof; no production restore claim."
       },
       {
         "id": "QF-Q1B-COLLECTION-LIFECYCLE-20261220",
@@ -670,6 +682,107 @@
         "next": "Merged #637; next QF-9B book draft persistence / extraction pipeline.",
         "pr": 637,
         "mergeCommit": "f83afae495799bbcab3473ceb9656b5b3a51c1ed"
+      },
+      {
+        "id": "INTEGRATED-RELEASE-704",
+        "status": "MERGED",
+        "owner": "platform",
+        "priority": "P0",
+        "scope": "Seven PR heads preserved via #704; exact candidate 91c562ba 10/10 CI; main dd10f025 5/5, deployed matched both providers. Additive 108–112, zero real user data writes; no rewards or dispatch activation.",
+        "next": "Keep evidence; no redundant merge/deploy.",
+        "ownedFiles": [
+          "docs/learning-intelligence/INTEGRATION_ACCEPTANCE_2026-12-29_AR.md"
+        ]
+      },
+      {
+        "id": "ENGINEERING-MAP-20261229",
+        "status": "LOCAL_VERIFIED",
+        "owner": "platform",
+        "priority": "P1",
+        "scope": "Current source map 101 explicit routes, 499 operations, 108 migration pairs and 28 skills; no static guard violations; map-only dependency hints.",
+        "next": "Maintain canonical map/checkpoint after each verified delivery.",
+        "ownedFiles": [
+          "docs/architecture/PROJECT_MAP.md"
+        ]
+      },
+      {
+        "id": "DEPENDENCY-FOLLOWUP-20261229",
+        "status": "LOCAL_VERIFIED",
+        "owner": "platform",
+        "priority": "P1",
+        "scope": "Four compatible updates tested in isolation: pgx 5.14/puddle 2.2.4, router 7.18.8, Vite 8.4.6 and plugin React 6.4.0; 81 Go packages, 393 frontend units, build/typecheck/real local PG paths pass. Separate major and Actions upgrades remain open.",
+        "next": "Independent source review passed; combined exact CI and deployment compatibility still required. No release yet.",
+        "ownedFiles": [
+          "go.mod",
+          "apps/web/package.json"
+        ]
+      },
+      {
+        "id": "G3-SUPPORT-ATOMIC-CLASS",
+        "status": "LOCAL_VERIFIED",
+        "owner": "assessment",
+        "priority": "P0",
+        "scope": "Optional teacher-only expectedClassId precondition serializes class transfer by ordered user row and scoped class membership locks, inserts no assignment on stale 409. Actual PG race + HTTP test, two mocked browser regressions, TypeScript/build/393 units pass independently.",
+        "next": "Exact real support-group browser acceptance blocked locally by ENOSPC; existing isolated Database CI must run complete marker. No schema.",
+        "ownedFiles": [
+          "docs/learning-intelligence/LEARNING_SCHOOL_EXPERIENCE_2026-12-29_AR.md"
+        ]
+      },
+      {
+        "id": "G6-G7-CALIBRATION-ACCEPTANCE",
+        "status": "BLOCKED",
+        "owner": "learning",
+        "priority": "P1",
+        "scope": "Released descriptive CTT/backtest/OR foundation; generalization, fairness, representative independent samples and approved calibration policy not proven; readiness validated false.",
+        "next": "Hold activation and official-score claims; require data/evidence and owner pedagogical policy; do not synthesize real calibration.",
+        "ownedFiles": [
+          "internal/learning/domain/calibration_backtest.go",
+          "internal/learning/domain/item_statistics_release.go"
+        ]
+      },
+      {
+        "id": "T0-T7-PROFESSIONAL",
+        "status": "PARTIAL",
+        "owner": "reporting",
+        "priority": "P2",
+        "scope": "T1 existing print preview/PDF and scoped CSV, school director/admin exports and parent weekly report; T4 school operations; T5 question factory JSON; T6 existing visibility/entitlement; T2 portfolio and T3 worksheets not fully inventoried. CSV is not native Excel.",
+        "next": "Narrow T1 print disclosure patch in candidate: bounded student/result denominator and declared attempt limit, zero evidence is not measured zero; 3 mocked Chromium tests and independent actual Go/PG/Chromium+PDF/CSV regression passed before label correction. Combined exact CI required. Later configurable templates, evidence provenance, signatures/XLSX, filter scopes and aggregate-only access; do not duplicate scoring.",
+        "ownedFiles": [
+          "docs/blueprint/19_EDUCATIONAL_PROFESSIONAL_TOOLS_AR.md"
+        ]
+      },
+      {
+        "id": "RW3-NOMINATION",
+        "status": "LOCAL_VERIFIED",
+        "owner": "rewards",
+        "priority": "P1",
+        "scope": "Local 113 nomination review-only migration, bounded history, teacher/supervisor scoped authority, review/idempotency/withdraw/audit/concurrent revoke. Actual role browser journey passed 26.7s; zero grant/ledger/financial mutation.",
+        "next": "Combined CI and owner authorization for additive 113 prior to release; no grant activation, financial entitlement, reviewer provisioning or dispatch.",
+        "ownedFiles": [
+          "docs/blueprint/22_REWARDS_EXCELLENCE_REFERRALS_AR.md"
+        ]
+      },
+      {
+        "id": "RW4-RW7-REWARDS-DOWNSTREAM",
+        "status": "PARTIAL",
+        "owner": "rewards",
+        "priority": "P2",
+        "scope": "Existing reserve/confirm/release primitives; store, gifting/referral/awards and acceptance have remaining work.",
+        "next": "Reuse Commerce and Rewards contracts; no financial or notification activation absent approved policy and pilot.",
+        "ownedFiles": [
+          "internal/rewards/repository/postgres/redemptions.go"
+        ]
+      },
+      {
+        "id": "DEMO-ACCOUNTS-ROTATION",
+        "status": "BLOCKED",
+        "owner": "identity",
+        "priority": "P0",
+        "scope": "Legacy demo credential policy must be separated before real schools, no changes made.",
+        "next": "Coordinate owner access, separate unique demo credentials/test environment, rotate only with explicit owner authorization; never publish credentials.",
+        "ownedFiles": [
+          "cmd/seed/main.go"
+        ]
       }
     ]
   },

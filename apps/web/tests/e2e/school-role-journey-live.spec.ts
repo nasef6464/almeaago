@@ -75,7 +75,7 @@ async function setupRoleSchool(page:Page,bothSameClass=false,forSupport=false,qu
     const r=await page.request.patch('/api/v1/questions/'+questionId+'/workflow',{headers,data:{expectedCurrentVersion:1,status,reviewerNotes:''}});expect(r.status(),await r.text()).toBe(200);
   }
   }
-  return {nonce,password,schoolId,school,classId,schoolClassB,path,subject,skill,qcode,text,userEmail,studentEmail,student2Email,supervisorEmail,directorEmail};
+  return {nonce,password,schoolId,school,classId,schoolClassB,path,subject,skill,qcode,text,userEmail,studentEmail,student2Email,supervisorEmail,supervisorId,directorEmail};
 }
 test('actual school teacher composes from a skill and publishes, learner receives and submits',async({page,baseURL})=>{
   test.skip(process.env.SCHOOL_ADMIN_LIVE!=='1','requires disposable real stack');
@@ -420,7 +420,7 @@ test('actual teacher derives a bounded support group from five scored answers th
   const assignment=page.waitForResponse(r=>r.url().endsWith('/'+assessmentId+'/assignments')&&r.request().method()==='POST');
   await page.getByRole('button',{name:/حفظ التكليف/}).click();
   const saved=await assignment;expect(saved.status()).toBe(201);
-  const payload=saved.request().postDataJSON();expect(payload).toMatchObject({schoolId,classIds:[],userIds:[expect.any(String)]});
+  const payload=saved.request().postDataJSON();expect(payload).toMatchObject({schoolId,classIds:[],userIds:[expect.any(String)],expectedClassId:classId});
   // Closing the draft UI may navigate before the POST body can be read. Verify actual persistence independently.
   const stored=await page.request.get('/api/v1/assessments/'+assessmentId+'/assignments?page=1&limit=20');expect(stored.status()).toBe(200);
   const entries=(await stored.json()).items;const newAssignment=entries.find((a:{maxAttemptsOverride:number|null})=>a.maxAttemptsOverride===2);expect(newAssignment?.id).toBeTruthy();
@@ -430,4 +430,66 @@ test('actual teacher derives a bounded support group from five scored answers th
     const assignments=(await mine.json()).items;expect(assignments.some((x:{assignmentId:string})=>x.assignmentId===newAssignment.id)).toBe(targeted);
   }
   console.log('ACTUAL_TEACHER_EVIDENCE_SUPPORT_GROUP_TARGET_ONLY');
+});
+
+test('actual teacher nomination stays review-only and supervisor class scope is enforced',async({page,browser,baseURL})=>{
+  test.skip(process.env.SCHOOL_ADMIN_LIVE!=='1','requires disposable real stack');
+  test.setTimeout(180000);page.setDefaultTimeout(15000);
+  for(const url of [baseURL,process.env.E2E_API_TARGET]) expect(['127.0.0.1','localhost','[::1]']).toContain(new URL(url!).hostname);
+  const {password,schoolId,school,classId,userEmail,studentEmail,supervisorEmail,supervisorId}=await setupRoleSchool(page);
+  async function withRole(email:string,work:(rolePage:Page)=>Promise<void>){
+    const ctx=await browser.newContext({baseURL,viewport:{width:820,height:900}});
+    try{const rolePage=await ctx.newPage();rolePage.setDefaultTimeout(15000);await login(rolePage,email,password);await work(rolePage);}
+    finally{await ctx.close();}
+  }
+  let prior:{xp:number;ap:number;pending:number;reserved:number};
+  const balance=(a:{xpBalance:number;apAvailable:number;apPending:number;apReserved:number})=>({xp:a.xpBalance,ap:a.apAvailable,pending:a.apPending,reserved:a.apReserved});
+  await withRole(studentEmail,async p=>{
+    const previous=await p.request.get('/api/v1/rewards/me');expect(previous.status()).toBe(200);
+    prior=balance((await previous.json()).account);
+  });
+  await withRole(userEmail,async p=>{
+    await p.goto('/school-teacher-dashboard?schoolId='+schoolId+'&tab=overview');
+    const panel=p.getByRole('region',{name:'ترشيحات التميز للمراجعة'});
+    await panel.getByRole('button',{name:/ترشيحات التميز للمراجعة/}).click();
+    await panel.getByLabel('الفصل والمادة').selectOption({index:1});
+    await expect(panel.getByLabel('الطالب').locator('option')).toHaveCount(2);
+    await panel.getByLabel('الطالب').selectOption({label:'طالب رحلة أ'});
+    await panel.getByLabel('سبب الترشيح (دون درجات أو بيانات حساسة)').fill('ترشيح للمراجعة فقط');
+    const sent=p.waitForResponse(r=>r.url().endsWith('/teacher/nominations')&&r.request().method()==='POST');
+    await panel.getByRole('button',{name:'حفظ ترشيح للمراجعة'}).click();
+    expect((await sent).status()).toBe(200);
+    await expect(panel.getByText('بانتظار المراجعة',{exact:true})).toBeVisible();
+    for(const width of [390,820,1440]){
+      await p.setViewportSize({width,height:900});
+      await expect.poll(()=>p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+    }
+  });
+  await withRole(supervisorEmail,async p=>{
+    await p.goto('/supervisor-dashboard?tab=overview');
+    const panel=p.getByRole('region',{name:'ترشيحات التميز للمراجعة'});
+    await panel.getByRole('button',{name:/ترشيحات التميز للمراجعة/}).click();
+    await expect(panel.getByText('لا توجد ترشيحات ضمن نطاقك الحالي.')).toBeVisible();
+  });
+  const csrf=(await(await page.request.get('/api/v1/auth/csrf')).json()).csrfToken;
+  expect((await page.request.put(school+'/supervisors/'+supervisorId,{headers:{'X-CSRF-Token':csrf},data:{scope:'classes',classIds:[classId]}})).status()).toBe(200);
+  await withRole(supervisorEmail,async p=>{
+    await p.goto('/supervisor-dashboard?tab=overview');
+    const panel=p.getByRole('region',{name:'ترشيحات التميز للمراجعة'});
+    await panel.getByRole('button',{name:/ترشيحات التميز للمراجعة/}).click();
+    await expect(panel.getByText('ترشيح للمراجعة فقط',{exact:true})).toBeVisible();
+    await panel.getByRole('button',{name:'تسجيل المراجعة دون منح'}).click();
+    await expect(panel.getByText('تمت المراجعة دون منح',{exact:true})).toBeVisible();
+  });
+  await withRole(userEmail,async p=>{
+    await p.goto('/school-teacher-dashboard?schoolId='+schoolId+'&tab=overview');
+    const panel=p.getByRole('region',{name:'ترشيحات التميز للمراجعة'});
+    await panel.getByRole('button',{name:/ترشيحات التميز للمراجعة/}).click();
+    await expect(panel.getByText('تمت المراجعة دون منح',{exact:true})).toBeVisible();
+  });
+  await withRole(studentEmail,async p=>{
+    const after=await p.request.get('/api/v1/rewards/me');expect(after.status()).toBe(200);
+    expect(balance((await after.json()).account)).toEqual(prior);
+  });
+  console.log('ACTUAL_REWARD_SCHOOL_NOMINATION_REVIEW_ONLY');
 });

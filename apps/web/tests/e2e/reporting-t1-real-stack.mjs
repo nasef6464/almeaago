@@ -389,6 +389,14 @@ try {
   await preview.getByText('+اختبار التقارير المهنية').waitFor({ state: 'visible', timeout: 5000 });
   await preview.getByText(/النطاق:/).waitFor({ state: 'visible', timeout: 5000 });
   await preview.getByText('النتائج الموثقة').waitFor({ state: 'visible', timeout: 5000 });
+  const overviewRes = await adminPage.request.get(`${WEB_URL}/api/v1/reports/overview`);
+  if (!overviewRes.ok()) throw new Error(`Expected overview 200, got ${overviewRes.status()}`);
+  const overview = await overviewRes.json();
+  const evidence = preview.getByRole('region', { name: 'حدود أدلة التقرير' });
+  await evidence.getByText(`الطلاب في النظرة العامة: ${overview.scope.sampledStudentCount} من ${overview.scope.studentCount}`).waitFor({ state: 'visible' });
+  await evidence.getByText(`النتائج المستخدمة في المتوسط ونسبة النجاح: ${overview.assessment.sampledResultCount} من ${overview.assessment.resultCount}`).waitFor({ state: 'visible' });
+  await evidence.getByText(`حد عينة المحاولات المعلن: ${overview.assessment.sampledAttemptCount} من ${overview.assessment.attemptCount}`).waitFor({ state: 'visible' });
+
 
   const pdfBuffer = await adminPage.pdf({ format: 'A4', printBackground: true });
   const pdfLatin = pdfBuffer.toString('latin1');

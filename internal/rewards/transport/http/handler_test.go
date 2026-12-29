@@ -41,6 +41,13 @@ func (s *stubRepo) GetAccountSummary(_ context.Context, _ rewards.SubjectType, s
 		Entries: []rewards.LedgerEntry{},
 	}, nil
 }
+func (s *stubRepo) SubmitNomination(context.Context, string, rewards.NominationInput) (rewards.Nomination, error) {
+	return rewards.Nomination{}, nil
+}
+func (s *stubRepo) ListNominations(context.Context, string, bool, string, string) ([]rewards.Nomination, error) {
+	return nil, nil
+}
+func (s *stubRepo) FinishNomination(context.Context, string, string, bool) error { return nil }
 func (s *stubRepo) ListAppeals(context.Context, string, string, bool) ([]rewards.Appeal, error) {
 	return []rewards.Appeal{}, nil
 }

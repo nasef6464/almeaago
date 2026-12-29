@@ -410,7 +410,8 @@ jobs:
           grep -q 'ACTUAL_STUDENT_ENDED_CLASS_NOTICE_REMOVED' /tmp/school-role-journey.log
           grep -q 'ACTUAL_G5_SCHOOL_SUPPORT_SCHEDULE_PREVIEW_SCOPE' /tmp/school-role-journey.log
           grep -q 'ACTUAL_TEACHER_EVIDENCE_SUPPORT_GROUP_TARGET_ONLY' /tmp/school-role-journey.log
-          grep -q '4 passed' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_REWARD_SCHOOL_NOMINATION_REVIEW_ONLY' /tmp/school-role-journey.log
+          grep -q '5 passed' /tmp/school-role-journey.log
           G4_LIVE=1 G5_PREVIEW_LIVE=1 G4_ADVANCED_LIVE=1 npx playwright test tests/e2e/owner-content-quality-live.spec.ts tests/e2e/study-plan-preview-live.spec.ts tests/e2e/intelligence-advanced-controls-live.spec.ts tests/e2e/parent-intelligence-live.spec.ts tests/e2e/diagnostic-template-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/learning-intelligence-live.log
           grep -q 'ACTUAL_G4_OWNER_SIX_TABS_PRIVATE_SCOPE' /tmp/learning-intelligence-live.log
           grep -q 'ACTUAL_G5_TIMED_PLAN_PREVIEW_NO_WRITE' /tmp/learning-intelligence-live.log
@@ -1081,7 +1082,7 @@ jobs:
         env:
           REWARDS_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
         run: |
-          go test ./internal/rewards/repository/postgres -run '^Test(IndependentBudgetApproval|BudgetReviewSnapshot|AppealAuditRollbackAndOwnership|RewardsLedgerIdempotencyConcurrencyBudgetAndReversal|EducationalEventsAndAchievementsUnlock|RewardsKillSwitchRestartIdempotencyBindingSchoolIsolation|RW1ReversalRedemptionIdempotencyAndCrossOpCollisions|RW2OutboxTransientFailureRecoveryAndStatusDistinction|RW1LegacyIdempotencyAndAdjustmentBinding)$' -count=1 -v
+          go test ./internal/rewards/repository/postgres -run '^Test(NominationScopeIdempotencyAndReview|IndependentBudgetApproval|BudgetReviewSnapshot|AppealAuditRollbackAndOwnership|RewardsLedgerIdempotencyConcurrencyBudgetAndReversal|EducationalEventsAndAchievementsUnlock|RewardsKillSwitchRestartIdempotencyBindingSchoolIsolation|RW1ReversalRedemptionIdempotencyAndCrossOpCollisions|RW2OutboxTransientFailureRecoveryAndStatusDistinction|RW1LegacyIdempotencyAndAdjustmentBinding)$' -count=1 -v
           go test ./cmd/api -run '^TestRW2ProductionProducersEndToEndPostgres$' -count=1 -v
 
       - name: Verify webhook idempotency and notification lease-fencing concurrency against PostgreSQL
