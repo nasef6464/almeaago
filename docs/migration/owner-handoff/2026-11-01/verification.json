@@ -1,5 +1,22 @@
 {
   "schemaVersion": 2,
+  "current20261229G2Adaptive": {
+    "dateRiyadh": "2026-12-29",
+    "targetBaselineSha": "4dd72bad051321d2564979437a8353f89e60e932",
+    "programStatus": "PARTIAL",
+    "checks": [
+      {
+        "command": "TestAdaptiveSelection* domain and isolated PostgreSQL",
+        "result": "PASS",
+        "evidence": "Existing golden cases unchanged, future events excluded before latest five, future aggregates retained after current candidates. HTTP and optional subject checked."
+      },
+      {
+        "command": "profile-notifications.spec.ts and isolated Go/PostgreSQL/Redis/Chromium",
+        "result": "PASS",
+        "evidence": "Student and parent, RTL 390/820/1440, inbox HTTP 200 and reload, zero preference writes. Parent digest restricted to parent."
+      }
+    ]
+  },
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-28",
     "targetBaselineSha": "95d2d6a99c19e695d40b2efcf37043c3219c56c4",

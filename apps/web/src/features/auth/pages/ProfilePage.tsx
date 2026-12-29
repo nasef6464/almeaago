@@ -353,7 +353,7 @@ export const ProfilePage: React.FC = () => {
         <ProfilePasswordCard />
         <ProfileCertificates isStudent={isStudent} />
 
-        {/* Parent Link Guidance & Notification Preferences */}
+        {/* Parent Link Guidance & Notification Inbox */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {showParentLinkGuidance ? <ParentLinkGuidance /> : null}
 
@@ -364,22 +364,17 @@ export const ProfilePage: React.FC = () => {
                 <Bell size={20} />
               </div>
               <div>
-                <h4 className="text-base font-black text-slate-900">تفضيلات الإشعارات</h4>
-                <p className="text-xs text-slate-500 font-medium">اختر التنبيهات التي ترغب في استلامها</p>
+                <h4 className="text-base font-black text-slate-900">صندوق الإشعارات</h4>
+                <p className="text-xs text-slate-500 font-medium">راجع الرسائل والتنبيهات التي وصلتك داخل المنصة.</p>
               </div>
             </div>
 
-            <div className="space-y-3 pt-1">
-              <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/60 cursor-pointer">
-                <span className="text-xs font-bold text-slate-700">تنبيهات الحصص المباشرة والجلسات</span>
-                <input type="checkbox" defaultChecked className="rounded text-indigo-600 h-4 w-4" />
-              </label>
-
-              <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/60 cursor-pointer">
-                <span className="text-xs font-bold text-slate-700">تذكير تدريب السرعة اليومي (60 ثانية)</span>
-                <input type="checkbox" defaultChecked className="rounded text-indigo-600 h-4 w-4" />
-              </label>
-            </div>
+            <Link
+              to="/notifications"
+              className="inline-flex w-full items-center justify-center rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-bold text-indigo-700 hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-indigo-600"
+            >
+              فتح صندوق الإشعارات
+            </Link>
           </div>
         </div>
 

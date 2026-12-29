@@ -1,5 +1,26 @@
 {
   "schemaVersion": 2,
+  "current20261229G2Adaptive": {
+    "dateRiyadh": "2026-12-29",
+    "targetBaselineSha": "4dd72bad051321d2564979437a8353f89e60e932",
+    "programStatus": "PARTIAL",
+    "items": [
+      {
+        "id": "G2-ADAPTIVE-TIME-INBOX-20261229",
+        "owner": "Codex",
+        "priority": "P1",
+        "status": "LOCAL_VERIFIED",
+        "branch": "engineering/g2-adaptive-evidence",
+        "scope": "Time-bound next action evidence and remove unpersisted default notification opt-ins.",
+        "ownedFiles": [
+          "internal/learning/domain/adaptive_selection.go",
+          "internal/learning/repository/postgres/adaptive_selection.go",
+          "apps/web/src/features/auth/pages/ProfilePage.tsx"
+        ],
+        "next": "Review CI. Learning reminder policy and dispatch remain inactive. Coordinate goal card integration across #699 and #700."
+      }
+    ]
+  },
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-28",
     "targetBaselineSha": "95d2d6a99c19e695d40b2efcf37043c3219c56c4",
