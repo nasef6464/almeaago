@@ -19,9 +19,9 @@
   },
   "canonicalSnapshot20261229": {
     "dateRiyadh": "2026-12-29",
-    "targetBaselineSha": "dd10f0250afd4c484ecdb13da649ea9ddbd80997",
+    "targetBaselineSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178",
     "programStatus": "PARTIAL",
-    "historicalBlocksNote": "Earlier checks are carried forward as scoped historical evidence, not rerun; previous canonical snapshot available at dd10f025. New records below identify exact release SHA and fresh static map inventory.",
+    "historicalBlocksNote": "Original dd10 scopes and checks retained as historical; appended #705 exact-head and local preventive candidate evidence reflect e63. No all-product parity claim.",
     "measuredInventory": {
       "migrationsUp": 108,
       "migrationsDown": 108,
@@ -41,7 +41,8 @@
       "oversizedAllowlistGo": 0,
       "webPageDirectoryTsFiles": 227,
       "explicitReactRoutes": 101,
-      "ownedTrackedFiles": 3559
+      "ownedTrackedFiles": 3559,
+      "baseSha": "dd10f0250afd4c484ecdb13da649ea9ddbd80997"
     },
     "checks": [
       {
@@ -751,11 +752,46 @@
         "evidenceType": "CI",
         "command": "No remote upload until owner approval",
         "detail": "Candidate local only; actual full browser acceptance and production schema compatibility/DDL113 approval required before merge/deploy. No reward activation/sending or user data changes."
+      },
+      {
+        "scope": "Post-release governance #705 exact CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "PR #705 exact head 89ddd545; main e63",
+        "detail": "6/6 PR, 5/5 main; Database actual nomination/support markers and PG scope tests passed, same tree 4e21."
+      },
+      {
+        "scope": "Post-release governance #705 production",
+        "result": "PASS",
+        "evidenceType": "PROD_SMOKE",
+        "command": "Render deploy dep-dcpsq2eq1p3s73c7c6r0; Vercel dpl_HZdFqeLjwJoChY5Ybj9cBy6A9zj2",
+        "detail": "Both exact e63, health/live and ready plus public GET 200. 113 additive only, six valid FKs, three indexes, zero nomination rows at migration. No live data mutation or reward activation."
+      },
+      {
+        "scope": "Preventive candidate reporting and operations in real stack",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "reporting-t1-real-stack.mjs (isolated Go, PG18/109 migrations, Redis, Chromium)",
+        "detail": "ACTUAL_REPORT_AGGREGATE_SCOPE_READS overview200 detail403 zero denied automatic requests allowed detail200 one automatic read; ACTUAL_OPERATIONS_TRIAGE_ADMIN_ONLY guest401 student403 admin200 no-store canonical-group responsive390/1440. CSV/PDF/teacher denial retained. Opt-in local actual acceptance, not part of hosted CI."
+      },
+      {
+        "scope": "Preventive candidate scoped frontend and governance",
+        "result": "PASS",
+        "evidenceType": "MIXED",
+        "command": "393 web units; 11 mocked Chromium; typecheck/build; 45 engineering/VM tests; static maturity; focused Go packages and HTTP/PG handler integration",
+        "detail": "Independent source review approved isolated CI only; no file cap bypass, page split to hook. No full Go suite or actual k6 load measured here."
+      },
+      {
+        "scope": "Preventive candidate release",
+        "result": "NOT_TRIGGERED",
+        "evidenceType": "CI",
+        "command": "Await owner approval on exact integrated candidate",
+        "detail": "No remote upload/deploy, no new migration, no activation, no live load, no user data writes."
       }
     ],
     "localFollowupInventory": {
       "baseSha": "dd10f0250afd4c484ecdb13da649ea9ddbd80997",
-      "status": "LOCAL_VERIFIED_EXACT_CI_PENDING",
+      "status": "RELEASE_VERIFIED",
       "trackedFiles": 3571,
       "migrationsUp": 109,
       "migrationsDown": 109,
@@ -765,7 +801,8 @@
       "explicitReactRoutes": 101,
       "architectureViolations": 0,
       "canonicalSkills": 28,
-      "githubWorkflows": 26
+      "githubWorkflows": 26,
+      "releaseSha": "e63bf408f48b0da9285de076c7cd8b9be6ef4178"
     }
   },
   "current20261123": {

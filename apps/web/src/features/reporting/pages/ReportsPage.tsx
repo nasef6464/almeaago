@@ -9,7 +9,8 @@ import{learningClient,type MasteryGoal,type MasteryReadiness,type SkillProgress}
 import { GoalCoverageCard } from '../../learning/components/GoalCoverageCard';
 import{organizationsClient,type SchoolClass,type SchoolContext}from'../../organizations/api/organizations-client';
 import{reportingClient}from'../api/reporting-client';
-import type{ReportingOverview,ReportingQuery,ReportingResultPage}from'../api/reporting-types';
+import type{ReportingQuery}from'../api/reporting-types';
+import{useScopedReportRead}from'../hooks/useScopedReportRead';
 import{ReportPrintPreviewModal}from'../components/ReportPrintPreviewModal';
 import{StudentSelectedSkillPanel}from'../student/StudentSelectedSkillPanel';
 import type{StudentAggregatedSkill}from'../student/studentReportTypes';
@@ -33,7 +34,6 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
  const[dateTo,setDateTo]=useState('');
  const[customPeriod,setCustomPeriod]=useState(false);
  const dateFromRef=useRef<HTMLInputElement>(null);
- const[reportRead,setReportRead]=useState<{key:string;overview:ReportingOverview|null;results:ReportingResultPage|null;busy:boolean;error:string}>({key:'',overview:null,results:null,busy:false,error:''});
  const[exporting,setExporting]=useState(false);
  const[error,setError]=useState('');
  const[reload,setReload]=useState(0);
@@ -148,23 +148,17 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
 
  const canReadReport=Boolean(!authLoading&&user&&supported&&(!needsSchool||schoolId)&&(!isStudent||studentScopeReady));
  const reportKey=canReadReport?JSON.stringify([user?.id,isStudent,isAdmin,query,reload]):'';
- const activeReport=reportRead.key===reportKey&&reportKey?reportRead:null;
+ const activeReport=useScopedReportRead(reportKey,query,setError);
  const overview=activeReport?.overview??null;
  const results=activeReport?.results??null;
+ // Null means no page has been read; only an actual empty page proves zero recent results.
+ const detailMessage=overview&&!overview.scope.canDetail?'تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.':
+  activeReport?.detailUnavailable?'تعذر تحميل تفاصيل النتائج. استخدم تحديث لإعادة المحاولة.':
+  !results?'جاري تحميل تفاصيل النتائج...':'لا توجد نتائج في النطاق الحالي.';
  const busy=Boolean((canReadReport&&(!activeReport||activeReport.busy))||(isStudent&&!studentScopeReady&&!taxonomyError));
  const reportError=activeReport?.error||'';
  const visibleError=error||reportError||(isStudent?taxonomyError:'');
 
- useEffect(()=>{
-  if(!canReadReport||!reportKey)return;
-  const controller=new AbortController();
-  setError('');
-  setReportRead({key:reportKey,overview:null,results:null,busy:true,error:''});
-  Promise.all([reportingClient.overview(query,controller.signal),reportingClient.results(query,1,20,controller.signal)])
-   .then(([o,r])=>{if(!controller.signal.aborted)setReportRead({key:reportKey,overview:o,results:r,busy:false,error:''})})
-   .catch(e=>{if(!controller.signal.aborted)setReportRead({key:reportKey,overview:null,results:null,busy:false,error:e instanceof Error?e.message:'تعذر تحميل التقارير'})});
-  return()=>controller.abort();
- },[canReadReport,query,reportKey]);
  function refreshReport(){
   if(isStudent&&taxonomyError)setTaxonomyReload(x=>x+1);
   setReload(x=>x+1);
@@ -427,7 +421,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
 
     <section className="overflow-hidden rounded-3xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
      <div className="flex items-center justify-between gap-3 border-b border-gray-100 dark:border-slate-800 p-5"><div><h2 className="text-lg font-black text-gray-900 dark:text-white">أحدث النتائج</h2></div><Link to={embedded ? "/dashboard?tab=results" : "/assessment-results"} className="rounded-xl bg-indigo-50 dark:bg-indigo-950/60 px-3 py-2 text-xs font-black text-indigo-700 dark:text-indigo-300">اختباراتي</Link></div>
-     {results?.items.length?<div className="divide-y divide-gray-100 dark:divide-slate-800">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black text-gray-900 dark:text-white">{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500 dark:text-slate-400">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><Link to={`/assessment-results/${row.attemptId}`} className="rounded-xl bg-indigo-50 dark:bg-indigo-950/60 px-4 py-2 text-center text-xl font-black text-indigo-700 dark:text-indigo-300">{score(row.score)}</Link></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500 dark:text-slate-400">لا توجد نتائج في النطاق الحالي.</div>}
+     {results?.items.length?<div className="divide-y divide-gray-100 dark:divide-slate-800">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black text-gray-900 dark:text-white">{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500 dark:text-slate-400">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><Link to={`/assessment-results/${row.attemptId}`} className="rounded-xl bg-indigo-50 dark:bg-indigo-950/60 px-4 py-2 text-center text-xl font-black text-indigo-700 dark:text-indigo-300">{score(row.score)}</Link></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500 dark:text-slate-400" role="status">{detailMessage}</div>}
     </section>
    </>:null}
    {printPreviewOpen && overview ? (
@@ -438,6 +432,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
      dateTo={dateTo}
      overview={overview}
      results={results}
+     detailMessage={detailMessage}
      onClose={()=>setPrintPreviewOpen(false)}
     />
    ) : null}
@@ -475,7 +470,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
    <section className="grid gap-5 xl:grid-cols-[.8fr_1.2fr]">
     <div className="rounded-3xl border bg-white p-5 shadow-sm"><h2 className="text-lg font-black">أضعف المهارات في العينة</h2>{overview.weakestSkills.length?<div className="mt-4 space-y-3">{overview.weakestSkills.map(row=><article key={row.skillId} className="rounded-2xl border bg-slate-50 p-4"><div className="flex items-start justify-between gap-3"><div><div className="font-black">{row.skillName}</div><div className="mt-1 text-xs font-bold text-gray-500">{row.evidenceCount} دليل · {row.affectedStudents} طالب</div></div><span className="rounded-xl bg-rose-50 px-3 py-2 font-black text-rose-700">{score(row.mastery)}</span></div></article>)}</div>:<div className="mt-4 rounded-2xl bg-emerald-50 p-5 text-sm font-bold text-emerald-700">لا توجد مهارة تحقق شرط الأدلة والضعف في العينة الحالية.</div>}</div>
 
-    <div className="overflow-hidden rounded-3xl border bg-white shadow-sm"><div className="border-b p-5"><h2 className="text-lg font-black">أحدث النتائج</h2><p className="mt-1 text-xs font-bold text-gray-500">تفاصيل نتيجة مختصرة فقط؛ لا إجابات طالب أو answer keys.</p></div>{results?.items.length?<div className="divide-y">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black">{row.studentName?row.studentName+' · ':''}{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><div className="rounded-xl bg-indigo-50 px-4 py-2 text-xl font-black text-indigo-700">{score(row.score)}</div></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500">لا توجد نتائج في النطاق الحالي.</div>}</div>
+    <div className="overflow-hidden rounded-3xl border bg-white shadow-sm"><div className="border-b p-5"><h2 className="text-lg font-black">أحدث النتائج</h2><p className="mt-1 text-xs font-bold text-gray-500">تفاصيل نتيجة مختصرة فقط؛ لا إجابات طالب أو answer keys.</p></div>{results?.items.length?<div className="divide-y">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black">{row.studentName?row.studentName+' · ':''}{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><div className="rounded-xl bg-indigo-50 px-4 py-2 text-xl font-black text-indigo-700">{score(row.score)}</div></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500" role="status">{detailMessage}</div>}</div>
    </section>
   </>:null}
   </div>
@@ -487,6 +482,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
     dateTo={dateTo}
     overview={overview}
     results={results}
+     detailMessage={detailMessage}
     onClose={()=>setPrintPreviewOpen(false)}
    />
   ) : null}

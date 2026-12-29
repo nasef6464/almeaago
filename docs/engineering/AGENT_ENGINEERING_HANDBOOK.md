@@ -14,6 +14,25 @@ Use `node scripts/engineering/skill-router.mjs <task> [additional-route ...]` to
 4. Test positive, negative, boundary, concurrency and retry cases as applicable. Verify actual storage and reload; mock evidence is not live evidence. Review diff for security, correctness, simplicity, performance, accessibility and maintenance.
 5. Record changed files, source/target SHA, test commands/results, limitations, PR/CI and next action in existing checkpoint. Do not change acceptance to hide failure. Keep merge, deployment and parity status separate.
 
+### Acceptance trace and preventive failure review
+For each bounded Plan03 slice record `requirement/invariant → task and owner → acceptance case → exact test/evidence/result` in the existing checkpoint/verification entry, not a new roadmap. Distinguish mocked, isolated actual-stack and externally verified evidence. Record unresolved cases and blockers, never replace them with a generic PASS.
+Before coding, inspect current HEAD and ownership via `agent-toolchain.mjs resume [base-sha]`. If a supplied base is unavailable or cannot be proven an ancestor of HEAD (including shallow history), reconcile from verified repository history; do not treat an arbitrary diff as continuation. Then use impact and read only the feature's authoritative contracts, adjacent consumers and tests.
+Select failure cases appropriate to the slice: invalid/empty/boundary inputs, disallowed or revoked actor, changed scope while requests are in flight, retries/duplicate/concurrent actions, upstream timeout/disconnect and recoverability, stale cache, data growth and bounded payload/queries. For a material behavior change identify the monitoring signal and rollback/recovery step. On UI failure show honest restricted/unavailable/empty states; do not substitute fabricated data. Each applicable case must have a verifiable outcome or an explicit not-tested reason. Review the implementation against the agreed invariants before release.
+
+### Vibe Engineering crosswalk — use the existing A–H control board
+Keep all 40 sub-pillars in the master reference and 28 canonical skills. This is a routing crosswalk, not new skills or a competing roadmap. A recommendation is not implementation proof.
+
+| Pillar | Preventive review focus |
+|---|---|
+| A (performance) | Measured per-journey latency, queries/bytes, pagination, hot-read cache/fallback, bounded concurrency, resource budget; isolate synthetic load. |
+| B (security) | Actor/resource/scope, input and server authority, rate limits, secrets, independent failure/negative tests; no raw private data in telemetry. |
+| C (operations) | Bounded monitoring, error classification, background work and delivery retries, health/recovery, tested restore (not only backup existence), migration compatibility and rollback. |
+| D (experience) | Loading, empty, restricted, unavailable, double-submit/retry safety, fast refresh/reconnect, responsive RTL; don't hide one allowed result because another read fails. |
+| E (education) | Validated learning/assessment/content and evidence thresholds; never let generic AI suggestions alter scores or approved pedagogy. |
+| F (privacy/accessibility) | Student and school isolation, audited entitlements, data minimization/retention, accessible Arabic/English. |
+| G (architecture) | SDD/contract first, smallest justified design, SOLID and ownership, reuse before refactor, explicit communication/failure boundaries. |
+| H (delivery) | Restore exact context/base, compare options, independent review, trace acceptance to tests, exact CI, deployment identity and limitations. |
+
 ## Routing by engineering concern
 | Pillar / concern | Existing canonical skill (almeaa- prefix) or new procedure | Evidence / triggers |
 |---|---|---|

@@ -3410,6 +3410,12 @@ paths:
       description: >
         Platform-admin-only runtime HTTP telemetry (request counts, 2xx/4xx/5xx, P50/P95/P99 latency,
         redacted recent 5xx paths) plus Go goroutine/memory stats and dependency health.
+        errorTriage groups 4xx (excluding 429), 429, and 5xx by canonical route, method and
+        status over the most recent 512 completed requests in this process, at most five
+        groups per category. Counts and timestamps describe this sample, reset on restart,
+        and do not establish root cause. Older deployments may omit this additive field.
+        If authenticated runtime metrics are available but database counters cannot be read,
+        counts is omitted and countsAvailable is false; unavailable counts are not zero.
       responses:
         "200": { description: Runtime observability snapshot }
         "401": { description: Authentication required }
