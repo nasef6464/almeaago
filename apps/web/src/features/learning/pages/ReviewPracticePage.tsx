@@ -212,7 +212,7 @@ function ScopedReviewPractice() {
             <QuestionRichContent as="div" className="whitespace-pre-line" value={current.question.passage} mathDirection={presentation?.mathDirection} />
           </div>
         ) : null}
-        <AutomaticChoiceGrid className="mt-3 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
+        <AutomaticChoiceGrid stemText={!current.question.optionsEmbeddedInImage ? current.question.text || current.question.imageAlt : null} className="mt-3 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
           changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
           {question.options.map((option) => {
             const chosen = selected === option.index;

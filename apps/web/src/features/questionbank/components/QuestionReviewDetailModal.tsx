@@ -167,7 +167,7 @@ export function QuestionReviewDetailModal({
               ) : null}
             />
             {detail.options.length > 0 ? (
-              <AutomaticChoiceGrid className="mt-4 gap-2" count={detail.options.length} hasImages={hasChoiceImages}
+              <AutomaticChoiceGrid stemText={!embedded ? media.displayText : null} className="mt-4 gap-2" count={detail.options.length} hasImages={hasChoiceImages}
                 separatesStemArtwork={hasChoiceImages && hasStemFigure}
                 changeKey={JSON.stringify([detail.id, detail.currentVersion, previewWidth, detail.options])}>
                 {detail.options.map((opt, i) => {

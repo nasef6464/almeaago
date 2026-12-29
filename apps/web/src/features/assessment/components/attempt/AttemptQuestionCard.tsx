@@ -151,7 +151,7 @@ export function AttemptQuestionCard({
         ) : null}
       />
 
-      <AutomaticChoiceGrid
+      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null}
         className={`attempt-choice-fit ${dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-6 gap-3'} ${hasChoiceImages ? 'attempt-choice-with-art' : ''}`}
         changeKey={JSON.stringify([question.id, question.version, showsText, question.options])}
         count={question.options.length}

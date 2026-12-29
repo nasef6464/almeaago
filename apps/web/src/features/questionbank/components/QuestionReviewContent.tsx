@@ -23,7 +23,7 @@ export function QuestionReviewContent({row, pathDescriptor, onZoom}: {row: Quest
             <img loading="lazy" decoding="async" src={media.resolvedImage} alt={row.questionCode} className="mx-auto block max-w-full object-contain" />
           </button> : <QuestionAssetImage assetId={row.imageAssetId || ''} alt={row.questionCode} onZoom={url=>onZoom(url)}/>
         ) : null}/>
-        {options.length > 0 && <AutomaticChoiceGrid className="mt-4 gap-2" count={options.length} hasImages={hasChoiceImages} separatesStemArtwork={hasStemFigure&&hasChoiceImages} changeKey={JSON.stringify([row.id,row.currentVersion,options])}>
+        {options.length > 0 && <AutomaticChoiceGrid stemText={!embedded ? media.displayText : null} className="mt-4 gap-2" count={options.length} hasImages={hasChoiceImages} separatesStemArtwork={hasStemFigure&&hasChoiceImages} changeKey={JSON.stringify([row.id,row.currentVersion,options])}>
           {options.map(opt=>{
             const label = optionLabel(opt.index,presentation);
             const visible = stripDuplicateOptionLabel(opt.text,label,Boolean(opt.assetId),showOptionLabels(presentation,embedded));
