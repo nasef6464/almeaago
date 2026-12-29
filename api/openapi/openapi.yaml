@@ -1147,7 +1147,7 @@ paths:
                       skillId: { type: string, format: uuid }
                       count: { type: integer, minimum: 1, maximum: 120 }
       responses:
-        "200": { description: Verified FEASIBLE proposal, INFEASIBLE complete eligible pool, or UNKNOWN bounded search }
+        "200": { description: "Verified FEASIBLE proposal, INFEASIBLE complete eligible pool, or UNKNOWN bounded search" }
         "400": { description: Invalid exact scope or quotas }
         "401": { description: Authentication required }
         "403": { description: Platform administrator or CSRF denied }
@@ -1885,8 +1885,8 @@ paths:
                       skillId: { type: string, format: uuid }
                       weight: { type: integer, minimum: 1, maximum: 1000 }
       responses:
-        "201": { description: Draft created and audited transactionally, not published }
-        "400": { description: Invalid input, inactive or mixed-path skills, duplicate or parent-child overlap }
+        "201": { description: "Draft created and audited transactionally, not published" }
+        "400": { description: "Invalid input, inactive or mixed-path skills, duplicate or parent-child overlap" }
         "401": { description: Authentication required }
         "403": { description: Active admin role or CSRF denied }
         "503": { description: Service unavailable }
@@ -2153,7 +2153,7 @@ paths:
         priority daily schedule, not mastery-based advice or a saved plan. Deferred
         and omitted activities are reported; legacy create remains unchanged.
       responses:
-        "200": { description: Assessment-only preview, scheduled and deferred arrays, omitted counts and total minutes }
+        "200": { description: "Assessment-only preview, scheduled and deferred arrays, omitted counts and total minutes" }
         "400": { description: Invalid plan configuration }
         "401": { description: Authentication required }
         "403": { description: Student role or CSRF required }
@@ -2270,7 +2270,7 @@ paths:
         "200": { description: Provisional sessions and deferred interventions }
         "400": { description: Invalid input }
         "401": { description: Authentication required }
-        "403": { description: Current school scope, assignment, license, or CSRF denied }
+        "403": { description: "Current school scope, assignment, license, or CSRF denied" }
         "409": { description: Preview sources unavailable or conflict set exceeds bounds }
 
   /api/v1/interventions/staff:

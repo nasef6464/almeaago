@@ -255,17 +255,24 @@ INSERT INTO mastery_evidence_skills(evidence_id,skill_id) VALUES
 		t.Fatalf("skips consumed the answered evidence sample: %+v", bounded.WeakestSkills)
 	}
 
-	// Both path-only and subject-only trainer authorizations must exclude skips.
+	// Trainer cross-learner aggregates are privacy-held in the default repository mode.
+	// The modern synthetic preview query is independently exercised by
+	// TestIntelligenceOverviewDistinctSourceAndSuppressionPostgres (qualified cohort,
+	// separate sources and exact subject scope). The legacy two-student fixture must
+	// never release aggregate skills or execute the held reader.
 	for _, trainerID := range []string{uuidScopeStudent1, uuidScopeStudent2} {
+		before := len(recorder.queries)
 		overview, err := repo.TrainerOverview(ctx, identity.User{ID: trainerID})
 		if err != nil {
 			t.Fatalf("trainer skill overview: %v", err)
 		}
-		if len(overview.Skills) != 2 || overview.Skills[0].SkillID != uuidScopeSkill ||
-			overview.Skills[0].EvidenceCount != 6 || overview.Skills[0].Mastery != 0 ||
-			overview.Skills[1].SkillName != "Mixed Skill" || overview.Skills[1].EvidenceCount != 2 ||
-			overview.Skills[1].Mastery != 50 {
-			t.Fatalf("trainer counted unanswered evidence for %s: %+v", trainerID, overview.Skills)
+		if len(overview.Skills) != 0 {
+			t.Fatalf("default trainer aggregate leaked for %s: %+v", trainerID, overview.Skills)
+		}
+		for _, query := range recorder.queries[before:] {
+			if query == trainerScopedSkillSampleSQL {
+				t.Fatal("privacy-held trainer reader executed")
+			}
 		}
 	}
 
