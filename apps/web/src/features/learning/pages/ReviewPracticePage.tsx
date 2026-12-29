@@ -33,6 +33,12 @@ function submissionKey(cardId: string, updatedAt: string, selected: number) {
 }
 
 export function ReviewPracticePage() {
+  const { user } = useAuth();
+  const [params] = useSearchParams();
+  return <ScopedReviewPractice key={JSON.stringify([user?.id,params.get('pathId'),params.get('subjectId'),params.get('tab')])}/>;
+}
+
+function ScopedReviewPractice() {
   const { user, loading: authLoading, getCsrfToken } = useAuth();
   const [params] = useSearchParams();
   const pathId = params.get('pathId') || '';
@@ -48,6 +54,8 @@ export function ReviewPracticePage() {
   const [answered, setAnswered] = useState(0);
   const [correct, setCorrect] = useState(0);
   const [busy, setBusy] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -59,23 +67,32 @@ export function ReviewPracticePage() {
     }
     const controller = new AbortController();
     setBusy(true);
+    setLoadFailed(false);
+    setItems([]);
+    setHasMore(false);
+    setIndex(0);
+    setSelected(null);
+    setResult(null);
+    setAnswered(0);
+    setCorrect(0);
     setError('');
     learningClient
       .reviewPractice(tab, pathId, subjectId, 1, 20, controller.signal)
       .then((page) => {
+        if (controller.signal.aborted) return;
         setItems(page.items);
         setHasMore(page.hasMore);
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
-          setError(cause instanceof Error ? cause.message : 'تعذر تحميل جلسة المراجعة');
+          setLoadFailed(true);
         }
       })
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [authLoading, pathId, subjectId, tab, user]);
+  }, [authLoading, pathId, subjectId, tab, user, retryCount]);
 
   const current = items[index] || null;
   const complete = !busy && items.length > 0 && index >= items.length;
@@ -120,6 +137,8 @@ export function ReviewPracticePage() {
   if (!pathId) {
     return <main className="p-10 text-center font-black text-rose-700">اختر مسار المراجعة أولًا.</main>;
   }
+
+  if (loadFailed) return <main dir="rtl" className="mx-auto max-w-2xl p-5"><section role="alert" className="space-y-3 rounded-2xl border bg-white p-5 dark:bg-slate-900"><p>تعذر تحميل بطاقات المراجعة. لا يمكن معرفة البطاقات المستحقة الآن.</p><button type="button" className="rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white" onClick={()=>{setBusy(true);setRetryCount(v=>v+1)}}>إعادة تحميل المراجعة</button></section></main>;
 
   if (items.length === 0) {
     return (

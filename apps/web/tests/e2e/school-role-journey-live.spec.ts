@@ -12,7 +12,7 @@ async function login(page:Page,email:string,password:string) {
   expect((await response).status()).toBe(200);
   await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
 }
-async function setupRoleSchool(page:Page,bothSameClass=false,forSupport=false) {
+async function setupRoleSchool(page:Page,bothSameClass=false,forSupport=false,questionCount=1) {
   const nonce=crypto.randomUUID(),password='SchoolRole'+nonce;
   await login(page,process.env.QF7_ADMIN_EMAIL!,process.env.QF7_PASSWORD!);
   await page.goto('/admin-dashboard/schools');
@@ -63,13 +63,17 @@ async function setupRoleSchool(page:Page,bothSameClass=false,forSupport=false) {
   expect((await page.request.put(school+'/directors/'+directorId,{headers,data:{status:'active',permissions:['SCHOOL_OVERVIEW_VIEW','SCHOOL_STUDENTS_VIEW','SCHOOL_ASSESSMENTS_MANAGE','SCHOOL_REPORTS_DETAILED_VIEW','SCHOOL_REPORTS_EXPORT','SCHOOL_SMART_CLASSROOM_VIEW',...(forSupport?['SCHOOL_INTERVENTIONS_VIEW','SCHOOL_INTERVENTIONS_MANAGE']:[])]}})).status()).toBe(200);
   const qcode='ROLE-Q-'+nonce;
   const text='سؤال رحلة المدارس '+nonce;
-  const raw={existingQuestionCode:qcode,number:1,section:1,stars:1,page:1,tagArabic:'اختبار رحلة',text,options:['١','٢','٣','٤'],correctIndex:1,explanation:'الإجابة ٢.',hint:'اقرأ السؤال.',solvingStrategy:'اختر الإجابة.',difficulty:'easy',aiContext:{readableText:'سؤال رحلة',speechText:'سؤال رحلة',visualDescription:'نص بلا رسم',optionTexts:['١','٢','٣','٤'],mathExpressions:[],concepts:['حساب'],requiredData:['الأرقام']},figure:null,correctionNote:''};
+  for(let i=0;i<questionCount;i++){
+    const itemCode=questionCount===1?qcode:qcode+'-'+i;
+    const itemText=questionCount===1?text:text+' سؤال '+i;
+  const raw={existingQuestionCode:itemCode,number:1,section:1,stars:1,page:1,tagArabic:'اختبار رحلة',text:itemText,options:['١','٢','٣','٤'],correctIndex:1,explanation:'الإجابة ٢.',hint:'اقرأ السؤال.',solvingStrategy:'اختر الإجابة.',difficulty:'easy',aiContext:{readableText:'سؤال رحلة',speechText:'سؤال رحلة',visualDescription:'نص بلا رسم',optionTexts:['١','٢','٣','٤'],mathExpressions:[],concepts:['حساب'],requiredData:['الأرقام']},figure:null,correctionNote:''};
   const parsed=parseWrittenQuestionUpdates(JSON.stringify([raw]),[]);expect(parsed.errors).toEqual([]);
   const version=buildWrittenQuestionCreateVersion(parsed.items[0],{pathId:path.id,subjectId:subject.id,skillLinks},'');
-  const q=await page.request.post('/api/v1/questions',{headers,data:{questionCode:qcode,ownerType:'platform',ownerId:'',assignedTeacherId:'',version}});expect(q.status(),await q.text()).toBe(201);
+  const q=await page.request.post('/api/v1/questions',{headers,data:{questionCode:itemCode,ownerType:'platform',ownerId:'',assignedTeacherId:'',version}});expect(q.status(),await q.text()).toBe(201);
   const questionId=(await q.json()).question.id;
   for(const status of ['pending_review','approved']){
     const r=await page.request.patch('/api/v1/questions/'+questionId+'/workflow',{headers,data:{expectedCurrentVersion:1,status,reviewerNotes:''}});expect(r.status(),await r.text()).toBe(200);
+  }
   }
   return {nonce,password,schoolId,school,classId,schoolClassB,path,subject,skill,qcode,text,userEmail,studentEmail,student2Email,supervisorEmail,directorEmail};
 }
@@ -232,6 +236,7 @@ test('actual school teacher composes from a skill and publishes, learner receive
   const csv=await readFile(await(await download).path(),'utf8');
   expect(csv).toContain(studentEmail);expect(csv).toContain(student2Email);
   await expect(page.getByRole('heading',{name:'الملخص التشغيلي للمدرسة'})).toBeVisible();
+  await expect(page.getByText('لقطة تشغيلية عند العرض، وليست تقريرًا شهريًا أو مقارنة زمنية.')).toBeVisible();
   console.log('ACTUAL_SCHOOL_SUPERVISOR_SCOPED_PUBLISH_DIRECTOR_WORKSPACE');
 });
 
@@ -277,14 +282,19 @@ test('actual smart classroom starts without questions, two students answer, boar
   await expect(page.getByText('تم اختيار 1',{exact:true})).toBeVisible();
   console.log('ACTUAL_CLASSROOM_SELECTED_APPROVED_QUESTION');
   const append=page.waitForResponse(r=>r.url().endsWith('/'+session.id+'/batches')&&r.request().method()==='POST');
+  const publishConfirmed=page.waitForResponse(r=>r.url().includes('/'+session.id+'/publish/')&&r.request().method()==='POST');
   const publishButton=page.getByRole('button',{name:'إضافة ونشر الدفعة'});
   await expect(publishButton).toBeEnabled();await publishButton.click();
   expect((await append).status()).toBe(201);
+  // Appending and publishing are two distinct requests. Do not navigate to a learner before confirmed publication.
+  expect((await publishConfirmed).status()).toBe(200);
+  await expect(page.getByText('تم تأكيد نشر الدفعة للطلاب.')).toBeVisible();
   await expect(page.getByText(text,{exact:true}).first()).toBeVisible();
   for(const [email,answer] of [[studentEmail,'٢'],[student2Email,'١']] as const){
     await login(page,email,password);
     await page.goto('/classroom/'+session.id);
-    await expect(page.getByText(text,{exact:true})).toBeVisible();
+    // Offline safety current reads are every 5s plus debounce; allow one bounded repair cycle.
+    await expect(page.getByText(text,{exact:true})).toBeVisible({timeout:12000});
     const answered=page.waitForResponse(r=>r.url().includes('/'+session.id+'/answers/')&&r.request().method()==='PUT');
     await page.getByRole('button',{name:new RegExp(answer+'$')}).click();
     expect((await answered).status()).toBe(200);
@@ -350,4 +360,74 @@ test('actual school support preview verifies scoped director options and rejects
  const preview=page.waitForResponse(r=>r.url().includes('/staff/schedule-preview'));await page.getByRole('button',{name:'معاينة تنسيق الحصص'}).click();const result=await preview;expect(result.status(),await result.text()).toBe(200);const out=await result.json();expect(out.previewOnly).toBe(true);expect(out.availabilitySource).toBe('staff_supplied_unconfirmed');expect(out.sessions[0].interventionIds).toEqual([row.id]);await expect(page.getByRole('region',{name:'نتيجة معاينة حصص الدعم'})).toContainText('مقترح غير محجوز');
  await login(page,supervisorEmail,password);const q=new URLSearchParams({schoolId,classId,pathId:path.id,subjectId:subject.id,skillId:skill.id});const denied=await page.request.get('/api/v1/interventions/staff/schedule-options?'+q);expect(denied.status(),await denied.text()).toBe(403);
  console.log('ACTUAL_G5_SCHOOL_SUPPORT_SCHEDULE_PREVIEW_SCOPE');
+});
+
+
+test('actual teacher derives a bounded support group from five scored answers then explicitly assigns only that student',async({page,baseURL})=>{
+  test.skip(process.env.SCHOOL_ADMIN_LIVE!=='1','requires disposable real stack');
+  test.setTimeout(180000);page.setDefaultTimeout(15000);
+  for(const url of [baseURL,process.env.E2E_API_TARGET]) expect(['127.0.0.1','localhost','[::1]']).toContain(new URL(url!).hostname);
+  const {nonce,password,schoolId,classId,subject,skill,qcode,userEmail,studentEmail,student2Email}=await setupRoleSchool(page,true,false,5);
+  const examTitle='تشخيص دعم '+nonce;
+  await login(page,userEmail,password);
+  await page.goto('/school-teacher-dashboard?schoolId='+schoolId+'&tab=assessments');
+  await page.getByTestId('teacher-assessments-manager').getByRole('button',{name:'إنشاء اختبار جديد'}).click();
+  await page.getByRole('button',{name:/إنشاء بالمواصفات من بنك الأسئلة المعتمد/}).click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByLabel('عنوان الاختبار المركب').fill(examTitle);
+  await expect(dialog.getByLabel('المادة الدراسية للاختبار')).toHaveValue(subject.id);
+  await dialog.getByLabel(skill.name,{exact:true}).check();
+  await dialog.getByRole('searchbox').fill(qcode);
+  await expect(dialog.getByText('تم اختيار 5 سؤال',{exact:true})).toBeVisible();
+  const savePromise=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/assessments'&&r.request().method()==='POST');
+  await dialog.getByRole('button',{name:'حفظ مسودة',exact:true}).click();
+  const save=await savePromise;expect(save.status(),await save.text()).toBe(201);
+  const assessmentId=(await save.json()).assessment.id;
+  const row=page.locator('section[aria-labelledby="teacher-owned-assessments-title"] li').filter({hasText:examTitle});
+  await row.getByRole('button',{name:'نشر للفصول'}).click();
+  await page.getByLabel('فصل رحلة أ',{exact:true}).check();
+  const publish=page.waitForResponse(r=>r.url().endsWith('/'+assessmentId+'/school-publication')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'تأكيد النشر'}).click();expect((await publish).status()).toBe(200);
+  await login(page,studentEmail,password);
+  await page.goto('/assessment-assignments');
+  await page.locator('article').filter({hasText:examTitle}).getByRole('button',{name:'ابدأ التكليف'}).click();
+  await expect(page).toHaveURL(/assessment-attempts\//);
+  for(let i=0;i<5;i++){
+    const answer=page.waitForResponse(r=>r.url().includes('/answers/')&&r.request().method()==='PUT');
+    await page.getByRole('button',{name:/١$/}).click();
+    expect((await answer).status()).toBe(200);
+    if(i<4)await page.getByRole('button',{name:'التالي',exact:true}).click();
+  }
+  await page.getByRole('button',{name:'إنهاء الاختبار',exact:true}).click();
+  const submit=page.waitForResponse(r=>r.url().endsWith('/submit')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'نعم، قم بالتسليم'}).click();
+  const submitted=await submit;expect(submitted.status()).toBe(200);expect((await submitted.json()).result.score).toBe(0);
+  await login(page,userEmail,password);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/school-teacher-dashboard?schoolId='+schoolId+'&tab=skills-radar');
+  await page.getByRole('combobox',{name:'الفصل لرادار المهارات'}).selectOption(classId);
+  const card=page.locator('article').filter({has:page.getByRole('heading',{name:skill.name,exact:true})});
+  await card.getByRole('button',{name:'عرض الشواهد الفردية'}).click();
+  const drawer=page.getByRole('dialog',{name:'شواهد مهارة '+skill.name});
+  await expect(drawer.getByText('مجموعة دعم مقترحة (1)')).toBeVisible();
+  await drawer.getByRole('button',{name:'تكليف مجموعة الدعم بتدريب منشور'}).click();
+  await row.getByRole('button',{name:'اختيار لمجموعة الدعم'}).click();
+  const group=page.getByRole('group',{name:'مجموعة دعم '+skill.name});
+  await expect(group.getByLabel('طالب رحلة أ')).toBeChecked();
+  await expect(group.getByLabel('طالب رحلة ب')).toHaveCount(0);
+  if(process.env.WORLD_UI_CAPTURE==='1')await group.screenshot({path:'test-results/world-teacher-support-390.png'});
+  await group.getByLabel(/راجعت الاختبار المختار/).check();
+  const assignment=page.waitForResponse(r=>r.url().endsWith('/'+assessmentId+'/assignments')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:/حفظ التكليف/}).click();
+  const saved=await assignment;expect(saved.status()).toBe(201);
+  const payload=saved.request().postDataJSON();expect(payload).toMatchObject({schoolId,classIds:[],userIds:[expect.any(String)]});
+  // Closing the draft UI may navigate before the POST body can be read. Verify actual persistence independently.
+  const stored=await page.request.get('/api/v1/assessments/'+assessmentId+'/assignments?page=1&limit=20');expect(stored.status()).toBe(200);
+  const entries=(await stored.json()).items;const newAssignment=entries.find((a:{maxAttemptsOverride:number|null})=>a.maxAttemptsOverride===2);expect(newAssignment?.id).toBeTruthy();
+  // Staff list deliberately omits target IDs. Verify actual access with both learners.
+  for(const [email,targeted] of [[studentEmail,true],[student2Email,false]] as const){
+    await login(page,email,password);const mine=await page.request.get('/api/v1/assessment-assignments/mine?page=1&limit=30');expect(mine.status()).toBe(200);
+    const assignments=(await mine.json()).items;expect(assignments.some((x:{assignmentId:string})=>x.assignmentId===newAssignment.id)).toBe(targeted);
+  }
+  console.log('ACTUAL_TEACHER_EVIDENCE_SUPPORT_GROUP_TARGET_ONLY');
 });

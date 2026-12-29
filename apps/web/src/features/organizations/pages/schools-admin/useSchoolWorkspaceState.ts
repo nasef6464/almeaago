@@ -17,6 +17,9 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [classesLoaded, setClassesLoaded] = useState(false);
+  const [directorsLoaded, setDirectorsLoaded] = useState(false);
+  const [contractKnown, setContractKnown] = useState(false);
 
   const [selectedClassId, setSelectedClassId] = useState<string>('');
 
@@ -105,7 +108,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
     if (activeSchoolIdRef.current !== nextId) {
       activeSchoolIdRef.current = nextId;
       ++loadVersion.current;
-      setClasses([]); setStudents([]); setStudentActiveCount(null); setTeachers([]); setSupervisorsCount(0);
+      setClasses([]); setClassesLoaded(false); setDirectorsLoaded(false); setContractKnown(false); setStudents([]); setStudentActiveCount(null); setTeachers([]); setSupervisorsCount(0);
       setAssignments([]); setDirectorsList([]); setAccessCodes([]); setCodeActionBusy(false); setPackageProducts([]);
       setSelectedClassId(''); setSelectedProductId(''); setContractData(null);
       setNewStudentForm({name:'',email:'',password:'',classId:''}); setIsAddStudentOpen(false);
@@ -155,6 +158,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
             ? classesRes.value.classes
             : [];
         setClasses(loadedClasses);
+        setClassesLoaded(classesRes.status === 'fulfilled' && Array.isArray(classesRes.value.classes));
         if (loadedClasses.length > 0) {
           setSelectedClassId((prev) => (prev && loadedClasses.some((c) => c.id === prev) ? prev : loadedClasses[0].id));
         } else {
@@ -221,6 +225,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           setAssignments([]);
         }
 
+        setDirectorsLoaded(directorsRes.status === 'fulfilled' && Array.isArray(directorsRes.value?.directors));
         if (directorsRes.status === 'fulfilled' && directorsRes.value && Array.isArray(directorsRes.value.directors)) {
           setDirectorsList(directorsRes.value.directors);
         } else {
@@ -243,6 +248,7 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           setAccessCodes([]);
         }
 
+        setContractKnown(contractRes.status === 'fulfilled' && Boolean(contractRes.value.contract));
         if (contractRes.status === 'fulfilled' && contractRes.value.contract) {
           const c = contractRes.value.contract;
           setContractData(c);
@@ -256,9 +262,10 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           setContractMaxSeats(typeof meta.maxSeats === 'number' ? meta.maxSeats : 500);
           setContractMaxClasses(typeof meta.maxClasses === 'number' ? meta.maxClasses : 15);
           setContractTier(meta.packageTier || 'tier_excellence');
-        } else if (contractRes.status === 'rejected') {
-          const isNotFound = contractRes.reason instanceof OrganizationsApiError && contractRes.reason.status === 404;
+        } else {
+          const isNotFound = contractRes.status === 'rejected' && contractRes.reason instanceof OrganizationsApiError && contractRes.reason.status === 404;
           if (isNotFound) {
+            setContractKnown(true);
             setContractData(null);
             setContractModules(['SCHOOL_CORE']);
             setContractStatus('active');
@@ -323,6 +330,9 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
     workspaceLoading,
     setWorkspaceLoading,
     classes,
+    classesLoaded,
+    directorsLoaded,
+    contractKnown,
     setClasses,
     selectedClassId,
     setSelectedClassId,

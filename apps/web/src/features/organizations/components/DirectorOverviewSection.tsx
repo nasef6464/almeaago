@@ -92,7 +92,7 @@ export function DirectorOverviewSection({
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <button
+        {navItems.some(item => item.id === 'assessments') && <button
           onClick={() => onNavigate('assessments')}
           className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-2xs hover:border-indigo-400 hover:shadow-md transition-all"
         >
@@ -104,9 +104,9 @@ export function DirectorOverviewSection({
           </div>
           <div className="mt-4">
             <h3 className="font-black text-slate-900">إدارة الاختبارات المركزية</h3>
-            <p className="mt-1 text-xs text-slate-500">نظام بطاقات كلاسيرا ومنع التكدس مع الفلترة والتحليل العميق.</p>
+            <p className="mt-1 text-xs text-slate-500">إنشاء الاختبارات وإسنادها إلى الطلاب ومتابعة النتائج.</p>
           </div>
-        </button>
+        </button>}
 
         {navItems.some((item) => item.id === 'smart-classrooms') ? (
           <button
@@ -144,7 +144,7 @@ export function DirectorOverviewSection({
           </button>
         ) : null}
 
-        <button
+        {navItems.some(item => item.id === 'reports-export') && <button
           onClick={() => onNavigate('reports-export')}
           className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-2xs hover:border-indigo-400 hover:shadow-md transition-all"
         >
@@ -158,14 +158,14 @@ export function DirectorOverviewSection({
             <h3 className="font-black text-slate-900">التصدير التنفيذي للبيانات</h3>
             <p className="mt-1 text-xs text-slate-500">تصدير كشوف الطلاب والدرجات بصيغة CSV العربية والـ PDF.</p>
           </div>
-        </button>
+        </button>}
       </div>
 
       <div className="rounded-3xl border bg-white p-5 shadow-sm sm:p-6">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="font-black text-slate-900 text-lg">مقارنة أداء فصول المدرسة</h3>
-            <p className="text-xs text-slate-500 mt-0.5">مؤشرات الإنجاز، أعداد الطلاب المسجلين، والمهارات المتقنة حسب الفصل</p>
+            <p className="text-xs text-slate-500 mt-0.5">أعداد الطلاب والحصص ومتوسط الدرجات المسجلة لكل فصل، دون ادعاء إتقان.</p>
           </div>
           <span className="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-xl">{classes.length} فصول معتمدة</span>
         </div>
@@ -177,7 +177,7 @@ export function DirectorOverviewSection({
                 <th className="p-3 font-black">المرحلة / الصف</th>
                 <th className="p-3 font-black">الطلاب</th>
                 <th className="p-3 font-black">الحصص المكتملة</th>
-                <th className="p-3 font-black">نسبة الإتقان الأكاديمي</th>
+                <th className="p-3 font-black">متوسط درجات الاختبارات</th>
                 <th className="p-3 font-black">الحالة</th>
               </tr>
             </thead>
@@ -203,7 +203,7 @@ export function DirectorOverviewSection({
                     : null;
                   const hasAggregate = has('SCHOOL_REPORTS_AGGREGATE_VIEW');
                   const hasAttempts = Boolean(classOverview && classOverview.assessment.attemptCount > 0);
-                  const mastery = hasAggregate && hasAttempts ? Math.round(classOverview!.assessment.averageScore) : null;
+                  const averageScore = hasAggregate && hasAttempts ? Math.round(classOverview!.assessment.averageScore) : null;
                   return (
                     <tr key={cls.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="p-3 font-bold text-slate-900">{cls.name}</td>
@@ -211,12 +211,13 @@ export function DirectorOverviewSection({
                       <td className="p-3 font-bold text-indigo-700">{has('SCHOOL_STUDENTS_VIEW') && classStudentsCount !== null ? `${classStudentsCount} طلاب` : 'غير متاح'}</td>
                       <td className="p-3 text-slate-700">{completedCount !== null ? `${completedCount} حصة` : 'غير متاح'}</td>
                       <td className="p-3">
-                        {mastery !== null ? (
+                        {averageScore !== null ? (
                           <div className="flex items-center gap-2">
                             <div className="h-2 w-20 rounded-full bg-slate-100 overflow-hidden">
-                              <div className={`h-full rounded-full ${mastery >= 75 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${mastery}%` }}></div>
+                              <div className="h-full rounded-full bg-indigo-500" style={{ width: `${averageScore}%` }}></div>
                             </div>
-                            <span className="font-black">{mastery}%</span>
+                            <span className="font-black">{averageScore}%</span>
+                            <span className="text-slate-500">({classOverview.assessment.attemptCount} محاولة)</span>
                           </div>
                         ) : (
                           <span className="text-slate-500 font-bold">{hasAggregate ? 'غير مقاس بعد' : 'غير متاح'}</span>

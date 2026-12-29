@@ -161,7 +161,7 @@ export function SchoolDirectorDashboardPage(){
     />:null}
 
     {/* SECTION: REPORTS & EXPORTS */}
-    {section==='reports-export' ? <DirectorExecutiveExports schoolName={selectedSchool.schoolName} overview={overview}
+    {section==='reports-export' ? <DirectorExecutiveExports schoolId={selectedSchool.schoolId} schoolName={selectedSchool.schoolName} overview={overview}
       canExportStudents={has('SCHOOL_STUDENTS_VIEW')&&has('SCHOOL_REPORTS_EXPORT')}
       loadingStudents={exportingStudents} onExportStudents={()=>void exportStudentsCSV()} /> : null}
 

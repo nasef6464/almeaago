@@ -77,7 +77,7 @@ func weeklyParentReportBody(report parents.WeeklyReport) string {
 			int(math.Round(child.AverageScore)),
 		)
 		if len(child.WeakSkills) > 0 {
-			line += " · أولوية: " + child.WeakSkills[0].SkillName
+			line += " · مهارة للمتابعة من سجل المهارات الحالي (ليس قياس الأسبوع): " + child.WeakSkills[0].SkillName
 		}
 		if strings.TrimSpace(child.NextAction) != "" {
 			line += " · الخطوة التالية: " + strings.TrimSpace(child.NextAction)

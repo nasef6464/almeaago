@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeParentWeeklyAverage,describeParentSkillEvidence } from './parentDashboardHelpers.ts';
+import { describeParentWeeklyAverage,describeParentSkillEvidence,parentWeeklyAction,parentWeeklySummaryText } from './parentDashboardHelpers.ts';
 
 test('describeParentWeeklyAverage reports insufficient data instead of 0% good mastery when no attempts exist', () => {
   const result = describeParentWeeklyAverage(0, 0);
@@ -27,4 +27,16 @@ test('parent skill evidence refuses judgment for small, stale and invalid sample
  assert.equal(describeParentSkillEvidence({evidenceCount:8,lastEvidenceAt:'2026-01-01'},now).measured,false);
  assert.equal(describeParentSkillEvidence({evidenceCount:3,lastEvidenceAt:'2026-12-20'},now).measured,true);
  assert.equal(describeParentSkillEvidence({evidenceCount:8,lastEvidenceAt:'invalid'},now).measured,false);
+});
+
+test('weekly next action distinguishes absent assessment from skill evidence', () => {
+ const row={studentId:'s',name:'سارة',avatarUrl:'',schoolIds:[],assessmentCount:0,averageScore:0,studyMinutes:0,weakSkills:[],nextAction:''};
+ assert.match(parentWeeklyAction(row), /تقييم قصير/);
+ assert.match(parentWeeklyAction({...row,assessmentCount:1}), /نتيجة الأسبوع/);
+ const skill={pathId:'p',subjectId:'s',skillId:'x',skillName:'الجبر',mastery:10,status:'weak',attempts:1,evidenceCount:1,recommendedAction:'',lastEvidenceAt:'2026-12-20'};
+ assert.match(parentWeeklyAction({...row,assessmentCount:1,weakSkills:[skill]},Date.parse('2026-12-28')), /الجبر.*استكمل قياس/);
+ const summary=parentWeeklySummaryText({periodStart:'2026-12-21',periodEnd:'2026-12-28',children:[row],page:1,limit:1,hasMore:true});
+ assert.match(summary,/لا قياس/);
+ assert.match(summary,/ليست محصورة بفترة الأسبوع/);
+ assert.match(summary,/الصفحة الحالية فقط/);
 });

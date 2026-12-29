@@ -1,8 +1,17 @@
 import { ArrowRight, Award } from 'lucide-react';
+import { diagnosticDraftTemplate, type DiagnosticDraftPhase } from './diagnosticDraftTemplate';
 import { useAssessmentEditorModel } from './AssessmentEditorContext';
 
 export function AssessmentEditorInfoTab() {
-  const { p, activeTab, setActiveTab, code, setCode, version, setVersion, sections, setSections, effectiveId, subjects, setQuestionSubjectId } = useAssessmentEditorModel();
+  const { p, activeTab, setActiveTab, code, setCode, version, setVersion, sections, setSections, effectiveId, subjects, questions, setQuestionSubjectId } = useAssessmentEditorModel();
+
+  const selectedSubject = subjects.find(subject => subject.id === version.subjectId);
+  const canUseTemplate = Boolean(version.pathId && selectedSubject && !version.title.trim() &&
+    !version.description.trim() && sections.length === 0 && questions.length === 0);
+  const applyDiagnosticTemplate = (phase: DiagnosticDraftPhase) => {
+    if (!canUseTemplate || !selectedSubject) return;
+    setVersion(current => ({ ...current, ...diagnosticDraftTemplate(phase, selectedSubject.name) }));
+  };
 
   return (
     <>
@@ -84,6 +93,19 @@ export function AssessmentEditorInfoTab() {
 
           <div className="space-y-4 rounded-3xl border bg-white p-6 shadow-sm">
             <h2 className="text-lg font-black text-gray-900">نمط الاختبار</h2>
+            {!effectiveId && !p.bankDraftCommand && version.kind === 'normal' && version.normalMode === 'exam' ? (
+              <aside aria-label="قوالب القياس التعليمي" className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-sm leading-6 text-slate-800">
+                <h3 className="font-black text-indigo-900">قوالب القياس التعليمي</h3>
+                <p className="mt-1 text-xs">ابدأ باختبار قبلي قبل الدعم، أو بعدي بعده. القالب يملأ العنوان والتعليمات فقط؛ تبقى الصلاحيات والدرجات وإعدادات النشر كما هي.</p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <button type="button" disabled={!canUseTemplate} onClick={() => applyDiagnosticTemplate('baseline')} className="min-h-10 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-black text-indigo-800 disabled:opacity-50">استخدام قالب القياس القبلي</button>
+                  <button type="button" disabled={!canUseTemplate} onClick={() => applyDiagnosticTemplate('followup')} className="min-h-10 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-black text-indigo-800 disabled:opacity-50">استخدام قالب القياس البعدي</button>
+                </div>
+                <p className="mt-2 text-xs">{!canUseTemplate ? 'اختر المسار والمادة في اختبار جديد فارغ لاستخدام القالب؛ لا تُستبدل بياناتك المكتوبة.' : 'اختر مهارات الهدف ثم الأسئلة المعتمدة في تبويب الأسئلة.'}</p>
+                <p className="mt-2 text-xs">للمقارنة التربوية: راجع توزيع المهارات والعدد والوقت وقابلية مقارنة النموذجين، واستخدم أسئلة مستقلة في القياس البعدي. لا يربط القالب النموذجين آليًا ولا يحسب نموًا أو درجة رسمية.</p>
+              </aside>
+            ) : null}
+
 
             {version.kind === 'normal' ? (
               <div>

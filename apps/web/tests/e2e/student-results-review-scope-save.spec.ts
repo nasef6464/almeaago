@@ -161,3 +161,23 @@ test('missing historical card is explicitly unavailable and cannot send a write'
   await expect(page.getByRole('button',{name:'الحفظ غير متاح لهذا السؤال'})).toBeDisabled();
   expect(writes).toBe(0);
 });
+
+test('previous attempts compare raw scores within the latest version only', async ({page}) => {
+  await setup(page);
+  await page.route('**/api/v1/assessment-attempts/results?**', route => json(route, {
+    items: [
+      {...result('attempt-1'), assessmentKind: 'normal', score: 70},
+      {...result('different-version'), assessmentKind: 'normal', assessmentVersion: 2, score: 100},
+      {...result('attempt-2'), assessmentKind: 'normal', score: 50},
+      {...result('hidden'), assessmentKind: 'normal', score: 0, showResultsReport: false},
+    ], page: 1, limit: 20, hasMore: false,
+  }));
+  await page.goto('/assessment-results/attempt-1');
+  await page.getByRole('button', {name: 'المحاولات السابقة'}).click();
+  const group = page.getByRole('button', {name: /attempt-1/});
+  await expect(group).toContainText('+20 نقطة مئوية');
+  await expect(group).toContainText('أعلى معروض بالإصدار نفسه: 70%');
+  await group.click();
+  await expect(page.getByText(/قد تتأثر الدرجة بتكرار الأسئلة/)).toBeVisible();
+  await expect(page.getByText('الإصدار 2', {exact: true})).toBeVisible();
+});

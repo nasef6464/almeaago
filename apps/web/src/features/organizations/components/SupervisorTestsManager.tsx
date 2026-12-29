@@ -22,6 +22,7 @@ const EMPTY_TEACHER_ASSIGNMENTS: NonNullable<SupervisorTestsManagerProps['teache
 export function SupervisorTestsManager({
   schoolId,
   composeIntent,
+  supportGroup, onClearSupportGroup,
   classes = [],
   students = [],
   onAssignToStudent,
@@ -33,7 +34,7 @@ export function SupervisorTestsManager({
   const openResultReport = (target: SchoolResultTarget) => schoolId && setResultTarget({...target, schoolId});
   const scope: SupervisorTestsScope = {
     schoolId,
-    composeIntent,
+    composeIntent, supportGroup, onClearSupportGroup,
     classes,
     students,
     onAssignToStudent,

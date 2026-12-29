@@ -1,14 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import { buildTeacherSupportGroup, type TeacherSupportGroup } from '../../utils/teacherSupportGroup';
 import {
   EVIDENCE_STATUS_LABELS,
   formatSkillAccuracy,
   type TeacherSkillRow,
 } from '../../utils/teacherSkillsHelpers';
 
-export function TeacherSkillDrawer({ skill, onClose, onCreateRemedialQuiz }: {
+export function TeacherSkillDrawer({ skill, onClose, onCreateRemedialQuiz, onSelectSupportGroup }: {
   skill: TeacherSkillRow;
   onClose: () => void;
+  onSelectSupportGroup?: (group: TeacherSupportGroup) => void;
   onCreateRemedialQuiz: (title: string, className: string, skillId?: string) => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -19,6 +21,7 @@ export function TeacherSkillDrawer({ skill, onClose, onCreateRemedialQuiz }: {
     return () => window.removeEventListener('keydown',handleEscape);
   },[onClose]);
 
+  const group = buildTeacherSupportGroup(skill);
   const canPrepare = Boolean(skill.classId && skill.supportStudents.length);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" dir="rtl" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
@@ -57,6 +60,11 @@ export function TeacherSkillDrawer({ skill, onClose, onCreateRemedialQuiz }: {
         {skill.missingStudents>0 && <p className="text-xs text-slate-600">لم تظهر أدلة لهذه المهارة لدى {skill.missingStudents} من طلاب الصفحة؛ قد تكون خارج البيانات المعروضة، ولا نحسبهم ضعفاء أو غير مقاسين تلقائيًا.</p>}
         <div className="flex flex-col items-start gap-3 border-t border-slate-100 pt-3">
           <span className="text-xs text-slate-600">إشارات الدعم: {skill.supportStudents.length} · شواهد غير كافية: {skill.insufficientStudents.length} · غير مقاس: {skill.unmeasuredStudents.length}</span>
+          {group && onSelectSupportGroup && <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50 p-3">
+            <p className="text-sm font-black text-indigo-900">مجموعة دعم مقترحة ({group.students.length})</p>
+            <p className="text-xs text-indigo-900">من الصفحة الحالية فقط، وفق الشواهد الكافية. لا تشمل ناقصي الشواهد أو غير المقاسين. راجع الطلاب ثم اختر تدريبًا منشورًا مناسبًا لنفس المادة.</p>
+            <button type="button" className="rounded-xl bg-indigo-700 px-4 py-3 text-xs font-black text-white" onClick={() => {onSelectSupportGroup(group); onClose();}}>تكليف مجموعة الدعم بتدريب منشور</button>
+          </div>}
           {canPrepare ? <button type="button" onClick={() => {
             onCreateRemedialQuiz(`تدريب علاجي: ${skill.skill}`, skill.className, skill.id);
             onClose();

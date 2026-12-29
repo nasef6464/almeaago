@@ -111,16 +111,19 @@ export function useClassroomTeacherSessionActions(options: UseClassroomTeacherSe
   }
 
   async function publish(ordinal = 0) {
-    if (!session) return;
+    if (!session) return false;
     setBusy('publish');
     setError('');
     try {
       const csrf = await getCsrfToken();
       const out = await classroomClient.publish(session.id, ordinal, csrf);
       setSession(out.session);
+      setNotice(out.session.publishedMode === 'batch' ? 'تم تأكيد نشر الدفعة للطلاب.' : 'تم تأكيد نشر السؤال للطلاب.');
       await refreshLive(['presentation']);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر نشر السؤال');
+      return false;
     } finally {
       setBusy('');
     }
@@ -174,8 +177,10 @@ export function useClassroomTeacherSessionActions(options: UseClassroomTeacherSe
       );
       setSelected([]);
       setShowPushDrawer(false);
-      setNotice('تمت إضافة الدفعة.');
-      if (out.batch.questions[0]) await publish(out.batch.questions[0].ordinal);
+      setNotice('تمت إضافة الدفعة؛ جارٍ انتظار تأكيد النشر.');
+      if (!out.batch.questions[0] || !await publish(out.batch.questions[0].ordinal)) {
+        setNotice('تمت إضافة الدفعة فقط؛ لم يصل تأكيد النشر. راجع حالة الحصة قبل إعادة النشر.');
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر إضافة الدفعة');
     } finally {

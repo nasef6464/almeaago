@@ -1,3 +1,4 @@
+import { matchesSupportAssessment, type TeacherSupportGroup } from '../utils/teacherSupportGroup';
 import { useEffect, useState } from 'react';
 import { SchoolDraftEditDialog } from './SchoolDraftEditDialog';
 import { assessmentClient } from '../../assessment/api/assessment-client';
@@ -11,9 +12,9 @@ const workflowLabels: Record<AssessmentWorkflowStatus, string> = {
   archived: 'مؤرشف',
 };
 
-type Props = { schoolId?: string; onPublish: (exam: AssessmentSummary) => void; onAnalyze?: (exam: AssessmentSummary) => void; onAssign?: (exam: AssessmentSummary) => void };
+type Props = { schoolId?: string; onPublish: (exam: AssessmentSummary) => void; onAnalyze?: (exam: AssessmentSummary) => void; onAssign?: (exam: AssessmentSummary) => void; supportGroup?: TeacherSupportGroup; teacherAssignments?: Array<{classId?:string; subjectId?:string|null}>; onAssignGroup?: (exam: AssessmentSummary) => void };
 
-export function TeacherOwnedAssessments({ schoolId, onPublish, onAnalyze, onAssign }: Props) {
+export function TeacherOwnedAssessments({ schoolId, onPublish, onAnalyze, onAssign, supportGroup, teacherAssignments=[], onAssignGroup }: Props) {
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<AssessmentPage>();
@@ -51,6 +52,7 @@ export function TeacherOwnedAssessments({ schoolId, onPublish, onAnalyze, onAssi
                 <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span className="font-bold text-gray-900">{item.title}</span>
                   <span className="text-gray-700">{item.schoolDraftSchoolId && item.isPublished ? 'منشور للفصول' : workflowLabels[item.workflowStatus] ?? 'الحالة غير متاحة'} · <bdi>{item.code}</bdi></span>
+                  {schoolId && item.schoolDraftSchoolId === schoolId && item.isPublished && onAssignGroup && matchesSupportAssessment(supportGroup,item.subjectId,teacherAssignments) && <button type="button" onClick={()=>onAssignGroup(item)} className="rounded-xl bg-indigo-700 px-3 py-2 font-bold text-white">اختيار لمجموعة الدعم</button>}
                   {schoolId && item.schoolDraftSchoolId === schoolId && item.isPublished && onAssign && <button type="button" onClick={()=>onAssign(item)} className="rounded-xl border px-3 py-2 font-bold text-indigo-800">تكليف إضافي</button>}
                   {schoolId && item.schoolDraftSchoolId === schoolId && item.isPublished && onAnalyze && <button type="button" onClick={() => onAnalyze(item)} className="rounded-xl border border-indigo-200 px-3 py-2 font-bold text-indigo-800">تحليل النتائج</button>}
                   {schoolId && item.schoolDraftSchoolId === schoolId && item.workflowStatus === 'draft' && (

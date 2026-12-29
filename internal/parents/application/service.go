@@ -498,7 +498,7 @@ func (s *Service) SendWeeklyReport(ctx context.Context, actor identity.User) (pa
 			line = fmt.Sprintf("%s: %d اختبار (متوسط %.0f%%)", child.Name, child.AssessmentCount, math.Round(child.AverageScore))
 		}
 		if len(child.WeakSkills) > 0 {
-			line += fmt.Sprintf(" — مهارة للمتابعة: %s", child.WeakSkills[0].SkillName)
+			line += fmt.Sprintf(" — مهارة للمتابعة من السجل الحالي: %s", child.WeakSkills[0].SkillName)
 		}
 		lines = append(lines, line)
 	}

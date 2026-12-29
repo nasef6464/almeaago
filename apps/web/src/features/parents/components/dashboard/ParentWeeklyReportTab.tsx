@@ -5,7 +5,7 @@ import {
   formatParentDate,
   describeParentWeeklyAverage,
   parentSkillDisplay,
-  describeParentSkillEvidence,
+  parentWeeklyAction,
   scoreTone,
 } from '../../pages/parent-dashboard/parentDashboardHelpers';
 import { ParentLoadingState } from './ParentLoadingState';
@@ -24,7 +24,14 @@ export function ParentWeeklyReportTab({
   onCopySummary,
 }: ParentWeeklyReportTabProps) {
   return (
-    <section className="rounded-3xl border border-slate-100 bg-white p-5 sm:p-6 shadow-xs animate-fade-in">
+    <section id="parent-weekly-print" dir="rtl" aria-label="التقرير الأسبوعي للأبناء" className="rounded-3xl border border-slate-100 bg-white p-5 sm:p-6 shadow-xs animate-fade-in">
+      <style>{`@media print {
+        body *{visibility:hidden!important}
+        #parent-weekly-print,#parent-weekly-print *{visibility:visible!important}
+        #parent-weekly-print{position:absolute!important;top:0!important;left:0!important;right:0!important;box-shadow:none!important;border:0!important;background:#fff!important}
+        #parent-weekly-print .report-actions{display:none!important}
+        #parent-weekly-print article{break-inside:avoid}
+      }`}</style>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-slate-100 pb-4">
         <div className="flex items-start gap-3">
           <CalendarDays className="mt-1 text-emerald-600" size={22} />
@@ -34,24 +41,24 @@ export function ParentWeeklyReportTab({
           </div>
         </div>
 
-        {weekly && (
-          <div className="flex items-center gap-2">
+        {weekly && !detailBusy && weekly.children.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
             <div data-testid="weekly-report-period" className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-800 border border-emerald-100">
               {formatParentDate(weekly.periodStart)} — {formatParentDate(weekly.periodEnd)}
             </div>
             <button
               type="button"
               onClick={onCopySummary}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
+              className="report-actions min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
             >
               {copied ? 'تم نسخ الملخص' : 'نسخ ملخص الأسبوع'}
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-black text-white hover:bg-slate-800"
+              className="report-actions min-h-11 rounded-xl bg-slate-900 px-3 py-2 text-xs font-black text-white hover:bg-slate-800"
             >
-              طباعة
+              طباعة / حفظ PDF
             </button>
           </div>
         )}
@@ -61,6 +68,7 @@ export function ParentWeeklyReportTab({
         <ParentLoadingState />
       ) : (
         <div className="mt-5 space-y-4">
+          {weekly?.hasMore && <p className="rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-900">يعرض هذا التقرير الأبناء في الصفحة الحالية فقط.</p>}
           {weekly?.children.length ? (
             weekly.children.map((row) => (
               <article key={row.studentId} className="rounded-2xl border border-slate-100 bg-slate-50/50 p-5">
@@ -78,6 +86,7 @@ export function ParentWeeklyReportTab({
 
                 {row.weakSkills.length ? (
                   <div className="mt-3 flex flex-wrap gap-2">
+                    <p className="w-full text-xs font-bold text-slate-600">مهارات للمتابعة من السجل الحالي (ليست محصورة بالأسبوع)</p>
                     {row.weakSkills.map((skill) => (
                       <span key={skill.skillId} className="rounded-full bg-amber-50 px-3 py-1 text-xs font-black text-amber-800 border border-amber-200">
                         {skill.skillName} ({parentSkillDisplay(skill)})
@@ -87,7 +96,8 @@ export function ParentWeeklyReportTab({
                 ) : null}
 
                 <div className="mt-3 rounded-xl bg-white p-3 text-xs font-bold text-indigo-900 border border-slate-100">
-                  {row.weakSkills.length?describeParentSkillEvidence(row.weakSkills[0]).action:'استمرار المتابعة وإعادة القياس عند توفر دليل جديد.'}
+                  <h3 className="mb-1 text-sm font-black">خطوة عملية للأسبوع القادم</h3>
+                  {parentWeeklyAction(row)}
                 </div>
               </article>
             ))

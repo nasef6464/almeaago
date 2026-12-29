@@ -11,5 +11,15 @@ test('parent actual login shows only linked students and rejects unrelated resul
  const foreign=await page.request.get('/api/v1/parents/children/018f0000-0000-7000-8000-000000000004/results?page=1&limit=20');expect([403,404]).toContain(foreign.status());expect(await foreign.text()).not.toContain('assessmentId');
  await page.getByRole('button',{name:'المهارات الضعيفة'}).click();await expect(page.getByText(/عدم ظهور مهارة تحتاج متابعة لا يثبت/)).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(2);
+ await page.getByRole('button',{name:'تقرير الأسبوع',exact:true}).click();
+ const report=page.getByRole('region',{name:'التقرير الأسبوعي للأبناء'});
+ await expect(report.getByRole('button',{name:'طباعة / حفظ PDF'})).toBeVisible();
+ await expect(report.getByRole('heading',{name:'خطوة عملية للأسبوع القادم'})).toHaveCount(data.children.length);
+ if(process.env.WORLD_UI_CAPTURE==='1')await report.screenshot({path:'test-results/world-parent-weekly-390.png'});
+ const weeklyResponse=await page.request.get('/api/v1/parents/weekly-report?page=1&limit=20');expect(weeklyResponse.status()).toBe(200);
+ const weekly=await weeklyResponse.json();expect(weekly.children.map((child:{studentId:string})=>child.studentId)).toEqual(data.children.map((child:{studentId:string})=>child.studentId));
+ await page.emulateMedia({media:'print'});await expect(report.getByRole('button',{name:'طباعة / حفظ PDF'})).toBeHidden();
+ await expect(page.getByRole('navigation',{name:'أقسام لوحة ولي الأمر'})).toBeHidden();
+ await page.emulateMedia({media:'screen'});
  console.log('ACTUAL_G3_PARENT_LINKED_SCOPE_AND_EVIDENCE');
 });

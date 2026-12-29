@@ -1,3 +1,4 @@
+import { compareLoadedAttempts } from '../attemptComparison';
 import { formatResultPercent } from '../resultSkillEvidence';
 import { ArrowRight, ChevronDown, History } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -30,9 +31,7 @@ function ScoreTrend({ scores }: { scores: number[] }) {
 function AttemptGroup({ title, attempts }: { title: string; attempts: ResultListItem[] }) {
   const [open, setOpen] = useState(false);
   const latest = attempts[0];
-  const scores = attempts.filter(attempt => attempt.showResultsReport).map(attempt => attempt.score);
-  const best = scores.length ? Math.max(...scores) : null;
-  const delta = scores.length > 1 ? scores[0] - scores[scores.length - 1] : null;
+  const { scores, best, delta } = compareLoadedAttempts(attempts);
   return (
     <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-gray-50">
@@ -43,14 +42,19 @@ function AttemptGroup({ title, attempts }: { title: string; attempts: ResultList
           <span className="block truncate text-sm font-black text-gray-900">{title}</span>
           <span className="flex flex-wrap gap-2 text-[11px] font-bold text-gray-500">
             <span>{attempts.length} محاولة</span>
-            {best !== null && <span>أعلى: {best}%</span>}
-            {delta !== null && <span className={delta > 0 ? 'text-emerald-600' : delta < 0 ? 'text-rose-500' : 'text-gray-500'}>{delta > 0 ? '▲' : delta < 0 ? '▼' : '─'} {Math.abs(delta)}%</span>}
+            {best !== null && <span>أعلى معروض بالإصدار نفسه: {formatResultPercent(best)}%</span>}
+            {delta !== null && <span className={delta > 0 ? 'text-emerald-600' : delta < 0 ? 'text-rose-500' : 'text-gray-500'}>{delta > 0 ? '+' : delta < 0 ? '−' : ''}{formatResultPercent(Math.abs(delta))} نقطة مئوية</span>}
           </span>
         </span>
-        {scores.length > 0 && <ScoreTrend scores={scores} />}
+        {scores.length > 1 && <ScoreTrend scores={scores} />}
         <ChevronDown size={16} className={open ? 'shrink-0 rotate-180 text-gray-400' : 'shrink-0 text-gray-400'} />
       </button>
       {open && <div className="divide-y divide-gray-50 border-t border-gray-100">
+        <div className="bg-slate-50 px-4 py-3 text-xs font-bold leading-6 text-slate-600">
+          {delta !== null ? (
+            <><p>مقارنة الدرجات الخام: أحدث وأقدم محاولة معروضة لنفس الإصدار وعدد الأسئلة ({scores.length} محاولات).</p><p>قد تتأثر الدرجة بتكرار الأسئلة؛ لا تُعد هذه المقارنة قياسًا مستقلًا للنمو أو جاهزية للاختبار الرسمي.</p></>
+          ) : <p>لا توجد محاولات معروضة كافية للمقارنة ضمن الإصدار نفسه وعدد الأسئلة نفسه. الاختبارات الذاتية والإصدارات المختلفة لا تُجمع في مؤشر نمو.</p>}
+        </div>
         {attempts.map((attempt, index) => {
           const url = `/assessment-results/${encodeURIComponent(attempt.attemptId)}`;
           return <div key={attempt.attemptId} className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${index === 0 ? 'bg-indigo-50/40' : ''}`}>
@@ -60,6 +64,7 @@ function AttemptGroup({ title, attempts }: { title: string; attempts: ResultList
               </span>
               <div className="text-xs font-bold text-gray-700">
                 <time dateTime={attempt.finalizedAt}>{new Date(attempt.finalizedAt).toLocaleDateString('ar-SA')}</time>
+                {attempt.assessmentId && attempt.assessmentVersion > 0 && <span className="ms-2 text-[10px] text-slate-500">الإصدار {attempt.assessmentVersion}</span>}
                 {index === 0 && <span className="ms-2 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] text-indigo-700">الأحدث</span>}
                 {attempt.showResultsReport && <p className="mt-1 text-[11px] text-gray-500">{Math.floor(attempt.timeSpentSeconds / 60)} د {attempt.timeSpentSeconds % 60} ث · {attempt.totalQuestions} سؤال</p>}
               </div>

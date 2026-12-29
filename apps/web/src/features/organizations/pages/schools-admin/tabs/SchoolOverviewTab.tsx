@@ -1,11 +1,13 @@
 import { CheckCircle2, Key, UserCheck, Users } from 'lucide-react';
 import { useSchoolsAdmin } from '../SchoolsAdminContext';
+import { SchoolSuccessPanel } from './SchoolSuccessPanel';
 
 export function SchoolOverviewTab() {
   const { setActiveTab, setSelectedClassId, classes, studentActiveCount, teachers, contractData, directorsList, accessCodes, activeAccessCodesCount, openAssignDirectorModal } = useSchoolsAdmin();
 
   return (
     <div className="space-y-6">
+      <SchoolSuccessPanel />
       <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm space-y-4">
         <h2 className="text-lg font-black text-gray-900">الملخص التنفيذي للمدرسة</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

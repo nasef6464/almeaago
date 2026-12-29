@@ -104,3 +104,14 @@ test('student sees read-only timed assessment proposal and never saves it implic
  await expect(page.getByRole('region',{name:'معاينة تنظيم الاختبارات'}).getByText('اختبار مؤقت',{exact:true})).toBeVisible();await expect(page.getByText('اختبار مؤجل',{exact:true})).toBeVisible();await expect(page.getByText(/لم تحفظ|لا يحفظ هذه المعاينة تلقائيًا/)).toBeVisible();expect(writes).toBe(0);expect(previews).toBe(2);
  await page.getByLabel('اسم الخطة').fill('تعديل الخطة');await expect(page.getByText('اختبار مؤقت',{exact:true})).toHaveCount(0);expect(writes).toBe(0);
 });
+
+test('first draft fields wait for taxonomy and exact plan list before allowing input', async ({page}) => {
+ await setup(page);
+ let releaseTax!:()=>void; const taxGate=new Promise<void>(r=>{releaseTax=r});
+ let releaseList!:()=>void; const listGate=new Promise<void>(r=>{releaseList=r});
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=core',async route=>{await taxGate;return json(route,taxonomy)});
+ await page.route(url=>url.pathname==='/api/v1/study-plans',async route=>{await listGate;return json(route,{items:[],page:1,limit:20,hasMore:false})});
+ await page.goto('/plan');await expect(page.getByLabel('اسم الخطة')).toHaveCount(0);releaseTax();
+ await expect(page.getByRole('status').filter({hasText:'جارٍ تحميل الخطة'})).toBeVisible();await expect(page.getByLabel('اسم الخطة')).toHaveCount(0);releaseList();
+ const name=page.getByLabel('اسم الخطة');await name.fill('اسم محفوظ في المحرر');await expect(name).toHaveValue('اسم محفوظ في المحرر');
+});

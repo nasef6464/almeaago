@@ -162,6 +162,8 @@ test('smart path visibly separates unmeasured, insufficient, stale and observed 
  });
  await page.route('**/api/v1/mastery/goal-coverage?*',route=>json(route,{...goalCoverage,coverage:1,coveredSkills:1,missingSkills:[]}));
  await page.goto('/dashboard?tab=smart-path');
+ await expect(page.getByRole('region',{name:'خطوة اليوم'})).toContainText('نحتاج قياسًا حديثًا أو أدلة إضافية');
+ await expect(page.getByRole('link',{name:'راجع البطاقات المستحقة'})).toHaveAttribute('href',/tab=all$/);
  await expect(page.getByRole('region',{name:'مهارات تحتاج أدلة إضافية'})).toContainText('دليل وحيد منخفض');
  await expect(page.getByRole('region',{name:'مهارات تحتاج دعمًا'})).toContainText('ضعف مقاس');
  await expect(page.getByRole('region',{name:'مهارات تحتاج قياسًا حديثًا'})).toContainText('إتقان قديم');

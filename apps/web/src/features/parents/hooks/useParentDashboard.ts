@@ -11,10 +11,8 @@ import type {
   RecentlyUnlinkedStudent,
 } from '../api/parents-types';
 import {
-  formatParentDate,
-  describeParentWeeklyAverage,
   describeParentSkillEvidence,
-  parentSkillDisplay,
+  parentWeeklySummaryText,
   type ParentTab,
 } from '../pages/parent-dashboard/parentDashboardHelpers';
 
@@ -225,20 +223,7 @@ export function useParentDashboard() {
     return 'لا تظهر مهارات تستوفي شرط المتابعة في السجل الحالي. راجع قياسًا مستقلاً وحديثًا؛ لا تكفي هذه الشواهد للحكم على الجاهزية.';
   }, [selected]);
 
-  const weeklySummaryText = useMemo(() => {
-    if (!weekly) return '';
-    return [
-      'ملخص متابعة ولي الأمر - منصة المئة',
-      `الفترة: ${formatParentDate(weekly.periodStart)} — ${formatParentDate(weekly.periodEnd)}`,
-      ...weekly.children.flatMap((row) => [
-        `${row.name}: ${row.assessmentCount} اختبار · المتوسط ${describeParentWeeklyAverage(row.assessmentCount, row.averageScore).display} · ${row.studyMinutes} دقيقة تقييم`,
-        row.weakSkills.length
-          ? `أولوية المهارات: ${row.weakSkills.slice(0, 3).map((skill) => `${skill.skillName} ${parentSkillDisplay(skill)}`).join('، ')}`
-          : 'لا توجد مهارات تستوفي شرط المتابعة في السجل الحالي.',
-        `الخطوة التالية: ${row.weakSkills.length?describeParentSkillEvidence(row.weakSkills[0]).action:'استمرار المتابعة الهادئة وإعادة القياس عند توفر دليل جديد.'}`,
-      ]),
-    ].join('\n');
-  }, [weekly]);
+  const weeklySummaryText = useMemo(() => weekly ? parentWeeklySummaryText(weekly) : '', [weekly]);
 
   async function copyWeeklySummary() {
     if (!weeklySummaryText) return;

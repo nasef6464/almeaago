@@ -1,3 +1,4 @@
+import type { TeacherSupportGroup } from '../../utils/teacherSupportGroup';
 import { TeacherSkillDrawer } from './TeacherSkillDrawer';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, LayoutGrid, ListFilter, Search, Target, Zap } from 'lucide-react';
@@ -26,6 +27,7 @@ export interface TeacherSkillsRadarTabProps {
   onEvidencePageChange?: (page: number) => void;
   evidenceLoading?: boolean;
   evidenceError?: string;
+  onSelectSupportGroup?: (group: TeacherSupportGroup) => void;
   onCreateRemedialQuiz: (title: string, className: string, skillId?: string) => void;
   onOpenCreateAssessmentModal: () => void;
 }
@@ -48,7 +50,7 @@ function SkillSignals({skill}:{skill:TeacherSkillRow}) {
 export const TeacherSkillsRadarTab: React.FC<TeacherSkillsRadarTabProps> = ({
   evidenceReport, evidenceSubjectId, evidenceSubjects, evidenceClassId, teacherClasses,
   onEvidenceSubjectChange,onEvidenceClassChange,onEvidencePageChange,evidenceLoading,evidenceError,
-  onCreateRemedialQuiz,onOpenCreateAssessmentModal,
+  onCreateRemedialQuiz,onOpenCreateAssessmentModal,onSelectSupportGroup,
 }) => {
   const [taxonomy,setTaxonomy]=useState<TaxonomyCore|null>(null);
   const [skillLevelFilter,setSkillLevelFilter]=useState<TeacherSkillFilters['level']>('all');
@@ -173,6 +175,6 @@ export const TeacherSkillsRadarTab: React.FC<TeacherSkillsRadarTabProps> = ({
         <button type="button" className="rounded-lg border p-2 text-xs disabled:opacity-50" disabled={report.page*report.limit>=report.filteredTotal} onClick={()=>{reset();onEvidencePageChange(report.page+1);}}>التالي</button>
       </nav>}
     </>}
-    {selectedSkill&&<TeacherSkillDrawer skill={selectedSkill} onClose={()=>setSelected(null)} onCreateRemedialQuiz={onCreateRemedialQuiz}/>}
+    {selectedSkill&&<TeacherSkillDrawer skill={selectedSkill} onClose={()=>setSelected(null)} onCreateRemedialQuiz={onCreateRemedialQuiz} onSelectSupportGroup={onSelectSupportGroup}/>}
   </section>;
 };

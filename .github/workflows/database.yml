@@ -382,6 +382,7 @@ jobs:
           grep -q '2 passed' /tmp/school-admin-staff-placement.log
           SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-contract-controls-live.spec.ts tests/e2e/school-admin-contract-capacity-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-contract-controls.log
           grep -q 'ACTUAL_SCHOOL_CONTRACT_CONTROLS' /tmp/school-admin-contract-controls.log
+          grep -q 'ACTUAL_SCHOOL_SUCCESS_CENTER_RENEWAL_CAPACITY' /tmp/school-admin-contract-controls.log
           grep -q 'ACTUAL_SCHOOL_CONTRACT_CAPACITY' /tmp/school-admin-contract-controls.log
           grep -q '2 passed' /tmp/school-admin-contract-controls.log
           SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-class-lifecycle-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-class-lifecycle.log
@@ -408,13 +409,16 @@ jobs:
           grep -q 'ACTUAL_STUDENT_LIVE_CLASS_DISCOVERY_DIRECT_JOIN' /tmp/school-role-journey.log
           grep -q 'ACTUAL_STUDENT_ENDED_CLASS_NOTICE_REMOVED' /tmp/school-role-journey.log
           grep -q 'ACTUAL_G5_SCHOOL_SUPPORT_SCHEDULE_PREVIEW_SCOPE' /tmp/school-role-journey.log
-          grep -q '3 passed' /tmp/school-role-journey.log
-          G4_LIVE=1 G5_PREVIEW_LIVE=1 G4_ADVANCED_LIVE=1 npx playwright test tests/e2e/owner-content-quality-live.spec.ts tests/e2e/study-plan-preview-live.spec.ts tests/e2e/intelligence-advanced-controls-live.spec.ts tests/e2e/parent-intelligence-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/learning-intelligence-live.log
+          grep -q 'ACTUAL_TEACHER_EVIDENCE_SUPPORT_GROUP_TARGET_ONLY' /tmp/school-role-journey.log
+          grep -q '4 passed' /tmp/school-role-journey.log
+          G4_LIVE=1 G5_PREVIEW_LIVE=1 G4_ADVANCED_LIVE=1 npx playwright test tests/e2e/owner-content-quality-live.spec.ts tests/e2e/study-plan-preview-live.spec.ts tests/e2e/intelligence-advanced-controls-live.spec.ts tests/e2e/parent-intelligence-live.spec.ts tests/e2e/diagnostic-template-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/learning-intelligence-live.log
           grep -q 'ACTUAL_G4_OWNER_SIX_TABS_PRIVATE_SCOPE' /tmp/learning-intelligence-live.log
           grep -q 'ACTUAL_G5_TIMED_PLAN_PREVIEW_NO_WRITE' /tmp/learning-intelligence-live.log
           grep -q 'ACTUAL_OWNER_GOAL_DRAFT_ATA_CTT_PRIVACY' /tmp/learning-intelligence-live.log
           grep -q 'ACTUAL_G3_PARENT_LINKED_SCOPE_AND_EVIDENCE' /tmp/learning-intelligence-live.log
-          grep -q '4 passed' /tmp/learning-intelligence-live.log
+          grep -q 'ACTUAL_STUDENT_DAILY_ACTION_DUE_REVIEW' /tmp/learning-intelligence-live.log
+          grep -q 'ACTUAL_DIAGNOSTIC_DRAFT_GUIDE_SCOPE_NO_WRITE' /tmp/learning-intelligence-live.log
+          grep -q '5 passed' /tmp/learning-intelligence-live.log
 
       - name: Verify practice answer integrity and disabled-assignment start guards
         env:

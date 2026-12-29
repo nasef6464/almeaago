@@ -68,10 +68,11 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
   const{user,loading:authLoading,getCsrfToken}=useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedPlanId = searchParams.get('planId') || '';
-  const selection = user ? `${user.id}:${requestedPlanId}` : null;
+  const studentOwnerId = user?.roles.includes('student') ? user.id : '';
   const[taxonomy,setTaxonomy]=useState<TaxonomyCore>({paths:[],subjects:[]});
   const[selectedPathId,setPathId]=useState('');
   const[selectedStatus,setStatusView]=useState<StudyPlanStatus>('active');
+  const selection = studentOwnerId ? JSON.stringify([studentOwnerId, requestedPlanId, requestedPlanId ? '' : selectedPathId, requestedPlanId ? '' : selectedStatus]) : null;
   const[hasPlans,setHasPlans]=useState(false);
   const[current,setCurrent]=useState<StudyPlan|null>(null);
   const [loadedSelection, setLoadedSelection] = useState<string | null>(null);
@@ -98,10 +99,10 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
   const subjects=useMemo(()=>taxonomy.subjects.filter(x=>x.pathId===pathId),[pathId,taxonomy.subjects]);
 
   useEffect(()=>{
-    if(authLoading||!user||!user.roles.includes('student'))return;
+    if(authLoading||!studentOwnerId)return;
     if(!listPathId&&!requestedPlanId){setBusy(false);setCurrent(null);setHasPlans(false);setLoadedSelection(selection);return}
     const c=new AbortController();
-    const ownerId = user.id;
+    const ownerId = studentOwnerId;
     // The selected path/status is authoritative: never keep a previous plan visible
     // while the new list or detail is loading, or after either request fails.
     setBusy(true);setCurrent(null);setHasPlans(false);setLoadError(false);setError('');
@@ -123,7 +124,7 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
     }
     loadPlan().catch(e=>{if(!c.signal.aborted){setCurrent(null);setHasPlans(false);setLoadError(true);setError(requestedPlanId?'تعذر فتح الخطة المطلوبة. تحقق من الرابط أو أعد المحاولة.':userFacingError(e,'تعذر تحميل الخطط'))}}).finally(()=>{if(!c.signal.aborted){setLoadedSelection(selection);setBusy(false)}});
     return()=>c.abort();
-  },[authLoading,listPathId,reload,requestedPlanId,selectedStatus,selection,user]);
+  },[authLoading,listPathId,reload,requestedPlanId,selectedStatus,selection,studentOwnerId]);
 
   useEffect(()=>{
     setInterventions([]);setInterventionsError(false);
@@ -278,7 +279,7 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
       </article>)}
     </section>}
 
-    {statusView==='active'&&(!requestedPlanId||openedPlan)?<details className="group" open={!current}>
+    {statusView==='active'&&Boolean(pathId)&&(!requestedPlanId||openedPlan)?<details className="group" open={!current}>
       <summary className="mb-2 cursor-pointer list-none rounded-2xl border border-gray-200 bg-white p-4 text-center font-bold text-indigo-700 shadow-sm transition hover:bg-gray-50">
         ⚙️ إعدادات الخطة (إنشاء وتعديل)
       </summary>

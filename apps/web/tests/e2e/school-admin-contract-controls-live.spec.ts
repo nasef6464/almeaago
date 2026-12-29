@@ -49,7 +49,11 @@ test('actual contract settings toggle once and recover after invalid dates, pres
  await page.reload();
  await page.getByPlaceholder('ابحث بالاسم أو الرمز التعريفي للمدرسة...').fill('CONT-'+unique);
  await page.getByRole('button',{name:'فتح مساحة العمل التشغيلية',exact:true}).click();
- await page.getByRole('button',{name:/العقد والإعدادات/}).click();
+ const successCenter=page.getByRole('region',{name:'مركز نجاح المدرسة'});
+ await expect(successCenter).toBeVisible();
+ await expect(successCenter).toContainText('0 من 200');
+ await expect(successCenter).toContainText('2 من 5');
+ await successCenter.getByRole('button',{name:'فتح العقد ومراجعة السريان'}).click();
  const science=page.getByRole('checkbox').nth(1);
  await expect(science).not.toBeChecked();
  await science.click();await expect(science).toBeChecked({timeout:5000});
@@ -66,5 +70,15 @@ test('actual contract settings toggle once and recover after invalid dates, pres
  await save.click();expect((await saved).status()).toBe(200);
  const verified=await page.request.get('/api/v1/schools/'+schoolId+'/contract');
  expect((await verified.json()).contract.metadata).toMatchObject({packageTier:'custom',allowedPaths:expect.arrayContaining(['qudurat_general','tahsili_science',pathId]),maxSeats:200,maxClasses:5});
+ const expiration=new Date(Date.now()+10*86400000).toISOString().slice(0,10);
+ await dates.nth(1).fill(expiration);
+ const renewalSaved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/schools/'+schoolId+'/contract'&&r.request().method()==='PUT');
+ await save.click();expect((await renewalSaved).status()).toBe(200);
+ await page.getByRole('button',{name:/نظرة عامة والعمليات/}).click();
+ await expect(successCenter).toContainText('ينتهي العقد خلال 30 يومًا');
+ if(process.env.WORLD_UI_CAPTURE==='1')for(const width of [390,820,1440]){await page.setViewportSize({width,height:900});await expect(successCenter).toBeVisible();await successCenter.screenshot({path:`test-results/world-school-success-${width}.png`});}
+ await expect(successCenter).toContainText('0 من 200');
+ await expect(successCenter).toContainText('2 من 5');
+ console.log('ACTUAL_SCHOOL_SUCCESS_CENTER_RENEWAL_CAPACITY');
  console.log('ACTUAL_SCHOOL_CONTRACT_CONTROLS');
 });

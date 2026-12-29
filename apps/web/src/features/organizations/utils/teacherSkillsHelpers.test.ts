@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { buildTeacherSupportGroup, confirmSupportGroupRoster, matchesSupportAssessment } from './teacherSupportGroup.ts';
 import { buildTeacherSkills, filterTeacherSkills, formatSkillAccuracy } from './teacherSkillsHelpers.ts';
 import type { LearningEvidenceReport } from '../../learning/api/learning-client.ts';
 import type { TaxonomyCore } from '../../content/api/content-types.ts';
@@ -83,4 +84,28 @@ test('contradictory low-sample or null data cannot trigger a remedial support cl
   assert.equal(rows.find(s=>s.id==='tiny')!.insufficientStudents.length,1);
   assert.equal(rows.find(s=>s.id==='unknown')!.accuracy,null);
   assert.equal(rows.find(s=>s.id==='unknown')!.supportStudents.length,0);
+});
+
+test('support handoff requires exact class, subject and only sufficiently observed students',()=>{
+  const skill=build().find(s=>s.id==='sk-1')!;
+  const group=buildTeacherSupportGroup(skill)!;
+  assert.deepEqual(group.students,[{id:'st-1',name:'أحمد'}]);
+  assert.equal(buildTeacherSupportGroup({...skill,classId:''}),null);
+  assert.equal(buildTeacherSupportGroup({...skill,supportStudents:[]}),null);
+  assert.equal(matchesSupportAssessment(group,'subj-1',[{classId:'cls-1',subjectId:'subj-1'}]),true);
+  assert.equal(matchesSupportAssessment(group,'other',[{classId:'cls-1',subjectId:'subj-1'}]),false);
+  assert.equal(matchesSupportAssessment(group,'subj-1',[{classId:'cls-2',subjectId:'subj-1'}]),false);
+});
+
+
+test('bounded current roster recheck excludes transferred/inactive students and stops early',async()=>{
+  const calls:number[]=[];
+  const valid={userId:'s1',status:'active',roles:['student'],classIds:['class-a']};
+  const moved={...valid,userId:'s2',classIds:['class-b']};
+  assert.equal(await confirmSupportGroupRoster(['s1'],'class-a',async page=>{calls.push(page);return {members:[valid],pagination:{totalPages:20}}}),true);
+  assert.deepEqual(calls,[1]);
+  assert.equal(await confirmSupportGroupRoster(['s1','s2'],'class-a',async()=>({members:[valid,moved],pagination:{totalPages:1}})),false);
+  calls.length=0;
+  assert.equal(await confirmSupportGroupRoster(['s1'],'class-a',async page=>{calls.push(page);return {members:[],pagination:{totalPages:20}}}),false);
+  assert.deepEqual(calls,[1,2,3,4,5]);
 });

@@ -146,3 +146,17 @@ test("parent does not infer skill level from small or stale evidence",async({pag
  await expect(page.getByText(/أدلة غير كافية · 1/)).toBeVisible();await expect(page.getByText(/قياس قديم · 5/)).toBeVisible();await expect(page.getByText('42%',{exact:true})).toHaveCount(0);
  await expect(page.getByText('استكمل قياس المهارة قبل الحكم على مستواها.')).toBeVisible();
 });
+
+test('weekly report communicates evidence windows and prints report only on mobile', async ({page}) => {
+  await openParentFollowup(page);
+  await page.getByRole('button',{name:'تقرير الأسبوع',exact:true}).click();
+  const report=page.getByRole('region',{name:'التقرير الأسبوعي للأبناء'});
+  await expect(report.getByText('مهارات للمتابعة من السجل الحالي (ليست محصورة بالأسبوع)')).toBeVisible();
+  await expect(report.getByRole('heading',{name:'خطوة عملية للأسبوع القادم'})).toBeVisible();
+  await expect(report.getByRole('button',{name:'طباعة / حفظ PDF'})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await page.emulateMedia({media:'print'});
+  await expect(report.getByText('سارة',{exact:true})).toBeVisible();
+  await expect(report.getByRole('button',{name:'طباعة / حفظ PDF'})).toBeHidden();
+  await expect(page.getByRole('navigation',{name:'أقسام لوحة ولي الأمر'})).toBeHidden();
+});

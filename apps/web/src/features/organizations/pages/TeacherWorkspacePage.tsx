@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { matchesSupportAssessment, type TeacherSupportGroup } from '../utils/teacherSupportGroup';
 import type { SchoolComposeIntent } from '../components/supervisor-tests/supervisorTestsTypes';
 import { useTeacherWorkspace, TEACHER_NAV_ITEMS } from './useTeacherWorkspace';
 import { Link } from 'react-router-dom';
@@ -27,6 +28,9 @@ export function TeacherWorkspacePage() {
     handleTabChange, openScheduler, handleEndActiveSession,
   } = useTeacherWorkspace();
 
+  const [supportGroup,setSupportGroup]=useState<TeacherSupportGroup & {schoolId:string}>();
+  useEffect(()=>{setSupportGroup(undefined);},[selectedSchoolId]);
+  useEffect(()=>{if(activeTab!=='assessments')setSupportGroup(undefined);},[activeTab]);
   const [intent, setIntent] = useState<(SchoolComposeIntent & { schoolId?: string })>();
   const [preparedAssignmentId, setPreparedAssignmentId] = useState('');
   const [reportClassId,setReportClassId]=useState('');
@@ -41,6 +45,7 @@ export function TeacherWorkspacePage() {
       setFeedback('الاختبارات المدرسية غير مشمولة في عقد المدرسة.');
       return;
     }
+    setSupportGroup(undefined);
     setIntent({ title, kind, skillId, schoolId: selectedSchool?.schoolId, requestId: Date.now() });
     handleTabChange('assessments');
   }
@@ -274,6 +279,12 @@ export function TeacherWorkspacePage() {
               onEvidencePageChange={evidence.setEvidencePage}
               evidenceLoading={evidence.evidenceLoading}
               evidenceError={evidence.evidenceError}
+              onSelectSupportGroup={moduleAllowed('SCHOOL_ASSESSMENTS') ? group => {
+                if(!selectedSchool || !matchesSupportAssessment(group, group.subjectId, selectedSchool.assignments)) return;
+                setIntent(undefined);
+                setSupportGroup({...group,schoolId:selectedSchool.schoolId});
+                handleTabChange('assessments');
+              } : undefined}
               onCreateRemedialQuiz={(title, _className, skillId?: string) => openAssessment(title, 'drill', skillId)}
               onOpenCreateAssessmentModal={() => openAssessment()}
             />
@@ -310,6 +321,8 @@ export function TeacherWorkspacePage() {
               <SupervisorTestsManager
                 key={selectedSchool?.schoolId}
                 schoolId={selectedSchool?.schoolId}
+                supportGroup={supportGroup?.schoolId === selectedSchool?.schoolId ? supportGroup : undefined}
+                onClearSupportGroup={()=>setSupportGroup(undefined)}
                 composeIntent={intent?.schoolId === selectedSchool?.schoolId ? intent : undefined}
                 classes={teacherClasses}
                 students={teacherStudents}

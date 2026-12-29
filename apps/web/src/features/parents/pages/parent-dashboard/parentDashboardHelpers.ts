@@ -1,4 +1,4 @@
-import type { ParentWeakSkill } from '../../api/parents-types';
+import type { ParentWeakSkill, ParentWeeklyChildReport, ParentWeeklyReport } from '../../api/parents-types';
 
 export type ParentTab = 'overview' | 'results' | 'skills' | 'report' | 'link' | 'approvals';
 
@@ -64,3 +64,27 @@ export function describeParentSkillEvidence(skill:Pick<ParentWeakSkill,'evidence
  return {measured:true,label:'أداء يحتاج متابعة في السجل',action:'راجع المهارة ثم أعد قياسها؛ لا يكفي هذا السجل للحكم على الجاهزية.'};
 }
 export function parentSkillDisplay(skill:ParentWeakSkill):string {const evidence=describeParentSkillEvidence(skill);return evidence.measured?formatParentScore(skill.mastery):evidence.label;}
+
+/** Weekly activity and the current skill snapshot have different evidence windows. */
+export function parentWeeklyAction(row: ParentWeeklyChildReport, now = Date.now()): string {
+  if (row.assessmentCount <= 0) return 'اتفق مع ابنك على إكمال تقييم قصير، ثم راجع النتيجة معه.';
+  const skill = row.weakSkills[0];
+  if (!skill) return 'ناقش نتيجة الأسبوع مع ابنك، وحدد نشاط مراجعة ثم تابع نتيجة التقييم التالي.';
+  return `ابدأ بمهارة «${skill.skillName}». ${describeParentSkillEvidence(skill, now).action}`;
+}
+
+export function parentWeeklySummaryText(report: ParentWeeklyReport): string {
+  return [
+    'ملخص متابعة ولي الأمر - منصة المئة',
+    `الفترة: ${formatParentDate(report.periodStart)} — ${formatParentDate(report.periodEnd)}`,
+    ...(report.hasMore ? ['يعرض هذا الملخص الأبناء في الصفحة الحالية فقط.'] : []),
+    ...report.children.flatMap(row => [
+      `${row.name}: ${row.assessmentCount} اختبار · المتوسط ${describeParentWeeklyAverage(row.assessmentCount, row.averageScore).display} · ${row.studyMinutes} دقيقة تقييم`,
+      'شواهد المهارات من السجل الحالي؛ ليست محصورة بفترة الأسبوع.',
+      row.weakSkills.length
+        ? `مهارات للمتابعة: ${row.weakSkills.slice(0, 3).map(skill => `${skill.skillName} ${parentSkillDisplay(skill)}`).join('، ')}`
+        : 'لا توجد مهارات تستوفي شرط المتابعة في السجل الحالي.',
+      `الخطوة التالية: ${parentWeeklyAction(row)}`,
+    ]),
+  ].join('\n');
+}

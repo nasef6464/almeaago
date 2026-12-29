@@ -1,3 +1,4 @@
+import type { TeacherSupportGroup } from '../../utils/teacherSupportGroup';
 import type { LearnerQuestionPresentation } from '../../../../shared/questionPresentation';
 
 export interface AssessmentItem {
@@ -44,6 +45,8 @@ export interface AssessmentItem {
 export type SchoolComposeIntent = { title: string; kind: "normal" | "drill"; skillId?: string; requestId: number };
 
 export interface SupervisorTestsManagerProps {
+  supportGroup?: TeacherSupportGroup;
+  onClearSupportGroup?: () => void;
   composeIntent?: SchoolComposeIntent;
   schoolId?: string;
   classes?: Array<{ id: string; name: string }>;
@@ -58,6 +61,8 @@ export interface SupervisorTestsManagerProps {
 export type SchoolPublishExam = Pick<AssessmentItem, 'id' | 'title' | 'revision' | 'subjectId'>;
 
 export type SupervisorTestsScope = {
+  supportGroup?: TeacherSupportGroup;
+  onClearSupportGroup?: () => void;
   composeIntent?: SchoolComposeIntent;
   schoolId?: string;
   classes: Array<{ id: string; name: string }>;
