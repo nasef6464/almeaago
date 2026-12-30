@@ -63,7 +63,10 @@ export function QuestionContentEditor({ question, isAdmin, presentation, skills,
   const converting = v.optionsEmbeddedInImage && (convertLegacy || Boolean(candidate));
   const embedded = v.optionsEmbeddedInImage && !converting;
   const nextSourceMeta = converting ? separateFigureSourceMeta(v.sourceMeta) : v.sourceMeta;
-  const previewPresentation = converting ? separateFigurePreview(presentation ?? question.learnerPresentation) : question.learnerPresentation;
+  // The path convention outranks the stored presentation: the editor must show the
+  // same letters and math direction the student will get, not the legacy values.
+  const resolvedPresentation = presentation ?? question.learnerPresentation;
+  const previewPresentation = converting ? separateFigurePreview(resolvedPresentation) : resolvedPresentation;
   const hasCurrentFigure = Boolean(v.imageAssetId || v.imageUrl) && !removeStem;
   const conversionReady = !converting || (Boolean(nextSourceMeta) && Boolean(text.trim()) && (v.type === 'essay' ||
     options.length >= 2 && options.every((option, index) => Boolean(option.trim() || optionAssetIds[index])) && correctIndex !== null && correctIndex >= 0 && correctIndex < options.length));
@@ -129,7 +132,7 @@ export function QuestionContentEditor({ question, isAdmin, presentation, skills,
 
   const { registerFocus, insertAtCursor, handleRichPaste, formula, formulaTarget, formulaError, confirmFormula, cancelFormula } = useRichQuestionFields<EditField>({
     defaultField: 'text',
-    contextKey: JSON.stringify([question.id,question.currentVersion,question.learnerPresentation?.mathDirection]),
+    contextKey: JSON.stringify([question.id,question.currentVersion,previewPresentation?.mathDirection]),
     disabled: !open || busy || preparing || optionUploading || versionConflict || saving.current,
     getValue: (field) => {
       if (field === 'text') return text;
@@ -492,7 +495,7 @@ export function QuestionContentEditor({ question, isAdmin, presentation, skills,
           </button>
         </div>
       ) : null}
-      {formulaTarget?<QuestionFormulaComposer field={formulaTarget.field} range={formulaTarget.range} mathDirection={question.learnerPresentation?.mathDirection} error={formulaError} onConfirm={confirmFormula} onCancel={cancelFormula}/>:formulaError?<p role="alert">{formulaError}</p>:null}
+      {formulaTarget?<QuestionFormulaComposer field={formulaTarget.field} range={formulaTarget.range} mathDirection={previewPresentation?.mathDirection} error={formulaError} onConfirm={confirmFormula} onCancel={cancelFormula}/>:formulaError?<p role="alert">{formulaError}</p>:null}
     </section>
   );
 }

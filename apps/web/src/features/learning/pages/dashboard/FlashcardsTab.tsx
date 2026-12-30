@@ -6,7 +6,8 @@ import { learningClient, type ReviewItem } from '../../api/learning-client';
 import { contentClient } from '../../../content/api/content-client';
 import { QuestionAssetImage } from '../../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionLabels, showOptionText } from '../../../../shared/questionPresentation';
+import { optionLabel, pathPresentation, showOptionLabels, showOptionText } from '../../../../shared/questionPresentation';
+import { usePathDescriptor } from '../../../content/usePathDescriptor';
 
 export const FlashcardsTab: React.FC = () => {
   const { getCsrfToken } = useAuth();
@@ -66,6 +67,7 @@ export const FlashcardsTab: React.FC = () => {
       const wrongOpt = options.find((o: { index: number; text: string }) => o.index !== q.correctOptionIndex);
       return {
         id: item.card.cardId,
+        pathId: item.card.pathId,
         updatedAt: item.card.updatedAt,
         correctOptionIndex: q?.correctOptionIndex ?? correctOpt?.index ?? 0,
         wrongOptionIndex: wrongOpt?.index ?? ((q?.correctOptionIndex ?? 0) === 0 ? 1 : 0),
@@ -78,7 +80,10 @@ export const FlashcardsTab: React.FC = () => {
   }, [items]);
 
   const current = flashcards[currentIndex];
-  const currentPresentation = current?.question?.learnerPresentation;
+  // The card keeps its path id; resolve the path convention so the flashcard
+  // shows the same option letters and math direction as the attempt screen.
+  const pathDescriptor = usePathDescriptor(current?.pathId);
+  const currentPresentation = pathPresentation(current?.question?.learnerPresentation, pathDescriptor);
   const mathDirection = currentPresentation?.mathDirection;
   const answerOption = current?.answerOption;
   const answerTextVisible = Boolean(

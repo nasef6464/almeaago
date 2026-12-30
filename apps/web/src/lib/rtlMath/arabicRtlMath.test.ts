@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatDigitsForRtl, renderRtlLatexExpression, renderRtlMathText } from './arabicRtlMath.ts';
+import { formatDigitsForRtl, renderRtlLatexExpression, renderRtlMathText, resolveRtlMathRenderMode } from './arabicRtlMath.ts';
 
 test('renders simple and compound fractions without inverting numerator and denominator', () => {
   const simple = renderRtlLatexExpression('\\frac{5}{3}');
@@ -119,4 +119,20 @@ test('ambiguous unbraced multi-token arguments and nested text commands require 
   }
   assert.doesNotMatch(renderRtlLatexExpression('س^{١٢}'),/unsupported/);
   assert.doesNotMatch(renderRtlLatexExpression('\\text{س ص}'),/unsupported/);
+});
+
+test('the display path picks the LTR fallback for ordinary LaTeX the RTL renderer does not cover', () => {
+  for (const source of ['س^12', '\\sin(س)', '\\cos ٢س', '\\begin{matrix}1&2\\end{matrix}', '\\frac12', '\\sqrt٢٣', '\\log_{٢}٨']) {
+    assert.equal(resolveRtlMathRenderMode(source), 'ltr', source);
+  }
+  for (const source of ['س^{12}', '\\frac{١}{٢}', '\\sqrt{٢٥}', '\\sqrt[3]{٢٧}', '\\left(-١٠ ، ٥\\right)', 'س \\lt ٥']) {
+    assert.equal(resolveRtlMathRenderMode(source), 'rtl', source);
+  }
+});
+
+test('an expression routed to the fallback never reaches the student as a review notice', () => {
+  // renderRtlLatexExpression still owns the authoring notice; the display path
+  // must decide with resolveRtlMathRenderMode before calling it.
+  assert.match(renderRtlLatexExpression('\\sin(س)'), /almeaa-rtl-math-unsupported/);
+  assert.equal(resolveRtlMathRenderMode('\\sin(س)'), 'ltr');
 });
