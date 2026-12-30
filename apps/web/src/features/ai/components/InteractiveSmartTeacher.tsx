@@ -119,6 +119,7 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
         >
           <section className="flex min-h-0 flex-col gap-3 bg-slate-900/50 p-3 sm:p-5 overflow-auto">
             <SmartTeacherQuestionCard
+              displayQuestion={props.displayQuestion}
               questionText={questionText}
               hideQuestionTextFromDisplay={hideQuestionTextFromDisplay}
               imageUrl={imageUrl}

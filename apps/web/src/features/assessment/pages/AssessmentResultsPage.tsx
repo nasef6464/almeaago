@@ -14,6 +14,7 @@ import { ReviewQuestionCard } from '../components/results/ReviewQuestionCard';
 import { hasReviewImage, reviewFilters } from '../components/results/reviewQuestionHelpers';
 import { useAssessmentResults } from '../hooks/useAssessmentResults';
 import { returnPathLabel } from '../navigation/returnPath';
+import { buildSmartTeacherCardQuestion } from '../components/results/smartTeacherCardQuestion';
 import { optionLabel, resolveOptionLabelIndex } from '../questionPresentation';
 
 const LazyInteractiveSmartTeacher = lazy(() =>
@@ -296,7 +297,7 @@ export function AssessmentResultsPage({
         />
       ) : null}
 
-      {vm.activeSmartTeacherQuestion && vm.detail ? (
+      {vm.activeSmartTeacherQuestion && vm.detail?.showAnswers && vm.detail.showExplanations ? (
         <RouteErrorBoundary
           compact
           title="تعذر تحميل المعلم الذكي"
@@ -319,6 +320,7 @@ export function AssessmentResultsPage({
             <LazyInteractiveSmartTeacher
               isOpen={Boolean(vm.activeSmartTeacherQuestion)}
               onClose={() => vm.setActiveSmartTeacherQuestion(null)}
+              displayQuestion={buildSmartTeacherCardQuestion(vm.activeSmartTeacherQuestion, vm.detail.title, vm.detail.showAnswers)}
               questionId={vm.activeSmartTeacherQuestion.questionId}
               questionText={vm.activeSmartTeacherQuestion.text}
               hideQuestionTextFromDisplay={hasReviewImage(vm.activeSmartTeacherQuestion)}
