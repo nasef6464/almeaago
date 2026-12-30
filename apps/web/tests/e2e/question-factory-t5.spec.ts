@@ -339,7 +339,7 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   const parsedBeforeSim = JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
   capturedFirstDHash = parsedBeforeSim[0].version.sourceMeta.dhash;
   await page.getByTestId('check-bank-similarity-btn').click();
-  await expect(page.getByRole('alert')).toContainText('تعذر فحص التشابه');
+  await expect(page.getByRole('alert').filter({hasText:'تعذر فحص التشابه'})).toContainText('تعذر فحص التشابه');
   await expect(page.getByTestId('check-bank-similarity-btn')).toContainText('إعادة فحص التشابه');
 
   await page.getByTestId('check-bank-similarity-btn').click();

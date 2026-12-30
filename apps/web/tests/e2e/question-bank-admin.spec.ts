@@ -945,7 +945,7 @@ test('question import factory fails closed when WebP encoding fails without call
     mimeType:'image/png',
     buffer:validPng,
   });
-  await expect(page.getByRole('alert')).toContainText('WebP');
+  await expect(page.getByRole('alert').filter({hasText:'WebP'})).toContainText('WebP');
   expect(presignCalls).toBe(0);
 });
 
