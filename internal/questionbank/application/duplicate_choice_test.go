@@ -99,3 +99,50 @@ func TestDuplicateChoiceRulePreservesHiddenAndEmbeddedChoices(t *testing.T) {
 		t.Fatalf("embedded choice approval: %v", err)
 	}
 }
+
+func TestVisibleChoiceIdentityAndLegacyPresentation(t *testing.T) {
+	const asset = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	const hidden = `{"learnerPresentation":{"showOptionLabels":true,"showOptionText":false}}`
+	const bad = `{"learnerPresentation":{"showOptionText":"invalid"}}`
+	for _, tc := range []struct {
+		name, meta, first, second, otherAsset string
+		invalid                               bool
+	}{
+		{"same figure trimmed", "", "٤", " ٤ ", asset, true},
+		{"same figure blank", "", "", "", asset, true},
+		{"same UUID different casing", "", "٤", "٤", strings.ToUpper(asset), true},
+		{"same figure distinct text", "", "٤", "٥", asset, false},
+		{"figure and plain", "", "٤", "٤", "", false},
+		{"hidden text same figure", hidden, "٤", "٥", asset, true},
+		{"hidden text distinct figures", hidden, "٤", "٤", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", false},
+		{"invalid legacy presentation", bad, "٤", "٥", asset, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := baseVersion()
+			v.CorrectOptionIndex = intPtr(0)
+			if tc.meta != "" {
+				v.SourceMeta = []byte(tc.meta)
+			}
+			v.Options = []OptionInput{{Text: tc.first, AssetID: asset}, {Text: tc.second, AssetID: tc.otherAsset}}
+			row := question.Question{Version: question.QuestionVersion{QuestionType: v.QuestionType, CorrectOptionIndex: intPtr(0), SourceMeta: v.SourceMeta}, Options: []question.Option{{Index: 0, Text: tc.first, AssetID: asset}, {Index: 1, Text: tc.second, AssetID: tc.otherAsset}}}
+			_, err := normalizeVersion(v)
+			for stage, got := range map[string]error{"normalize": err, "publish": validatePublishable(row)} {
+				if tc.invalid && !errors.Is(got, ErrInvalidInput) || !tc.invalid && got != nil {
+					t.Errorf("%s: got %v, want invalid=%v", stage, got, tc.invalid)
+				}
+			}
+		})
+	}
+}
+
+func TestLegacyMalformedPresentationCannotApproveDuplicateText(t *testing.T) {
+	repo := &repoStub{current: question.Question{
+		ID: "11111111-1111-4111-8111-111111111111", CurrentVersion: 1, WorkflowStatus: question.WorkflowPendingReview, OwnerType: question.OwnerPlatform,
+		Version: question.QuestionVersion{QuestionType: question.QuestionMCQ, CorrectOptionIndex: intPtr(0), SourceMeta: []byte(`{"learnerPresentation":{"showOptionText":"invalid"}}`)},
+		Options: []question.Option{{Index: 0, Text: "٤"}, {Index: 1, Text: " ٤ "}},
+	}}
+	_, err := NewService(repo).SetWorkflow(context.Background(), actor(identity.RoleAdmin), repo.current.ID, WorkflowInput{ExpectedCurrentVersion: 1, Status: question.WorkflowApproved})
+	if !errors.Is(err, ErrInvalidInput) || repo.workflowCall {
+		t.Fatalf("legacy approval: err=%v write=%v", err, repo.workflowCall)
+	}
+}

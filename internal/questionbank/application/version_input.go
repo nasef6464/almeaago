@@ -99,7 +99,7 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 		}
 	}
 
-	if hasDuplicateVisibleTextChoices(input.QuestionType, input.OptionsEmbeddedInImage, input.SourceMeta, options) {
+	if hasDuplicateVisibleChoices(input.QuestionType, input.OptionsEmbeddedInImage, presentation, options) {
 		return question.VersionCommand{}, ErrInvalidInput
 	}
 
@@ -194,30 +194,27 @@ func normalizeJSON(raw json.RawMessage) json.RawMessage {
 	return raw
 }
 
-// hasDuplicateVisibleTextChoices is deliberately conservative: a figure or
-// hidden text may distinguish otherwise identical strings. Compare only the
-// canonical stored text (trimmed), not mathematical or semantic equivalence.
-func hasDuplicateVisibleTextChoices(kind question.QuestionType, embedded bool, sourceMeta json.RawMessage, options []question.Option) bool {
+// Compare visible text and asset identity, not the underlying image bytes.
+// Embedded options are part of the stem. Label-only choices have no content key.
+func hasDuplicateVisibleChoices(kind question.QuestionType, embedded bool, presentation *question.LearnerPresentation, options []question.Option) bool {
 	if (kind != question.QuestionMCQ && kind != question.QuestionTrueFalse) || embedded {
 		return false
 	}
-	presentation, err := question.ParseLearnerPresentation(sourceMeta)
-	if err != nil || (presentation != nil && presentation.ShowOptionText != nil && !*presentation.ShowOptionText) {
-		return false
-	}
-	seen := make(map[string]struct{}, len(options))
-	for _, option := range options {
-		if strings.TrimSpace(option.AssetID) != "" {
+	showText := presentation == nil || presentation.ShowOptionText == nil || *presentation.ShowOptionText
+	type key struct{ text, asset string }
+	seen := make(map[key]struct{}, len(options))
+	for _, opt := range options {
+		k := key{asset: strings.ToLower(strings.TrimSpace(opt.AssetID))}
+		if showText {
+			k.text = strings.TrimSpace(opt.Text)
+		}
+		if k == (key{}) {
 			continue
 		}
-		text := strings.TrimSpace(option.Text)
-		if text == "" {
-			continue
-		}
-		if _, duplicate := seen[text]; duplicate {
+		if _, ok := seen[k]; ok {
 			return true
 		}
-		seen[text] = struct{}{}
+		seen[k] = struct{}{}
 	}
 	return false
 }
