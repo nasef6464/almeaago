@@ -28,7 +28,8 @@ func (r *Repository) StaffSessionHistory(ctx context.Context, f realtime.Session
  AND ($3='' OR class_id=NULLIF($3,'')::uuid)
  AND ($4='' OR subject_id=NULLIF($4,'')::uuid)
  AND ($5=0 OR (ended_at AT TIME ZONE 'Asia/Riyadh')::date >= (now() AT TIME ZONE 'Asia/Riyadh')::date-($5-1))
- ORDER BY ended_at DESC,id DESC LIMIT $6 OFFSET $7`, f.ActorID, f.SchoolID, f.ClassID, f.SubjectID, f.Days, limit+1, (f.Page-1)*limit)
+ AND (NOT $8::boolean OR EXISTS (SELECT 1 FROM classroom_report_snapshots snapshot WHERE snapshot.session_id=classroom_sessions.id))
+ ORDER BY ended_at DESC,id DESC LIMIT $6 OFFSET $7`, f.ActorID, f.SchoolID, f.ClassID, f.SubjectID, f.Days, limit+1, (f.Page-1)*limit, f.EvidenceOnly)
 	if err != nil {
 		return out, err
 	}

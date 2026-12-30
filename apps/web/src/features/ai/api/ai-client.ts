@@ -168,9 +168,17 @@ export const aiClient = {
     input: { actorId?: string; requestId?: string; promptText?: string; schoolId?: string; pathId?: string; subjectId?: string; media?: { data: string; mimeType: string }; file?: File },
     csrf: string,
     signal?: AbortSignal,
+    stillCurrent?: () => boolean,
   ) => {
+    const assertActive = () => {
+      if (signal?.aborted || (stillCurrent && !stillCurrent())) throw new DOMException('Generation canceled', 'AbortError');
+    };
+    assertActive();
     const intent = input.requestId ? { id: input.requestId, complete: () => {} } : await generationIntent(input);
     try {
+    // Intent hashing may yield while the user navigates. Recheck immediately
+    // before starting a request; never clear an earlier uncertain intent.
+    assertActive();
     if (input.file) {
       const formData = new FormData();
       formData.append('file', input.file);

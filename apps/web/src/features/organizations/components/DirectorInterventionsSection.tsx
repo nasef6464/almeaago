@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, ArrowRightLeft, Loader2 } from 'lucide-react';
 import type { TaxonomySubject } from '../../content/api/content-types';
 import type { SchoolIntervention,InterventionStatus } from '../../learning/api/learning-client';
+import { interventionEvidenceSummary } from '../../learning/utils/interventionEvidence';
 import { InterventionSchedulePreview } from '../../learning/components/InterventionSchedulePreview';
 import type { DirectorStudent, SchoolClass } from '../api/organizations-client';
 
@@ -91,15 +92,16 @@ export function DirectorInterventionsSection({
               const st = students.find((s) => s.studentId === item.studentId);
               const clsName = classes.find((c) => c.id === item.classId)?.name || st?.className || 'الفصل الدراسي';
               const subName = subjects.find((s) => s.id === item.subjectId)?.name || 'المادة الدراسية';
+              const evidence=interventionEvidenceSummary(item.baseline,item.outcome,item.minimumEvidence);
               const statusLabel = item.status === 'completed' ? 'مكتمل' : item.status === 'cancelled' ? 'ملغي' : 'نشط';
               return (
                 <div key={item.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 gap-2">
                   <div>
-                    <h4 className="font-bold text-slate-900 text-sm">{st?.name || item.studentId}</h4>
+                    <h4 className="font-bold text-slate-900 text-sm">{item.studentName || 'اسم الطالب غير متاح في النطاق الحالي'}</h4>
                     <p className="text-xs text-slate-500">
-                      {clsName} · {subName} · خط الأساس: {item.baseline.accuracy != null && item.baseline.evidenceCount>=item.minimumEvidence ? `${Math.round(item.baseline.accuracy)}%` : 'غير مقاس'} ({item.baseline.evidenceCount} شاهد)
+                      {clsName} · {subName} · خط الأساس: {evidence.before!==null ? `${Math.round(evidence.before)}%` : 'غير مقاس'} ({item.baseline.evidenceCount} شاهد)
                     </p>
-                    <p className="mt-1 text-xs text-slate-600">{!item.outcome?'لا قياس لاحق مسجل':item.outcome.accuracy==null||item.outcome.evidenceCount<item.minimumEvidence?`القياس اللاحق: ${item.outcome.evidenceCount} شاهد — أدلة غير كافية`:`القياس اللاحق: ${Math.round(item.outcome.accuracy)}% (${item.outcome.correct} من ${item.outcome.evidenceCount})`}{item.outcome?.measuredAt?` · ${new Date(item.outcome.measuredAt).toLocaleDateString('ar-SA')}`:''}</p>
+                    <p className="mt-1 text-xs text-slate-600">{!item.outcome?'لا قياس لاحق مسجل':evidence.after===null?`القياس اللاحق: ${item.outcome.evidenceCount} شاهد — أدلة غير كافية`:`القياس اللاحق: ${Math.round(evidence.after)}% (${item.outcome.correct} من ${item.outcome.evidenceCount})`}{item.outcome?.measuredAt?` · ${new Date(item.outcome.measuredAt).toLocaleDateString('ar-SA')}`:''}</p>{item.outcome&&<p className="mt-1 text-xs text-slate-600">{evidence.delta!==null?`فرق وصفي ${evidence.delta.toFixed(1)} نقطة (لا يثبت أثر التدخل)`:'فرق الأداء غير متاح لعدم كفاية أحد القياسين'}</p>}
                   </div>
                   <div className="flex items-center gap-2">
                     <span
@@ -113,7 +115,7 @@ export function DirectorInterventionsSection({
                     >
                       {statusLabel}
                     </span>
-                    {st && canMoveClass ? (
+                    {st && st.classId===item.classId && item.studentName && canMoveClass ? (
                       <button
                         onClick={() => {
                           setTransferStudent(st);
@@ -134,7 +136,7 @@ export function DirectorInterventionsSection({
         <nav aria-label="صفحات التدخلات" className="mt-3 flex items-center gap-3 text-sm"><button type="button" disabled={page<=1||interventionsLoading} className="rounded-xl border px-3 py-2 disabled:opacity-40" onClick={()=>onPageChange(page-1)}>السابق</button><span>صفحة {page}</span><button type="button" disabled={!hasMore||interventionsLoading} className="rounded-xl border px-3 py-2 disabled:opacity-40" onClick={()=>onPageChange(page+1)}>التالي</button></nav>
       </div>
 
-      {canManage&&status==="active"&&!interventionsLoading&&!interventionsError&&<InterventionSchedulePreview interventions={interventions} students={students} classes={classes} subjects={subjects}/>}
+      {canManage&&status==="active"&&!interventionsLoading&&!interventionsError&&<InterventionSchedulePreview interventions={interventions} classes={classes} subjects={subjects}/>}
       {showTransferModal && transferStudent ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs">
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl animate-scale-in text-right">

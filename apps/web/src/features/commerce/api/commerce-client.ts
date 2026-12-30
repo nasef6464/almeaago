@@ -3,6 +3,7 @@ import type {
   CommerceAccessCode,
   CommerceAccessCodeRedemption,
   CommerceAccessCodeStatus,
+  SchoolAccessCodesSummary,
   CommerceAccessDecision,
   CommerceDiscount,
   CommerceDiscountPreview,
@@ -50,8 +51,9 @@ export const commerceClient={
  upsertCourseOffer:(courseId:string,offer:CommerceCourseOfferWrite,csrf:string)=>req<{product:CommerceProduct}>(`/api/v1/commerce/admin/courses/${encodeURIComponent(courseId)}/offer`,{method:'PUT',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(offer)}),
  schoolEntitlements:(schoolId:string,page=1,limit=50,signal?:AbortSignal)=>{
    const query=new URLSearchParams({page:String(page),limit:String(limit),subjectType:'school',subjectId:schoolId});
-   return req<CommercePage<CommerceEntitlement>>(`/api/v1/commerce/entitlements?${query}`,{signal});
+   return req<CommercePage<CommerceEntitlement>>(`/api/v1/commerce/entitlements?${query}`,{signal,cache:'no-store'});
  },
+ schoolGrantRecord:(schoolId:string,productId:string,signal?:AbortSignal)=>{const q=new URLSearchParams({schoolId,productId});return req<{schoolId:string;productId:string;hasCurrentStoredGrant:boolean}>(`/api/v1/commerce/admin/school-grant-record?${q}`,{signal,cache:'no-store'})},
  entitlements:(page=1,limit=50,signal?:AbortSignal)=>req<CommercePage<CommerceEntitlement>>(`/api/v1/commerce/entitlements?page=${page}&limit=${limit}`,{signal}),
  grant:(input:{subjectType:'user'|'school';userId:string;schoolId:string;productId:string;expiresAt:string|null;idempotencyKey:string},csrf:string)=>req<{entitlement:CommerceEntitlement}>('/api/v1/commerce/entitlements',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(input)}),
  revoke:(row:CommerceEntitlement,reason:string,csrf:string)=>req<{entitlement:CommerceEntitlement}>(`/api/v1/commerce/entitlements/${encodeURIComponent(row.id)}/revoke`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision:row.revision,reason})}),
@@ -73,8 +75,9 @@ export const commerceClient={
   const schoolId=typeof schoolIdOrSignal==='string'?schoolIdOrSignal:'';
   const signal=schoolIdOrSignal instanceof AbortSignal?schoolIdOrSignal:maybeSignal;
   const p=new URLSearchParams({page:String(page),limit:String(limit)});if(schoolId)p.set('schoolId',schoolId);
-  return req<CommercePage<CommerceAccessCode>>(`/api/v1/commerce/admin/access-codes?${p}`,{signal});
+  return req<CommercePage<CommerceAccessCode>>(`/api/v1/commerce/admin/access-codes?${p}`,{signal,cache:'no-store'});
  },
+ schoolAccessCodesSummary:(schoolId:string,signal?:AbortSignal)=>{const q=new URLSearchParams({schoolId});return req<SchoolAccessCodesSummary>(`/api/v1/commerce/admin/school-access-codes-summary?${q}`,{signal,cache:'no-store'})},
  createAccessCode:(input:{code:string;productId:string;schoolId:string;maxUses:number;expiresAt:string},csrf:string)=>req<{accessCode:CommerceAccessCode}>('/api/v1/commerce/admin/access-codes',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(input)}),
  setAccessCodeStatus:(row:CommerceAccessCode,status:CommerceAccessCodeStatus,csrf:string)=>req<{accessCode:CommerceAccessCode}>(`/api/v1/commerce/admin/access-codes/${encodeURIComponent(row.id)}/status`,{method:'PATCH',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision:row.revision,status})}),
  redeemAccessCode:(code:string,csrf:string)=>req<CommerceAccessCodeRedemption>('/api/v1/commerce/access-codes/redeem',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({code})}),

@@ -13,22 +13,10 @@ import { useCourseCompletion } from '../useCourseCompletion';
 import { useServerCheckpointAnswers } from '../useServerCheckpointAnswers';
 import { flattenLessons } from './courseLearningPresentation';
 import { useCourseSidebar } from './useCourseSidebar';
+import { CHECKPOINT_DECODE_MESSAGE, checkpointPlayerQuestions, decodeCheckpointLessonBody } from '../components/checkpointLessonBody';
+export type { CheckpointDefinition as InteractiveVideoQuestion } from '../components/checkpointLessonBody';
 
 export { flattenLessons, progressLabel } from './courseLearningPresentation';
-
-export interface InteractiveVideoQuestion {
-  id: string;
-  timestamp: number;
-  rewatchTimestamp: number;
-  actionOnFail: 'continue' | 'rewatch';
-  mustPass: boolean;
-  inlineQuestion: {
-    text: string;
-    options: string[];
-    correctOptionIndex?: number;
-    passage?: string; imageUrl?: string; imageAssetId?: string; imageAlt?: string; optionsEmbeddedInImage?: boolean; optionAssetIds?: string[]; learnerPresentation?: import('../../../shared/questionPresentation').LearnerQuestionPresentation;
-  };
-}
 
 export function useCourseLearning() {
   const { courseId = '' } = useParams();
@@ -129,25 +117,16 @@ export function useCourseLearning() {
   const completionPercent =
     completedLessonsCount === null ? null : lessons.length ? Math.round((completedLessonsCount / lessons.length) * 100) : 0;
 
-  const interactiveQuestions = useMemo<InteractiveVideoQuestion[]>(() => {
-    if (!activeDetail || activeDetail.type !== 'video' || !activeDetail.contentText) {
-      return [];
-    }
-    try {
-      const parsed = JSON.parse(activeDetail.contentText) as { interactiveQuestions?: InteractiveVideoQuestion[] };
-      if (Array.isArray(parsed.interactiveQuestions)) {
-        return parsed.interactiveQuestions;
-      }
-    } catch {
-      // plain text content
-    }
-    return [];
-  }, [activeDetail]);
+  const checkpointBody = useMemo(() => decodeCheckpointLessonBody(
+    activeDetail?.type === 'video' ? activeDetail.contentText || '' : '',
+  ), [activeDetail]);
+  const interactiveQuestions = checkpointBody.questions;
+  const checkpointDecodeError = checkpointBody.error;
 
   const interactiveQuestionIds = useMemo(() => interactiveQuestions.map(({ id }) => id), [interactiveQuestions]);
   const { answeredQuestionIds, answeredIds, recordAnswer, gradeQuestion, loadingAnswers, localOnly } = useServerCheckpointAnswers({
     accountId: user?.id || '',
-    canSync: canTrack,
+    canSync: canTrack && !checkpointDecodeError,
     kind: 'courses',
     contextId: courseId,
     lessonId,
@@ -167,6 +146,7 @@ export function useCourseLearning() {
   }, [answeredQuestionIds, requiredVideoQuestionIds]);
 
   const lessonTextDescription = useMemo(() => {
+    if (activeDetail?.type === 'video') return checkpointBody.text;
     if (!activeDetail?.contentText) return '';
     try {
       const parsed = JSON.parse(activeDetail.contentText) as { text?: string };
@@ -175,25 +155,8 @@ export function useCourseLearning() {
       return activeDetail.contentText;
     }
     return '';
-  }, [activeDetail]);
-
-  const playerQuestions = useMemo(() => {
-    return interactiveQuestions.map((q) => ({
-      id: q.id,
-      timestamp: q.timestamp,
-      text: q.inlineQuestion.text,
-      options: q.inlineQuestion.options,
-      correctOptionIndex: q.inlineQuestion.correctOptionIndex,
-      passage: q.inlineQuestion.passage,
-      imageUrl: q.inlineQuestion.imageUrl,
-      imageAssetId: q.inlineQuestion.imageAssetId, imageAlt: q.inlineQuestion.imageAlt,
-      optionsEmbeddedInImage: q.inlineQuestion.optionsEmbeddedInImage, optionAssetIds: q.inlineQuestion.optionAssetIds,
-      learnerPresentation: q.inlineQuestion.learnerPresentation,
-      mustPass: q.mustPass,
-      actionOnFail: q.actionOnFail,
-      rewatchTimestamp: q.rewatchTimestamp,
-    }));
-  }, [interactiveQuestions]);
+  }, [activeDetail, checkpointBody]);
+  const playerQuestions = useMemo(() => checkpointPlayerQuestions(checkpointBody), [checkpointBody]);
 
   useEffect(() => {
     try {
@@ -332,7 +295,7 @@ export function useCourseLearning() {
   }, [courseId, lessonId, loadedCourseId, setSearchParams]);
 
   async function persistVideoPosition(position: number, quiet = false) {
-    if (!canTrack || !activeDetail || activeDetail.type !== 'video' || saving) return;
+    if (!canTrack || !activeDetail || activeDetail.type !== 'video' || saving || checkpointDecodeError) return;
     const writeScope = selectedScope;
     const seconds = Math.max(0, Math.floor(position || 0));
     if (Math.abs(seconds - lastSaved.current) < 1) return;
@@ -365,6 +328,7 @@ export function useCourseLearning() {
 
   async function complete() {
     if (!canTrack || !activeDetail || saving) return;
+    if (checkpointDecodeError) { setError(CHECKPOINT_DECODE_MESSAGE); return; }
     if (activeDetail.type === 'video' && unansweredRequiredVideoQuestionIds.length > 0) {
       setError(`يجب إجابة جميع الأسئلة الإلزامية داخل الفيديو لإكمال الدرس (${unansweredRequiredVideoQuestionIds.length} سؤال متبقٍ).`);
       return;
@@ -471,6 +435,7 @@ export function useCourseLearning() {
     completedLessonsCount,
     completionPercent,
     interactiveQuestions,
+    checkpointDecodeError,
     answeredQuestionIds,
     answeredIds,
     recordAnswer,

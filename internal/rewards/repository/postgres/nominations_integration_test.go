@@ -78,6 +78,9 @@ func TestNominationScopeIdempotencyAndReview(t *testing.T) {
 	if a, b := <-errs, <-errs; a != nil || b != nil || first.ID == "" || first.ID != second.ID {
 		t.Fatalf("idempotency: %v %v", a, b)
 	}
+	if first.CreatedAt.IsZero() || !first.CreatedAt.Equal(second.CreatedAt) || first.FinishedAt != nil || second.FinishedAt != nil {
+		t.Fatal("pending nomination timestamps must be immutable and unfinished")
+	}
 	invalid = in
 	invalid.Reason = "Changed"
 	if _, err := repo.SubmitNomination(ctx, teacher, invalid); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
@@ -106,9 +109,19 @@ func TestNominationScopeIdempotencyAndReview(t *testing.T) {
 	if err := repo.FinishNomination(ctx, supervisor, first.ID, true); err != nil {
 		t.Fatal(err)
 	}
+	reviewed, err := repo.ListNominations(ctx, supervisor, true, school, "")
+	if err != nil || len(reviewed) != 1 || reviewed[0].FinishedAt == nil || reviewed[0].FinishedAt.Before(reviewed[0].CreatedAt) || reviewed[0].Status != "reviewed" {
+		t.Fatalf("persisted review time missing: %+v %v", reviewed, err)
+	}
+	reviewTime := *reviewed[0].FinishedAt
 	if err := repo.FinishNomination(ctx, supervisor, first.ID, true); err != nil {
 		t.Fatalf("review retry %v", err)
 	}
+	retried, err := repo.ListNominations(ctx, teacher, false, school, "")
+	if err != nil || len(retried) != 1 || retried[0].FinishedAt == nil || !retried[0].FinishedAt.Equal(reviewTime) {
+		t.Fatalf("idempotent review changed stored time: %+v %v", retried, err)
+	}
+
 	if err := repo.FinishNomination(ctx, teacher, first.ID, false); !errors.Is(err, rewards.ErrConflict) {
 		t.Fatalf("reviewed withdrawal %v", err)
 	}
@@ -120,6 +133,11 @@ func TestNominationScopeIdempotencyAndReview(t *testing.T) {
 	if err := repo.FinishNomination(ctx, teacher, next.ID, false); err != nil {
 		t.Fatal(err)
 	}
+	withdrawn, err := repo.ListNominations(ctx, teacher, false, school, "")
+	if err != nil || len(withdrawn) != 2 || withdrawn[0].ID != next.ID || withdrawn[0].Status != "withdrawn" || withdrawn[0].FinishedAt == nil || withdrawn[0].FinishedAt.Before(withdrawn[0].CreatedAt) {
+		t.Fatalf("withdrawal time not recorded: %+v %v", withdrawn, err)
+	}
+	t.Log("ACTUAL_NOMINATION_REVIEW_TIMESTAMPS")
 
 	// A concurrent membership revocation serializes with the nomination's
 	// scope locks. Once the revocation commits, no stale authorization writes.

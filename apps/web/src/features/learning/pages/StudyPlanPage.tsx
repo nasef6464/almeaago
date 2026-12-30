@@ -1,3 +1,4 @@
+import { qualifyingAccuracy } from '../utils/interventionEvidence';
 import {
   Archive,
   ArrowRight,
@@ -270,7 +271,7 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
           <span className="rounded-full bg-indigo-50 px-2 py-1 text-xs font-black text-indigo-700">قيد المتابعة</span>
         </div>
         <div className="mt-2 flex flex-wrap gap-3 text-xs font-bold text-gray-600">
-          <span>دقة الإجابات قبل الخطة {row.baseline.accuracy == null ? 'لم تُقَس بعد' : <bdi>{row.baseline.accuracy.toFixed(1)}%</bdi>}</span>
+          <span>دقة الإجابات قبل الخطة {qualifyingAccuracy(row.baseline,row.minimumEvidence)===null ? 'أدلة غير كافية' : <bdi>{qualifyingAccuracy(row.baseline,row.minimumEvidence)!.toFixed(1)}%</bdi>}</span>
           {row.followUpAt && <span>موعد المتابعة {new Date(row.followUpAt).toLocaleString('ar-SA')}</span>}
         </div>
         {row.studyPlanId === requestedPlanId && openedPlan

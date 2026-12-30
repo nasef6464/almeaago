@@ -423,3 +423,10 @@ func (m *repositoryMock) SetSupervisorPlacement(_ context.Context, _, _, user st
 func (m *repositoryMock) SupervisorEnrollmentQuota(context.Context, string, string) (org.SupervisorEnrollmentQuota, error) {
 	return org.SupervisorEnrollmentQuota{}, nil
 }
+
+func (r *repositoryMock) SchoolPortfolio(_ context.Context, q org.SchoolPortfolioQuery) (org.SchoolPortfolioPage, error) {
+	return org.SchoolPortfolioPage{Page: q.Page, Limit: q.Limit}, nil
+}
+func (r *repositoryMock) SchoolPortfolioSummary(context.Context) (org.SchoolPortfolioSummary, error) {
+	return org.SchoolPortfolioSummary{}, nil
+}

@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import { useAuth } from '../../auth/state/AuthProvider';
 import type { AuthUser } from '../../auth/api/auth-types';
 import { MatchingCollectionMembers } from '../components/MatchingCollectionMembers';
-import { QuestionAuthoringPanel } from '../components/QuestionAuthoringPanel';
+import { QuestionAuthoringWorkspace } from '../components/QuestionAuthoringWorkspace';
+import { resolveGeneratedQuestionHandoff } from '../utils/generatedQuestionHandoff';
+import { resolveQuestionPresentationDefaults } from '../utils/questionPresentationDefaults';
 import {
   QuestionBankAuthGuard,
   QuestionBankHeader,
@@ -23,7 +25,6 @@ import {
   QuestionFactoryOperationsNav,
   type QuestionFactoryOperation,
 } from '../components/QuestionFactoryOperationsNav';
-import { QuestionDraftPreview } from '../components/QuestionDraftPreview';
 import { QuestionFactoryExportPanel } from '../components/QuestionFactoryExportPanel';
 import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
 import { StudentQuestionNotesPanel } from '../components/StudentQuestionNotesPanel';
@@ -59,6 +60,8 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
   isTeacher: boolean;
   getCsrfToken: () => Promise<string>;
 }) {
+  const [searchParams,setSearchParams]=useSearchParams();
+  const location=useLocation();
   const [workspaceTab, setWorkspaceTab] = useState<QuestionFactoryWorkspaceTab>('bank');
   const [continuousReview,setContinuousReview] = useState(false);
   const clearSelectionRef = useRef<() => void>(() => {});
@@ -105,11 +108,13 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
   const authoringActionBlocked = () => authoringBusy || mutations.isOptionUploading();
 
   function seedCreateScope() {
-    if (!list.filters.pathId || !list.filters.subjectId) return;
+    const path=list.taxonomy.paths.find(p=>p.id===list.filters.pathId);
+    const subject=list.taxonomy.subjects.find(s=>s.id===list.filters.subjectId&&s.pathId===path?.id);
+    if(!path||!subject)return;
     mutations.setCreate((prev) => ({
-      ...prev,
-      pathId: list.filters.pathId || '',
-      subjectId: list.filters.subjectId || '',
+      ...prev, ...resolveQuestionPresentationDefaults(subject,path), numericStyle:'context',
+      pathId: path.id,
+      subjectId: subject.id,
       sectionId: '',
       mainSkillId: '',
       subSkillId: '',
@@ -125,6 +130,20 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
     setFactoryOperation('create');
     setWorkspaceTab('factory');
   }
+
+  // Trainer/video entry links use the same workspace, never a second form.
+  const createRequested=searchParams.get('create')==='1';
+  useEffect(()=>{
+    if(!createRequested||!list.taxonomy.paths.length||authoringActionBlocked())return;
+    openFactoryCreate();
+    if(location.state?.generatedQuestion){
+      const draft=resolveGeneratedQuestionHandoff(location.state.generatedQuestion,user.id,list.taxonomy);
+      if(draft) mutations.setCreate(draft);
+      else list.setError('تعذر فتح المسودة المولدة في التصنيف المحدد؛ راجع نتائج التوليد.');
+    }
+    const next=new URLSearchParams(searchParams);next.delete('create');
+    setSearchParams(next,{replace:true,state:null});
+  },[createRequested,list.taxonomy,list.filters.pathId,list.filters.subjectId,list.pending]);
 
   function toggleCreatePanel() {
     if (authoringActionBlocked()) return;
@@ -323,42 +342,8 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
       ) : null}
 
       {workspaceTab === 'factory' && factoryOperation === 'create' && mutations.showCreate ? (
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <QuestionAuthoringPanel
-          setShowCreate={mutations.setShowCreate}
-          create={mutations.create}
-          setCreate={mutations.setCreate}
-          taxonomy={list.taxonomy}
-          createSubjects={mutations.createSubjects}
-          createMainSkills={mutations.createMainSkills}
-          createSubSkills={mutations.createSubSkills}
-          isAdmin={isAdmin}
-          createCollections={mutations.createCollections}
-          mediaFile={mutations.mediaFile}
-          mediaAsset={mutations.mediaAsset}
-          imagePreviewUrl={mutations.imagePreviewUrl}
-          pending={list.pending}
-          showDrawingPad={mutations.showDrawingPad}
-          setShowDrawingPad={mutations.setShowDrawingPad}
-          autoGenerateCode={mutations.autoGenerateCode}
-          handlePasteImage={mutations.handlePasteImage}
-          handleInsertDrawing={mutations.handleInsertDrawing}
-          selectImage={mutations.selectImage}
-          removeImage={mutations.removeImage}
-          uploadMedia={mutations.uploadMedia}
-          uploadOptionImage={mutations.uploadOptionImage}
-          failedOptionUpload={mutations.failedOptionUpload}
-          cancelFailedOptionUpload={mutations.cancelFailedOptionUpload}
-          resetPrivateMedia={mutations.resetPrivateMedia}
-          getCsrfToken={getCsrfToken}
-          createQuestion={mutations.createQuestion}
-          updateOption={mutations.updateOption}
-        />
-        <div id="qf-editor-review" className="scroll-mt-24 space-y-2">
-          <h3 className="text-sm font-black text-amber-900">التحقق والمعاينة</h3>
-          <QuestionDraftPreview create={mutations.create} imagePreviewUrl={mutations.imagePreviewUrl} />
-        </div>
-        </div>
+        <QuestionAuthoringWorkspace mutations={mutations} taxonomy={list.taxonomy} isAdmin={isAdmin}
+          pending={list.pending} getCsrfToken={getCsrfToken}/>
       ) : null}
 
       {(workspaceTab === 'bank' || workspaceTab === 'review') && (

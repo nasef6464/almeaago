@@ -1,3 +1,4 @@
+import {mockSchoolPortfolio} from './fixtures/mockSchoolPortfolio';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { installBaselineMocks } from './fixtures/mockBaseline';
 
@@ -110,6 +111,7 @@ async function setupTrack2Mocks(page: Page, user = adminUser) {
       },
     })
   );
+  await mockSchoolPortfolio(page,()=>[{id:'sch-alrowaad-01',code:'SCH-01',name:'مدارس الرواد الأهلية',status:'active'}]);
   await page.route('**/api/v1/schools?page=1&limit=100&status=active**', (route) =>
     json(route, {
       schools: [{ id: 'sch-alrowaad-01', code: 'SCH-01', name: 'مدارس الرواد الأهلية', status: 'active' }],
@@ -140,7 +142,7 @@ test.describe('Track 2 - Feature 6: School Contract Configurator', () => {
 
   test('T2.F6.2 - [Tier 1] selects preset contract tier and auto-populates defaults', async ({ page }) => {
     await page.goto('/admin-dashboard/schools');
-    await expect(page.getByText('المدارس النشطة')).toBeVisible();
+    await expect(page.getByText('المدارس النشطة',{exact:true})).toBeVisible();
   });
 
   test('T2.F6.3 - [Tier 1] sets contract validity start and expiry dates', async ({ page }) => {

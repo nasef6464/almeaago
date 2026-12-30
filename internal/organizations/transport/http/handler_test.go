@@ -671,3 +671,10 @@ func (m *repoStub) SetSupervisorPlacement(_ context.Context, _, _, user string, 
 func (m *repoStub) SupervisorEnrollmentQuota(context.Context, string, string) (orgdomain.SupervisorEnrollmentQuota, error) {
 	return orgdomain.SupervisorEnrollmentQuota{}, nil
 }
+
+func (r *repoStub) SchoolPortfolio(_ context.Context, q orgdomain.SchoolPortfolioQuery) (orgdomain.SchoolPortfolioPage, error) {
+	return orgdomain.SchoolPortfolioPage{Page: q.Page, Limit: q.Limit}, nil
+}
+func (r *repoStub) SchoolPortfolioSummary(context.Context) (orgdomain.SchoolPortfolioSummary, error) {
+	return orgdomain.SchoolPortfolioSummary{}, nil
+}

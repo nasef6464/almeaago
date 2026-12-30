@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import {QuestionSymbolPalette} from './QuestionSymbolPalette';
 import { Eye, EyeOff, Sigma } from 'lucide-react';
+import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import { optionLabel, showOptionLabels, showOptionText, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
@@ -77,9 +79,13 @@ const SYMBOLS: Record<SymbolCategory, SymbolItem[]> = {
     { label: 'm/s²', insert: '$\\text{m/s}^{2}$' },
     { label: 'kg·m/s', insert: '$\\text{kg}\\cdot\\text{m/s}$' },
     { label: 'N·m', insert: '$\\text{N}\\cdot\\text{m}$' },
-    { label: '×10ⁿ', insert: '$\\times 10^{}$' },
+    { label: '×10ⁿ', insert: '$\\times 10^{3}$' },
+    {label:'قوة F=ma',insert:'$F=ma$'},
+    {label:'مصفوفة',insert:'$\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}$'},
   ],
   chemistry: [
+    {label:'معادلة كيميائية',insert:'$\\ce{2 H2 + O2 -> 2 H2O}$'},
+    {label:'وحدات علمية',insert:'$\\pu{3.0 m/s2}$'},
     { label: '→ تفاعل', insert: '$\\rightarrow$' },
     { label: '⇌ اتزان', insert: '$\\rightleftharpoons$' },
     { label: '→Δ تسخين', insert: '$\\xrightarrow{\\Delta}$' },
@@ -191,7 +197,7 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
               // Keep focus on the active input/textarea so insertion targets the cursor
               e.preventDefault();
             }}
-            onClick={() => onInsertSnippet(item.insert)}
+            onClick={() => onInsertSnippet(category !== 'qudrat' && item.insert.startsWith('$') && item.insert.endsWith('$') ? '$\\almeaaLTR{'+item.insert.slice(1,-1)+'}$':item.insert)}
             className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-bold text-slate-800 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 transition cursor-pointer"
           >
             {item.label}
@@ -199,6 +205,7 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
         ))}
       </div>
 
+      <QuestionSymbolPalette onInsert={onInsertSnippet}/>
       {showPreview && (
         <div
           className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2 text-sm"
@@ -211,13 +218,17 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
               as="div"
               className="rounded-lg bg-white p-2.5 font-medium leading-relaxed text-slate-900 border border-emerald-100 whitespace-pre-wrap"
               value={previewText}
-              mathDirection={previewPresentation?.mathDirection}
+              presentation={previewPresentation}
             />
           ) : (
             <p className="text-xs text-slate-400">اكتب نص السؤال لمعاينة المعادلات...</p>
           )}
           {previewOptions.some(showsChoice) ? (
-            <div role="group" aria-label="الاختيارات" className="grid gap-1.5 sm:grid-cols-2">
+            <AutomaticChoiceGrid stemText={previewOptionsEmbedded ? null : previewText}
+              presentation={previewPresentation} className="gap-1.5"
+              count={previewOptions.filter(showsChoice).length}
+              hasImages={!previewOptionsEmbedded && previewChoiceAssetIds.some(Boolean)}
+              changeKey={JSON.stringify([previewText,previewOptions,previewChoiceAssetIds,previewPresentation,previewOptionsEmbedded])}>
               {previewOptions.map((opt, idx) =>
                 showsChoice(opt, idx) ? (
                   <div
@@ -225,19 +236,19 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
                     className="flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200"
                   >
                     {showLabels ? <span className="font-black text-slate-500">{optionLabel(idx, previewPresentation, previewOptionsEmbedded ? opt : undefined)}</span> : null}
-                    {showText && opt.trim() ? <QuestionRichContent value={opt} mathDirection={previewPresentation?.mathDirection} /> : null}
+                    {showText && opt.trim() ? <QuestionRichContent className="choice-fit-text" value={opt} presentation={previewPresentation} /> : null}
                     {!previewOptionsEmbedded && previewChoiceAssetIds[idx] ? (
                       <QuestionAssetImage assetId={previewChoiceAssetIds[idx]} alt={`صورة الخيار ${idx + 1}`} className="max-h-24 max-w-full rounded-lg object-contain" />
                     ) : null}
                   </div>
                 ) : null,
               )}
-            </div>
+            </AutomaticChoiceGrid>
           ) : null}
           {previewExplanation.trim() ? (
             <div className="rounded-lg bg-white p-2 text-xs text-slate-700 border border-slate-200">
               <span className="font-black text-indigo-700">الشرح: </span>
-              <QuestionRichContent value={previewExplanation} mathDirection={previewPresentation?.mathDirection} />
+              <QuestionRichContent value={previewExplanation} presentation={previewPresentation} />
             </div>
           ) : null}
           {previewFooter}

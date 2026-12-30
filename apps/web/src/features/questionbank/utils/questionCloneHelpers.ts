@@ -1,3 +1,4 @@
+import type { NumericStyle } from '../../../shared/questionPresentation';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import type {
   QuestionCreateWrite,
@@ -13,6 +14,8 @@ interface LearnerPresentationMeta {
   showOptionText?: boolean;
   optionLabelStyle?: 'arabic' | 'latin';
   optionLabels?: string[];
+  numericStyle?: NumericStyle;
+  mathDirection?: 'ltr'|'rtl';
 }
 
 export function buildClonedCreateState(
@@ -59,6 +62,8 @@ export function buildClonedCreateState(
     showOptionLabels: lp.showOptionLabels ?? true,
     showOptionText: lp.showOptionText ?? true,
     optionLabelStyle: lp.optionLabelStyle === 'latin' ? 'latin' : 'arabic',
+    numericStyle: lp.numericStyle,
+    mathDirection: lp.mathDirection,
     optionLabels: [
       lp.optionLabels?.[0] || '',
       lp.optionLabels?.[1] || '',

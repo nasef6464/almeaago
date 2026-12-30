@@ -180,7 +180,7 @@ func TestOriginalHeaderHTTPPostgresBrowser(t *testing.T) {
 	}
 	cr := contentpg.New(db, audit)
 	or := orgpg.New(db, audit, ir)
-	commerceRepo := commercepg.New(db, audit)
+	commerceRepo := commercepg.New(db, audit, or)
 	commerceService := commerceapp.NewService(commerceRepo, cr, tr, or)
 	product, err := commerceService.CreateProduct(ctx, admin, commerce.ProductWrite{Code: "HEADER-COURSE", ProductType: commerce.ProductCourse, Name: "دورة بحث الهيدر", Description: "مرجع البحث الحي", Status: commerce.ProductActive, AccessMode: commerce.AccessPaid, PriceMinor: 15000, Currency: "SAR", CourseID: courseID, IsVisible: true})
 	if err != nil {

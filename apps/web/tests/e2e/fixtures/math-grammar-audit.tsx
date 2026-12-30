@@ -6,7 +6,7 @@ const rtl = [
  ['brackets','(س + ص)^2'], ['root','\\sqrt[3]{27}'], ['fraction','\\frac{س+1}{2}'],
  ['geometry','\\angle\\text{أ ب ج} \\cong \\angle\\text{د هـ و}'], ['sets','س \\in \\{1,2\\}'],
  ['statistics','\\overline{س}=٥'], ['symbols','\\theta + \\pi'], ['trig','\\sin(س)'], ['calculus','\\lim_{س\\to0}\\frac{1}{س}'], ['matrices','\\begin{matrix}1&2\\\\3&4\\end{matrix}'],
- ['invalid','\\frac{1}'], ['interval','[1,2)'],
+ ['invalid','\\frac{1}'], ['interval','[1,2)'], ['nested','\\frac{١+٢}{\\frac{٣}{٤}}'], ['repeating','٠٫٠\\overline{٥}'], ['segment','\\overleftarrow{\\text{س ص}}'], ['percent','٣٥\\%'], ['integral','\\int_0^1 x^2 dx'], ['sum','\\sum_{١}^{٣}س'], ['log','\\log{س}'], ['vector','\\vec{س}'], ['ambiguous','س^12'],
 ];
 const ltr = [
  ['arithmetic','4 + 5 \\times 2 = 14'], ['negative','x < -6'], ['mixed','23\\frac{3}{4}'], ['brackets','(x+y)^2'],

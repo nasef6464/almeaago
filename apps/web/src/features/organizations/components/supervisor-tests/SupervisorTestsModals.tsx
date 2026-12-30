@@ -7,7 +7,7 @@ import { useSupervisorTestsModel } from './SupervisorTestsContext';
 import { optionLabel } from '../../../../shared/questionPresentation';
 
 export function SupervisorTestsModals() {
-  const { feedback, createModalOpen, setCreateModalOpen, setComposeModalOpen, setComposeTitle, setComposeKind, previewQuiz, setPreviewQuiz, assignGroup, confirmedGroupSkill, setConfirmedGroupSkill, assignQuiz, setAssignQuiz, selectedClassIds, setSelectedClassIds, selectedStudentIds, setSelectedStudentIds, schoolId, teacherAssignments, dueDate, setDueDate, maxAttempts, setMaxAttempts, message, setMessage, savingAssign, handleOpenAssign, handleSaveAssign, workflowBusyId, workflowConfirm, setWorkflowConfirm, schoolPublishExam, setSchoolPublishExam, schoolPublishClasses, setSchoolPublishClasses, schoolPublishBusy, schoolPublishError, schoolPublishDialogRef, supervisorPublishLoading, schoolPublishOptions, runWorkflowAction, confirmSchoolPublish, classes, roleMode } = useSupervisorTestsModel();
+  const { feedback, createModalOpen, setCreateModalOpen, setComposeModalOpen, setComposeTitle, setComposeKind, previewQuiz, setPreviewQuiz, assignGroup, confirmedGroupSkill, setConfirmedGroupSkill, assignQuiz, setAssignQuiz, selectedClassIds, setSelectedClassIds, selectedStudentIds, setSelectedStudentIds, schoolId, user, teacherAssignments, dueDate, setDueDate, maxAttempts, setMaxAttempts, message, setMessage, savingAssign, handleOpenAssign, handleSaveAssign, workflowBusyId, workflowConfirm, setWorkflowConfirm, schoolPublishExam, setSchoolPublishExam, schoolPublishClasses, setSchoolPublishClasses, schoolPublishBusy, schoolPublishError, schoolPublishDialogRef, supervisorPublishLoading, schoolPublishOptions, runWorkflowAction, confirmSchoolPublish, classes, roleMode } = useSupervisorTestsModel();
 
   const groupDialog=useRef<HTMLDivElement>(null);
   const groupBusy=useRef(savingAssign);groupBusy.current=savingAssign;
@@ -29,7 +29,7 @@ export function SupervisorTestsModals() {
     return()=>{panel?.removeEventListener('keydown',handleKey);previous?.focus();};
   },[assignGroup,assignQuiz,setAssignQuiz]);
 
-  const eligibleClasses = roleMode==='teacher'&&assignQuiz?.subjectId ? classes.filter(c=>teacherAssignments.some(a=>a.classId===c.id&&a.subjectId===assignQuiz.subjectId)) : classes;
+  const eligibleClasses = roleMode==='teacher' ? (assignQuiz?.subjectId?classes.filter(c=>teacherAssignments.some(a=>a.classId===c.id&&a.subjectId===assignQuiz.subjectId)):[]) : classes;
 
   return (
     <>
@@ -145,7 +145,7 @@ export function SupervisorTestsModals() {
                 </div>
               </div>
 
-              {schoolId&&<AssignmentStudentPicker key={schoolId+assignQuiz.id} schoolId={schoolId} allowedClassIds={roleMode==='teacher'?eligibleClasses.map(c=>c.id):undefined} selected={selectedStudentIds} busy={savingAssign} onChange={(id,enabled)=>setSelectedStudentIds(prev=>enabled?[...new Set([...prev,id])]:prev.filter(x=>x!==id))}/>}
+              {schoolId&&<AssignmentStudentPicker key={schoolId+assignQuiz.id} schoolId={schoolId} actorId={user?.id||''} allowedClasses={roleMode==='teacher'?eligibleClasses:undefined} selected={selectedStudentIds} busy={savingAssign} onChange={(id,enabled)=>setSelectedStudentIds(prev=>enabled?[...new Set([...prev,id])]:prev.filter(x=>x!==id))}/>}
               </>}
 
               <div className="grid grid-cols-2 gap-3">
@@ -192,6 +192,7 @@ export function SupervisorTestsModals() {
                   {roleMode === 'teacher' ? 'رسالة المعلم للطلاب (تظهر مع التكليف)' : 'رسالة المشرف للطلاب (تظهر مع التكليف)'}
                 </label>
                 <textarea
+                  aria-label={roleMode === 'teacher' ? 'رسالة المعلم للطلاب (تظهر مع التكليف)' : 'رسالة المشرف للطلاب (تظهر مع التكليف)'}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="مثال: عزيزي الطالب، هذا اختبار موجه لقياس تقدمك في مهارات الوحدة، نأمل الحل بدقة..."

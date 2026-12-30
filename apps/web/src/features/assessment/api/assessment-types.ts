@@ -1,3 +1,4 @@
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 export type AssessmentWorkflowStatus='draft'|'pending_review'|'approved'|'rejected'|'archived';
 export type AssessmentAccessType='free'|'paid'|'private'|'course_only';
 export type AssessmentPlacementAccessType='inherit'|'free'|'paid'|'package';
@@ -9,7 +10,7 @@ export interface AssessmentVersion{practiceFeedbackMode?:PracticeFeedbackMode;ve
 export interface AssessmentDetail extends AssessmentSummary{ownerUserId:string;ownerSchoolId:string;assignedTeacherId:string;reviewerNotes:string;isVisible:boolean;version:AssessmentVersion;sections:AssessmentSection[];questions:AssessmentQuestionPlacement[]}
 export interface AssessmentFilters{classId?:string;page?:number;limit?:number;pathId?:string;subjectId?:string;schoolId?:string;ownedByMe?:boolean;workflowStatus?:AssessmentWorkflowStatus|'';kind?:'normal'|'mock'|'';mockCategory?:'qudrat'|'tahsili'|'specialized';normalMode?:AssessmentVersion['normalMode'];search?:string}
 export interface AssessmentPage{items:AssessmentSummary[];page:number;limit:number;hasMore:boolean}
-export interface QuestionSummary{id:string;questionCode:string;currentVersion:number;pathId:string;subjectId:string;workflowStatus:string;ownerType?:string;ownerId?:string;type:string;text:string;imageAssetId:string;imageUrl?:string;hasImage?:boolean;optionsEmbeddedInImage?:boolean;difficulty:string}
+export interface QuestionSummary{id:string;questionCode:string;currentVersion:number;pathId:string;pathCode?:string;subjectId:string;workflowStatus:string;ownerType?:string;ownerId?:string;type:string;text:string;imageAssetId:string;imageUrl?:string;hasImage?:boolean;optionsEmbeddedInImage?:boolean;learnerPresentation?:LearnerQuestionPresentation|null;difficulty:string}
 export interface QuestionPage{items:QuestionSummary[];page:number;limit:number;hasMore:boolean}
 export interface AssessmentWriteInput{schoolDraftSchoolId?:string;expectedRevision?:number;code:string;ownerType:'platform'|'teacher'|'school';ownerUserId:string;ownerSchoolId:string;assignedTeacherId:string;isVisible:boolean;version:AssessmentVersion;sections:AssessmentSection[];questions:AssessmentQuestionPlacement[]}
 
@@ -27,3 +28,5 @@ export interface StaffAssessmentPlacement{placementId:string;assessmentId:string
 export interface StaffAssessmentPlacementPage{items:StaffAssessmentPlacement[];page:number;limit:number;hasMore:boolean}
 export interface ATAPreviewInput {pathId:string;subjectId:string;collectionId?:string;count:number;skillQuotas:Array<{skillId:string;count:number}>}
 export interface ATAPreview {previewOnly:true;policy:'standalone_exact_skill_counts_v1';status:'FEASIBLE'|'INFEASIBLE'|'UNKNOWN';reason:string;candidateLimit:number;candidateCount:number;truncated:boolean;questions:Array<{questionId:string;questionVersion:number;skillIds:string[]}>;skillCounts:Array<{skillId:string;count:number}>}
+
+export interface TeacherWorksheet { assessmentId:string;revision:number;assessmentVersion:number;schoolId:string;schoolName:string;title:string;description?:string;pathCode:string;subjectName:string;questions:import("./attempt-client").AttemptQuestion[];answerKey?:Array<{questionId:string;questionVersion:number;correctOptionIndex:number}> }

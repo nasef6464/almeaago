@@ -8,7 +8,7 @@ import { useSchoolsAdmin } from '../SchoolsAdminContext';
 import { ALL_CONTRACT_PATHS } from '../schoolsAdminUtils';
 
 export function SchoolContractTab() {
-  const { contractData, contractModules, contractStatus, setContractStatus, contractValidFrom, setContractValidFrom, contractValidUntil, setContractValidUntil, contractAllowedPaths, contractLogoUrl, setContractLogoUrl, contractMaxSeats, setContractMaxSeats, contractMaxClasses, setContractMaxClasses, contractTier, setContractTier, contractSaving, contractNotice, contractError, contractLoadFailed, selectedSchool, loadSchoolWorkspace, handleSelectPackageTier, handleToggleModule, handleTogglePath, handleSaveContract } = useSchoolsAdmin();
+  const { contractData, contractModules, contractStatus, setContractStatus, contractValidFrom, setContractValidFrom, contractValidUntil, setContractValidUntil, contractAllowedPaths, contractLogoUrl, setContractLogoUrl, contractMaxSeats, setContractMaxSeats, contractMaxClasses, setContractMaxClasses, contractTier, setContractTier, contractSaving, contractNotice, contractError, contractLoadFailed, contractKnown, workspaceLoading, selectedSchool, loadSchoolWorkspace, handleSelectPackageTier, handleToggleModule, handleTogglePath, handleSaveContract } = useSchoolsAdmin();
 
   const [actualPaths,setActualPaths]=useState<TaxonomyPath[]>([]);
   const [pathsUnavailable,setPathsUnavailable]=useState(false);
@@ -19,6 +19,19 @@ export function SchoolContractTab() {
   },[]);
   const pathChoices=[...ALL_CONTRACT_PATHS,...actualPaths.filter(path=>!ALL_CONTRACT_PATHS.some(legacy=>isLicensedSchoolPath(path,[legacy.id]))||contractAllowedPaths.includes(path.id)).map(path=>({id:path.id,name:path.name,badge:'مسار من المنصة'}))];
   for(const id of contractAllowedPaths)if(!pathChoices.some(path=>path.id===id))pathChoices.push({id,name:'مسار محفوظ غير متاح حالياً',badge:'راجع المسار'});
+  const disabled=contractSaving||contractLoadFailed||workspaceLoading||!contractKnown;
+  const statusLabels={active:'نشط',inactive:'معلق',expired:'منتهي'} as const;
+  const savedMetadata=contractData?.metadata;
+  const sameMembers=(a:string[],b:string[])=>JSON.stringify([...a].sort())===JSON.stringify([...b].sort());
+  const dirty=Boolean(contractData&&(
+    contractStatus!==contractData.status||
+    !sameMembers(contractModules,contractData.modules)||
+    !sameMembers(contractAllowedPaths,savedMetadata?.allowedPaths||['qudurat_general','tahsili_science'])||
+    contractMaxSeats!==(savedMetadata?.maxSeats??500)||contractMaxClasses!==(savedMetadata?.maxClasses??15)||
+    contractTier!==(savedMetadata?.packageTier||'tier_excellence')||contractLogoUrl.trim()!==(savedMetadata?.logoUrl||'')||
+    contractValidFrom!==(contractData.validFrom?.split('T')[0]||'')||
+    contractValidUntil!==(contractData.validUntil?.split('T')[0]||'')
+  ));
   return (
     <div className="space-y-6">
       {/* Header & Save Action Bar */}
@@ -28,15 +41,15 @@ export function SchoolContractTab() {
             <div className="flex items-center gap-2">
               <h2 className="text-xl font-black text-gray-900">إدارة العقود والباقات المرنة والشعار المميز</h2>
               <span className="rounded-full bg-indigo-50 px-3 py-0.5 text-xs font-black text-indigo-700 border border-indigo-100">
-                النسخة التعاقدية #{contractData?.revision ?? 1}
+                {contractData ? `النسخة التعاقدية #${contractData.revision}` : 'لا توجد نسخة مؤكدة'}
               </span>
               <span
-                className={`rounded-full px-3 py-0.5 text-xs font-black border ${contractStatus === 'active'
+                className={`rounded-full px-3 py-0.5 text-xs font-black border ${contractData?.status === 'active'
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : 'bg-rose-50 text-rose-700 border-rose-200'
                   }`}
               >
-                {contractStatus === 'active' ? 'العقد سارٍ ونشط' : 'العقد غير نشط'}
+                {contractLoadFailed ? 'حالة العقد غير متاحة' : contractData ? `حالة العقد المحفوظة: ${statusLabels[contractData.status]}` : 'عقد جديد غير محفوظ'}
               </span>
             </div>
             <p className="text-xs font-bold text-gray-500 mt-1">
@@ -47,7 +60,7 @@ export function SchoolContractTab() {
           <button
             type="button"
             onClick={handleSaveContract}
-            disabled={contractSaving || contractLoadFailed}
+            disabled={disabled}
             className="flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-6 py-3 text-sm font-black text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-700 disabled:opacity-50 transition-all cursor-pointer"
           >
             <Sparkles size={18} />
@@ -55,7 +68,9 @@ export function SchoolContractTab() {
           </button>
         </div>
 
-        {contractNotice && (
+        {dirty && <p role="status" className="mt-3 text-xs font-bold text-amber-700">تغييرات غير محفوظة</p>}
+        {!contractLoadFailed&&<p className="mt-2 text-xs text-gray-600">القيم والوحدات أدناه مسودة؛ لا يبدأ العمل بالتغيير قبل تأكيد الحفظ.</p>}
+        {contractNotice && !dirty && (
           <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-black text-emerald-800 flex items-center gap-2">
             <CheckCircle2 size={16} />
             <span>{contractNotice}</span>
@@ -69,6 +84,8 @@ export function SchoolContractTab() {
         )}
       </div>
 
+      <fieldset disabled={disabled} className="min-w-0 space-y-6">
+      <legend className="sr-only">بنود مسودة العقد</legend>
       {/* 1. Package Tier Selection Cards */}
       <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm space-y-4">
         <div>
@@ -209,6 +226,7 @@ export function SchoolContractTab() {
                 <button
                   key={st}
                   type="button"
+                  aria-pressed={contractStatus===st}
                   onClick={() => setContractStatus(st)}
                   className={`rounded-xl px-4 py-2 text-xs font-black border transition-all ${contractStatus === st
                       ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
@@ -262,7 +280,7 @@ export function SchoolContractTab() {
                     (e.target as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="%2394a3b8" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
                   }}
                 />
-                <span className="text-[10px] font-black text-emerald-700">✓ جاهز للظهور في اللوحات والشهادات</span>
+                <span className="text-[10px] font-black text-emerald-700">معاينة المسودة قبل اعتمادها</span>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-1 text-gray-400 py-3">
@@ -309,7 +327,7 @@ export function SchoolContractTab() {
                           : 'bg-gray-100 text-gray-500 border-gray-200'
                         }`}
                     >
-                      {isEnabled ? 'مفعل بالعقد ✓' : 'معطل'}
+                      {isEnabled ? 'مفعل في المسودة ✓' : 'معطل في المسودة'}
                     </span>
                   </div>
                   <p className="mt-1 text-[11px] leading-5 text-gray-500 font-bold">{mod.desc}</p>
@@ -319,6 +337,7 @@ export function SchoolContractTab() {
           })}
         </div>
       </div>
+      </fieldset>
     </div>
   );
 }

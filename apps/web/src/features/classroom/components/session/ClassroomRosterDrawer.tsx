@@ -14,13 +14,11 @@ import type {
   ClassroomAttendanceStatus,
   ClassroomAttendanceRow,
 } from '../../api/classroom-types';
-import type { RosterMember } from '../../../organizations/api/organizations-client';
 
 interface ClassroomRosterDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   attendance: ClassroomAttendance | null;
-  roster: RosterMember[];
   onChangeStatus: (studentId: string, status: ClassroomAttendanceStatus) => void;
   raisedHands?: string[]; // studentIds who raised hand
   onLowerHand?: (studentId: string) => void;
@@ -38,7 +36,6 @@ export const ClassroomRosterDrawer: React.FC<ClassroomRosterDrawerProps> = ({
   isOpen,
   onClose,
   attendance,
-  roster,
   onChangeStatus,
   raisedHands = [],
   onLowerHand,
@@ -47,17 +44,16 @@ export const ClassroomRosterDrawer: React.FC<ClassroomRosterDrawerProps> = ({
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
 
-  const rosterMap = useMemo(() => new Map(roster.map((m) => [m.userId, m])), [roster]);
+  const studentNames = useMemo(() => new Map((attendance?.rows??[]).map(row=>[row.studentId,row.studentName?.trim()||'الاسم غير متاح'])), [attendance?.rows]);
 
   const rows = useMemo(() => {
     return (attendance?.rows || []).filter((row) => {
-      const student = rosterMap.get(row.studentId);
-      const name = student?.name || row.studentId;
+      const name=studentNames.get(row.studentId)||'الاسم غير متاح';
       if (search && !name.toLowerCase().includes(search.toLowerCase())) return false;
       if (filterStatus !== 'all' && row.attendanceStatus !== filterStatus) return false;
       return true;
     });
-  }, [attendance?.rows, rosterMap, search, filterStatus]);
+  }, [attendance?.rows, studentNames, search, filterStatus]);
 
   if (!isOpen) return null;
 
@@ -81,7 +77,7 @@ export const ClassroomRosterDrawer: React.FC<ClassroomRosterDrawerProps> = ({
                 حضور وغياب الطلاب اللحظي
               </h3>
               <p className="text-xs font-bold text-slate-500">
-                إجمالي الفصل: {attendance?.expected || roster.length} · حاضر: {attendance?.present || 0}
+                إجمالي الفصل: {attendance?.expected ?? '—'} · حاضر: {attendance?.present ?? '—'}
               </p>
             </div>
           </div>
@@ -98,19 +94,19 @@ export const ClassroomRosterDrawer: React.FC<ClassroomRosterDrawerProps> = ({
         {/* Attendance Summary Chips */}
         <div className="grid grid-cols-4 gap-2 border-b border-slate-100 bg-slate-50/50 p-4 text-center dark:border-slate-800 dark:bg-slate-950/40">
           <div className="rounded-xl border border-emerald-200 bg-white p-2 dark:border-emerald-900 dark:bg-slate-900">
-            <div className="text-base font-black text-emerald-600">{attendance?.present || 0}</div>
+            <div className="text-base font-black text-emerald-600">{attendance?.present ?? '—'}</div>
             <div className="text-[10px] font-bold text-slate-500">حاضر</div>
           </div>
           <div className="rounded-xl border border-amber-200 bg-white p-2 dark:border-amber-900 dark:bg-slate-900">
-            <div className="text-base font-black text-amber-600">{attendance?.late || 0}</div>
+            <div className="text-base font-black text-amber-600">{attendance?.late ?? '—'}</div>
             <div className="text-[10px] font-bold text-slate-500">متأخر</div>
           </div>
           <div className="rounded-xl border border-rose-200 bg-white p-2 dark:border-rose-900 dark:bg-slate-900">
-            <div className="text-base font-black text-rose-600">{attendance?.absent || 0}</div>
+            <div className="text-base font-black text-rose-600">{attendance?.absent ?? '—'}</div>
             <div className="text-[10px] font-bold text-slate-500">غائب</div>
           </div>
           <div className="rounded-xl border border-sky-200 bg-white p-2 dark:border-sky-900 dark:bg-slate-900">
-            <div className="text-base font-black text-sky-600">{attendance?.excused || 0}</div>
+            <div className="text-base font-black text-sky-600">{attendance?.excused ?? '—'}</div>
             <div className="text-[10px] font-bold text-slate-500">بعذر</div>
           </div>
         </div>
@@ -124,13 +120,13 @@ export const ClassroomRosterDrawer: React.FC<ClassroomRosterDrawerProps> = ({
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               {raisedHands.map((studentId) => {
-                const s = rosterMap.get(studentId);
+                const name=studentNames.get(studentId)||'الاسم غير متاح';
                 return (
                   <span
                     key={studentId}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-2.5 py-1 text-xs font-bold text-amber-900 shadow-xs dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
                   >
-                    {s?.name || studentId}
+                    {name}
                     {onLowerHand && (
                       <button
                         type="button"
@@ -176,14 +172,13 @@ export const ClassroomRosterDrawer: React.FC<ClassroomRosterDrawerProps> = ({
 
         {/* Students List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-          {rows.length === 0 ? (
+          {!attendance ? <p role="status" className="p-4 font-bold">بيانات الحضور غير متاحة الآن.</p> : rows.length === 0 ? (
             <div className="py-12 text-center text-xs font-bold text-slate-400">
               لا يوجد طلاب مطابقون لمعايير البحث.
             </div>
           ) : (
             rows.map((row) => {
-              const student = rosterMap.get(row.studentId);
-              const name = student?.name || row.studentId;
+              const name=studentNames.get(row.studentId)||'الاسم غير متاح';
               const hasHandRaised = raisedHands.includes(row.studentId);
 
               return (
@@ -223,7 +218,7 @@ export const ClassroomRosterDrawer: React.FC<ClassroomRosterDrawerProps> = ({
                   <select
                     aria-label={`تغيير حضور ${name}`}
                     value={row.attendanceStatus}
-                    disabled={busyStudentId === row.studentId}
+                    disabled={!row.studentName?.trim()||busyStudentId === row.studentId}
                     onChange={(e) =>
                       onChangeStatus(row.studentId, e.target.value as ClassroomAttendanceStatus)
                     }

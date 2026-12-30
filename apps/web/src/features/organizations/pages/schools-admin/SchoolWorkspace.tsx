@@ -10,7 +10,7 @@ import { SchoolReportsTab } from './tabs/SchoolReportsTab';
 import { SchoolContractTab } from './tabs/SchoolContractTab';
 
 export function SchoolWorkspace() {
-  const { selectedSchool, setSelectedSchool, activeTab, setActiveTab, workspaceLoading, classes, studentActiveCount, teachers, directorsList, setIsRenameOpen, setIsDeleteConfirmOpen, activeAccessCodesCount, workspaceReadiness, openAssignDirectorModal, isImporting, contractSaving, codeActionBusy } = useSchoolsAdmin();
+  const { selectedSchool, setSelectedSchool, refreshPortfolio, activeTab, setActiveTab, workspaceLoading, facts, factsError, factsLoading, refreshSchoolFacts, directorsList, setIsRenameOpen, setIsDeleteConfirmOpen, activeAccessCodesCount, workspaceReadiness, openAssignDirectorModal, isImporting, contractSaving, codeActionBusy } = useSchoolsAdmin();
 
   if (!selectedSchool) return null;
 
@@ -23,7 +23,7 @@ export function SchoolWorkspace() {
           <div className="space-y-1">
             <button
               type="button"
-              onClick={() => setSelectedSchool(null)}
+              onClick={() => {setSelectedSchool(null);refreshPortfolio()}}
               disabled={isImporting || contractSaving || codeActionBusy}
               className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-600 hover:text-indigo-800"
             >
@@ -47,6 +47,7 @@ export function SchoolWorkspace() {
             <button
               type="button"
               onClick={openAssignDirectorModal}
+              disabled={contractSaving||codeActionBusy}
               className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition cursor-pointer"
               data-testid="assign-director-btn"
             >
@@ -56,6 +57,7 @@ export function SchoolWorkspace() {
             <button
               type="button"
               onClick={() => setIsRenameOpen(true)}
+              disabled={contractSaving||codeActionBusy}
               className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50"
             >
               <Edit2 size={14} />
@@ -63,11 +65,12 @@ export function SchoolWorkspace() {
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => setActiveTab('reports')}
+              disabled={contractSaving||codeActionBusy}
               className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50"
             >
               <Printer size={14} />
-              <span>طباعة التقرير</span>
+              <span>فتح تقرير التسليم</span>
             </button>
             <button
               type="button"
@@ -84,36 +87,38 @@ export function SchoolWorkspace() {
         {/* Quick Metrics Strip */}
         <div className="mt-4 grid grid-cols-2 gap-2 border-t border-gray-100 pt-3 sm:grid-cols-5 text-center text-xs">
           <div className="p-2">
-            <span className="text-gray-400 font-bold">الفصول: </span>
-            <span className="font-black text-gray-800">{classes.length}</span>
+            <span className="text-gray-400 font-bold">الفصول النشطة: </span>
+            <span className="font-black text-gray-800">{facts?.classesCount??"غير متاح"}</span>
           </div>
           <div className="p-2">
-            <span className="text-gray-400 font-bold">الطلاب: </span>
-            <span className="font-black text-gray-800">{studentActiveCount ?? "غير متاح"}</span>
+            <span className="text-gray-400 font-bold">عضويات الطلاب: </span>
+            <span className="font-black text-gray-800">{facts?.studentsCount??"غير متاح"}</span>
           </div>
           <div className="p-2">
-            <span className="text-gray-400 font-bold">المعلمون: </span>
-            <span className="font-black text-gray-800">{teachers.length}</span>
+            <span className="text-gray-400 font-bold">المعلمون النشطون: </span>
+            <span className="font-black text-gray-800">{facts?.teachersCount??"غير متاح"}</span>
           </div>
           <div className="p-2">
             <span className="text-gray-400 font-bold">الأكواد النشطة: </span>
-            <span className="font-black text-gray-800">{activeAccessCodesCount}</span>
+            <span className="font-black text-gray-800">{activeAccessCodesCount??"غير متاح"}</span>
           </div>
           <div className="p-2">
-            <span className="text-gray-400 font-bold">الجاهزية: </span>
+            <span className="text-gray-400 font-bold">الجاهزية (آخر قراءة): </span>
             <span
               className={`font-black ${
-                workspaceReadiness.percent >= 80
+                workspaceReadiness.percent===null?'text-gray-600':workspaceReadiness.percent >= 80
                   ? 'text-emerald-700'
                   : workspaceReadiness.percent >= 40
                     ? 'text-amber-700'
                     : 'text-rose-700'
               }`}
             >
-              {workspaceReadiness.percent === 100
+              {workspaceReadiness.percent===null?'بيانات غير مكتملة':workspaceReadiness.percent === 100
                 ? '100% مكتمل'
                 : `${workspaceReadiness.percent}% (${workspaceReadiness.done}/${workspaceReadiness.total})`}
             </span>
+            {factsError&&<button type="button" className="block mx-auto mt-1 font-bold underline text-rose-700" onClick={refreshSchoolFacts}>إعادة قراءة الجاهزية</button>}
+            {factsLoading&&<p role="status" className="text-[10px] text-gray-500">جارٍ قراءة حقائق المدرسة…</p>}
           </div>
         </div>
       </div>
@@ -133,6 +138,7 @@ export function SchoolWorkspace() {
         ).map((tab) => (
           <button
             key={tab.id}
+            disabled={contractSaving||codeActionBusy}
             onClick={() => setActiveTab(tab.id)}
             className={`shrink-0 rounded-xl px-4 py-2.5 text-xs font-bold transition whitespace-nowrap cursor-pointer ${activeTab === tab.id
                 ? 'bg-indigo-600 text-white shadow-sm'
@@ -177,7 +183,7 @@ export function SchoolWorkspace() {
       {activeTab === 'import' && <SchoolImportTab />}
 
       {/* ── Workspace Tab 6: Reports & Handover ── */}
-      {activeTab === 'reports' && <SchoolReportsTab />}
+      {activeTab === 'reports' && <SchoolReportsTab key={selectedSchool.id} />}
 
       {/* ── Workspace Tab 7: Contract & Safety ── */}
       {activeTab === 'contract' && <SchoolContractTab />}

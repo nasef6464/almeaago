@@ -512,3 +512,32 @@ test('foundation image checkpoint redirects guest and reopens the exact authenti
   await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
   expect(lessonReads).toBeGreaterThan(0); expect(assetReads).toBeGreaterThan(0);
 });
+
+test('malformed foundation checkpoints show a safe message and never play or write progress',async({page})=>{
+  await setup(page);
+  let mediaReads=0, writes=0;
+  await page.route('**/api/v1/learning-spaces/foundation/t1',route=>json(route,topicDetail()));
+  await page.route('**/api/v1/learning-spaces/foundation/t1/lessons/lesson-1',route=>json(route,{lesson:{...topicDetail().topic.lessons[0],videoUrl:'/media/foundation-invalid.mp4',videoSource:'upload',checkpointRevision:4,contentText:'{"interactiveQuestions":[{"id":"required","mustPass":true}]}'}}));
+  await page.route('**/api/v1/learning-progress/lessons/lesson-1/video',route=>{writes++;return json(route,{},500);});
+  await page.route('**/interactive-answers/submit',route=>{writes++;return json(route,{},500);});
+  await page.route('**/media/foundation-invalid.mp4',route=>{mediaReads++;return route.abort();});
+  await page.goto('/category/p1?subject=s1&tab=skills&topic=t1&content=lessons');
+  await page.getByTestId('foundation-topic-dialog').getByRole('button',{name:'فتح الدرس: شرح النسب'}).click();
+  const lesson=page.getByRole('dialog',{name:'الدرس المحدد'});
+  await expect(lesson.getByRole('alert')).toContainText('تعذر قراءة الأسئلة التفاعلية لهذا الدرس');
+  await expect(lesson.getByTestId('lesson-video')).toHaveCount(0);
+  expect(mediaReads).toBe(0);expect(writes).toBe(0);
+});
+
+
+test('a foundation video without a URL still decodes its body instead of exposing raw checkpoint JSON',async({page})=>{
+  await setup(page);
+  await page.route('**/api/v1/learning-spaces/foundation/t1',route=>json(route,topicDetail()));
+  await page.route('**/api/v1/learning-spaces/foundation/t1/lessons/lesson-1',route=>json(route,{lesson:{...topicDetail().topic.lessons[0],videoUrl:'',videoSource:'',contentText:'{"text":"شرح آمن بلا فيديو","interactiveQuestions":[{"id":"broken","mustPass":true}]}'}}));
+  await page.goto('/category/p1?subject=s1&tab=skills&topic=t1&content=lessons');
+  await page.getByTestId('foundation-topic-dialog').getByRole('button',{name:'فتح الدرس: شرح النسب'}).click();
+  const lesson=page.getByRole('dialog',{name:'الدرس المحدد'});
+  await expect(lesson.getByRole('alert')).toContainText('تعذر قراءة الأسئلة التفاعلية لهذا الدرس');
+  await expect(lesson).not.toContainText('interactiveQuestions');
+  await expect(lesson.getByTestId('lesson-video')).toHaveCount(0);
+});

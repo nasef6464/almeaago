@@ -150,7 +150,7 @@ func (r *Repository) SubmitPublic(ctx context.Context, code string, in assessmen
 		       count(*) FILTER (WHERE selected_option_index IS NOT NULL AND selected_option_index<>correct_option_index)::int,
 		       count(*) FILTER (WHERE selected_option_index IS NULL)::int,
 		       CASE WHEN sum(points)>0
-		            THEN 100.0*sum(points) FILTER (WHERE selected_option_index=correct_option_index)/sum(points)
+		            THEN 100.0*COALESCE(sum(points) FILTER (WHERE selected_option_index=correct_option_index),0)/sum(points)
 		            ELSE 0 END,
 		       (SELECT passing_score FROM assessment_versions WHERE assessment_id=$1::uuid AND version=$2)
 		  FROM s

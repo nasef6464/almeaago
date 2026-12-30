@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Calendar, CheckCircle2, Clock3, ExternalLink,
@@ -6,7 +6,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { classroomClient } from '../../classroom/api/classroom-client';
-import type { TeacherWorkspace, TeacherWorkspaceSchool } from '../api/organizations-client';
+import type {ClassroomSession} from '../../classroom/api/classroom-types';
+import {classroomLaunchCheckpointKey,readClassroomLaunchCheckpoint,writeClassroomLaunchCheckpoint,clearClassroomLaunchCheckpoint} from '../utils/classroomLaunchCheckpoint';
+import type { TeacherWorkspace } from '../api/organizations-client';
 
 export interface PreparedClassroomLaunch {
   schoolId: string;
@@ -20,8 +22,8 @@ interface TeacherSmartClassroomSchedulerModalProps {
   onClose: () => void;
   workspace: TeacherWorkspace;
   initialSchoolId?: string;
-  initialClassId?: string;
-  activeSessionId?: string | null;
+  initialAssignmentId?: string;
+  activeSession?: ClassroomSession | null;
   prepared?: PreparedClassroomLaunch;
   onSuccess?: (sessionId: string, pin: string) => void;
 }
@@ -32,6 +34,8 @@ const SCHOOL_DAYS = [
   { id: 'tue', label: 'الثلاثاء' },
   { id: 'wed', label: 'الأربعاء' },
   { id: 'thu', label: 'الخميس' },
+  { id: 'fri', label: 'الجمعة' },
+  { id: 'sat', label: 'السبت' },
 ];
 
 const PERIODS = Array.from({ length: 7 }, (_, index) => ({
@@ -44,177 +48,128 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
   onClose,
   workspace,
   initialSchoolId,
-  initialClassId,
-  activeSessionId,
+  initialAssignmentId,
+  activeSession,
   prepared,
   onSuccess,
 }) => {
   const navigate = useNavigate();
-  const { getCsrfToken } = useAuth();
+  const { getCsrfToken,user } = useAuth();
 
-  const [schoolId, setSchoolId] = useState(initialSchoolId || workspace.schools[0]?.schoolId || '');
-  const selectedSchool = useMemo(
-    () => workspace.schools.find((s) => s.schoolId === schoolId) || workspace.schools[0],
-    [schoolId, workspace]
-  );
-
-  const [classId, setClassId] = useState(initialClassId || selectedSchool?.assignments[0]?.classId || '');
-  const todayDayIdx = new Date().getDay();
-  const [selectedDay, setSelectedDay] = useState(SCHOOL_DAYS[todayDayIdx]?.label || 'الأحد');
-  const [selectedPeriod, setSelectedPeriod] = useState('2');
-  const [mode, setMode] = useState<'quick_start' | 'speed_challenge' | 'batch'>('speed_challenge');
-  const [challengeTimerSeconds, setChallengeTimerSeconds] = useState(60);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [preparedSession, setPreparedSession] = useState<{ id: string; revision: number; pin: string }>();
-
-  useEffect(() => {
-    setPreparedSession(undefined);
-    setErrorMessage('');
-  }, [prepared]);
-
-  useEffect(() => {
-    if (initialSchoolId) setSchoolId(initialSchoolId);
-  }, [initialSchoolId]);
-
-  useEffect(() => {
-    if (initialClassId) setClassId(initialClassId);
-    else if (selectedSchool?.assignments.length && !selectedSchool.assignments.some((a) => a.classId === classId)) {
-      setClassId(selectedSchool.assignments[0]?.classId || '');
-    }
-  }, [selectedSchool, classId, initialClassId]);
+  const schoolId = initialSchoolId || '';
+  const selectedSchool = workspace.schools.find(s=>s.schoolId===schoolId);
+  const [assignmentId,setAssignmentId]=useState(prepared?.assignmentId||initialAssignmentId||
+    (selectedSchool?.assignments.length===1?selectedSchool.assignments[0].assignmentId:''));
+  const currentAssignment = selectedSchool?.assignments.find(a=>a.assignmentId===assignmentId);
+  const weekday = new Intl.DateTimeFormat('en-US',{weekday:'short',timeZone:'Asia/Riyadh'}).format(new Date()).toLowerCase();
+  const [selectedDay,setSelectedDay]=useState(SCHOOL_DAYS.find(d=>d.id===weekday)?.label||'');
+  const [selectedPeriod,setSelectedPeriod]=useState('2');
+  const [mode,setMode]=useState<'quick_start'|'speed_challenge'|'batch'>('speed_challenge');
+  const [challengeTimerSeconds,setChallengeTimerSeconds]=useState(60);
+  const [isSubmitting,setIsSubmitting]=useState(false);
+  const [errorMessage,setErrorMessage]=useState('');
+  const [launchSession,setLaunchSession]=useState<{id:string;revision:number;pin:string;schoolId:string;assignmentId:string}>();
+  const [createUncertain,setCreateUncertain]=useState(false);
+  const dialog=useRef<HTMLDialogElement>(null);
+  const mounted=useRef(true);
+  const inFlight=useRef(false);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
+  useEffect(()=>{
+    const node=dialog.current;
+    if(isOpen&&!node?.open)node?.showModal();
+    return()=>{if(node?.open)node.close()};
+  },[isOpen]);
 
   if (!isOpen) return null;
+  const scopeValid=Boolean(user?.id&&selectedSchool&&currentAssignment?.subjectId&&
+    (selectedSchool.modules===undefined||selectedSchool.modules.includes('SMART_CLASSROOM'))&&
+    (!prepared||(prepared.schoolId===schoolId&&prepared.assignmentId===assignmentId)));
+  const activeForClass=scopeValid&&activeSession?.status==='live'&&activeSession.schoolId===schoolId&&
+    activeSession.classId===currentAssignment?.classId?activeSession:null;
+  const activeForAssignment=activeForClass?.subjectId===currentAssignment?.subjectId?activeForClass:null;
+  const checkpointKey=scopeValid?classroomLaunchCheckpointKey(user!.id,schoolId,assignmentId):'';
+  let recovery:ReturnType<typeof readClassroomLaunchCheckpoint>=null;
+  if(checkpointKey&&!launchSession&&!isSubmitting){
+    try{recovery=readClassroomLaunchCheckpoint(window.sessionStorage,checkpointKey)}catch{recovery={kind:'uncertain'};}
+  }
+  const recoverySessionId=recovery?.kind==='created'?recovery.sessionId:undefined;
+  const needsVerification=createUncertain||Boolean(recovery);
+  const controlsLocked=isSubmitting||Boolean(launchSession)||needsVerification;
+  const closeDisabled=controlsLocked;
 
-  const currentAssignment = selectedSchool?.assignments.find((a) => a.classId === classId);
-  const preparedSchool = prepared && workspace.schools.find(school => school.schoolId === prepared.schoolId);
-  const preparedAssignment = preparedSchool && preparedSchool.assignments.find(assignment => assignment.assignmentId === prepared?.assignmentId);
-  const closeDisabled = Boolean(prepared && (isSubmitting || preparedSession));
-
-  const enterPreparedSession = (id: string) => {
-    if (!prepared) return;
+  function enterSession(id?:string) {
+    const query=new URLSearchParams({schoolId:launchSession?.schoolId||schoolId,assignmentId:launchSession?.assignmentId||assignmentId});
+    if(id)query.set('sessionId',id);
+    // Only an explicit handoff to the exact existing session/scope, or a
+    // confirmed successful start, clears an unresolved create checkpoint.
+    if(checkpointKey){try{clearClassroomLaunchCheckpoint(window.sessionStorage,checkpointKey)}catch{/* storage may be disabled */}}
     onClose();
-    const query = new URLSearchParams({ schoolId: prepared.schoolId, assignmentId: prepared.assignmentId, sessionId: id });
     navigate(`/school-teacher-dashboard/classroom?${query}`);
-  };
+  }
 
-  const handlePreparedLaunch = async () => {
-    if (!prepared || !preparedAssignment?.subjectId || !prepared.questionIds.length) {
-      setErrorMessage('لم تعد الحزمة ضمن تكليف صالح. أعد اختيار التكليف والأسئلة.');
+  const handleLaunch=async()=>{
+    if(inFlight.current||needsVerification||(!launchSession&&activeForClass))return;
+    if(!scopeValid||!currentAssignment?.subjectId||!selectedDay||
+      (prepared&&(!prepared.questionIds.length||prepared.questionIds.length>30))){
+      setErrorMessage('لم يعد هذا التكليف متاحًا. اختر المدرسة والفصل والمادة ضمن صلاحياتك.');
       return;
     }
-    setIsSubmitting(true);
-    setErrorMessage('');
-    let session = preparedSession;
-    try {
-      const csrf = await getCsrfToken();
-      if (!session) {
-        const result = await classroomClient.create({
-          schoolId: prepared.schoolId, classId: preparedAssignment.classId, subjectId: preparedAssignment.subjectId,
-          questionIds: prepared.questionIds, day: selectedDay, period: Number(selectedPeriod) || null,
-          publishedMode: 'batch',
-          ...(prepared.challengeQuestionIds.length ? {
-            challengeQuestionIds: prepared.challengeQuestionIds, challengeDurationSeconds: challengeTimerSeconds,
-          } : {}),
-        }, csrf);
-        session = { id: result.session.id, revision: result.session.revision, pin: result.pin };
-        setPreparedSession(session);
-      }
-      sessionStorage.setItem(`almeaa:classroom:pin:${session.id}`, session.pin);
-      await classroomClient.start(session.id, session.revision, csrf);
-      onSuccess?.(session.id, session.pin);
-      enterPreparedSession(session.id);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : 'تعذر تشغيل الحصة.';
-      setErrorMessage(session ? `تم إنشاء الحصة. تعذر تأكيد بدئها. ${detail}` : detail);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleLaunch = async () => {
-    if (prepared) {
-      await handlePreparedLaunch();
-      return;
-    }
-    if (!schoolId || !classId) {
-      setErrorMessage('يرجى تحديد المدرسة والفصل الدراسي المسند أولاً.');
-      return;
-    }
-
-    setIsSubmitting(true);
-    setErrorMessage('');
-
-    try {
-      const csrf = await getCsrfToken().catch(() => '');
-      const subjectId = currentAssignment?.subjectId || '01a19398-9241-70ff-a58d-949395434579';
-
-      // 1. Fetch questions for this subject/school
-      let questionIds: string[] = [];
-      try {
-        const qRes = await classroomClient.questions({
-          schoolId,
-          classId,
-          subjectId,
-          limit: mode === 'speed_challenge' ? 1 : 5,
-        });
-        questionIds = (qRes.items || []).map((q) => q.id);
-      } catch {
-        questionIds = [];
-      }
-
-      // If question bank is empty, generate sample fallback UUID so session starts cleanly
-      if (questionIds.length === 0) {
-        questionIds = ['018f0000-0000-7000-8000-000000000010'];
-      }
-
-      // 2. Create the classroom session
-      const createRes = await classroomClient.create(
-        {
-          schoolId,
-          classId,
-          subjectId,
-          questionIds,
-          day: selectedDay,
-          period: selectedPeriod ? Number(selectedPeriod) : null,
-          publishedMode: mode === 'speed_challenge' ? 'single' : 'batch',
-        },
-        csrf
-      );
-
-      const sessionId = createRes.session.id;
-      const pin = createRes.pin;
-
-      // 3. Start the session immediately
-      try {
-        await classroomClient.start(sessionId, createRes.session.revision || 1, csrf);
-      } catch (err: unknown) {
-        console.warn('Auto start session warning:', err);
-      }
-
-      // 4. Configure competition timer if speed challenge
-      if (mode === 'speed_challenge') {
-        try {
-          await classroomClient.configureCompetition(sessionId, challengeTimerSeconds, csrf);
-        } catch (err: unknown) {
-          console.warn('Configure competition warning:', err);
+    inFlight.current=true;setIsSubmitting(true);setErrorMessage('');
+    let session=launchSession;
+    let attemptedCreate=false;
+    try{
+      const csrf=await getCsrfToken();
+      if(!mounted.current)return;
+      if(!session){
+        let questionIds:string[]=[];
+        if(prepared)questionIds=[...prepared.questionIds];
+        else if(mode!=='quick_start'){
+          const max=mode==='speed_challenge'?1:5;
+          const qRes=await classroomClient.questions({schoolId,classId:currentAssignment.classId,subjectId:currentAssignment.subjectId,limit:max});
+          if(!mounted.current)return;
+          if(!Array.isArray(qRes.items)||qRes.items.length>max||qRes.items.some(q=>typeof q.id!=='string'||!q.id.trim()))throw new Error('تعذر التحقق من أسئلة بنك الفصل.');
+          questionIds=qRes.items.map(q=>q.id);
+          if(!questionIds.length)throw new Error('لا توجد أسئلة معتمدة متاحة لهذا التكليف. اختر حزمة تحضير أو أعد المحاولة.');
         }
+        if(new Set(questionIds).size!==questionIds.length||questionIds.some(id=>!id.trim()))throw new Error('حزمة الأسئلة غير صالحة.');
+        const challengeIds=prepared?[...prepared.challengeQuestionIds]:mode==='speed_challenge'?questionIds:[];
+        if(new Set(challengeIds).size!==challengeIds.length||challengeIds.some(id=>!questionIds.includes(id)))throw new Error('أسئلة التحدي غير صالحة.');
+        // The existing Create contract supports a knowingly empty free session.
+        // A timed question is pinned at creation; its clock starts on publish.
+        writeClassroomLaunchCheckpoint(window.sessionStorage,checkpointKey,{kind:'uncertain'});
+        attemptedCreate=true;
+        const res=await classroomClient.create({schoolId,classId:currentAssignment.classId,subjectId:currentAssignment.subjectId,
+          questionIds,day:selectedDay,period:Number(selectedPeriod)||null,publishedMode:!prepared&&mode==='speed_challenge'?'single':'batch',
+          ...(challengeIds.length?{challengeQuestionIds:challengeIds,challengeDurationSeconds:challengeTimerSeconds}:{})},csrf);
+        if(!res.session?.id||!Number.isSafeInteger(res.session.revision)||res.session.revision<1||
+          (res.session.schoolId!==undefined&&res.session.schoolId!==schoolId)||
+          (res.session.classId!==undefined&&res.session.classId!==currentAssignment.classId)||
+          (res.session.subjectId!==undefined&&res.session.subjectId!==currentAssignment.subjectId))throw new Error('تعذر التحقق من الحصة المنشأة.');
+        session={id:res.session.id,revision:res.session.revision,pin:res.pin,schoolId,assignmentId};
+        writeClassroomLaunchCheckpoint(window.sessionStorage,checkpointKey,{kind:'created',sessionId:session.id});
+        sessionStorage.setItem(`almeaa:classroom:pin:${session.id}`,session.pin);
+        if(!mounted.current)return;
+        setLaunchSession(session);
       }
-
-      sessionStorage.setItem(`almeaa:classroom:pin:${sessionId}`, pin);
-      onSuccess?.(sessionId, pin);
-      onClose();
-
-      navigate(`/school-teacher-dashboard/classroom?schoolId=${schoolId}&assignmentId=${currentAssignment?.assignmentId || ''}`);
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error && err.message ? err.message : 'تعذر بدء الحصة الذكية الآن.');
-    } finally {
-      setIsSubmitting(false);
-    }
+      // Never create again after a known session; Start is idempotent on a live session.
+      if(session.schoolId!==schoolId||session.assignmentId!==assignmentId)throw new Error('تغير نطاق الحصة.');
+      sessionStorage.setItem(`almeaa:classroom:pin:${session.id}`,session.pin);
+      const started=await classroomClient.start(session.id,session.revision,csrf);
+      if(!mounted.current)return;
+      if(started.session?.id!==session.id||started.session.status!=='live')throw new Error('لم يؤكد الخادم بدء الحصة.');
+      onSuccess?.(session.id,session.pin);
+      enterSession(session.id);
+    }catch(error){
+      if(!mounted.current)return;
+      const detail=error instanceof Error?error.message:'تعذر بدء الحصة الذكية الآن.';
+      if(session){setLaunchSession(session);setErrorMessage(`تم إنشاء الحصة. تعذر تأكيد بدئها. ${detail}`);}
+      else if(attemptedCreate){setCreateUncertain(true);setErrorMessage(`تعذر تأكيد إنشاء الحصة. تحقق من مساحة التكليف قبل محاولة جديدة. ${detail}`);}
+      else setErrorMessage(detail);
+    }finally{inFlight.current=false;if(mounted.current)setIsSubmitting(false);}
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="classroom-scheduler-title" className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-3 sm:p-5 backdrop-blur-xs" dir="rtl">
+    <dialog ref={dialog} aria-modal="true" aria-labelledby="classroom-scheduler-title" onCancel={e=>{e.preventDefault();if(!closeDisabled)onClose();}} className="fixed inset-0 z-[60] m-0 flex h-full w-full max-h-none max-w-none items-center justify-center border-0 bg-slate-950/70 p-3 sm:p-5 backdrop:bg-slate-950/70" dir="rtl">
       <div className="relative flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 bg-gradient-to-l from-indigo-900 via-indigo-800 to-slate-900 p-6 text-white">
@@ -242,7 +197,8 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
 
         {/* Body */}
         <div className="min-h-0 max-h-[75vh] space-y-5 overflow-y-auto p-6">
-          {activeSessionId && !prepared && (
+          {activeForClass && !activeForAssignment && !launchSession&&<p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">توجد حصة جارية لهذا الفصل في مادة أخرى. أنهِ الحصة القائمة قبل بدء حصة جديدة.</p>}
+          {activeForAssignment && !prepared && (
             <div className="rounded-2xl border-2 border-amber-500 bg-amber-50 p-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs font-black text-amber-900">
@@ -251,9 +207,9 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
                 </div>
                 <button
                   type="button"
+                  disabled={controlsLocked}
                   onClick={() => {
-                    onClose();
-                    navigate(`/school-teacher-dashboard/classroom?schoolId=${schoolId}&assignmentId=${currentAssignment?.assignmentId || ''}`);
+                    enterSession(activeForAssignment.id);
                   }}
                   className="rounded-xl bg-amber-500 hover:bg-amber-600 px-3 py-1.5 text-xs font-black text-slate-950 shadow-xs transition-colors flex items-center gap-1"
                 >
@@ -263,6 +219,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
             </div>
           )}
 
+          {recovery&&!errorMessage&&<p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold">توجد محاولة إنشاء سابقة لم تُغلق بعد التحقق. افتح الحصة أو مساحة التكليف قبل أي محاولة جديدة.</p>}
           {errorMessage && (
             <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-bold text-rose-700">
               {errorMessage}
@@ -275,21 +232,23 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
               <label className="block text-xs font-black text-slate-700 mb-1.5">المدرسة المسندة</label>
               <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
                 <School size={16} className="text-indigo-600 shrink-0" />
-                <span className="truncate">{(prepared ? preparedSchool : selectedSchool)?.schoolName || 'المدرسة المسندة'}</span>
+                <span className="truncate">{selectedSchool?.schoolName || 'المدرسة المسندة'}</span>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-black text-slate-700 mb-1.5">الفصل الدراسي المستهدف</label>
+              <label htmlFor="classroom-scheduler-assignment" className="block text-xs font-black text-slate-700 mb-1.5">الفصل والمادة المستهدفان</label>
               <select
-                value={prepared ? preparedAssignment?.classId || '' : classId}
-                disabled={Boolean(prepared)}
-                onChange={(e) => setClassId(e.target.value)}
+                id="classroom-scheduler-assignment"
+                value={assignmentId}
+                disabled={Boolean(prepared)||controlsLocked}
+                onChange={(e) => setAssignmentId(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
               >
-                {(prepared ? (preparedAssignment ? [preparedAssignment] : []) : selectedSchool?.assignments)?.map((a) => (
-                  <option key={a.assignmentId} value={a.classId}>
-                    {a.className} ({a.studentCount} طلاب)
+                <option value="">اختر الفصل والمادة</option>
+                {(prepared ? (currentAssignment ? [currentAssignment] : []) : selectedSchool?.assignments)?.map((a) => (
+                  <option key={a.assignmentId} value={a.assignmentId}>
+                    {a.className} · {a.subjectName||'المادة غير مسماة'} ({a.studentCount} طلاب)
                   </option>
                 ))}
               </select>
@@ -302,7 +261,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
               <label className="block text-xs font-black text-slate-700 mb-1.5">اليوم الدراسي</label>
               <select
                 value={selectedDay}
-                disabled={Boolean(preparedSession) || isSubmitting}
+                disabled={controlsLocked}
                 onChange={(e) => setSelectedDay(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
               >
@@ -316,7 +275,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
               <label className="block text-xs font-black text-slate-700 mb-1.5">الحصة الدراسية</label>
               <select
                 value={selectedPeriod}
-                disabled={Boolean(preparedSession) || isSubmitting}
+                disabled={controlsLocked}
                 onChange={(e) => setSelectedPeriod(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
               >
@@ -332,7 +291,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
             {prepared.challengeQuestionIds.length > 0 ? <label className="mt-2 flex flex-wrap items-center gap-2">
               مدة تحدي السؤال
               <select aria-label="مدة تحدي السؤال" value={challengeTimerSeconds} onChange={event => setChallengeTimerSeconds(Number(event.target.value))}
-                disabled={isSubmitting || Boolean(preparedSession)} className="rounded-lg border bg-white px-2 py-1">
+                disabled={controlsLocked} className="rounded-lg border bg-white px-2 py-1">
                 {[30, 60, 90, 120].map(seconds => <option key={seconds} value={seconds}>{seconds} ثانية</option>)}
               </select>
               <span className="basis-full">المؤقت يبدأ عند نشر السؤال، ويخص الأسئلة المعلّمة كتحدٍ.</span>
@@ -344,6 +303,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <button
                 type="button"
+                disabled={controlsLocked}
                 onClick={() => setMode('speed_challenge')}
                 className={`rounded-2xl border-2 p-3 text-right transition-all ${
                   mode === 'speed_challenge'
@@ -361,6 +321,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
 
               <button
                 type="button"
+                disabled={controlsLocked}
                 onClick={() => setMode('batch')}
                 className={`rounded-2xl border-2 p-3 text-right transition-all ${
                   mode === 'batch'
@@ -378,6 +339,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
 
               <button
                 type="button"
+                disabled={controlsLocked}
                 onClick={() => setMode('quick_start')}
                 className={`rounded-2xl border-2 p-3 text-right transition-all ${
                   mode === 'quick_start'
@@ -406,6 +368,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
                   <button
                     key={sec}
                     type="button"
+                    disabled={controlsLocked}
                     onClick={() => setChallengeTimerSeconds(sec)}
                     className={`flex-1 py-1.5 rounded-xl text-xs font-black border transition-all ${
                       challengeTimerSeconds === sec
@@ -418,7 +381,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
                 ))}
               </div>
               <p className="text-[11px] text-amber-800">
-                يحسب المؤقت التنازلي لحظياً لدى جميع الطلاب المنضمين وتغلق نافذة الإجابة مع إعلان لوحة المتصدرين.
+                يبدأ مؤقت السؤال عند نشره للطلاب، لا عند إنشاء الحصة.
               </p>
             </div>
           )}
@@ -435,10 +398,10 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
 
         {/* Footer */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 p-5">
-          {preparedSession && prepared ? <button
-            type="button" disabled={isSubmitting} onClick={() => enterPreparedSession(preparedSession.id)}
+          {launchSession ? <button
+            type="button" disabled={isSubmitting} onClick={() => enterSession(launchSession.id)}
             className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700"
-          >فتح الحصة الموجودة</button> : <button
+          >فتح الحصة الموجودة</button> : recoverySessionId ? <button type="button" onClick={()=>enterSession(recoverySessionId)} className="rounded-xl border px-4 py-2 text-xs font-bold">فتح الحصة الموجودة</button> : needsVerification ? <button type="button" onClick={()=>enterSession()} className="rounded-xl border px-4 py-2 text-xs font-bold">فتح مساحة التكليف للتحقق</button> : <button
             type="button"
             onClick={onClose}
             disabled={closeDisabled}
@@ -450,7 +413,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
           <button
             type="button"
             onClick={handleLaunch}
-            disabled={isSubmitting}
+            disabled={isSubmitting||needsVerification||!scopeValid||(!launchSession&&Boolean(activeForClass))}
             className="flex items-center gap-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 px-6 py-2.5 text-xs font-black text-white shadow-md active:scale-95 disabled:opacity-50 transition-all"
           >
             {isSubmitting ? (
@@ -461,12 +424,12 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
             ) : (
               <>
                 <Zap size={15} />
-                <span>{prepared && preparedSession ? 'إعادة محاولة بدء الحصة' : 'إطلاق الحصة الذكية الآن 🚀'}</span>
+                <span>{launchSession ? 'إعادة محاولة بدء الحصة' : 'إطلاق الحصة الذكية الآن 🚀'}</span>
               </>
             )}
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

@@ -16,6 +16,20 @@ async function request<T>(path:string,signal?:AbortSignal):Promise<T>{
   if(!response.ok){const body=await response.json().catch(()=>({message:''}));throw new Error(errorMessageForResponse(response.status,body.message,'تعذر تحميل التقرير'))}
   return response.json() as Promise<T>;
 }
+const XLSX_MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+async function exportReport(format:'csv'|'xlsx',query:ReportingQuery,signal?:AbortSignal){
+  const mime=format==='xlsx'?XLSX_MIME:'text/csv';
+  const response=await apiFetch('/api/v1/reports/results.'+format+qs(query),{credentials:'include',headers:{Accept:mime},signal},{timeoutMs:120_000});
+  if(!response.ok){
+    const body=await response.json().catch(()=>({message:''}));
+    if(response.status===413)throw new Error('يتجاوز التقرير حد التصدير المباشر؛ ضيّق الفترة أو الفلاتر ثم أعد المحاولة.');
+    if(response.status===422)throw new Error('يحتوي التقرير على نص لا يمكن نقله إلى Excel دون تغيير؛ استخدم CSV أو راجع إدارة المنصة.');
+    throw new Error(errorMessageForResponse(response.status,body.message,'تعذر تصدير التقرير'));
+  }
+  if(format==='xlsx'&&response.headers.get('Content-Type')?.split(';')[0].trim()!==XLSX_MIME)throw new Error('لم يصل ملف Excel صالح. أعد المحاولة.');
+  return response.blob();
+}
+
 export const reportingClient={
   intelligenceGoals:(pathId:string,subjectId:string,page:number,signal?:AbortSignal)=>request<IntelligenceGoalsPage>('/api/v1/reports/intelligence/goals'+qs({pathId,subjectId,page,limit:20}),signal),
   intelligenceSchools:(pathId:string,subjectId:string,days:number,page:number,signal?:AbortSignal)=>request<IntelligenceSchoolsPage>('/api/v1/reports/intelligence/schools'+qs({pathId,subjectId,days,page,limit:20}),signal),
@@ -57,10 +71,6 @@ export const reportingClient={
     };
   },
   results:(query:ReportingQuery={},page=1,limit=20,signal?:AbortSignal)=>request<ReportingResultPage>('/api/v1/reports/results'+qs({...query,page,limit}),signal),
-  async exportCsv(query:ReportingQuery={}){
-    // Large exports can stream well past the default request timeout.
-    const response=await apiFetch('/api/v1/reports/results.csv' + qs(query),{credentials:'include',headers:{Accept:'text/csv'}},{timeoutMs:120_000});
-    if(!response.ok){const body=await response.json().catch(()=>({message:'تعذر تصدير التقرير'}));throw new Error(body.message||'تعذر تصدير التقرير')}
-    return response.blob();
-  },
+  exportCsv:(query:ReportingQuery={},signal?:AbortSignal)=>exportReport('csv',query,signal),
+  exportXlsx:(query:ReportingQuery={},signal?:AbortSignal)=>exportReport('xlsx',query,signal),
 };

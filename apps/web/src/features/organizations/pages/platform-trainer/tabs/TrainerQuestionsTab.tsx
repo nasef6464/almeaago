@@ -1,13 +1,16 @@
 import { questionDifficultyLabel } from '../../../../../shared/questionDifficulty';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { questionFactoryCreateHref } from '../../../../questionbank/utils/questionFactoryNavigation';
 import { TrainerQuestionReview } from './TrainerQuestionReview';
 import { Copy, Eye, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
 import { QuestionRichContent } from '../../../../../shared/components/QuestionRichContent';
+import { pathPresentation } from '../../../../../shared/questionPresentation';
 
 export function TrainerQuestionsTab() {
   const [continuous, setContinuous] = useState(false);
-  const { user, showToast, showError, trainerScope, questions, questionsLoading, reviewNotesById, setReviewNotesById, setShowCreateQuestionModal, handleReviewerDecision, toggleQuestionStatus, handleOpenQuestionPreview, handleDeleteQuestion, loadQuestions } = useTrainerDashboard();
+  const { user, taxonomy, showToast, showError, trainerScope, questions, questionsLoading, reviewNotesById, setReviewNotesById, selectedPathId, selectedSubjectId, handleReviewerDecision, toggleQuestionStatus, handleOpenQuestionPreview, handleDeleteQuestion, loadQuestions } = useTrainerDashboard();
 
   return (
     <div className="mt-6 space-y-6">
@@ -16,13 +19,12 @@ export function TrainerQuestionsTab() {
           <h2 className="text-xl font-black text-slate-900">بنك الأسئلة والتمارين للمدرب</h2>
           <p className="text-xs text-slate-500 mt-0.5">أسئلتك التدريبية المسجلة مع المعاينة الحقيقية وإرسال المراجعة.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => { setContinuous(false); setShowCreateQuestionModal(true); }}
+        {trainerScope?.permissions.manageQuestions && <Link
+          to={questionFactoryCreateHref(selectedPathId,selectedSubjectId)}
           className="flex items-center gap-1.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2.5 text-xs font-black text-white shadow-sm"
         >
           <Plus size={16} /> إضافة سؤال جديد
-        </button>
+        </Link>}
       </div>
 
       <div role="group" aria-label="طريقة عرض بنك الأسئلة" className="flex flex-wrap gap-2 rounded-xl border bg-white p-3">
@@ -45,7 +47,7 @@ export function TrainerQuestionsTab() {
               className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
               <div className="min-w-0">
-                <QuestionRichContent as="div" className="text-sm font-bold text-slate-900 leading-relaxed" value={q.text || q.questionCode} mathDirection={q.learnerPresentation?.mathDirection} />
+                <QuestionRichContent as="div" className="text-sm font-bold text-slate-900 leading-relaxed" value={q.text || q.questionCode} presentation={pathPresentation(q.learnerPresentation,q.pathCode||taxonomy?.paths.find(p=>p.id===q.pathId)?.code||'')} />
                 <div className="flex flex-wrap items-center gap-2 mt-2 text-[10px] font-bold text-slate-500">
                   <span className="rounded-md bg-slate-100 px-2 py-0.5" dir="ltr">{q.questionCode}</span>
                   <span className="rounded-md bg-slate-100 px-2 py-0.5">

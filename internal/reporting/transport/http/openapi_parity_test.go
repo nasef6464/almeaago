@@ -59,7 +59,7 @@ func TestOpenAPIReportingContractParity(t *testing.T) {
 			t.Fatalf("documented but unmounted reporting operation %s", key)
 		}
 	}
-	if len(mounted) != 9 {
-		t.Fatalf("expected 9 mounted reporting operations, got %d", len(mounted))
+	if len(mounted) != 10 {
+		t.Fatalf("expected 10 mounted reporting operations, got %d", len(mounted))
 	}
 }

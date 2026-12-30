@@ -27,6 +27,7 @@ export interface TeacherLearningEvidenceTabProps {
   evidenceReport: LearningEvidenceReport | null;
   evidenceLoading: boolean;
   evidenceError: string;
+  onRetryEvidence: () => void;
   evidencePage: number;
   evidenceLimit: number;
   onChangePage: (nextPage: number) => void;
@@ -50,6 +51,7 @@ export const TeacherLearningEvidenceTab: React.FC<TeacherLearningEvidenceTabProp
   evidenceReport,
   evidenceLoading,
   evidenceError,
+  onRetryEvidence,
   evidencePage,
   evidenceLimit,
   onChangePage,
@@ -136,6 +138,7 @@ export const TeacherLearningEvidenceTab: React.FC<TeacherLearningEvidenceTabProp
         >
           <option value={7}>آخر 7 أيام</option>
           <option value={30}>آخر 30 يوماً</option>
+          <option value={60}>آخر 60 يوماً</option>
           <option value={90}>آخر 90 يوماً</option>
         </select>
         <input
@@ -184,6 +187,7 @@ export const TeacherLearningEvidenceTab: React.FC<TeacherLearningEvidenceTabProp
       {!evidenceLoading && evidenceError && (
         <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">
           {evidenceError}
+          <button type="button" onClick={onRetryEvidence} className="ms-2 rounded-lg border border-rose-200 bg-white px-3 py-2 font-bold">إعادة محاولة الشواهد</button>
         </div>
       )}
 

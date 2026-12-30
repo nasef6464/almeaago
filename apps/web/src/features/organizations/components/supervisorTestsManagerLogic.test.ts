@@ -146,3 +146,9 @@ test('supervisor dashboard has an explicit logout button with error handling', (
   assert.match(page, /logoutError/);
   assert.match(page, /disabled=\{logoutBusy\}/);
 });
+
+test('every tests manager resets drafts and selectors when actor, school or role changes', () => {
+  const source = readFileSync(new URL('./SupervisorTestsManager.tsx', import.meta.url), 'utf8');
+  assert.match(source, /if \(!user\?\.id\) return null/);
+  assert.match(source, /<ScopedSupervisorTestsManager key=\{JSON\.stringify\(\[user\.id, props\.schoolId \|\| '', props\.roleMode \|\| 'supervisor'\]\)\}/);
+});

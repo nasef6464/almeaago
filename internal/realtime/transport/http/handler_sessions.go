@@ -50,12 +50,22 @@ func (h *Handler) questions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) teacherSessions(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	authenticated, ok := h.authenticate(w, r, false)
 	if !ok {
 		return
 	}
-	schoolID := strings.TrimSpace(r.URL.Query().Get("schoolId"))
-	if r.URL.Query().Has("reportDays") {
+	query := r.URL.Query()
+	schoolID := strings.TrimSpace(query.Get("schoolId"))
+	evidenceOnly := false
+	if values, present := query["evidenceOnly"]; present {
+		if query.Get("history") != "true" || len(query["history"]) != 1 || query.Has("reportDays") || len(values) != 1 || (values[0] != "true" && values[0] != "false") {
+			writeError(w, realtimeapp.ErrInvalidInput)
+			return
+		}
+		evidenceOnly = values[0] == "true"
+	}
+	if query.Has("reportDays") {
 		days, err := positiveQuery(r, "reportDays", 30, 60)
 		if err != nil {
 			writeError(w, err)
@@ -92,7 +102,7 @@ func (h *Handler) teacherSessions(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		result, e := h.service.StaffSessionHistory(r.Context(), authenticated.User, realtime.SessionHistoryFilter{SchoolID: schoolID, ClassID: r.URL.Query().Get("classId"), SubjectID: r.URL.Query().Get("subjectId"), Page: page, Days: days})
+		result, e := h.service.StaffSessionHistory(r.Context(), authenticated.User, realtime.SessionHistoryFilter{SchoolID: schoolID, ClassID: r.URL.Query().Get("classId"), SubjectID: r.URL.Query().Get("subjectId"), Page: page, Days: days, EvidenceOnly: evidenceOnly})
 		if e != nil {
 			writeError(w, e)
 			return

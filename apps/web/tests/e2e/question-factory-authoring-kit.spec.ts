@@ -313,3 +313,22 @@ test('51-question valid batch and a bounded unscanned field remain distinct from
   await expect.poll(()=>calls).toEqual([true,true,false]);
   expect(dialogs).toBe(0);
 });
+
+test('batch numeric choice is applied without replacing explicit per-question numeric style',async({page})=>{
+  const requests:Array<{dryRun:boolean;items:Array<{version:{sourceMeta:{learnerPresentation:{numericStyle:string}}}}>}>=[];
+  await page.route('**/api/v1/questions/import-batches',r=>{
+    const body=r.request().postDataJSON(); requests.push(body);
+    return json(r,{status:'PASS',mode:'DRY_RUN',batchId:body.batchId,requested:2,prepared:2,inserted:0,questionCodes:['NUM-1','NUM-2'],issues:[],conflicts:[]});
+  });
+  await openQuestionBank(page);
+  const version={pathId:'path-1',subjectId:'subject-1',type:'mcq',text:'قيمة $\\sqrt{17}$',correctOptionIndex:0,options:[{text:'١'},{text:'٢'}],skillLinks:[{skillId:'skill-1',relationType:'main'}]};
+  await page.getByLabel('معرف دفعة الاستيراد').fill('NUM_POLICY_'+Date.now());
+  await page.getByLabel('عناصر الدفعة بصيغة JSON').fill(JSON.stringify([
+    {questionCode:'NUM-1',version},
+    {questionCode:'NUM-2',version:{...version,text:'قيمة $\\frac{3}{4}$',sourceMeta:{learnerPresentation:{numericStyle:'preserve'}}}}
+  ]));
+  await page.getByLabel('شكل أرقام الدفعة').selectOption('western');
+  await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
+  await expect.poll(()=>requests.length).toBe(1);
+  expect(requests[0].items.map(x=>x.version.sourceMeta.learnerPresentation.numericStyle)).toEqual(['western','preserve']);
+});

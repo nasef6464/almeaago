@@ -233,6 +233,29 @@ func buildRosterWhere(
 			  AND filter_class.school_id = $1::uuid
 			  AND filter_class.status = 'active'
 		)`)
+		// The authenticated class authority must cover this specific filter,
+		// not merely another class shared by a learner. Preserve existing role
+		// precedence and whole-school supervisor/admin scope.
+		switch {
+		case hasRole(access.ActorRoles, identity.RoleAdmin):
+		case hasRole(access.ActorRoles, identity.RoleSupervisor):
+			clauses = append(clauses, `EXISTS (
+				SELECT 1 FROM school_supervisor_scopes explicit_scope
+				WHERE explicit_scope.school_id=$1::uuid
+				  AND explicit_scope.supervisor_user_id=$2::uuid
+				  AND explicit_scope.status='active'
+				  AND (explicit_scope.scope_type='school' OR
+				       (explicit_scope.scope_type='class' AND explicit_scope.class_id=$`+n+`::uuid))
+			)`)
+		case hasRole(access.ActorRoles, identity.RoleTeacher):
+			clauses = append(clauses, `EXISTS (
+				SELECT 1 FROM teaching_assignments explicit_assignment
+				WHERE explicit_assignment.school_id=$1::uuid
+				  AND explicit_assignment.teacher_id=$2::uuid
+				  AND explicit_assignment.class_id=$`+n+`::uuid
+				  AND explicit_assignment.status='active'
+			)`)
+		}
 	}
 	if query.Active != nil {
 		if *query.Active {

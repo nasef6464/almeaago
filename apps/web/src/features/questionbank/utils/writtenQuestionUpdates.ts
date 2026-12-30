@@ -1,3 +1,4 @@
+import type { NumericStyle } from '../../../shared/questionPresentation';
 import type { QuestionDetail, QuestionVersionWrite } from '../api/questionbank-client';
 import { parseExplicitSkillLinks,replacePrimarySkillLinks,sameQuestionSkillLinks } from './questionSkillClassification.ts';
 import type { QuestionPresentationPreset } from './questionPresentationDefaults';
@@ -33,6 +34,7 @@ export interface WrittenQuestionUpdate {
   skillLinks?: QuestionDetail['skillLinks'];
   text: string;
   options: WrittenQuestionOption[];
+  numericStyle?: NumericStyle;
   mathDirection?: 'ltr' | 'rtl';
   correctIndex: number;
   explanation: string;
@@ -143,6 +145,8 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
       }
     });
     const mathDirection = mathDirectionOf(row.mathDirection);
+    const numericStyle = row.numericStyle;
+    if(numericStyle!==undefined && !['context','preserve','arabic-indic','western'].some(mode=>mode===numericStyle)) errors.push(`${label}: نمط الأرقام غير صالح.`);
     // Presentation carries one math direction per question; an option
     // direction that differs would be silently lost, so reject it loudly.
     if (options.some((option) => option.mathDirection && option.mathDirection !== mathDirection)) {
@@ -234,6 +238,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
       text,
       options,
       mathDirection,
+      ...(numericStyle!==undefined ? {numericStyle:numericStyle as NumericStyle}:{}),
       correctIndex,
       explanation,
       hint,
@@ -302,6 +307,7 @@ export function isWrittenQuestionContentCurrent(item: WrittenQuestionUpdate, cur
       assetSha256: optionFigureAssetSha256[index] ?? '',
     } : null; }))
     && (writtenUpdate?.mathDirection ?? '') === (item.mathDirection ?? '')
+    && (writtenUpdate?.numericStyle ?? '') === (item.numericStyle ?? '')
     && current.options.length === item.options.length
     && current.options.every((option, index) => option.index === index
       && option.text === normalizeWrittenOption(item.options[index]).text
@@ -326,7 +332,7 @@ export interface WrittenQuestionClassification {
   presentationDefault?: QuestionPresentationPreset;
 }
 
-function defaultWrittenLearnerPresentation(questionNumber: number, preset: QuestionPresentationPreset, mathDirection?: 'ltr' | 'rtl'): Record<string, unknown> {
+function defaultWrittenLearnerPresentation(questionNumber: number, preset: QuestionPresentationPreset, mathDirection?: 'ltr' | 'rtl', numericStyle?:NumericStyle): Record<string, unknown> {
   const arabic = preset.optionLabelStyle === 'arabic';
   return {
     questionNumber: String(questionNumber),
@@ -336,6 +342,7 @@ function defaultWrittenLearnerPresentation(questionNumber: number, preset: Quest
     optionLabelStyle: preset.optionLabelStyle,
     optionLabels: arabic ? ['أ', 'ب', 'ج', 'د'] : ['A', 'B', 'C', 'D'],
     mathDirection: mathDirection ?? preset.mathDirection,
+    ...(numericStyle ? {numericStyle}:{}),
   };
 }
 
@@ -383,15 +390,16 @@ export function buildWrittenQuestionVersion(
         figureAssetSha256: item.figure ? figureAssetSha256 : '',
         correctionNote: item.correctionNote,
         mathDirection: item.mathDirection ?? '',
+        ...(item.numericStyle ? {numericStyle:item.numericStyle}:{}),
         optionFigures: item.options.map((rawOption, index) => { const option = normalizeWrittenOption(rawOption); return option.figure ? {
           fileStem: figureStem(option.figure.file), alt: option.figure.alt,
           description: option.figure.description, mathDirection: option.mathDirection ?? '',
           sha256: optionFigureSha256[index] ?? '', assetSha256: optionFigureAssetSha256[index] ?? '',
         } : null; }),
       },
-      ...(currentPresentation
-        ? { learnerPresentation: item.mathDirection ? { ...currentPresentation, mathDirection: item.mathDirection } : currentPresentation }
-        : item.mathDirection ? { learnerPresentation: { mathDirection: item.mathDirection } } : {}),
+      ...(currentPresentation || item.mathDirection || item.numericStyle
+        ? {learnerPresentation:{...currentPresentation,...(item.mathDirection?{mathDirection:item.mathDirection}:{}),...(item.numericStyle?{numericStyle:item.numericStyle}:{})}}
+        : {}),
     },
     aiContext: item.aiContext,
     voiceExplanation,
@@ -427,7 +435,7 @@ export function buildWrittenQuestionCreateVersion(
     ...created,
     sourceMeta: {
       ...created.sourceMeta,
-      learnerPresentation: defaultWrittenLearnerPresentation(item.number, classification.presentationDefault ?? { optionLabelStyle: 'arabic', mathDirection: 'ltr' }, item.mathDirection),
+      learnerPresentation: defaultWrittenLearnerPresentation(item.number, classification.presentationDefault ?? { optionLabelStyle: 'arabic', mathDirection: 'ltr' }, item.mathDirection, item.numericStyle),
     },
   };
 }

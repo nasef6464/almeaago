@@ -16,6 +16,7 @@ import {
 import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhiteboardCanvas';
 import { StepSolutionPlayer } from '../components/whiteboard/StepSolutionPlayer';
 import { ClassroomQuestionContent } from '../components/ClassroomQuestionContent';
+import { pathPresentation } from '../../../shared/questionPresentation';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 
 
@@ -262,7 +263,7 @@ export function ClassroomStudentPage() {
               <StepSolutionPlayer
                 questionText={activeQuestion.text || 'شرح وحل السؤال:'}
                 explanation={activeQuestion.explanation || undefined}
-                mathDirection={activeQuestion.learnerPresentation?.mathDirection}
+                presentation={pathPresentation(activeQuestion.learnerPresentation, activeQuestion.pathCode)}
                 steps={
                   activeQuestion.explanation
                     ? undefined
@@ -300,7 +301,7 @@ export function ClassroomStudentPage() {
               <div className="space-y-4">
                 {visibleState.questions.map((q) => {
                   const remaining = questionChallengeRemaining(q.challengeEndsAt);
-                  const presentation = q.learnerPresentation ?? undefined;
+                  const presentation = pathPresentation(q.learnerPresentation, q.pathCode);
                   return (
                   <section
                     key={q.ordinal}
@@ -332,7 +333,7 @@ export function ClassroomStudentPage() {
                           <QuestionRichContent
                             as="div"
                             value={q.explanation}
-                            mathDirection={presentation?.mathDirection}
+                            presentation={presentation}
                             className="text-xs font-bold leading-6 text-emerald-900 dark:text-emerald-200"
                           />
                         ) : null}

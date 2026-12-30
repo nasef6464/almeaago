@@ -1,3 +1,4 @@
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation.ts';
 import { inspectAuthoringMath, authoringMathWarningLabel } from './questionAuthoringMathWarnings.ts';
 
 interface DuplicateStemInput {pathId:string;subjectId:string;text:string;excludeQuestionId?:string}
@@ -5,6 +6,7 @@ interface DuplicateStemResult {warnings:Array<{index:number;existing:boolean;wit
 
 interface AuthoringSaveCheck {
   version: {pathId:string;subjectId:string;text:string;explanation?:unknown;hint?:unknown;solvingStrategy?:unknown;sourceMeta?:unknown;options?:unknown};
+  presentation?:LearnerQuestionPresentation;
   csrf:string;
   excludeQuestionId?:string;
   checkStem?:boolean;
@@ -19,7 +21,7 @@ const UNAVAILABLE = 'لم يكتمل فحص تكرار نص السؤال؛ يل�
  * Only advisory warnings, no auto-deduplication or modification of content. */
 export async function checkQuestionAuthoringSave(input:AuthoringSaveCheck):Promise<{accepted:boolean;notice:string}> {
   if(!input.isCurrent())return {accepted:false,notice:STALE};
-  const math=inspectAuthoringMath([input.version]);
+  const math=inspectAuthoringMath([input.version],input.presentation);
   let duplicate=false,incomplete=false;
   const {pathId,subjectId,text}=input.version;
   if(input.checkStem!==false&&text.trim()){

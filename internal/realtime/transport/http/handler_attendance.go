@@ -32,6 +32,7 @@ func (h *Handler) attendance(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) attendanceSnapshot(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	authenticated, ok := h.authenticate(w, r, false)
 	if !ok {
 		return

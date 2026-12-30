@@ -234,12 +234,10 @@ export function ParentDashboardPage() {
 
             {vm.tab === 'results' && (
               <ParentResultsTab
+                parentId={vm.user.id}
                 children={vm.data.children}
                 selectedId={vm.selectedId}
                 onSelect={vm.setSelectedId}
-                detailBusy={vm.detailBusy}
-                results={vm.results}
-                resultsStudentId={vm.resultsStudentId}
               />
             )}
 

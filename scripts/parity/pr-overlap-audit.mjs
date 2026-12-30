@@ -5,7 +5,8 @@ import { pathToFileURL } from 'node:url';
 const RULES = [
   [/^\.github\/workflows\//, 'shared-ci'],
   [/^\.github\/(scripts|dependabot\.yml|pull_request_template\.md)/, 'shared-ci'],
-  [/^(\.agents\/|AGENTS\.md$)/, 'governance'],
+  [/^(\.agents\/|AGENTS\.md$|\.gitleaks\.toml$)/, 'governance'],
+
   [/^scripts\/engineering\//, 'governance'],
   [/^api\/openapi\//, 'shared-api'],
   [/^migrations\//, 'shared-schema'],

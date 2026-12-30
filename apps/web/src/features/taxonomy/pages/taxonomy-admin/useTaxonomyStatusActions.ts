@@ -32,6 +32,7 @@ function reducer(state: StatusActionsState, action: StatusAction): StatusActions
 
 interface UseTaxonomyStatusActionsOptions {
   selectedPathId: string | null;
+  applyPathSetting: (pathId: string, key: TaxonomyPathSettingKey, value: boolean) => void;
   run: TaxonomyRunFn;
   setError: (message: string) => void;
   setNotice: (message: string) => void;
@@ -46,6 +47,7 @@ const LABELS = {
 
 export function useTaxonomyStatusActions({
   selectedPathId,
+  applyPathSetting,
   run,
   setError,
   setNotice,
@@ -54,6 +56,8 @@ export function useTaxonomyStatusActions({
 }: UseTaxonomyStatusActionsOptions) {
   const [state, dispatch] = useReducer(reducer, { deleteConfirm: null });
   const taxonomyConfirmInFlight = useRef(false);
+  const pathScope = useRef({id: selectedPathId});
+  if (pathScope.current.id !== selectedPathId) pathScope.current = {id:selectedPathId};
 
   const setDeleteConfirm = useCallback((next: SetStateAction<TaxonomyDeleteConfirm | null>) => {
     dispatch({ type: 'setDeleteConfirm', next });
@@ -87,7 +91,13 @@ export function useTaxonomyStatusActions({
 
   const togglePathSetting = (key: TaxonomyPathSettingKey, currentVal?: boolean) => {
     if (!selectedPathId) return Promise.resolve(false);
-    return executeTogglePathSetting({ client, run }, selectedPathId, key, currentVal);
+    const scope = pathScope.current;
+    return executeTogglePathSetting({
+      client,
+      run,
+      isCurrentPath: () => pathScope.current === scope,
+      applyConfirmed: applyPathSetting,
+    }, selectedPathId, key, currentVal);
   };
 
   const archiveDeleteTarget = async () => {

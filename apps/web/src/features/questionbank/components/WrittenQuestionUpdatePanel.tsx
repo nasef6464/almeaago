@@ -7,6 +7,7 @@ import {
 } from '../api/questionbank-client';
 import { questionStatusLabel } from '../questionLabels';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import {pathPresentation} from '../../../shared/questionPresentation';
 import { prepareDraftStemFigure } from '../utils/prepareDraftStemFigure';
 import { separateFigureSourceMeta } from '../utils/separateFigureRevision';
 import { resolveQuestionPresentationDefaults } from '../utils/questionPresentationDefaults';
@@ -472,10 +473,10 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
                     {row.targetSkillLinks?<span className="block text-emerald-800">التصنيف المطلوب: {row.targetSkillLinks.map(link=>skillNames.get(link.skillId)??link.skillId).join('، ')}</span>:null}
                   </td>
                   <td className="max-w-xs p-3 font-semibold leading-6">
-                    <QuestionRichContent value={row.current?.version.text || '—'} mathDirection={row.current?.learnerPresentation?.mathDirection} />
+                    <QuestionRichContent value={row.current?.version.text || '—'} presentation={pathPresentation(row.current?.learnerPresentation,row.current?.pathCode||paths.find(p=>p.id===row.current?.pathId)?.code)} />
                   </td>
                   <td className="max-w-xs p-3 font-semibold leading-6">
-                    <QuestionRichContent value={row.item.text} mathDirection={row.current?.learnerPresentation?.mathDirection} />
+                    <QuestionRichContent value={row.item.text} presentation={pathPresentation({...(row.current?.learnerPresentation??resolveQuestionPresentationDefaults(subjects.find(s=>s.id===createSubjectId),paths.find(p=>p.id===createPathId))),...(row.item.mathDirection?{mathDirection:row.item.mathDirection}:{}),...(row.item.numericStyle?{numericStyle:row.item.numericStyle}:{})},row.current?.pathCode||paths.find(p=>p.id===(row.current?.pathId??createPathId))?.code)} />
                     {row.item.figure ? <span className="block text-xs text-slate-500">مع رسم: {row.item.figure.alt}</span> : null}
                     {row.item.options.some((option) => option.figure) ? <span className="block text-xs text-slate-500">رسوم اختيارات: {row.item.options.filter((option) => option.figure).length}</span> : null}
                   </td>

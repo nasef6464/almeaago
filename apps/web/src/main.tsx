@@ -16,13 +16,14 @@ import '@fontsource/tajawal/latin-700.css';
 import '@fontsource/tajawal/latin-800.css';
 import '@fontsource/tajawal/latin-900.css';
 import './app/styles.css';
+import { NotificationProvider } from './features/notifications/state/NotificationProvider';
 import { AuthProvider } from './features/auth/state/AuthProvider';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <App />
+        <NotificationProvider><App /></NotificationProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

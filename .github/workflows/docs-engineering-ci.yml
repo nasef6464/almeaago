@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "AGENTS.md"
+      - ".gitleaks.toml"
       - "README.md"
       - "TEST_INFRA.md"
       - "TEST_READY.md"
@@ -54,6 +55,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Scan tracked source for candidate secrets (redacted, pinned CLI)
+        run: bash scripts/engineering/secret-scan.sh
       - name: Run lightweight engineering toolchain contracts
         run: |
           node --test scripts/engineering/agent-toolchain.test.mjs scripts/engineering/skill-router.test.mjs scripts/engineering/docs-governance.test.mjs scripts/loadtest/exam-flow.test.mjs

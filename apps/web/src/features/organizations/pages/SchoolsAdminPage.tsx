@@ -1,3 +1,4 @@
+import { useAuth } from '../../auth/state/AuthProvider';
 import { useSchoolsDirectory } from './schools-admin/useSchoolsDirectory';
 import { useSchoolWorkspaceState } from './schools-admin/useSchoolWorkspaceState';
 import { useSchoolContractActions } from './schools-admin/useSchoolContractActions';
@@ -15,6 +16,11 @@ import { SchoolsAdminModals } from './schools-admin/SchoolsAdminModals';
 export { ALL_CONTRACT_PATHS } from './schools-admin/schoolsAdminUtils';
 
 export function SchoolsAdminPage() {
+  const {user}=useAuth();
+  return <SchoolsAdminWorkspace key={user?.id??'anonymous'} />;
+}
+
+function SchoolsAdminWorkspace() {
   const directory = useSchoolsDirectory();
   const workspace = useSchoolWorkspaceState({ setError: directory.setError });
   const contract = useSchoolContractActions(workspace);

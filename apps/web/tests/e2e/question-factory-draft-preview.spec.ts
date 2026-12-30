@@ -60,6 +60,55 @@ test('admin gets a live student-safe draft preview and a reviewer key mode', asy
   await expect(preview).toContainText('ما ناتج ٤ + ٤؟');
 });
 
+test('draft preview measures choices with the shared responsive grid', async ({page})=>{
+  await page.setViewportSize({width:820,height:1180});
+  await openDraft(page);
+  const preview=page.getByTestId('question-draft-preview');
+  const grid=preview.getByRole('list',{name:'خيارات السؤال'});
+  await expect(grid).toHaveClass(/automatic-choice-grid/);
+  await expect(grid.getByRole('listitem')).toHaveCount(4);
+  const columns=()=>grid.evaluate(el=>el.style.getPropertyValue('--automatic-choice-columns'));
+  await expect.poll(columns).toBe('4');
+  await page.getByLabel('نص الخيار 1').fill('x'.repeat(30));
+  await expect.poll(columns).toBe('2');
+  await page.getByLabel('نص الخيار 1').fill('x'.repeat(120));
+  await expect.poll(columns).toBe('1');
+  await page.getByLabel('نص الخيار 1').fill('٦');
+  await expect.poll(columns).toBe('4');
+  for(const width of [390,1440]){
+    await page.setViewportSize({width,height:900});
+    await expect.poll(columns).toMatch(/^[124]$/);
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await expect(preview.locator('[data-correct-option="true"]')).toHaveCount(0);
+  }
+  await preview.getByRole('button',{name:/مراجع/}).click();
+  await expect(preview.locator('[data-correct-option="true"]')).toHaveCount(1);
+  await expect(preview.locator('[data-correct-option="true"]')).toContainText('٧');
+  const before=await preview.evaluate(el=>getComputedStyle(el).backgroundColor);
+  await page.evaluate(()=>document.documentElement.classList.add('dark'));
+  await expect.poll(()=>preview.evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe(before);
+  await expect(preview.locator('[data-correct-option="true"]')).toContainText('٧');
+});
+
+test('draft preview shares the stem figure layout without merging the prompt', async ({page})=>{
+  await page.setViewportSize({width:820,height:1180});
+  await openDraft(page);
+  const preview=page.getByTestId('question-draft-preview');
+  await page.getByLabel('وصف صورة السؤال').fill('رسم تجريبي');
+  await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'figure.webp',mimeType:'image/webp',buffer:Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')});
+  await expect(preview.getByRole('img',{name:'رسم تجريبي'})).toBeVisible();
+  const stem=preview.locator('.learner-stem-layout');
+  await expect(stem.locator('.learner-stem-text')).toContainText('ما ناتج ٣ + ٤؟');
+  await expect(stem.locator('.learner-stem-figure img')).toBeVisible();
+  await expect.poll(()=>stem.locator('.learner-stem-figure img').evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(()=>stem.evaluate(el=>getComputedStyle(el).flexDirection)).toBe(
+    await stem.evaluate(el=>(el.parentElement?.clientWidth ?? 0)>=640?'row':'column')
+  );
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(()=>stem.evaluate(el=>getComputedStyle(el).flexDirection)).toBe('column');
+  await expect(preview.getByRole('list',{name:'خيارات السؤال'}).getByRole('listitem')).toHaveCount(4);
+});
+
 test('draft preview sits beside the editor on desktop and below it at 390/820 with no overflow', async ({page},testInfo)=>{
   await page.setViewportSize({width:1440,height:900});
   await openDraft(page);
@@ -304,3 +353,79 @@ for (const [width,height] of [[390,844],[820,1180],[1440,900]]) {
     } finally { await learner.close(); }
   });
 }
+
+test('generated question is editable in the canonical factory and invalid key is not silently set or saved',async({page})=>{
+  await mockBase(page);
+  await page.route('**/api/v1/ai/generate-assessment/access',r=>json(r,{allowed:true}));
+  await page.route('**/api/v1/ai/generate-assessment',r=>json(r,{provider:'local',model:'synthetic-fixture',latencyMs:1,questions:[{text:'ما ناتج ١+٢؟',options:['١','٣','٤','٥'],correctAnswer:-1,explanation:'نجمع العددين',difficulty:'medium',skills:['الأعداد']}]}));
+  const writes: Array<{version:{correctOptionIndex:number;sourceMeta:Record<string,unknown>;explanation:string;options:Array<{text:string;assetId:string}>;skillLinks:unknown[]}}>=[];
+  await page.route("**/api/v1/questions/duplicate-stem-preflight",r=>json(r,{warnings:[]}));
+  await page.route('**/api/v1/questions',async r=>{
+    if(r.request().method()==='POST'){const body=r.request().postDataJSON();writes.push(body);return json(r,{question:{...summary,version:{...body.version,version:1},options:body.version.options.map((o:{text:string;assetId:string},index:number)=>({...o,index})),skillLinks:body.version.skillLinks}},201);}
+    return json(r,{items:[],page:1,limit:50,hasMore:false});
+  });
+  await page.goto('/admin/quiz-gen',{waitUntil:'domcontentloaded'});
+  await page.locator('#qgen-path').selectOption('path-1');
+  await page.locator('#qgen-subject').selectOption('subject-1');
+  await page.locator('#qgen-skill').selectOption('skill-main');
+  await page.locator('#qgen-prompt').fill('سؤال تركيبي لا يستدعي مزودًا حقيقيًا');
+  await page.getByRole('button',{name:'توليد الأسئلة'}).click();
+  await page.getByRole('button',{name:/حفظ في بنك الأسئلة|مراجعة في مصنع الأسئلة/}).click();
+  expect(writes).toHaveLength(0);
+  await expect(page.getByLabel('نص السؤال الجديد')).toHaveValue('ما ناتج ١+٢؟');
+  await expect(page.getByLabel('نص الخيار 2')).toHaveValue('٣');
+  await expect(page.getByLabel('المهارة الرئيسية للسؤال')).toHaveValue('skill-main');
+  for(let i=1;i<=4;i++)await expect(page.getByLabel('الإجابة الصحيحة '+i)).not.toBeChecked();
+  await expect(page.getByTestId('question-draft-preview')).toBeVisible();
+  await page.getByLabel('الإجابة الصحيحة 2').check();
+  await page.getByLabel('شرح السؤال الجديد').fill('١+٢=٣، إجابة تمت مراجعتها');
+  await page.getByRole('button',{name:'حفظ السؤال كمسودة'}).click();
+  await expect.poll(()=>writes.length).toBe(1);
+  expect(writes[0].version.correctOptionIndex).toBe(1);
+  expect(writes[0].version.sourceMeta.generatedBy).toBe('local');
+  expect(writes[0].version.sourceMeta.model).toBe('synthetic-fixture');
+  expect(writes[0].version.explanation).toContain('تمت مراجعتها');
+  await expect(page.getByText('تم إنشاء السؤال كمسودة بإصدار أول.',{exact:false})).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button',{name:'مراجعة في مصنع الأسئلة'})).toBeVisible();
+});
+
+test('leaving AI generator during pending CSRF never dispatches the stale generation request',async({page})=>{
+ await mockBase(page);
+ await page.route('**/api/v1/ai/generate-assessment/access',r=>json(r,{allowed:true}));
+ let releaseCsrf:()=>void=()=>{};
+ let csrfStarted=false, generationCalls=0, targetRequested=false;
+ let releaseTarget:()=>void=()=>{};
+ const targetGate=new Promise<void>(resolve=>{releaseTarget=resolve;});
+ await page.route('**/src/features/questionbank/pages/QuestionBankAdminPage.tsx*',async r=>{
+   targetRequested=true;
+   await targetGate;
+   await r.continue().catch(()=>{});
+ });
+ await page.route('**/api/v1/auth/csrf',async r=>{
+   csrfStarted=true;
+   await new Promise<void>(resolve=>{releaseCsrf=resolve;});
+   await json(r,{csrfToken:'synthetic-csrf'}).catch(()=>{});
+ });
+ await page.route('**/api/v1/ai/generate-assessment',r=>{generationCalls++;return json(r,{provider:'local',model:'synth',latencyMs:1,questions:[]});});
+ await page.goto('/admin/quiz-gen',{waitUntil:'domcontentloaded'});
+ await page.locator('#qgen-path').selectOption('path-1');
+ await page.locator('#qgen-subject').selectOption('subject-1');
+ await page.locator('#qgen-prompt').fill('مسودة تركيبية لم يتم إرسالها');
+ await page.getByRole('button',{name:'توليد الأسئلة'}).click();
+ await expect.poll(()=>csrfStarted).toBe(true);
+ try {
+   await page.getByRole('link',{name:'العودة لبنك الأسئلة'}).click();
+   await expect(page).toHaveURL(/\/admin-dashboard\/questions$/);
+   await expect.poll(()=>targetRequested).toBe(true);
+   releaseCsrf();
+   // Keep the lazy target pending while the CSRF promise resolves.
+   await page.waitForTimeout(500);
+   expect(generationCalls).toBe(0);
+ } finally {
+   releaseTarget();
+   releaseCsrf();
+ }
+ await expect(page.getByRole('button',{name:'سؤال جديد'})).toBeVisible();
+ expect(generationCalls).toBe(0);
+});

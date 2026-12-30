@@ -8,16 +8,15 @@ import type{TaxonomyCore}from'../../content/api/content-types';
 import{learningClient,type MasteryGoal,type MasteryReadiness,type SkillProgress}from'../../learning/api/learning-client';
 import { GoalCoverageCard } from '../../learning/components/GoalCoverageCard';
 import{organizationsClient,type SchoolClass,type SchoolContext}from'../../organizations/api/organizations-client';
-import{reportingClient}from'../api/reporting-client';
 import type{ReportingQuery}from'../api/reporting-types';
 import{useScopedReportRead}from'../hooks/useScopedReportRead';
+import{useReportExport}from'../hooks/useReportExport';
 import{ReportPrintPreviewModal}from'../components/ReportPrintPreviewModal';
 import{StudentSelectedSkillPanel}from'../student/StudentSelectedSkillPanel';
 import type{StudentAggregatedSkill}from'../student/studentReportTypes';
 
 const EMPTY_SKILL_ROWS:SkillProgress[]=[];
 function score(value:number){return `${Math.round(value)}%`}
-function download(blob:Blob,name:string){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)}
 
 export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
  const{user,loading:authLoading}=useAuth();
@@ -34,7 +33,6 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
  const[dateTo,setDateTo]=useState('');
  const[customPeriod,setCustomPeriod]=useState(false);
  const dateFromRef=useRef<HTMLInputElement>(null);
- const[exporting,setExporting]=useState(false);
  const[error,setError]=useState('');
  const[reload,setReload]=useState(0);
  const[taxonomy,setTaxonomy]=useState<TaxonomyCore>({paths:[],subjects:[]});
@@ -47,7 +45,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
  const[scopeNotice,setScopeNotice]=useState('');
  const[evidence,setEvidence]=useState<{key:string;rows:SkillProgress[];readiness:MasteryReadiness|null;goals:MasteryGoal[];error:boolean}>({key:'',rows:[],readiness:null,goals:[],error:false});
  const[skillMapOpen,setSkillMapOpen]=useState(false);
- const[printPreviewOpen,setPrintPreviewOpen]=useState(false);
+ const[printPreviewKey,setPrintPreviewKey]=useState('');
 
  const isAdmin=Boolean(user?.roles.includes('admin'));
  const hasSchoolRole=Boolean(user?.roles.some(role=>role==='school_admin'||role==='supervisor'||role==='teacher'));
@@ -148,8 +146,10 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
 
  const canReadReport=Boolean(!authLoading&&user&&supported&&(!needsSchool||schoolId)&&(!isStudent||studentScopeReady));
  const reportKey=canReadReport?JSON.stringify([user?.id,isStudent,isAdmin,query,reload]):'';
+ useEffect(()=>{setPrintPreviewKey(key=>key===reportKey?key:'')},[reportKey]);
  const activeReport=useScopedReportRead(reportKey,query,setError);
  const overview=activeReport?.overview??null;
+ const {exporting,exportFormat,exportResults}=useReportExport(reportKey,query,overview?.scope.canExport===true,setError);
  const results=activeReport?.results??null;
  // Null means no page has been read; only an actual empty page proves zero recent results.
  const detailMessage=overview&&!overview.scope.canDetail?'تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.':
@@ -164,12 +164,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
   setReload(x=>x+1);
  }
 
- async function exportCsv(){
-  setExporting(true);setError('');
-  try{const blob=await reportingClient.exportCsv(query);download(blob,schoolId?'school-assessment-results.csv':'assessment-results.csv')}
-  catch(e){setError(e instanceof Error?e.message:'تعذر تصدير التقرير')}
-  finally{setExporting(false)}
- }
+
 
  const selectedSkillData: StudentAggregatedSkill | null = useMemo(() => {
   if (!isStudent || !selectedSkillId) return null;
@@ -268,8 +263,8 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
     </div>
     <div className="flex flex-wrap gap-2 print:hidden">
      <button type="button" onClick={refreshReport} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-slate-700 dark:text-slate-200 shadow-sm"><RefreshCcw size={15}/>تحديث</button>
-     {overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-indigo-700 dark:text-indigo-300 shadow-sm"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}
-     {overview?.scope.canExport?<button type="button" onClick={()=>void exportCsv()} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-100 dark:border-emerald-800 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-emerald-700 dark:text-emerald-300 shadow-sm disabled:opacity-50">{exporting?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}
+     {overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewKey(reportKey)} className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-indigo-700 dark:text-indigo-300 shadow-sm"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}
+     {overview?.scope.canExport?<button type="button" onClick={()=>void exportResults('csv')} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-100 dark:border-emerald-800 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-emerald-700 dark:text-emerald-300 shadow-sm disabled:opacity-50">{exporting&&exportFormat==='csv'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}{overview?.scope.canExport?<button type="button" onClick={()=>void exportResults('xlsx')} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">{exporting&&exportFormat==='xlsx'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}Excel (XLSX)</button>:null}
     </div>
    </header>
 
@@ -424,16 +419,16 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
      {results?.items.length?<div className="divide-y divide-gray-100 dark:divide-slate-800">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black text-gray-900 dark:text-white">{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500 dark:text-slate-400">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><Link to={`/assessment-results/${row.attemptId}`} className="rounded-xl bg-indigo-50 dark:bg-indigo-950/60 px-4 py-2 text-center text-xl font-black text-indigo-700 dark:text-indigo-300">{score(row.score)}</Link></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500 dark:text-slate-400" role="status">{detailMessage}</div>}
     </section>
    </>:null}
-   {printPreviewOpen && overview ? (
+   {printPreviewKey && printPreviewKey===reportKey && overview ? (
     <ReportPrintPreviewModal
      title="تقرير الأداء التوثيقي للطالب"
-     scopeLabel={`${taxonomy.paths.find(r=>r.id===pathId)?.name||'كل المسارات'}${subjectId?` · ${studentSubjects.find(r=>r.id===subjectId)?.name||''}`:''}`}
+     scopeLabel={`${taxonomy.paths.find(r=>r.id===pathId)?.name||'كل المسارات'}${subjectId?` · ${studentSubjects.find(r=>r.id===subjectId)?.name||''}`:''}${selectedSkillId?` · المهارة: ${selectedSkillData?.skill ?? selectedSkillId}`:''}`}
      dateFrom={dateFrom}
      dateTo={dateTo}
      overview={overview}
      results={results}
      detailMessage={detailMessage}
-     onClose={()=>setPrintPreviewOpen(false)}
+     onClose={()=>setPrintPreviewKey('')}
     />
    ) : null}
   </ContainerTag>;
@@ -441,13 +436,13 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
 
  return <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-gray-50 px-3 py-5 sm:px-6"><div className="mx-auto max-w-7xl space-y-5">
   <header className="rounded-3xl bg-gradient-to-br from-indigo-700 to-slate-950 p-5 text-white shadow-lg sm:p-7">
-   <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="text-xs font-black text-indigo-200">REPORTING</div><h1 className="mt-2 text-2xl font-black sm:text-3xl">{isStudent?'تقريري':'التقارير والتحليلات'}</h1><p className="mt-2 max-w-3xl text-sm leading-7 text-indigo-100">قراءات bounded من الحقائق المملوكة للدومينات. الأرقام المعروضة لا تنشئ حالة تعليمية جديدة ولا تغيّر نتيجة أو إتقان.</p></div><div className="flex flex-wrap gap-2 print:hidden"><button type="button" onClick={refreshReport} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-black"><RefreshCcw size={15}/>تحديث</button>{overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-sm font-black text-white hover:bg-white/20"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}{overview?.scope.canExport?<button type="button" onClick={()=>void exportCsv()} disabled={exporting} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-black text-slate-900 disabled:opacity-50">{exporting?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}</div></div>
+   <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="text-xs font-black text-indigo-200">REPORTING</div><h1 className="mt-2 text-2xl font-black sm:text-3xl">{isStudent?'تقريري':'التقارير والتحليلات'}</h1><p className="mt-2 max-w-3xl text-sm leading-7 text-indigo-100">قراءات bounded من الحقائق المملوكة للدومينات. الأرقام المعروضة لا تنشئ حالة تعليمية جديدة ولا تغيّر نتيجة أو إتقان.</p></div><div className="flex flex-wrap gap-2 print:hidden"><button type="button" onClick={refreshReport} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-black"><RefreshCcw size={15}/>تحديث</button>{overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewKey(reportKey)} className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-sm font-black text-white hover:bg-white/20"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}{overview?.scope.canExport?<button type="button" onClick={()=>void exportResults('csv')} disabled={exporting} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-black text-slate-900 disabled:opacity-50">{exporting&&exportFormat==='csv'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}{overview?.scope.canExport?<button type="button" onClick={()=>void exportResults('xlsx')} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">{exporting&&exportFormat==='xlsx'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}Excel (XLSX)</button>:null}</div></div>
   </header>
 
   {needsSchool?<section className="grid gap-3 rounded-2xl border bg-white p-4 shadow-sm md:grid-cols-2"><label className="min-w-0 text-sm font-black text-gray-700">المدرسة<select aria-label="مدرسة التقرير" value={schoolId} onChange={e=>{setSchoolId(e.target.value);setClassId('');setError('')}} className="mt-2 w-full rounded-xl border p-2.5 font-bold"><option value="">اختر مدرسة</option>{contexts.map(row=><option key={row.schoolId} value={row.schoolId}>{row.schoolName}</option>)}</select></label><label className="min-w-0 text-sm font-black text-gray-700">الفصل<select aria-label="فصل التقرير" value={classId} disabled={!schoolId} onChange={e=>setClassId(e.target.value)} className="mt-2 w-full rounded-xl border p-2.5 font-bold disabled:bg-gray-50"><option value="">كل النطاق المسموح</option>{classes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label></section>:null}
 
   <section className="rounded-2xl border bg-white p-4 shadow-sm">
-   <div className="flex items-start gap-2"><CalendarDays className="mt-0.5 text-indigo-600" size={18}/><div><h2 className="text-sm font-black text-gray-800">الفترة الزمنية</h2><p className="mt-1 text-xs font-bold leading-6 text-gray-500">اختياري. يطبق النطاق نفسه على النظرة العامة والنتائج وCSV، ويظل التصفية داخل حدود الصلاحية الحالية.</p></div></div>
+   <div className="flex items-start gap-2"><CalendarDays className="mt-0.5 text-indigo-600" size={18}/><div><h2 className="text-sm font-black text-gray-800">الفترة الزمنية</h2><p className="mt-1 text-xs font-bold leading-6 text-gray-500">اختياري. يطبق النطاق نفسه على النظرة العامة والنتائج وCSV وExcel، ويظل التصفية داخل حدود الصلاحية الحالية.</p></div></div>
    <div className="mt-3 grid gap-3 sm:grid-cols-2">
     <label className="text-xs font-black text-gray-600">من<input aria-label="بداية فترة التقرير" type="date" value={dateFrom} max={dateTo||undefined} onChange={e=>setDateFrom(e.target.value)} className="mt-1 w-full rounded-xl border p-2.5 font-bold"/></label>
     <label className="text-xs font-black text-gray-600">إلى<input aria-label="نهاية فترة التقرير" type="date" value={dateTo} min={dateFrom||undefined} onChange={e=>setDateTo(e.target.value)} className="mt-1 w-full rounded-xl border p-2.5 font-bold"/></label>
@@ -474,7 +469,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
    </section>
   </>:null}
   </div>
-  {printPreviewOpen && overview ? (
+  {printPreviewKey && printPreviewKey===reportKey && overview ? (
    <ReportPrintPreviewModal
     title="تقرير التقييم والأداء المهني"
     scopeLabel={schoolId ? `${contexts.find(c=>c.schoolId===schoolId)?.schoolName||'مدرسة محددة'}${classId?` · ${classes.find(c=>c.id===classId)?.name||''}`:''}` : 'نطاق المنصة المصرّح'}
@@ -483,7 +478,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
     overview={overview}
     results={results}
      detailMessage={detailMessage}
-    onClose={()=>setPrintPreviewOpen(false)}
+    onClose={()=>setPrintPreviewKey('')}
    />
   ) : null}
   </main>;

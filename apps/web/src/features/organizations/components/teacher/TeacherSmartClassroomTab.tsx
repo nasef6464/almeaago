@@ -4,7 +4,7 @@ import type { TeacherWorkspaceSchool } from '../../api/organizations-client';
 
 interface TeacherSmartClassroomTabProps {
   selectedSchool: TeacherWorkspaceSchool | undefined;
-  onOpenScheduler: (classId?: string) => void;
+  onOpenScheduler: (assignmentId?: string) => void;
   onOpenPreparedQuestions: () => void;
 }
 
@@ -28,7 +28,7 @@ export function TeacherSmartClassroomTab({
               <h2 className="text-xl font-black text-slate-900">مركز إدارة وإطلاق الحصص الذكية</h2>
             </div>
             <p className="mt-2 text-xs sm:text-sm text-slate-600 max-w-xl leading-6 font-medium">
-              يتيح لك النظام نمطين متكاملين: بث <b>سؤال تحدي فردي سريع ⚡</b> أو <b>حزمة أسئلة متكاملة 📚</b> مع إمكانية التبديل اللحظي وعرض شاشة البروجكتور الذكية.
+              ابدأ <b>حصة حرة بدون أسئلة مسبقة</b>، أو اختر <b>سؤال تحدٍ سريع ⚡</b> أو <b>حزمة أسئلة صفية 📚</b> من بنك الأسئلة.
             </p>
           </div>
 
@@ -50,7 +50,7 @@ export function TeacherSmartClassroomTab({
               <Zap size={18} className="text-amber-600" /> النمط الأول: سؤال تحدي سريع فردي ⚡
             </div>
             <p className="text-xs text-amber-900/80 leading-5 font-medium">
-              بث فوري لسؤال واحد سريع بمهلة 30 أو 45 أو 60 ثانية مع نقاط مضاعفة ورادار استجابات لحظي لكشف الفهم وكسر رتابة الحصة.
+              بث فوري لسؤال واحد سريع بمهلة 30 أو 45 أو 60 ثانية مع رادار استجابات لحظي لكشف الفهم وكسر رتابة الحصة.
             </p>
           </div>
           <button
@@ -92,11 +92,11 @@ export function TeacherSmartClassroomTab({
             >
               <div>
                 <p className="font-black text-slate-900 text-sm">{assignment.className}</p>
-                <p className="text-xs text-slate-500 mt-1">القدرات العامة · {assignment.studentCount || 0} طلاب</p>
+                <p className="text-xs text-slate-500 mt-1">{assignment.subjectName || 'المادة غير مسماة'} · {assignment.studentCount} طلاب</p>
               </div>
               <button
                 type="button"
-                onClick={() => onOpenScheduler(assignment.classId)}
+                onClick={() => onOpenScheduler(assignment.assignmentId)}
                 className="mt-4 flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-black text-white hover:bg-indigo-700 active:scale-95 transition-all"
               >
                 <Presentation size={13} /> إطلاق الحصة

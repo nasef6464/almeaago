@@ -48,6 +48,8 @@ function load(relative, initialStates = [], cache = new Map()) {
     useState: (initial) => React.useState(state < initialStates.length ? initialStates[state++] : (state++, initial)),
   };
   const resolve = (id) => {
+    // CSS side-effect imports affect browser layout, not this isolated SSR renderer.
+    if (id.endsWith('.css')) return {};
     if (id === 'react') return seededReact;
     if (id.endsWith('/AuthProvider')) return { useAuth: () => ({ user: { roles: ['admin'], name: 'مدير المنصة' }, loading: false, getCsrfToken: async () => 'test' }) };
     if (id.endsWith('/useTaxonomyAdminState')) return load('features/taxonomy/pages/useTaxonomyAdminState.ts', initialStates, cache);
@@ -193,13 +195,18 @@ test('question-bank client uses exact skill ID and omits unselected optional fil
   new Function('module', 'exports', ts.transpileModule(helperSource, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText)(helperModule, helperModule.exports);
+  const uploadSource = readFileSync(new URL('../../apps/web/src/shared/api/presigned-media-upload.ts', import.meta.url), 'utf8');
+  const uploadModule = { exports: {} };
+  new Function('require', 'module', 'exports', ts.transpileModule(uploadSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)((name) => name === './http' ? helperModule.exports : require(name), uploadModule, uploadModule.exports);
   const source = readFileSync(new URL('../../apps/web/src/features/questionbank/api/questionbank-client.ts', import.meta.url), 'utf8');
   const javascript = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', javascript)(
-    (name) => name.includes('/shared/api/http') ? helperModule.exports : require(name),
+    (name) => name.includes('/shared/api/http') ? helperModule.exports : name.includes('/shared/api/presigned-media-upload') ? uploadModule.exports : require(name),
     mod,
     mod.exports,
   );
@@ -260,13 +267,13 @@ test('canonical lesson editor pins the initiating subskill only for the skills w
     getCsrfToken: async () => 'token', onCancel: () => {}, onSaved: () => {} };
   const seed = [null, fixture, false, false];
   const { LessonEditorPanel } = load('features/content/components/LessonEditorPanel.tsx', seed);
-  const anchored = renderToStaticMarkup(React.createElement(LessonEditorPanel, {
+  const anchored = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(LessonEditorPanel, {
     ...props, initialSkillIds: ['sub'], requiredSkillIds: ['sub'], scopeContext: 'skill',
-  }));
+  })));
   assert.match(anchored, /مهارة المعادلات/);
   assert.match(anchored, /<input(?=[^>]*type="checkbox")(?=[^>]*checked="")(?=[^>]*disabled="")[^>]*\/?><span[^>]*>المعادلات/s);
   const { LessonEditorPanel: PlainEditor } = load('features/content/components/LessonEditorPanel.tsx', seed);
-  const plain = renderToStaticMarkup(React.createElement(PlainEditor, { ...props, lockScope: false }));
+  const plain = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(PlainEditor, { ...props, lockScope: false })));
   assert.doesNotMatch(plain, /مهارة المعادلات/);
   assert.match(plain, /المعادلات/);
 });

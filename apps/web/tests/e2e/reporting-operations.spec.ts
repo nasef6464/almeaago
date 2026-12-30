@@ -17,6 +17,8 @@ test('student report is self-scoped, bounded and exposes no answer-level data',a
   weakestSkills:[{skillId:'skill-1',skillName:'النسبة والتناسب',evidenceCount:5,affectedStudents:1,mastery:40}],
  })});
  let lastExportUrl='';
+ let lastXlsxUrl='';
+ await page.route('**/api/v1/reports/results.xlsx**',route=>{lastXlsxUrl=route.request().url();return route.fulfill({status:200,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',body:'PK test workbook'})});
  await page.route('**/api/v1/reports/results.csv**',route=>{lastExportUrl=route.request().url();return route.fulfill({status:200,contentType:'text/csv',body:'attempt_id,score\nattempt-1,78\n'})});
  await page.route('**/api/v1/reports/results?**',route=>json(route,{items:[{
   attemptId:'attempt-1',studentId:'student-1',studentName:'سارة',assessmentId:'assessment-1',assessmentVersion:2,
@@ -42,9 +44,35 @@ test('student report is self-scoped, bounded and exposes no answer-level data',a
  await expect.poll(()=>lastOverviewUrl).toContain('dateFrom=2026-09-01');
  await expect.poll(()=>lastOverviewUrl).toContain('dateTo=2026-09-28');
  await expect(page.getByText(/الفترة المطبقة/)).toBeVisible();
+ const csvDownload=page.waitForEvent('download');
  await page.getByRole('button',{name:'CSV'}).click();
+ expect((await csvDownload).suggestedFilename()).toBe('assessment-results.csv');
  await expect.poll(()=>lastExportUrl).toContain('dateFrom=2026-09-01');
  await expect.poll(()=>lastExportUrl).toContain('dateTo=2026-09-28');
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Excel (XLSX)'}).click();
+ expect((await download).suggestedFilename()).toBe('assessment-results.xlsx');
+ await expect.poll(()=>lastXlsxUrl).toContain('dateFrom=2026-09-01');
+ await expect.poll(()=>lastXlsxUrl).toContain('dateTo=2026-09-28');
+ expect(new URL(lastXlsxUrl).searchParams.get('pathId')).toBe('path-1');
+ // A long export is cancelled on a scope/filter change. Returning to the
+ // original scope must not leave a stale busy flag or cause a late download.
+ let releaseXlsx!:()=>void;
+ const delayed=new Promise<void>(resolve=>{releaseXlsx=resolve});
+ let laterDownloads=0;
+ page.on('download',()=>{laterDownloads++});
+ await page.route('**/api/v1/reports/results.xlsx**',async route=>{await delayed;await route.fulfill({status:200,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',body:'PK delayed'}).catch(()=>{});});
+ const startedExport=page.waitForRequest(r=>r.url().includes('/results.xlsx'));
+ await page.getByRole('button',{name:'Excel (XLSX)'}).click();await startedExport;
+ await expect(page.getByRole('button',{name:'Excel (XLSX)'})).toBeDisabled();
+ await page.getByLabel('بداية فترة التقرير').fill('2026-09-02');
+ await expect.poll(()=>lastOverviewUrl).toContain('dateFrom=2026-09-02');
+ await page.getByLabel('بداية فترة التقرير').fill('2026-09-01');
+ await expect.poll(()=>lastOverviewUrl).toContain('dateFrom=2026-09-01');
+ releaseXlsx();
+ await expect(page.getByRole('button',{name:'Excel (XLSX)'})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'CSV'})).toBeEnabled();
+ expect(laterDownloads).toBe(0);
  await page.screenshot({path:'test-results/reporting-student-mobile.png',fullPage:true});
  await page.setViewportSize({width:820,height:1180});
  await expect(page.getByRole('heading',{name:'تقارير الأداء'})).toBeVisible();
@@ -117,6 +145,28 @@ test('report print discloses bounded evidence and does not invent a measured zer
  await expect(preview).toContainText('الصفحة الحالية تعرض 20 من 2600 نتيجة');
  await expect(preview).toContainText('توجد نتائج أخرى خارج الصفحة');
  await expect(preview).not.toContainText('غير مقاس');
+ await page.locator('html').evaluate(el=>el.classList.add('dark'));
+ for(const width of [390,820,1440]){
+  await page.setViewportSize({width,height:900});
+  await expect(preview).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ }
+ await expect(preview).toContainText('بدون حد بداية — بدون حد نهاية');
+ await expect(preview).toContainText('وقت إعداد المعاينة (وقت الجهاز، الرياض)');
+ await page.emulateMedia({media:'print'});
+ const paper=page.locator('#professional-report-print');
+ await expect(paper).toBeVisible();
+ await expect(preview).toBeHidden();
+ await expect(page.locator('h1').filter({hasText:'التقارير والتحليلات'})).toHaveCount(1);
+ await expect(page.locator('h1').filter({hasText:'التقارير والتحليلات'})).toBeHidden();
+ await expect(preview.getByRole('button',{name:'طباعة / حفظ PDF'})).toBeHidden();
+ expect(await paper.locator('h2').evaluate(el=>getComputedStyle(el).color)).toBe('rgb(17, 17, 17)');
+ expect(await paper.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+ await page.pdf({path:test.info().outputPath('professional-report-only.pdf'),format:'A4',printBackground:true,preferCSSPageSize:true});
+ await page.emulateMedia({media:'screen'});
+ await page.keyboard.press('Escape');
+ await expect(preview).toHaveCount(0);
+ await expect(page.getByTestId('report-print-preview-btn')).toBeFocused();
  empty=true;
  await page.reload();
  await page.getByTestId('report-print-preview-btn').click();
@@ -137,6 +187,7 @@ test('aggregate-only report avoids detail reads and prints the allowed overview'
  await page.route('**/api/v1/reports/results?**',route=>{requests++;return json(route,{message:'Forbidden'},403)});
  await page.goto('/reports');
  await expect(page.getByText('تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Excel (XLSX)'})).toHaveCount(0);
  expect(requests).toBe(0);
  await expect(page.getByText('لا توجد نتائج في النطاق الحالي.',{exact:true})).toHaveCount(0);
  await page.getByTestId('report-print-preview-btn').click();

@@ -40,6 +40,7 @@ func New(service *reportingapp.Service, auth Authenticator) http.Handler {
 	r.Get("/trainer-overview", h.trainerOverview)
 	r.Get("/results", h.results)
 	r.Get("/results.csv", h.exportResults)
+	r.Get("/results.xlsx", h.exportResultsXLSX)
 	return r
 }
 
@@ -192,6 +193,14 @@ func (h *Handler) results(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) exportResults(w http.ResponseWriter, r *http.Request) {
+	h.exportResultsFormat(w, r, false)
+}
+
+func (h *Handler) exportResultsXLSX(w http.ResponseWriter, r *http.Request) {
+	h.exportResultsFormat(w, r, true)
+}
+
+func (h *Handler) exportResultsFormat(w http.ResponseWriter, r *http.Request, xlsx bool) {
 	authenticated, ok := h.authn(w, r)
 	if !ok {
 		return
@@ -202,16 +211,24 @@ func (h *Handler) exportResults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var buffer bytes.Buffer
-	if _, err = h.service.ExportCSV(r.Context(), authenticated.User, query, &buffer); err != nil {
+	name := "assessment-results"
+	if query.SchoolID != "" {
+		name = "school-assessment-results"
+	}
+	suffix, contentType := ".csv", "text/csv; charset=utf-8"
+	if xlsx {
+		suffix, contentType = ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+		_, err = h.service.ExportXLSX(r.Context(), authenticated.User, query, &buffer)
+	} else {
+		_, err = h.service.ExportCSV(r.Context(), authenticated.User, query, &buffer)
+	}
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	fileName := "assessment-results.csv"
-	if query.SchoolID != "" {
-		fileName = "school-assessment-results.csv"
-	}
+	fileName := name + suffix
 	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fileName))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(buffer.Bytes())
@@ -224,6 +241,8 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid reporting request"})
 	case errors.Is(err, reportingapp.ErrForbidden):
 		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Forbidden"})
+	case errors.Is(err, reportingapp.ErrExportContent):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"message": "Report contains text that cannot be exported losslessly to Excel"})
 	case errors.Is(err, reportingapp.ErrTooLarge):
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{
 			"message": "Export exceeds direct-download limit",

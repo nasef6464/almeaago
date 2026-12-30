@@ -96,3 +96,22 @@ test('overview preserves custom Arabic error message on 403', { skip }, async (t
     (err: unknown) => err instanceof Error && err.message === 'غير مصرح بهذا الفصل',
   );
 });
+
+test('native Excel export retains exact report filters, timeout and spreadsheet MIME', {skip}, async t=>{
+ const seen=spyTimeouts(t);
+ const type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+ const urls=stubFetch(t,'PK test spreadsheet',type);
+ const blob=await reportingClient!.exportXlsx({schoolId:'s1',classId:'c1',dateFrom:'2026-09-01',dateTo:'2026-09-28'});
+ assert.equal(urls[0],'/api/v1/reports/results.xlsx?schoolId=s1&classId=c1&dateFrom=2026-09-01&dateTo=2026-09-28');
+ assert.deepEqual(seen,[120_000]);
+ assert.equal(blob.type,type);
+});
+test('native Excel export rejects permission denial or wrong response type', {skip}, async t=>{
+ stubFetchResponse(t,'{"message":"Forbidden"}','application/json',403);
+ await assert.rejects(()=>reportingClient!.exportXlsx({}),/ليس لديك صلاحية/);
+});
+
+test('Excel export does not treat a 200 HTML response as a workbook', {skip}, async t=>{
+ stubFetch(t,'<html>login</html>','text/html');
+ await assert.rejects(()=>reportingClient!.exportXlsx({}),/لم يصل ملف Excel صالح/);
+});

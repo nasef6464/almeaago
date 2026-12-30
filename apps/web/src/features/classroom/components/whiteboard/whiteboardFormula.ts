@@ -5,20 +5,28 @@ import katex from 'katex';
 export const MAX_WHITEBOARD_FORMULA_LENGTH = 2000;
 
 /**
- * Renders a whiteboard formula only through KaTeX with trust disabled.
+ * Whiteboard author preview and saved annotation share the same bounded,
+ * strictly parsed LTR formula renderer. Keep raw source unchanged.
  * Returns null when callers must fall back to plain text; never return the
  * untrusted latex string as HTML.
  */
 export function renderWhiteboardFormula(latex: unknown): string | null {
   if (typeof latex !== 'string') return null;
+  if ([...latex].length > MAX_WHITEBOARD_FORMULA_LENGTH) return null;
   const source = latex.trim();
-  if (!source || [...source].length > MAX_WHITEBOARD_FORMULA_LENGTH) return null;
+  if (!source) return null;
   try {
-    return katex.renderToString(source, {
+    let deniedTrust = false;
+    const html = katex.renderToString(source, {
       displayMode: true,
-      throwOnError: false,
-      trust: false,
+      throwOnError: true,
+      trust: () => { deniedTrust = true; return false; },
+      strict: false,
+      maxExpand: 100,
+      maxSize: 10,
+      output: 'htmlAndMathml',
     });
+    return deniedTrust ? null : html;
   } catch {
     return null;
   }

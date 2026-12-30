@@ -1,6 +1,11 @@
 package postgres
 
-import "context"
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+)
 
 // ActiveSchoolIDsForUser is the Organizations-owned membership projection used by
 // Commerce. It intentionally returns IDs only; Commerce does not query membership tables.
@@ -75,4 +80,28 @@ func (r *Repository) IsActiveSchoolForCommerce(ctx context.Context, schoolID str
 	var allowed bool
 	err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM schools WHERE id=$1::uuid AND status='active')`, schoolID).Scan(&allowed)
 	return allowed, err
+}
+
+// LockActiveSchoolMemberForCommerceTx validates current membership inside the
+// caller's seat transaction. Follow the existing school-to-account lock order;
+// retain the membership row lock until allocation commits or rolls back.
+func (r *Repository) LockActiveSchoolMemberForCommerceTx(ctx context.Context, tx pgx.Tx, schoolID, userID string) (bool, error) {
+	var id string
+	for _, check := range []struct {
+		query string
+		args  []any
+	}{
+		{`SELECT id::text FROM schools WHERE id=$1::uuid AND status='active' FOR SHARE`, []any{schoolID}},
+		{`SELECT id::text FROM users WHERE id=$1::uuid AND status='active' FOR UPDATE`, []any{userID}},
+		{`SELECT id::text FROM school_memberships WHERE school_id=$1::uuid AND user_id=$2::uuid AND status='active' ORDER BY id LIMIT 1 FOR SHARE`, []any{schoolID, userID}},
+	} {
+		err := tx.QueryRow(ctx, check.query, check.args...).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }

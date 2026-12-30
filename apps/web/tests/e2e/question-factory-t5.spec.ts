@@ -5,7 +5,7 @@ const admin = { id: 'admin-t5-1', name: 'مدير المصنع', email: 'admin-t
 const adminTwo = { id: 'admin-t5-2', name: 'مدير ثانٍ', email: 'admin-t5-2@almeaa.test', role: 'admin', roles: ['admin'], emailVerified: true };
 type ImportBatchBody = {
   dryRun?: boolean;
-  items?: Array<{ version?: { sourceMeta?: { learnerPresentation?: Record<string, unknown> } } }>;
+  items?: Array<{ version?: { sourceMeta?: { learnerPresentation?: Record<string, unknown> }; text?: string; options?: Array<{text:string;assetId:string}>; explanation?:string;hint?:string;solvingStrategy?:string } }>;
 };
 
 function json(route: Route, body: unknown, status = 200) {
@@ -164,9 +164,15 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
       },
     }),
   );
-  await page.route('**/api/v1/questions/q-imp-1/staff', (r) =>
-    json(r, { question: { id: 'q-imp-1', currentVersion: 1, workflowStatus: workflowStatusState } }),
-  );
+  await page.route('**/api/v1/questions/q-imp-1/staff', (r) => {
+    const stored = importBodies.findLast(body => body.dryRun === false)?.items?.[0]?.version;
+    if (!stored) return json(r, {message:'Missing imported version fixture'},404);
+    return json(r, { question: { id: 'q-imp-1', currentVersion: 1, pathCode:'QDR', workflowStatus: workflowStatusState,
+      version: { ...stored, version:1, text:stored.text ?? '' },
+      options: (stored.options ?? []).map((option,index)=>({...option,index})),
+      learnerPresentation: stored.sourceMeta?.learnerPresentation,
+    } });
+  });
   await page.route('**/api/v1/questions/q-imp-1/workflow', (r) => {
     const body = r.request().postDataJSON() as { status: string };
     workflowStatusState = body.status;
@@ -333,7 +339,7 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   const parsedBeforeSim = JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
   capturedFirstDHash = parsedBeforeSim[0].version.sourceMeta.dhash;
   await page.getByTestId('check-bank-similarity-btn').click();
-  await expect(page.getByRole('alert')).toContainText('تعذر فحص التشابه');
+  await expect(page.getByRole('alert').filter({hasText:'تعذر فحص التشابه'})).toContainText('تعذر فحص التشابه');
   await expect(page.getByTestId('check-bank-similarity-btn')).toContainText('إعادة فحص التشابه');
 
   await page.getByTestId('check-bank-similarity-btn').click();
@@ -380,16 +386,17 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   const defaultBody = importBodies.at(-1)!;
   expect(defaultBody.items?.[0]?.version?.sourceMeta?.learnerPresentation).toMatchObject({ optionLabelStyle: 'arabic', mathDirection: 'rtl' });
 
-  // Subject default can be overridden for this batch; a changed manifest invalidates the prior dry run.
-  await factory.getByLabel('حروف اختيارات الدفعة').selectOption('latin');
-  await factory.getByLabel('اتجاه رياضيات الدفعة').selectOption('ltr');
+  // The owner-defined Qudurat path convention is fixed, but a numeric-style batch change invalidates the prior dry run.
+  await expect(factory.getByLabel('حروف اختيارات الدفعة')).toBeDisabled();
+  await expect(factory.getByLabel('اتجاه رياضيات الدفعة')).toBeDisabled();
+  await factory.getByLabel('شكل أرقام الدفعة').selectOption('preserve');
   await expect(page.getByRole('button', { name: 'استيراد الدفعة للمراجعة' })).toBeDisabled();
   await page.getByRole('button', { name: 'فحص الدفعة قبل الاستيراد' }).click();
   await expect(page.getByRole('button', { name: 'استيراد الدفعة للمراجعة' })).toBeEnabled();
   const overriddenBody = importBodies.at(-1)!;
   expect(overriddenBody.items).toHaveLength(2);
   for (const item of overriddenBody.items ?? []) {
-    expect(item.version?.sourceMeta?.learnerPresentation).toMatchObject({ optionLabelStyle: 'latin', mathDirection: 'ltr' });
+    expect(item.version?.sourceMeta?.learnerPresentation).toMatchObject({ optionLabelStyle: 'arabic', mathDirection: 'rtl', numericStyle:'preserve' });
   }
   await page.getByRole('button', { name: 'استيراد الدفعة للمراجعة' }).click();
 

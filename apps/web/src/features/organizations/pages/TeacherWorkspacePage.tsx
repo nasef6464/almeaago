@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../../auth/state/AuthProvider';
 import { matchesSupportAssessment, type TeacherSupportGroup } from '../utils/teacherSupportGroup';
 import type { SchoolComposeIntent } from '../components/supervisor-tests/supervisorTestsTypes';
 import { useTeacherWorkspace, TEACHER_NAV_ITEMS } from './useTeacherWorkspace';
@@ -19,18 +20,22 @@ import { TeacherSmartClassroomTab } from '../components/teacher/TeacherSmartClas
 
 export type { TeacherTab } from './useTeacherWorkspace';
 export function TeacherWorkspacePage() {
+  const {user}=useAuth();
+  return <TeacherWorkspaceContent key={user?.id||'guest'}/>;
+}
+function TeacherWorkspaceContent() {
   const {
     user, authLoading, navigate, setSearchParams, activeTab,
     workspace, selectedSchoolId, setSelectedSchoolId, busy, workspaceError,
     feedback, setFeedback, showSchedulerModal, setShowSchedulerModal, showCertificateModal,
-    setShowCertificateModal, targetClassForLaunch, preparedLaunch,
-    activeSession, isTeacher, loadWorkspace, checkActiveSessions,
-    selectedSchool, teacherClasses, teacherStudents, evidence, assessmentsCount,
+    setShowCertificateModal, targetAssignmentForLaunch, preparedLaunch,
+    activeSession, endingActiveSession, isTeacher, loadWorkspace, checkActiveSessions,
+    selectedSchool, teacherClasses, evidence, assessmentsCount,
     handleTabChange, openScheduler, handleEndActiveSession,
   } = useTeacherWorkspace();
 
   const [supportGroup,setSupportGroup]=useState<TeacherSupportGroup & {schoolId:string}>();
-  useEffect(()=>{setSupportGroup(undefined);},[selectedSchoolId]);
+  useEffect(()=>{setSupportGroup(undefined);setShowCertificateModal(false);},[selectedSchoolId,setShowCertificateModal]);
   useEffect(()=>{if(activeTab!=='assessments')setSupportGroup(undefined);},[activeTab]);
   const [intent, setIntent] = useState<(SchoolComposeIntent & { schoolId?: string })>();
   const [preparedAssignmentId, setPreparedAssignmentId] = useState('');
@@ -76,6 +81,10 @@ export function TeacherWorkspacePage() {
     return <main dir="rtl" className="p-10 text-center"><p role="alert" className="font-bold text-rose-700">المدرسة المحددة لم تعد ضمن تكليفاتك. المدرسة المطلوبة غير متاحة لحسابك.</p><Link to="/school-teacher-dashboard" onClick={() => setSelectedSchoolId('')} className="mt-4 inline-block font-bold text-indigo-700">العودة إلى مدارسي</Link></main>;
   }
 
+  if (workspace && !selectedSchool && !selectedSchoolId) {
+    return <main dir="rtl" className="p-10 text-center"><p role="status" className="font-bold text-slate-700">لا توجد مدرسة أو فصول مسندة لهذا الحساب حاليًا.</p><button type="button" onClick={() => void loadWorkspace()} className="mt-4 rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white">إعادة المحاولة</button></main>;
+  }
+
   const studentsByClass = new Map<string, number>();
   for (const assignment of selectedSchool?.assignments ?? []) {
     studentsByClass.set(assignment.classId, Math.max(studentsByClass.get(assignment.classId) ?? 0, assignment.studentCount ?? 0));
@@ -88,13 +97,13 @@ export function TeacherWorkspacePage() {
         {/* ========================================================= */}
         {/* SIDEBAR: EXACT 1:1 LEGACY STRUCTURE & BADGES */}
         {/* ========================================================= */}
-        <aside className="rounded-3xl border border-slate-200/80 bg-white py-6 shadow-sm self-start sticky top-24">
+        <aside className="rounded-3xl border border-slate-200/80 bg-white py-6 shadow-sm self-start lg:sticky lg:top-24">
           <div className="mb-6 px-6">
             <div className="flex items-center gap-2 text-indigo-700 font-bold text-xs mb-1">
               <School size={15} /> مساحة مدرسة معتمدة (B2B)
             </div>
             <h1 className="text-lg font-black text-slate-900">لوحة معلم المدرسة</h1>
-            <p className="text-xs text-slate-500 mt-0.5">{selectedSchool?.schoolName || 'مدارس المئة النموذجية'}</p>
+            <p className="text-xs text-slate-500 mt-0.5">{selectedSchool?.schoolName || 'لا توجد مدرسة مسندة'}</p>
 
             {workspace && workspace.schools.length > 1 && (
               <div className="mt-3">
@@ -119,6 +128,7 @@ export function TeacherWorkspacePage() {
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   disabled={!tabAllowed(item.id)}
                   title={!tabAllowed(item.id)?'هذه الميزة غير مشمولة في عقد المدرسة الحالي':undefined}
                   onClick={() => handleTabChange(item.id)}
@@ -194,6 +204,7 @@ export function TeacherWorkspacePage() {
                 <button
                   type="button"
                   onClick={handleEndActiveSession}
+                  disabled={endingActiveSession}
                   className="flex items-center gap-1.5 rounded-xl border border-rose-400/40 bg-rose-500/20 px-3.5 py-2.5 text-xs font-bold text-rose-200 hover:bg-rose-500/30 transition-all"
                 >
                   إنهاء الحصة 🛑
@@ -212,11 +223,14 @@ export function TeacherWorkspacePage() {
           {/* TAB 1: OVERVIEW */}
           {activeTab === 'overview' && (
             <TeacherOverviewTab
+              key={`${user?.id||''}:${selectedSchool?.schoolId||''}` }
+              actorId={user?.id||''}
+              teacherClasses={teacherClasses}
               userName={user?.name}
               selectedSchool={selectedSchool}
               studentsCount={studentsCount}
               assessmentsCount={assessmentsCount}
-              onOpenScheduler={(classId) => {if(canLaunchClassroom)openScheduler(classId);else setFeedback('الفصول الذكية غير مشمولة في عقد المدرسة.');}}
+              onOpenScheduler={(assignmentId) => {if(canLaunchClassroom)openScheduler(assignmentId);else setFeedback('الفصول الذكية غير مشمولة في عقد المدرسة.');}}
               onOpenCertificateModal={() => setShowCertificateModal(true)}
               onOpenReports={(classId) => {setReportClassId(classId||'');handleTabChange('reports');}}
             />
@@ -228,7 +242,7 @@ export function TeacherWorkspacePage() {
           {activeTab === 'smart-classroom' && tabAllowed(activeTab) && (
             <TeacherSmartClassroomTab
               selectedSchool={selectedSchool}
-              onOpenScheduler={(classId) => {if(canLaunchClassroom)openScheduler(classId);else setFeedback('الفصول الذكية غير مشمولة في عقد المدرسة.');}}
+              onOpenScheduler={(assignmentId) => {if(canLaunchClassroom)openScheduler(assignmentId);else setFeedback('الفصول الذكية غير مشمولة في عقد المدرسة.');}}
               onOpenPreparedQuestions={() => handleTabChange('prepared-questions')}
             />
           )}
@@ -238,14 +252,14 @@ export function TeacherWorkspacePage() {
             <div className="space-y-3">
               <label className="block text-sm font-bold">الفصل والمادة<select className="mt-2 block w-full rounded-xl border p-2" value={preparedAssignment?.assignmentId ?? ''} onChange={e => setPreparedAssignmentId(e.target.value)}>{selectedSchool?.assignments.map(a => <option key={a.assignmentId} value={a.assignmentId}>{a.className} · {a.subjectName}</option>)}</select></label>
             <TeacherPreparedQuestionsManager
-              key={JSON.stringify([selectedSchool?.schoolId, preparedAssignment?.classId, preparedAssignment?.subjectId])}
+              key={JSON.stringify([user?.id, user?.role, user?.status, user?.roles, selectedSchool?.schoolId, preparedAssignment?.classId, preparedAssignment?.subjectId])}
               schoolId={selectedSchool?.schoolId || ''}
               classId={preparedAssignment?.classId || ''}
               subjectId={preparedAssignment?.subjectId || ''}
               onLaunchPreparedPackage={(questionIds, challengeIds) => {
                 const assignment = preparedAssignment;
                 if (!selectedSchool || !assignment?.subjectId) return;
-                openScheduler(assignment.classId, {
+                openScheduler(assignment.assignmentId, {
                   schoolId: selectedSchool.schoolId, assignmentId: assignment.assignmentId,
                   questionIds: [...questionIds], challengeQuestionIds: challengeIds.filter(id => questionIds.includes(id)),
                 });
@@ -276,12 +290,19 @@ export function TeacherWorkspacePage() {
               evidenceClassId={evidence.evidenceClassId}
               teacherClasses={teacherClasses}
               assignments={selectedSchool?.assignments || []}
-              teacherStudents={teacherStudents}
               onEvidenceSubjectChange={evidence.setEvidenceSubjectFilter}
               onEvidenceClassChange={evidence.setEvidenceClassFilter}
               onEvidencePageChange={evidence.setEvidencePage}
+              evidenceDays={evidence.evidenceDays}
+              onEvidenceDaysChange={evidence.setEvidenceDays}
+              evidenceSource={evidence.evidenceSource}
+              onEvidenceSourceChange={evidence.setEvidenceSource}
+              evidenceSearch={evidence.evidenceSearch}
+              evidenceStatusFilter={evidence.evidenceStatusFilter}
+              onClearEvidenceStudentFilters={()=>{evidence.setEvidenceSearch('');evidence.setEvidenceStatusFilter('');}}
               evidenceLoading={evidence.evidenceLoading}
               evidenceError={evidence.evidenceError}
+              onRetryEvidence={evidence.retryEvidence}
               onSelectSupportGroup={moduleAllowed('SCHOOL_ASSESSMENTS') ? group => {
                 if(!selectedSchool || !matchesSupportAssessment(group, group.subjectId, selectedSchool.assignments)) return;
                 setIntent(undefined);
@@ -312,6 +333,7 @@ export function TeacherWorkspacePage() {
               evidenceReport={evidence.evidenceReport}
               evidenceLoading={evidence.evidenceLoading}
               evidenceError={evidence.evidenceError}
+              onRetryEvidence={evidence.retryEvidence}
               evidencePage={evidence.evidencePage}
               evidenceLimit={30}
               onChangePage={evidence.setEvidencePage}
@@ -328,7 +350,6 @@ export function TeacherWorkspacePage() {
                 onClearSupportGroup={()=>setSupportGroup(undefined)}
                 composeIntent={intent?.schoolId === selectedSchool?.schoolId ? intent : undefined}
                 classes={teacherClasses}
-                students={teacherStudents}
                 roleMode="teacher"
                 teacherAssignments={selectedSchool?.assignments ?? []}
 
@@ -347,14 +368,15 @@ export function TeacherWorkspacePage() {
       {/* MODALS */}
       {/* ========================================================= */}
       {/* 1. Smart Classroom Scheduler Modal */}
-      {workspace && (
+      {workspace && showSchedulerModal && (
         <TeacherSmartClassroomSchedulerModal
+          key={JSON.stringify([user?.id,selectedSchool?.schoolId,targetAssignmentForLaunch])}
           isOpen={showSchedulerModal}
           onClose={() => setShowSchedulerModal(false)}
           workspace={workspace}
           initialSchoolId={selectedSchool?.schoolId}
-          initialClassId={targetClassForLaunch}
-          activeSessionId={activeSession?.id}
+          initialAssignmentId={targetAssignmentForLaunch}
+          activeSession={activeSession}
           prepared={preparedLaunch}
           onSuccess={(sessionId, pin) => {
             void checkActiveSessions();
@@ -363,19 +385,15 @@ export function TeacherWorkspacePage() {
       )}
 
       {/* 2. Appreciation Certificate Modal */}
-      <TeacherCertificateModal
-        isOpen={showCertificateModal}
+      {showCertificateModal&&selectedSchool&&<TeacherCertificateModal
+        key={`${user?.id||''}:${selectedSchool.schoolId}`}
         onClose={() => setShowCertificateModal(false)}
-        scopeKey={`${user?.id || ''}:${selectedSchool?.schoolId || ''}`}
-        defaultSchoolName={selectedSchool?.schoolName || ''}
-        defaultTeacherName={user?.name || ''}
-        defaultClassName={selectedSchool?.assignments[0]?.className || ''}
-        suggestedStudents={teacherStudents.map((s) => ({
-          id: s.id,
-          name: s.name,
-          className: s.className,
-        }))}
-      />
+        schoolName={selectedSchool.schoolName}
+        teacherName={user?.name||''}
+        actorId={user?.id||''}
+        schoolId={selectedSchool.schoolId}
+        classes={teacherClasses}
+      />}
 
     </main>
   );

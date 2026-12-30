@@ -2,7 +2,7 @@ import { splitMathSegments, type QuestionMathDirection } from '../../../lib/ques
 import { lintQuestionMathText } from '../../../lib/questionMathAuthoring.ts';
 
 export type QuestionFormulaField = 'text' | 'passage' | 'explanation' | 'hint' | 'solvingStrategy' | `option-${number}`;
-export type FormulaTemplate = 'expression' | 'fraction' | 'squareRoot' | 'indexedRoot' | 'power' | 'subscript' | 'group' | 'comparison';
+export type FormulaTemplate = 'expression' | 'fraction' | 'squareRoot' | 'indexedRoot' | 'power' | 'subscript' | 'group' | 'comparison' | 'matrix2' | 'matrix3' | 'vector' | 'mean' | 'rate';
 type Delimiters = readonly [string, string];
 export type FormulaRange = { source: string; start: number; end: number; initialLatex: string; delimiters: Delimiters };
 
@@ -101,22 +101,43 @@ export function createTemplateLatex(kind:FormulaTemplate,slots:readonly string[]
     case 'power': return values.length===2?`${base}^{${b}}`:null;
     case 'subscript': return values.length===2?`${base}_{${b}}`:null;
     case 'group': return values.length===1?`(${a})`:null;
+    case 'matrix2':
+    case 'matrix3': {
+      const n=kind==='matrix2'?2:3;
+      // Only standalone cells; delimiters belonging to the matrix are generated here.
+      if(values.length!==n*n||values.some(v=>v.includes('&')||v.includes('\\\\')||/\\(?:begin|end)\{/.test(v)))return null;
+      const rows=Array.from({length:n},(_,i)=>values.slice(i*n,(i+1)*n).join('&'));
+      return '\\begin{pmatrix}'+rows.join('\\\\')+'\\end{pmatrix}';
+    }
+    case 'vector': return values.length===1?`\\vec{${a}}`:null;
+    case 'mean': return values.length===1?`\\bar{${a}}`:null;
+    case 'rate': return values.length===1?`\\dot{${a}}`:null;
     case 'comparison': return values.length===3&&['=','<','>','\\le','\\ge','\\neq','\\approx'].includes(b)?`${a} ${b} ${c}`:null;
   }
 }
 
-export function validateFormulaLatex(latex:string,direction:QuestionMathDirection):string|null {
+export function validateFormulaLatex(latex:string,direction:QuestionMathDirection,mode:'authoring'|'syntax'='authoring'):string|null {
   if(!latex.trim())return 'أدخل معادلة أولًا.';
   if(latex.length>MAX_FORMULA)return 'المعادلة طويلة؛ قسّمها إلى معادلات أقصر.';
   if(/[\u0000-\u001f\u007f$]/.test(latex)||/\\[()[\]]/.test(latex)||FORBIDDEN_COMMAND.test(latex))return 'تحتوي المعادلة على صيغة غير مسموحة في المحرر.';
-  const warnings=lintQuestionMathText(`$${latex}$`,direction);
+  const warnings=lintQuestionMathText(`$${latex}$`,direction).filter(warning=>mode==='authoring'||warning!=='ambiguous_tex_argument');
   if(warnings.includes('unsupported_rtl'))return 'هذه الصيغة غير مدعومة في عرض الرياضيات العربي حاليًا.';
+  if(warnings.includes('ambiguous_tex_argument'))return 'ضع الأقواس المعقوفة لتحديد المقصود من الأس أو الدليل السفلي أو الجذر، مثل x^{-2} أو x^{12} أو x^{1}2.';
   if(warnings.length)return 'تعذر التحقق من صياغة المعادلة. راجع الأقواس والرموز.';
   return null;
 }
 
 /** Recover slots only if reserialization reproduces the original source exactly. */
 export function detectFormulaTemplate(latex:string):{kind:FormulaTemplate;slots:string[]}|null {
+  if(latex.startsWith('\\begin{pmatrix}')&&latex.endsWith('\\end{pmatrix}')){
+    const rows=latex.slice('\\begin{pmatrix}'.length,-'\\end{pmatrix}'.length).split('\\\\').map(row=>row.split('&'));
+    const n=rows.length;
+    if((n===2||n===3)&&rows.every(row=>row.length===n)){
+      const kind=n===2?'matrix2':'matrix3';
+      const slots=rows.flat();
+      if(createTemplateLatex(kind,slots)===latex)return {kind,slots};
+    }
+  }
   const patterns:Array<{kind:FormulaTemplate;pattern:RegExp;reverse?:boolean}>=[
     {kind:'fraction',pattern:/^\\frac\{([^{}]+)\}\{([^{}]+)\}$/},
     {kind:'indexedRoot',pattern:/^\\sqrt\[([^\[\]{}]+)\]\{([^{}]+)\}$/,reverse:true},

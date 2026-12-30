@@ -32,10 +32,10 @@ JOIN school_memberships vm ON vm.school_id=s.id AND vm.user_id=v.id AND vm.role=
 JOIN school_supervisor_scopes vs ON vs.school_id=s.id AND vs.supervisor_user_id=v.id AND vs.status='active'
  AND (vs.scope_type='school' OR (vs.scope_type='class' AND vs.class_id=c.id))`
 const nominationTeacherLocks = " FOR SHARE OF s,c,sb,p,st,sr,sm,cm,t,tr,tm,ta"
-const nominationColumns = "n.id::text,n.school_id::text,n.class_id::text,n.subject_id::text,n.student_id::text,n.teacher_id::text,n.reason,n.status,n.created_at"
+const nominationColumns = "n.id::text,n.school_id::text,n.class_id::text,n.subject_id::text,n.student_id::text,n.teacher_id::text,n.reason,n.status,n.created_at,n.finished_at"
 
 func scanNomination(row pgx.Row) (out rewards.Nomination, err error) {
-	err = row.Scan(&out.ID, &out.SchoolID, &out.ClassID, &out.SubjectID, &out.StudentID, &out.TeacherID, &out.Reason, &out.Status, &out.CreatedAt)
+	err = row.Scan(&out.ID, &out.SchoolID, &out.ClassID, &out.SubjectID, &out.StudentID, &out.TeacherID, &out.Reason, &out.Status, &out.CreatedAt, &out.FinishedAt)
 	return
 }
 

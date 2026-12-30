@@ -38,7 +38,7 @@ const taxonomy={
 function summary(status='draft'){
   return {
     id:'question-1',questionCode:'Q-001',currentVersion:1,workflowStatus:status,ownerType:'platform',ownerId:'',
-    pathId:'path-1',subjectId:'subject-1',assignedTeacherId:'',type:'mcq',difficulty:'medium',examType:'',source:'manual',
+    pathId:'path-1',pathCode:'QDR',subjectId:'subject-1',assignedTeacherId:'',type:'mcq',difficulty:'medium',examType:'',source:'manual',
     year:null,hasImage:true,hasVideo:false,hasExplanation:true,mainSkillId:'skill-main',skillIds:['skill-main'],updatedAt:'2026-09-27T10:00:00Z',
   };
 }
@@ -945,7 +945,7 @@ test('question import factory fails closed when WebP encoding fails without call
     mimeType:'image/png',
     buffer:validPng,
   });
-  await expect(page.getByRole('alert')).toContainText('WebP');
+  await expect(page.getByRole('alert').filter({hasText:'WebP'})).toContainText('WebP');
   expect(presignCalls).toBe(0);
 });
 
@@ -1365,10 +1365,14 @@ test('admin navigates multi-page PDF, crops page 2 with private PDF archival, an
   await expect.poll(()=>sourceCompletedId).toBe('asset-pdf-source-1');
   await expect.poll(()=>cropCompletedId).toBe('asset-pdf-crop-1');
   expect(sourcePresignMime).toBe('application/pdf');
-  expect(sourcePutBytes).not.toBeNull();
+  expect(sourcePutBytes).toEqual(pdfBuffer);
   expect(cropPutBytes).not.toBeNull();
-
-  const manifest=JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
+  // The mock completion handler can be entered before the browser receives
+  // and commits its response. Wait for acknowledged manifest creation.
+  await expect(factory.getByText('تم تحويل ورفع 1 صورة بصيغة WebP إلى R2 وبناء الدفعة بنجاح.',{exact:true})).toBeVisible();
+  const manifestInput=page.getByLabel('عناصر الدفعة بصيغة JSON');
+  await expect.poll(async()=>JSON.parse(await manifestInput.inputValue()).length).toBe(1);
+  const manifest=JSON.parse(await manifestInput.inputValue());
   expect(manifest).toHaveLength(1);
   expect(manifest[0].version.sourceMeta).toMatchObject({
     sourcePageAssetId:'asset-pdf-source-1',
@@ -1377,7 +1381,16 @@ test('admin navigates multi-page PDF, crops page 2 with private PDF archival, an
     pdfPageCount:2,
   });
 
-  // Reload and verify draft resume banner restores manifest and pdfPage
+  // Reload only after the exact scoped draft and PDF archive are persisted.
+  await expect.poll(()=>page.evaluate(({sha})=>{
+    const saved=JSON.parse(localStorage.getItem('qbank_import_draft_v1:admin-1:path-1:subject-1:all')||'null');
+    if(!saved)return false;
+    const rows=JSON.parse(saved.text);
+    return rows.length===1 && saved.pdfPage===2 && saved.sourcePdfSha256===sha &&
+      rows[0].version.sourceMeta.sourcePageAssetId==='asset-pdf-source-1' &&
+      rows[0].version.sourceMeta.sourcePdfSha256===sha &&
+      saved.archivedSources.some((entry: [string,{id:string;sha256:string}])=>entry[1].id==='asset-pdf-source-1'&&entry[1].sha256===sha);
+  },{sha:expectedPdfSha})).toBe(true);
   await page.reload();
   await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   await page.getByRole('button',{name:'الاستيراد الجماعي'}).click();
@@ -1922,4 +1935,126 @@ test('admin assistant remains available outside review and never overlays its mo
   await overlay.getByRole('button',{name:'إغلاق تفاصيل السؤال'}).click();
   await launcher.click();
   await expect(chat).toBeVisible();
+});
+
+test('import review uses each question label policy and actual option count without inventing a key', async ({page}) => {
+  await auth(page,admin); await mockBase(page);
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full',r=>json(r,{...taxonomy,paths:[...taxonomy.paths,{id:'path-tah',code:'TAH',name:'التحصيلي',description:'',sortOrder:2}]}));
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
+  await page.getByRole('button',{name:'الاستيراد الجماعي'}).click();
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  const source = [
+    {questionCode:'TEST-LATIN-2',version:{pathId:'path-tah',type:'mcq',options:[{text:'Yes'},{text:'No'}],sourceMeta:{learnerPresentation:{optionLabelStyle:'arabic',mathDirection:'rtl'}}}},
+    {questionCode:'TEST-ARABIC-5',version:{type:'mcq',correctOptionIndex:4,options:Array.from({length:5},(_,i)=>({text:String(i+1)})),sourceMeta:{learnerPresentation:{optionLabelStyle:'arabic',mathDirection:'rtl'}}}},
+    {questionCode:'TEST-INVALID',version:{type:'mcq',aiContext:{optionTexts:['أ','ب']}}},
+    {questionCode:'TEST-ESSAY',version:{type:'essay',options:[]}},
+    {questionCode:'TEST-LEGACY-IMAGE',version:{type:'mcq',imageAssetId:'asset-legacy',optionsEmbeddedInImage:true,aiContext:{optionTexts:['أ','ب']},correctOptionIndex:1}},
+  ];
+  const manifest=page.getByLabel('عناصر الدفعة بصيغة JSON');
+  await manifest.fill(JSON.stringify(source));
+  const latin=page.getByLabel('إجابة السؤال 1');
+  const arabic=page.getByLabel('إجابة السؤال 2');
+  await expect(latin.locator('option')).toHaveCount(3);
+  await expect(latin.locator('option')).toHaveText(['غير محدد','A (0)','B (1)']);
+  await expect(latin).toHaveValue('');
+  await expect(arabic.locator('option')).toHaveCount(6);
+  await expect(arabic).toHaveValue('4');
+  await expect(page.getByLabel('إجابة السؤال 3')).toBeDisabled();
+  await expect(page.getByLabel('إجابة السؤال 4')).toHaveText('سؤال مقالي دون مفتاح اختيارات');
+  await expect(page.getByLabel('إجابة السؤال 4')).toBeDisabled();
+  await expect(page.getByLabel('إجابة السؤال 5').locator('option')).toHaveCount(3);
+  await expect(page.getByLabel('إجابة السؤال 5')).toHaveValue('1');
+  await latin.selectOption('1');
+  let parsed=JSON.parse(await manifest.inputValue());
+  expect(parsed[0].version.correctOptionIndex).toBe(1);
+  expect(parsed[1].version.correctOptionIndex).toBe(4);
+  await latin.selectOption('');
+  parsed=JSON.parse(await manifest.inputValue());
+  expect(parsed[0].version).not.toHaveProperty('correctOptionIndex');
+  expect(parsed[1].version.options).toEqual(source[1].version.options);
+  const checked=page.getByTestId('import-item-row-1').getByRole('checkbox',{name:'جاهز للمراجعة'});
+  await checked.check();
+  parsed[1].version.text='نص جديد للمراجعة';
+  parsed[1].version.sourceMeta.passage='قطعة جديدة';
+  await manifest.fill(JSON.stringify(parsed));
+  await expect(checked).not.toBeChecked();
+});
+
+test('new Tahsili image import generates Latin option placeholders without changing the stored answer index', async ({page}) => {
+  await auth(page,admin); await mockBase(page);
+  const tahsili = { ...taxonomy,
+    paths:[...taxonomy.paths,{id:'path-tah',code:'TAH',name:'التحصيلي',description:'',sortOrder:2}],
+    subjects:[...taxonomy.subjects,{id:'subject-tah',pathId:'path-tah',code:'MTH',name:'رياضيات',sortOrder:1}],
+    skills:[...taxonomy.skills,{id:'skill-tah',subjectId:'subject-tah',code:'ALG',name:'الجبر',description:'',kind:'main',sortOrder:1}],
+  };
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full',r=>json(r,tahsili));
+  await page.route('**/api/v1/media/uploads/presign',r=>json(r,{asset:{id:'asset-tah',publicUrl:'https://cdn.example.test/tah.webp',mimeType:'image/webp',sizeBytes:16,sha256:'b'.repeat(64),version:1,status:'active'},uploadRequired:false}));
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
+  await page.getByRole('button',{name:'الاستيراد الجماعي'}).click();
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-tah');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-tah');
+  const factory=page.getByTestId('question-import-media-factory');
+  await expect(factory.getByLabel('حروف اختيارات الدفعة')).toHaveValue('latin');
+  await expect(factory.getByLabel('حروف اختيارات الدفعة')).toBeDisabled();
+  await expect(factory.getByLabel('الإجابة الصحيحة').locator('option')).toHaveText(['اختر الإجابة...','A (0)','B (1)','C (2)','D (3)']);
+  await factory.getByLabel('رمز المستند').fill('TAHDOC');
+  await factory.getByLabel('صفحة PDF').fill('1');
+  await factory.getByLabel('الصفحة المطبوعة').fill('1');
+  await factory.getByLabel('الإجابة الصحيحة').selectOption('2');
+  await factory.getByLabel('المهارة الرئيسية للاستيراد').selectOption('skill-tah');
+  await factory.locator('input[type="file"]').setInputFiles({name:'q1.webp',mimeType:'image/webp',buffer:Buffer.from('RIFF\x18\x00\x00\x00WEBPVP8 \x0c\x00\x00\x00\x30\x01\x00\x9d\x01\x2a\x01\x00\x01\x00\x00\x00')});
+  await expect(page.getByTestId('question-import-item-review')).toBeVisible();
+  const parsed=JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
+  expect(parsed[0].version.options.map((option:{text:string})=>option.text)).toEqual(['A','B','C','D']);
+  expect(parsed[0].version.correctOptionIndex).toBe(2);
+  await expect(page.getByLabel('إجابة السؤال 1').locator('option')).toHaveText(['غير محدد','A (0)','B (1)','C (2)','D (3)']);
+});
+
+test('failed local draft persistence remains visible alongside successful import image upload and clears only after save',async({page})=>{
+  await page.addInitScript(()=>{
+    const original=Storage.prototype.setItem;
+    const state=window as typeof window & { rejectImportDraftWrites?:boolean };
+    state.rejectImportDraftWrites=true;
+    Storage.prototype.setItem=function(key,value){
+      if(state.rejectImportDraftWrites && key.startsWith('qbank_import_draft_v1:')) throw new DOMException('synthetic storage quota','QuotaExceededError');
+      return original.call(this,key,value);
+    };
+  });
+  await auth(page,admin);
+  await mockBase(page);
+  let presignCalls=0;
+  await page.route('**/api/v1/media/uploads/presign',r=>{
+    presignCalls++;
+    return json(r,{asset:{id:'asset-webp-draft',publicUrl:'',mimeType:'image/webp',sizeBytes:16,sha256:'a'.repeat(64),version:1,status:'active'},uploadRequired:false});
+  });
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
+  await page.getByRole('button',{name:'الاستيراد الجماعي'}).click();
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  const factory=page.getByTestId('question-import-media-factory');
+  await factory.getByLabel('رمز المستند').fill('BANK01');
+  await factory.getByLabel('الإجابة الصحيحة').selectOption('1');
+  await factory.getByLabel('المهارة الرئيسية للاستيراد').selectOption('skill-main');
+  await factory.locator('input[type="file"]').setInputFiles({
+    name:'q1.webp',mimeType:'image/webp',
+    buffer:Buffer.from('RIFF\x18\x00\x00\x00WEBPVP8 \x0c\x00\x00\x00\x30\x01\x00\x9d\x01\x2a\x01\x00\x01\x00\x00\x00'),
+  });
+  await expect(page.getByText('تم تحويل ورفع 1 صورة بصيغة WebP إلى R2 وبناء الدفعة بنجاح.')).toBeVisible();
+  const warning=page.getByTestId('import-draft-persistence-warning');
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText('انسخ JSON');
+  const text=page.getByLabel('عناصر الدفعة بصيغة JSON');
+  const before=JSON.parse(await text.inputValue());
+  expect(before[0].version.imageAssetId).toBe('asset-webp-draft');
+  expect(presignCalls).toBe(1);
+  await page.evaluate(()=>{(window as typeof window & {rejectImportDraftWrites?:boolean}).rejectImportDraftWrites=false;});
+  before[0].version.explanation='تعديل محفوظ محليًا';
+  await text.fill(JSON.stringify(before));
+  await expect(warning).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('qbank_import_draft_v1:')).some(k=>JSON.parse(localStorage.getItem(k)!).text.includes('تعديل محفوظ محليًا')))).toBe(true);
+  expect(presignCalls).toBe(1);
 });

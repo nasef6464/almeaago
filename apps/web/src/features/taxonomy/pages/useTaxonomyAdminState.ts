@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import {
@@ -24,6 +24,7 @@ import { useTaxonomyEntityModals } from './taxonomy-admin/useTaxonomyEntityModal
 import { useTaxonomyFoundationWorkspace } from './taxonomy-admin/useTaxonomyFoundationWorkspace';
 import { useTaxonomyLinkedResources } from './taxonomy-admin/useTaxonomyLinkedResources';
 import { useTaxonomyStatusActions } from './taxonomy-admin/useTaxonomyStatusActions';
+import type { TaxonomyPathSettingKey, TaxonomyRunOptions } from './taxonomy-admin/taxonomyStatusActionExecutor';
 
 const EMPTY: AdminTaxonomyBootstrap = { paths: [], levels: [], subjects: [], skills: [] };
 
@@ -56,6 +57,16 @@ export function useTaxonomyAdminState() {
   const [skillKindFilter, setSkillKindFilter] = useState<'all' | 'main' | 'sub'>('all');
 
   const isAdmin = user?.roles.includes('admin') ?? false;
+  const actorKey = isAdmin ? user?.id || user?.email || '' : '';
+  const mutationScope = useRef({actor:actorKey});
+  if (mutationScope.current.actor !== actorKey) mutationScope.current = {actor:actorKey};
+  const mounted = useRef(true);
+  const mutationInFlight = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
 
   useEffect(() => {
     replacePathsManagerUrlState({ selectedPathId, selectedSubjectId, pathTab, subjectTab });
@@ -156,23 +167,44 @@ export function useTaxonomyAdminState() {
     [courses, packages, assessments, libraryItems, selectedPath, subjects, scopedResources, resourceError]
   );
 
-  const run = useCallback(async (key: string, action: (csrf: string) => Promise<void>, success: string) => {
+  const run = useCallback(async (key: string, action: (csrf: string) => Promise<void>, success: string, options?: TaxonomyRunOptions) => {
+    const scope = mutationScope.current;
+    if (!mounted.current || !scope.actor || mutationInFlight.current) return false;
+    mutationInFlight.current = true;
+    const current = () => mounted.current && mutationScope.current === scope;
     setPending(key);
     setError('');
     setNotice('');
     try {
       const csrf = await getCsrfToken();
+      if (!current()) return false;
       await action(csrf);
+      if (!current()) return false;
+      options?.onConfirmed?.();
       setNotice(success);
-      setReload((x) => x + 1);
+      if (options?.refresh !== false) {
+        // Do not re-enable controls from a stale bootstrap before the reload.
+        setBusy(true);
+        setReload((x) => x + 1);
+      }
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذر تنفيذ عملية التصنيف');
+      if (current()) setError(e instanceof Error ? e.message : 'تعذر تنفيذ عملية التصنيف');
       return false;
     } finally {
-      setPending('');
+      mutationInFlight.current = false;
+      if (mounted.current) setPending('');
     }
   }, [getCsrfToken]);
+
+  const applyPathSetting = useCallback((pathId: string, key: TaxonomyPathSettingKey, value: boolean) => {
+    setData(previous => ({
+      ...previous,
+      // The server merge only wrote this top-level presentation flag. Preserve
+      // all other settings, including unrelated nested legacy settings.
+      paths: previous.paths.map(path => path.id === pathId ? {...path,[key]:value} : path),
+    }));
+  }, []);
 
   const entityModals = useTaxonomyEntityModals({
     pathsCount: data.paths.length,
@@ -206,6 +238,7 @@ export function useTaxonomyAdminState() {
 
   const statusActions = useTaxonomyStatusActions({
     selectedPathId,
+    applyPathSetting,
     run,
     setError,
     setNotice,

@@ -8,6 +8,7 @@ import { LazySharedVideoPlayer } from './LazySharedVideoPlayer';
 import { lessonProgressClient } from '../api/learning-client';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { useServerCheckpointAnswers } from '../useServerCheckpointAnswers';
+import { CHECKPOINT_DECODE_MESSAGE, checkpointPlayerQuestions, decodeCheckpointLessonBody } from './checkpointLessonBody';
 import { assessmentPlacementClient } from '../../assessment/api/assessment-placement-client';
 import { subjectPackagesURL, type SubjectPackageContent } from '../../commerce/navigation/subjectPackages';
 import type { LearnerAssessmentPlacement } from '../../assessment/api/assessment-types';
@@ -35,16 +36,11 @@ const contentTabs: Array<[TopicContentTab, string, typeof Video]> = [
 function FoundationLessonVideo({ topicId, lesson }: { topicId: string; lesson: LearnerLessonDetail }) {
   const { user, getCsrfToken } = useAuth();
   const [position, setPosition] = useState<number | null>(null);
-  const interactiveQuestions = useMemo(() => {
-    if (!lesson.contentText) return [];
-    try {
-      const parsed = JSON.parse(lesson.contentText);
-      if (Array.isArray(parsed.interactiveQuestions)) return parsed.interactiveQuestions.map((q: { id: string; timestamp: number; mustPass?: boolean; actionOnFail?: 'continue'|'rewatch'; rewatchTimestamp?: number; inlineQuestion: { text: string; options: string[]; passage?: string; imageUrl?: string; imageAssetId?: string; imageAlt?: string; optionsEmbeddedInImage?: boolean; optionAssetIds?: string[] } }) => ({ ...q.inlineQuestion, id: q.id, timestamp: q.timestamp, mustPass: q.mustPass, actionOnFail: q.actionOnFail, rewatchTimestamp: q.rewatchTimestamp }));
-    } catch {}
-    return [];
-  }, [lesson.contentText]);
-  const questionIds = useMemo(() => interactiveQuestions.map((q: { id: string }) => q.id), [interactiveQuestions]);
-  const answers = useServerCheckpointAnswers({ accountId: user?.id || '', canSync: Boolean(user?.roles.includes('student')), kind: 'foundation', contextId: topicId, lessonId: lesson.id, revision: lesson.checkpointRevision, questionIds, getCsrfToken });
+  const checkpointBody = useMemo(() => decodeCheckpointLessonBody(lesson.contentText || ''), [lesson.contentText]);
+  const interactiveQuestions = useMemo(() => checkpointPlayerQuestions(checkpointBody), [checkpointBody]);
+  const questionIds = useMemo(() => interactiveQuestions.map(q => q.id), [interactiveQuestions]);
+  const canPlay=Boolean(lesson.videoUrl)&&!checkpointBody.error;
+  const answers = useServerCheckpointAnswers({ accountId: user?.id || '', canSync: Boolean(user?.roles.includes('student')) && canPlay, kind: 'foundation', contextId: topicId, lessonId: lesson.id, revision: lesson.checkpointRevision, questionIds, getCsrfToken });
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const alive = useRef(false);
@@ -55,15 +51,16 @@ function FoundationLessonVideo({ topicId, lesson }: { topicId: string; lesson: L
     alive.current = true;
     const controller = new AbortController();
     setPosition(null); setError(''); lastSaved.current = -1;
+    if (!canPlay) return () => { alive.current = false; controller.abort(); };
     lessonProgressClient.get(lesson.id, context, controller.signal).then(({ progress }) => {
       if (controller.signal.aborted) return;
       if (progress.lessonId !== lesson.id || progress.contextType !== 'foundation' || progress.topicId !== topicId || progress.courseId) throw new Error('تعذر التحقق من تقدم الدرس.');
       setPosition(Math.max(0, progress.positionSeconds || 0));
     }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'تعذر تحميل تقدم الدرس.'); });
     return () => { alive.current = false; controller.abort(); };
-  }, [lesson.id, topicId, retry]);
+  }, [lesson.id, topicId, retry, canPlay]);
   async function onProgress(seconds: number) {
-    if (!Number.isFinite(seconds) || seconds < 0 || saving.current || (lastSaved.current >= 0 && Math.abs(seconds - lastSaved.current) < 10)) return;
+    if (!canPlay || !Number.isFinite(seconds) || seconds < 0 || saving.current || (lastSaved.current >= 0 && Math.abs(seconds - lastSaved.current) < 10)) return;
     // The player can emit a zero position before restoring an existing offset.
     if (position !== null && position > 0 && seconds === 0 && lastSaved.current < 0) return;
     saving.current = true;
@@ -75,8 +72,13 @@ function FoundationLessonVideo({ topicId, lesson }: { topicId: string; lesson: L
     } catch (reason) { if (alive.current) setError(reason instanceof Error ? reason.message : 'تعذر حفظ تقدم الدرس.'); }
     finally { saving.current = false; }
   }
+  if (checkpointBody.error) return <p role="alert" className="p-4 text-sm font-bold text-rose-700">{CHECKPOINT_DECODE_MESSAGE}</p>;
+  if (!lesson.videoUrl) return <div className="p-4 text-sm text-slate-600">
+    {checkpointBody.text ? <p className="whitespace-pre-wrap">{checkpointBody.text}</p> : null}
+    <p>لم يتم إرفاق رابط فيديو لهذا الدرس بعد.</p>
+  </div>;
   if (position === null || answers.loadingAnswers) return error ? <div role="alert"><p>{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>إعادة المحاولة</button></div> : <p role="status">جاري تحميل تقدم الدرس...</p>;
-  return <><LazySharedVideoPlayer url={lesson.videoUrl} title={lesson.title} initialPositionSeconds={position} interactiveQuestions={interactiveQuestions} initialAnsweredQuestionIds={answers.answeredIds} gradeQuestion={answers.gradeQuestion} requireControllable={interactiveQuestions.some((q: { mustPass?: boolean }) => q.mustPass)} onTimeUpdate={onProgress} onPause={onProgress} />{error ? <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p> : null}</>;
+  return <><LazySharedVideoPlayer url={lesson.videoUrl} title={lesson.title} initialPositionSeconds={position} interactiveQuestions={interactiveQuestions} initialAnsweredQuestionIds={answers.answeredIds} gradeQuestion={answers.gradeQuestion} requireControllable={interactiveQuestions.some(q => q.mustPass)} onTimeUpdate={onProgress} onPause={onProgress} />{error ? <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p> : null}</>;
 }
 
 function FoundationTopicTraining({ pathId, subjectId, topicId }: { pathId: string; subjectId: string; topicId: string }) {
@@ -366,7 +368,7 @@ export function FoundationTopicDialog({ pathId, subjectId, topic, topics, conten
                     {selectedLesson ? <section role="dialog" aria-modal="true" aria-label="الدرس المحدد" className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
                       <div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-auto rounded-2xl bg-white shadow-2xl">
                       <div className="flex items-center justify-between gap-2 bg-gray-50 p-3"><h3 className="font-black">{detailForTopic.lessons.find(item => item.id === selectedLesson)?.title}</h3><button type="button" onClick={() => setSelectedLesson('')} className="rounded-full bg-white p-2 shadow" aria-label="إغلاق مشغل الفيديو"><X size={22} /></button></div>
-                      {!currentLesson ? <p role="status">جاري فتح الدرس...</p> : currentLesson.error ? <div role="alert" className="text-rose-700"><p>{currentLesson.error}</p><button type="button" onClick={() => setLessonRetry(value => value + 1)} className="mt-2 rounded-lg border px-3 py-2 font-bold">إعادة المحاولة</button></div> : currentLesson.lesson?.type === 'video' && currentLesson.lesson.videoUrl ? <FoundationLessonVideo key={`${topic.id}:${currentLesson.lesson.id}`} topicId={topic.id} lesson={currentLesson.lesson} /> : currentLesson.lesson?.contentText ? <p className="whitespace-pre-wrap">{currentLesson.lesson.contentText}</p> : <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 sm:p-8 text-center text-sm text-slate-600">{currentLesson.lesson?.type === 'video' ? 'لم يتم إرفاق رابط فيديو لهذا الدرس بعد.' : 'لا يوجد محتوى متاح لهذا الدرس بعد.'}</div>}
+                      {!currentLesson ? <p role="status">جاري فتح الدرس...</p> : currentLesson.error ? <div role="alert" className="text-rose-700"><p>{currentLesson.error}</p><button type="button" onClick={() => setLessonRetry(value => value + 1)} className="mt-2 rounded-lg border px-3 py-2 font-bold">إعادة المحاولة</button></div> : currentLesson.lesson?.type === 'video' ? <FoundationLessonVideo key={`${topic.id}:${currentLesson.lesson.id}`} topicId={topic.id} lesson={currentLesson.lesson} /> : currentLesson.lesson?.contentText ? <p className="whitespace-pre-wrap">{currentLesson.lesson.contentText}</p> : <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 sm:p-8 text-center text-sm text-slate-600">{currentLesson.lesson?.type === 'video' ? 'لم يتم إرفاق رابط فيديو لهذا الدرس بعد.' : 'لا يوجد محتوى متاح لهذا الدرس بعد.'}</div>}
                       <div className="bg-gray-50 p-3 text-center text-xs text-gray-500 sm:p-4 sm:text-sm">شرح تفصيلي مقدم من منصة المئة التعليمية</div>
                       </div>
                     </section> : null}

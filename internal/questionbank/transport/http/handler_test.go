@@ -5,13 +5,16 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
+	questionformula "github.com/nasef6464/almeaago/internal/questionbank/validation/formula"
 )
 
 type authStub struct {
@@ -31,6 +34,7 @@ func (a authStub) VerifyCSRF(identityapp.Authenticated, string) error {
 type repoStub struct {
 	current         question.Question
 	savedCollection question.Collection
+	workflowCalls   int
 }
 
 func (r *repoStub) Create(context.Context, string, question.CreateCommand) (question.Question, error) {
@@ -40,6 +44,7 @@ func (r *repoStub) AppendVersion(context.Context, string, string, int, bool, que
 	return r.current, nil
 }
 func (r *repoStub) SetWorkflow(context.Context, string, string, int, question.WorkflowStatus, question.WorkflowStatus, string) (question.Question, error) {
+	r.workflowCalls++
 	return r.current, nil
 }
 func (r *repoStub) Get(context.Context, string) (question.Question, error) {
@@ -290,5 +295,53 @@ func TestQuestionHTTPRejectsMalformedUUIDsAndTrailingJSON(t *testing.T) {
 	impHandler.ServeHTTP(impRes, impReq)
 	if impRes.Code != http.StatusBadRequest {
 		t.Fatalf("trailing json import: expected 400, got %d body=%s", impRes.Code, impRes.Body.String())
+	}
+}
+
+func TestFormulaApprovalHTTPFailsClosedWhenWorkerUnavailable(t *testing.T) {
+	tests := []struct {
+		name, path, prompt string
+		status             int
+	}{
+		{"disabled formula", "", "$\\sin(س)$", http.StatusServiceUnavailable},
+		{"disabled plain", "", "ما حاصل الجمع؟", http.StatusOK},
+		{"missing worker", "/nonexistent-almeaa-test-formula-worker", "$x$", http.StatusServiceUnavailable},
+	}
+	if worker := os.Getenv("FORMULA_WORKER"); worker != "" {
+		tests = append(tests, struct {
+			name, path, prompt string
+			status             int
+		}{"unsupported RTL", worker, "$\\sin(س)$", http.StatusUnprocessableEntity})
+		tests = append(tests, struct {
+			name, path, prompt string
+			status             int
+		}{"valid RTL", worker, "$\\frac{١}{٢}$", http.StatusOK})
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			row := approvedQuestion()
+			row.OwnerType = question.OwnerPlatform
+			row.WorkflowStatus = question.WorkflowPendingReview
+			row.PathCode = "QDR"
+			row.Version.TextContent = tc.prompt
+			row.Version.ImageAssetID = ""
+			row.Version.OptionsEmbeddedInImage = false
+			row.Version.SourceMeta = nil
+			repo := &repoStub{current: row}
+			validator, err := questionformula.NewApprovalValidator(tc.path, 5*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			service := questionapp.NewService(repo).WithApprovalMathValidator(validator)
+			auth := identityapp.Authenticated{User: identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}}
+			handler := New(service, authStub{auth: auth})
+			request := httptest.NewRequest(http.MethodPatch, "/"+row.ID+"/workflow", strings.NewReader(`{"expectedCurrentVersion":3,"status":"approved"}`))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != tc.status || (repo.workflowCalls == 1) != (tc.status == http.StatusOK) {
+				t.Fatalf("status %d expected %d, workflow writes %d, body %s", response.Code, tc.status, repo.workflowCalls, response.Body.String())
+			}
+		})
 	}
 }

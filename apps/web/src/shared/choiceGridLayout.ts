@@ -45,7 +45,16 @@ export function choiceGridColumns({ count, available, preferred, gap }: ChoiceGr
  * while an Arabic question keeps the Arabic order. A choice's own text never
  * decides this; the stem does, so a numeric or formula-only choice stays in
  * the same order as its siblings.
+ *
+ * A stem with no letters at all (a bare number, symbol or formula) says
+ * nothing by itself, so the question's declared language decides: an English
+ * row whose stem is only math still prints A at the left. Only a question with
+ * neither a text direction nor a declared one keeps the Arabic page order.
  */
-export function choiceGridDirection(stemDirection?: string | null): 'ltr' | 'rtl' {
-  return stemDirection === 'ltr' ? 'ltr' : 'rtl';
+export function choiceGridDirection(
+  stemDirection?: string | null,
+  questionDirection?: string | null,
+): 'ltr' | 'rtl' {
+  if (stemDirection === 'ltr' || stemDirection === 'rtl') return stemDirection;
+  return questionDirection === 'ltr' ? 'ltr' : 'rtl';
 }

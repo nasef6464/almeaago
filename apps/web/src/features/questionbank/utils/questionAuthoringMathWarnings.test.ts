@@ -41,3 +41,27 @@ test('direction-aware import identifies unsupported Arabic math without blocking
  assert.match(authoringMathWarningLabel(warnings![0]),/العرض العربي/);
  assert.equal(versions[0].text,original);
 });
+
+test('approval checks exact effective path, all revision fields and never silently accepts warnings',async()=>{
+ const {assertQuestionMathApprovalReady}=await import('./questionAuthoringMathWarnings.ts');
+ const base={id:'sample',currentVersion:2,pathCode:'QUDRAT',learnerPresentation:{mathDirection:'ltr' as const},version:{version:2,text:'$\\sin(س)$'},options:[{text:'$1$'},{text:'$2$'}]};
+ assert.throws(()=>assertQuestionMathApprovalReady(base,'sample',2),/العرض العربي/);
+ assert.doesNotThrow(()=>assertQuestionMathApprovalReady({...base,pathCode:'TAH-MATH',learnerPresentation:{mathDirection:'rtl'}},'sample',2));
+ assert.throws(()=>assertQuestionMathApprovalReady(base,'sample',3),/الإصدار/);
+ assert.throws(()=>assertQuestionMathApprovalReady({...base,pathCode:undefined},'sample',2),/المسار/);
+ assert.throws(()=>assertQuestionMathApprovalReady({...base,pathCode:'TAH-MATH',version:{version:2,text:'$5$'},options:[{text:'$\\frac{1}{$'}]},'sample',2),/الخيار 1/);
+ assert.throws(()=>assertQuestionMathApprovalReady({...base,pathCode:'TAH-MATH',version:{version:2,text:'$'+'x'.repeat(2500)+'$'}},'sample',2),/لم يكتمل/);
+});
+
+
+test('ambiguous LTR authoring is localized to the exact field and blocks approval without rewriting source', async () => {
+  const {assertQuestionMathApprovalReady}=await import('./questionAuthoringMathWarnings.ts');
+  const original='$\\almeaaLTR{\\sqrt[3]12}$';
+  const base={id:'sample',currentVersion:2,pathCode:'QDR',version:{version:2,text:'سؤال',explanation:original},options:[{text:'$1$'},{text:'$2$'}]};
+  const warnings=inspectAuthoringMath([{...base.version,options:base.options}],{mathDirection:'rtl'});
+  assert.deepEqual(warnings,[{label:'الشرح',warning:'ambiguous_tex_argument'}]);
+  assert.match(authoringMathWarningLabel(warnings[0]),/ضع الأقواس المعقوفة لتحديد المقصود/);
+  assert.throws(()=>assertQuestionMathApprovalReady(base,'sample',2),/ضع الأقواس/);
+  assert.equal(base.version.explanation,original);
+  assert.doesNotThrow(()=>assertQuestionMathApprovalReady({...base,version:{...base.version,explanation:'$\\almeaaLTR{\\sqrt[3]{12}}$'}},'sample',2));
+});

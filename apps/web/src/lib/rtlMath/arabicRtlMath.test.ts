@@ -97,7 +97,7 @@ test('canonical Arabic geometry decorations and standalone comparator choices pr
 test('supported RTL operator commands retain symbols; unsupported and malformed source is not silently reinterpreted', () => {
  const html = renderRtlLatexExpression('س \\in \\{1,2\\}, \\angle A \\cong \\angle B, \\theta \\neq \\pi');
  for (const symbol of ['∈','∠','≅','θ','≠','π']) assert.ok(html.includes(symbol));
- for (const input of ['\\sin(س)', '\\begin{matrix}1&2\\end{matrix}', '\\frac{1}', 'س^2^3', '[1,2)', '\\unknown{<img src=x onerror=1>}']) {
+ for (const input of ['\\sin(س)', '\\begin{matrix}1&2\\end{pmatrix}', '\\frac{1}', 'س^2^3', '[1,2)', '\\unknown{<img src=x onerror=1>}']) {
    const result=renderRtlLatexExpression(input);
    assert.match(result,/almeaa-rtl-math-unsupported/);
    assert.ok(result.includes('صيغة رياضية تحتاج مراجعة الاتجاه'));
@@ -119,4 +119,60 @@ test('ambiguous unbraced multi-token arguments and nested text commands require 
   }
   assert.doesNotMatch(renderRtlLatexExpression('س^{١٢}'),/unsupported/);
   assert.doesNotMatch(renderRtlLatexExpression('\\text{س ص}'),/unsupported/);
+});
+
+test('canonical TeX escaped percent matches the literal percentage symbol in RTL', () => {
+ const source='٣٥\\%';
+ const html=renderRtlLatexExpression(source);
+ assert.doesNotMatch(html,/unsupported/);
+ assert.match(html,/٣٥/);
+ assert.match(html,/>%<\/span>/);
+ assert.equal(html,renderRtlLatexExpression('٣٥%'));
+});
+
+test('Arabic display digits unify Western and Persian number families without turning Latin identifiers into Arabic',async()=>{
+ const {formatDigitsForRtl,localizeStandaloneNumerals}=await import('./arabicRtlMath.ts');
+ assert.equal(formatDigitsForRtl('23.75 + ۱۲','arabic-indic'),'٢٣٫٧٥ + ١٢');
+ assert.equal(localizeStandaloneNumerals('عدد 3.8 و32 ورمز H2O وFND26','arabic-indic'),'عدد ٣٫٨ و٣٢ ورمز H2O وFND26');
+ assert.match(renderRtlLatexExpression('35\\%',{digits:'arabic-indic'}),/٣٥.*٪/);
+ assert.match(renderRtlLatexExpression('\\text{H2O}',{digits:'arabic-indic'}),/H2O/);
+});
+
+test('mixed prose chooses the surrounding script without changing identifiers',async()=>{const {localizeContextNumerals}=await import('./arabicRtlMath.ts');assert.equal(localizeContextNumerals('عدد 12 then ٣٤ ماء 56 H2O','arabic-indic'),'عدد ١٢ then 34 ماء ٥٦ H2O');});
+
+test('native Arabic vector, physical accents and named symbols preserve operand and explicit direction',()=>{
+  for(const [source,mark] of [['\\vec{س}','overrightarrow'],['\\bar{س}','overline'],['\\dot{س}','dot'],['\\ddot{س}','ddot'],['\\hat{س}','hat'],['\\tilde{س}','tilde'],['\\underline{س}','underline']]){
+    const html=renderRtlLatexExpression(source);
+    assert.match(html,new RegExp('decoration--'+mark));
+    assert.match(html,/>س</);assert.doesNotMatch(html,/unsupported/);
+  }
+  const html=renderRtlLatexExpression('\\operatorname{جا}(س)+\\rho\\phi+\\hbar+\\partial');
+  assert.match(html,/>جا</);assert.match(html,/ρ/);assert.match(html,/ϕ/);assert.match(html,/ℏ/);assert.match(html,/∂/);
+});
+
+test('bounded native RTL matrices preserve row and logical column order and reject malformed cells',()=>{
+  for(const env of ['matrix','pmatrix','bmatrix','vmatrix','Vmatrix']){
+    const html=renderRtlLatexExpression('\\begin{'+env+'}١&٢\\\\٣&\\frac{٤}{٥}\\end{'+env+'}');
+    assert.match(html,/almeaa-rtl-matrix-table/);
+    assert.equal((html.match(/role="row"/g)||[]).length,2);
+    assert.equal((html.match(/role="cell"/g)||[]).length,4);
+    assert.ok(html.indexOf('>١<')<html.indexOf('>٢<')&&html.indexOf('>٢<')<html.indexOf('>٣<'));
+    assert.match(html,/almeaa-rtl-frac/);
+  }
+  for(const value of ['\\begin{matrix}1&2\\end{pmatrix}','\\begin{matrix}1&2\\\\3\\end{matrix}','\\begin{matrix}1&&2\\end{matrix}','\\begin{matrix}1&2','1&2','\\begin{matrix}\\begin{matrix}1\\end{matrix}\\end{matrix}']){
+    assert.match(renderRtlLatexExpression(value),/unsupported/,value);
+  }
+});
+
+test('digit preferences never disguise ambiguous slash notation left as literal prose',async()=>{
+ const {localizeStandaloneNumerals,localizeContextNumerals}=await import('./arabicRtlMath.ts');
+ const input='واترك ٥2/3 و٥/3 و√١/٢ كما هي.';
+ for(const mode of ['arabic-indic','western'] as const)assert.equal(localizeStandaloneNumerals(input,mode),input);
+ assert.equal(localizeContextNumerals(input,'arabic-indic'),input);
+});
+
+test('unbraced signed RTL scripts never separate sign and magnitude across baselines',()=>{
+  for(const source of ['٥^-٥','س^−١','x_+2','x^\\pm 2','x^\\mp2']) assert.match(renderRtlLatexExpression(source),/almeaa-rtl-math-unsupported/);
+  assert.match(renderRtlLatexExpression('٥^{-٥}'),/almeaa-rtl-sup.*?>-<.*?>٥</);
+  assert.doesNotMatch(renderRtlLatexExpression('Cl^-'),/unsupported/);
 });

@@ -6,7 +6,6 @@ import { parentsClient } from '../api/parents-client';
 import type {
   ParentDashboard,
   ParentPaymentApproval,
-  ParentResultPage,
   ParentWeeklyReport,
   RecentlyUnlinkedStudent,
 } from '../api/parents-types';
@@ -18,18 +17,20 @@ import {
 
 export function useParentDashboard() {
   const { user, loading: authLoading, getCsrfToken } = useAuth();
-  const [data, setData] = useState<ParentDashboard | null>(null);
+  const [rawData, setData] = useState<ParentDashboard | null>(null);
+  const [dataOwnerKey, setDataOwnerKey] = useState('');
   const [tab, setTab] = useState<ParentTab>('overview');
   const [selectedId, setSelectedId] = useState('');
-  const [results, setResults] = useState<ParentResultPage | null>(null);
-  const [resultsStudentId, setResultsStudentId] = useState('');
   const [weekly, setWeekly] = useState<ParentWeeklyReport | null>(null);
-  const [busy, setBusy] = useState(true);
+  const [dashboardBusy, setBusy] = useState(true);
   const [detailBusy, setDetailBusy] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [copiedCoach, setCopiedCoach] = useState(false);
   const [reload, setReload] = useState(0);
+  const dashboardKey = JSON.stringify([user?.id || '', reload]);
+  const data = !authLoading && user?.roles.includes('parent') && dataOwnerKey === dashboardKey ? rawData : null;
+  const busy = dashboardBusy || dataOwnerKey !== dashboardKey;
 
   // WhatsApp & Digest Settings (persisted via /api/v1/notifications/me/preferences)
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
@@ -79,8 +80,6 @@ export function useParentDashboard() {
     setBusy(true);
     setError('');
     setData(null);
-    setResults(null);
-    setResultsStudentId('');
     setWeekly(null);
     parentsClient.recentlyUnlinked(controller.signal)
       .then((row) => { if (!controller.signal.aborted) setRecentlyUnlinked(row.items); })
@@ -89,12 +88,14 @@ export function useParentDashboard() {
       .then((row) => {
         if (!controller.signal.aborted) {
           setData(row);
+          setDataOwnerKey(dashboardKey);
           setSelectedId((current) => row.children.some((x) => x.studentId === current) ? current : (row.children[0]?.studentId || ''));
         }
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
           setData(null);
+          setDataOwnerKey(dashboardKey);
           setError(e instanceof Error ? e.message : 'تعذر تحميل متابعة الأبناء');
         }
       })
@@ -102,7 +103,7 @@ export function useParentDashboard() {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [authLoading, reload, user]);
+  }, [authLoading, reload, user, dashboardKey]);
 
   useEffect(() => {
     if (authLoading || !user || !user.roles.includes('parent')) return;
@@ -128,31 +129,8 @@ export function useParentDashboard() {
   }, [authLoading, reload, user]);
 
   useEffect(() => {
-    if (tab !== 'results' || !selectedId || !data?.children.some((child) => child.studentId === selectedId)) {
-      setResults(null);
-      setResultsStudentId('');
-      return;
-    }
-    const controller = new AbortController();
-    setDetailBusy(true);
-    setError('');
-    setResults(null);
-    setResultsStudentId('');
-    parentsClient.results(selectedId, 1, 20, controller.signal)
-      .then((row) => {
-        if (!controller.signal.aborted) {
-          setResults(row);
-          setResultsStudentId(selectedId);
-        }
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'تعذر تحميل النتائج');
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setDetailBusy(false);
-      });
-    return () => controller.abort();
-  }, [data, selectedId, tab]);
+    if (tab === 'results' && data) setError(''); // Results own their page-specific error state.
+  }, [tab, data, selectedId]);
 
   useEffect(() => {
     if (tab !== 'report' || !data) {
@@ -352,8 +330,6 @@ export function useParentDashboard() {
     setTab,
     selectedId,
     setSelectedId,
-    results,
-    resultsStudentId,
     weekly,
     busy,
     detailBusy,

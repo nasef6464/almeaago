@@ -2488,7 +2488,7 @@ test('Continuous staff question review uses paged exact options without per-row 
   const region=page.getByRole('region',{name:'المراجعة المتتابعة للأسئلة'});
   await expect(region.locator('article').first()).toBeVisible();
   const card=region.locator('article').filter({hasText:data.items[0].questionCode});
-  await expect(card.getByText('خيار تجريبي 3',{exact:true})).toBeVisible();
+  await expect(card.getByText('خيار تجريبي ٣',{exact:true})).toBeVisible();
   for(const width of [390,820,1440]){
     await page.setViewportSize({width,height:900});
     await expect(card).toBeVisible();
@@ -2529,7 +2529,7 @@ test('Continuous trainer review and admin partial workflow retain exact failed s
   await expect(review.getByLabel('مادة مراجعة المدرب')).toHaveValue(subject);
   await expect(review.locator('article')).toHaveCount(50);
   const card=(code:string)=>review.locator('article').filter({has:page.getByLabel(`تحديد السؤال ${code}`,{exact:true})});
-  await expect(card('LIVE-TRAINER-REVIEW-2').getByText('اختيار المراجعة 3',{exact:true})).toBeVisible();
+  await expect(card('LIVE-TRAINER-REVIEW-2').getByText('اختيار المراجعة ٣',{exact:true})).toBeVisible();
   for(const [width,height] of [[390,844],[820,1180],[1440,900]]){
     await page.setViewportSize({width,height});
     await expect(card('LIVE-TRAINER-REVIEW-2')).toBeVisible();
@@ -2554,12 +2554,15 @@ test('Continuous trainer review and admin partial workflow retain exact failed s
   expect(target.options).toHaveLength(4);
   expect(target).not.toHaveProperty('correctOptionIndex');
   expect((await page.request.get('/api/v1/questions?includeOptions=true')).status()).toBe(403);
+  // Browsing, paging and selection never fetch per-row editorial details.
+  expect(noDetails).toEqual([]);
   const workflow=page.waitForResponse(r=>r.url().endsWith(`/questions/${target.id}/workflow`)&&r.request().method()==='PATCH');
   await review.getByRole('button',{name:'اعتماد جماعي (1)'}).click();
   expect((await workflow).status()).toBe(200);
   await expect(page.getByText('تم اعتماد 1 سؤال، وتعذر تنفيذ الإجراء على 0.',{exact:true})).toBeVisible();
   await expect(card('LIVE-TRAINER-REVIEW-2').getByText('معتمد · النسخة 1',{exact:true})).toBeVisible();
-  expect(noDetails).toEqual([]);
+  // Explicit approval validates only the chosen, exact staff revision first.
+  expect(noDetails.map(url=>new URL(url).pathname)).toEqual([`/api/v1/questions/${target.id}/staff`]);
   await page.getByRole('button',{name:'عرض القائمة'}).click();
   const normalCard=page.locator('div.rounded-3xl').filter({has:page.getByText('LIVE-TRAINER-REVIEW-2',{exact:true})});
   await expect(normalCard.getByText('معتمد',{exact:true})).toBeVisible();
@@ -2658,6 +2661,8 @@ test('subject path visibility and learner access policies are persisted and reve
   expect(taxonomy.paths.find((x:{id:string})=>x.id===path)).toMatchObject({showSubjectCards:false,showMockExamCard:false,showPackageCard:false});
   expect(taxonomy.subjects.find((x:{id:string})=>x.id===subject)).toMatchObject({settings});
   const student=await browser.newContext({baseURL});const p=await student.newPage();
+  let catalogReads=0,topicReads=0;
+  p.on('request',request=>{const endpoint=new URL(request.url()).pathname;if(endpoint==='/api/v1/learning-spaces/'+path+'/subjects/'+subject)catalogReads++;if(endpoint==='/api/v1/learning-spaces/foundation/'+topic)topicReads++;});
   try{
     await login(p,process.env.PREPARED_OWNER_EMAIL!);
     for(const width of [390,820,1440]){
@@ -2669,12 +2674,13 @@ test('subject path visibility and learner access policies are persisted and reve
       await expect(p.getByRole('heading',{name:'عروض وباقات',exact:true})).toHaveCount(0);
       await expect.poll(()=>p.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
     }
-    await p.goto('/category/'+path+'?subject='+subject+'&tab=skills');
+    await p.goto('/category/'+path+'?subject='+subject+'&tab=skills&topic='+topic+'&content=lessons');
     await expect(p.getByText('موضوع رئيسي تجريبي',{exact:true})).toHaveCount(0);
     await expect(p.getByText('لا توجد أقسام معروضة لهذه المادة حاليًا.',{exact:true})).toBeVisible();
     const space=p.getByTestId('legacy-learning-space');
     for(const name of ['الدورات','التأسيس','التدريب','الاختبارات','المكتبة'])await expect(space.getByRole('button',{name,exact:true})).toHaveCount(0);
 
+    expect(catalogReads).toBe(0);expect(topicReads).toBe(0);
     const topicResponse=await p.request.get('/api/v1/learning-spaces/foundation/'+topic);
     expect(topicResponse.status()).toBe(200);
     const detail=(await topicResponse.json()).topic;
@@ -2683,8 +2689,10 @@ test('subject path visibility and learner access policies are persisted and reve
     const mediaResponse=await p.request.get('/api/v1/learning-spaces/foundation/'+topic+'/lessons/'+lesson);
     expect(mediaResponse.status()).toBe(403);
     await patch('subjects',subject,{settings:{...settings,showSkills:true,lockSkillsForNonSubscribers:false}});
-    await p.reload();
+    await p.goto('/category/'+path+'?subject='+subject+'&tab=skills');
     await expect(p.getByText('موضوع رئيسي تجريبي',{exact:true})).toBeVisible();
+    expect(catalogReads).toBeGreaterThan(0);
+    console.log('ACTUAL_HIDDEN_LEARNING_CATALOG_ZERO_AND_RESTORED');
     expect((await p.request.get('/api/v1/learning-spaces/foundation/'+topic+'/lessons/'+lesson)).status()).toBe(200);
     await patch('paths',path,{showSubjectCards:true,showMockExamCard:true,showPackageCard:true});
     await p.goto('/category/'+path);
@@ -2749,14 +2757,17 @@ test('subject mock actual independent visibility and lifecycle', async ({page,br
   const adminURL='/admin-dashboard/taxonomy?tab=subjects&subject='+subject+'&subjectTab=settings';
   await page.goto(adminURL);
   const toggle=page.getByLabel('تبويب "محاكيات المادة"',{exact:true});
-  const save=async()=>{
+  const save=async(expected:Record<string,boolean>)=>{
     const persisted=page.waitForResponse(r=>r.url().endsWith('/taxonomy/admin/subjects/'+subject)&&r.request().method()==='PATCH');
     await page.getByRole('button',{name:'حفظ التعديلات',exact:true}).click();
-    expect((await persisted).status()).toBe(200);
+    const response=await persisted;expect(response.status()).toBe(200);
+    expect(response.request().postDataJSON()).toEqual({settings:expected});
     await expect(page.getByText('تم حفظ إعدادات المادة بنجاح')).toBeVisible();
+    await expect(page.getByRole('button',{name:'حفظ التعديلات',exact:true})).toBeDisabled();
   };
   await expect(toggle).not.toBeChecked();
-  await toggle.check();await save();
+  await toggle.check();await save({showSubjectMocks:true});
+  console.log('ACTUAL_T6_SUBJECT_SETTINGS_DELTA');
   const student=await browser.newContext({baseURL});const p=await student.newPage();
   try{
     await login(p,process.env.PREPARED_OWNER_EMAIL!);
@@ -2824,7 +2835,7 @@ test('subject mock actual independent visibility and lifecycle', async ({page,br
     await expect(toggle).toBeChecked();
     await toggle.uncheck();
     await page.getByLabel('تبويب "الاختبارات والتقييم"',{exact:true}).check();
-    await save();
+    await save({showSubjectMocks:false,showTests:true});
     await p.goto(subjectURL);
     await expect(space.getByRole('button',{name:'المحاكيات',exact:true})).toHaveCount(0);
     await expect(space.getByRole('button',{name:'الاختبارات',exact:true})).toBeVisible();
@@ -2903,7 +2914,7 @@ test('subject mock actual independent visibility and lifecycle', async ({page,br
     expect(await trainingRow(faulty.placementId)).toMatchObject({accessAllowed:true,canStart:true});
     await page.goto(adminURL);
     await page.getByLabel('تبويب "التدريب وبنك الأسئلة"',{exact:true}).uncheck();
-    await save();
+    await save({showBanks:false});
     await p.goto(trainingURL);
     await expect(space.getByRole('button',{name:'التدريب',exact:true})).toHaveCount(0);
     await expect(learnerTraining).toHaveCount(0);

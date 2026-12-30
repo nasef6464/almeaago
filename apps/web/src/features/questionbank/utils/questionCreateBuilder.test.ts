@@ -26,6 +26,7 @@ test('mcq payload builds options, learnerPresentation, aiContext, voiceExplanati
       subSkillId: 'sub-1',
       questionNumber: '12',
       optionLabelStyle: 'latin',
+      numericStyle: 'context',
       optionLabels: ['A', 'B', '', ''],
       passage: 'نص القطعة',
       aiReadableText: 'اقرأ المعادلة',
@@ -60,6 +61,7 @@ test('mcq payload builds options, learnerPresentation, aiContext, voiceExplanati
       showOptionLabels: true,
       showOptionText: true,
       optionLabelStyle: 'latin',
+      numericStyle: 'context',
       optionLabels: ['A', 'B', '', ''],
     },
     passage: 'نص القطعة',
@@ -74,14 +76,14 @@ test('mcq payload builds options, learnerPresentation, aiContext, voiceExplanati
   });
 });
 
-test('true_false payload limits retainOptionPositions options to 2 items and rejects invalid index', () => {
+test('true_false refuses populated extra positions and accepts exactly two retained options', () => {
   const valid = buildQuestionCreatePayload({
     create: {
       ...baseValidState(),
       type: 'true_false',
       showOptionText: false,
       showOptionLabels: true,
-      options: ['', '', 'extra', 'extra2'],
+      options: ['', '', '', ''],
       correctOptionIndex: 1,
     },
     hasPendingMediaFile: false,
@@ -94,6 +96,30 @@ test('true_false payload limits retainOptionPositions options to 2 items and rej
     assert.equal(valid.payload.version.options.length, 2);
     assert.equal(valid.payload.version.correctOptionIndex, 1);
   }
+
+  for (const showOptionText of [true,false]) {
+    const invalidExtra=buildQuestionCreatePayload({
+      create:{...baseValidState(),type:'true_false',showOptionText,showOptionLabels:true,options:['صح','خطأ','مشتت',''],correctOptionIndex:2},
+      hasPendingMediaFile:false,hasUploadedMediaAsset:false,isAdmin:true,userId:'admin-1',
+    });
+    assert.equal(invalidExtra.ok,false);
+    const invalidAsset=buildQuestionCreatePayload({
+      create:{...baseValidState(),type:'true_false',showOptionText,showOptionLabels:true,options:['صح','خطأ','',''],optionAssetIds:['','','asset-extra',''],correctOptionIndex:1},
+      hasPendingMediaFile:false,hasUploadedMediaAsset:false,isAdmin:true,userId:'admin-1',
+    });
+    assert.equal(invalidAsset.ok,false);
+  }
+  const visible=buildQuestionCreatePayload({
+    create:{...baseValidState(),type:'true_false',options:['صح','خطأ','',''],correctOptionIndex:1},
+    hasPendingMediaFile:false,hasUploadedMediaAsset:false,isAdmin:true,userId:'admin-1',
+  });
+  assert.equal(visible.ok,true);
+  if(visible.ok){assert.equal(visible.payload.version.options.length,2);assert.equal(visible.payload.version.correctOptionIndex,1);}
+  const extraLabel=buildQuestionCreatePayload({
+    create:{...baseValidState(),type:'true_false',options:['صح','خطأ','',''],optionLabels:['','','C',''],correctOptionIndex:1},
+    hasPendingMediaFile:false,hasUploadedMediaAsset:false,isAdmin:true,userId:'admin-1',
+  });
+  assert.equal(extraLabel.ok,false);
 
   const invalid = buildQuestionCreatePayload({
     create: {

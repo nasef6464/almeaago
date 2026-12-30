@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Award, BarChart3, BookOpenCheck, LayoutDashboard, Presentation, Target, Trophy } from 'lucide-react';
 
@@ -44,18 +44,20 @@ export function useTeacherWorkspace() {
   const [workspace, setWorkspace] = useState<TeacherWorkspace | null>(null);
   const [selectedSchoolId, setSelectedSchoolId] = useState<string>(() => searchParams.get('schoolId') || '');
   const [busy, setBusy] = useState(true);
-  const [error, setError] = useState('');
   const [workspaceError, setWorkspaceError] = useState('');
   const [feedback, setFeedback] = useState('');
 
   // Modals
-  const [showSchedulerModal, setShowSchedulerModal] = useState(false);
+  const [schedulerOpen, setShowSchedulerModal] = useState(false);
+  const [schedulerScope, setSchedulerScope] = useState('');
   const [showCertificateModal, setShowCertificateModal] = useState(false);
-  const [targetClassForLaunch, setTargetClassForLaunch] = useState('');
+  const [targetAssignmentForLaunch, setTargetAssignmentForLaunch] = useState('');
   const [preparedLaunch, setPreparedLaunch] = useState<PreparedClassroomLaunch>();
 
   // Real active session detection
-  const [activeSession, setActiveSession] = useState<ClassroomSession | null>(null);
+  const [activeResult,setActiveResult]=useState<{key:string;session:ClassroomSession|null}>();
+  const workspaceRequest=useRef<AbortController|null>(null);
+  const activeRequest=useRef<AbortController|null>(null);
 
 
   const isTeacher = Boolean(
@@ -67,21 +69,25 @@ export function useTeacherWorkspace() {
 
   // Load teacher workspace
   const loadWorkspace = useCallback(async () => {
-    if (authLoading || !isTeacher) return;
+    if (authLoading || !isTeacher || !user?.id) return;
+    workspaceRequest.current?.abort();
+    const controller=new AbortController();
+    workspaceRequest.current=controller;
     setBusy(true);
-    setError('');
     setWorkspaceError('');
     try {
-      const res = await organizationsClient.teacherWorkspace();
+      const res = await organizationsClient.teacherWorkspace(controller.signal);
+      if(controller.signal.aborted)return;
       setWorkspace(res);
       if (res.schools.length > 0) setSelectedSchoolId((current) => current || res.schools[0].schoolId);
     } catch (err: unknown) {
+      if(controller.signal.aborted)return;
       setWorkspace(null);
       setWorkspaceError(err instanceof Error && err.message ? err.message : 'تعذر تحميل مساحة المعلم');
     } finally {
-      setBusy(false);
+      if(!controller.signal.aborted)setBusy(false);
     }
-  }, [authLoading, isTeacher]);
+  }, [authLoading, isTeacher,user?.id]);
 
   useEffect(() => {
     const requestedSchool = searchParams.get('schoolId');
@@ -89,89 +95,72 @@ export function useTeacherWorkspace() {
   }, [searchParams]);
 
   useEffect(() => {
-    void loadWorkspace();
+    let cancelled=false;
+    queueMicrotask(()=>{if(!cancelled)void loadWorkspace()});
+    return()=>{cancelled=true;workspaceRequest.current?.abort();};
   }, [loadWorkspace]);
-
-  // Check for active sessions on interval
-  const checkActiveSessions = useCallback(async () => {
-    try {
-      const res = await classroomClient.teacherSessions();
-      const live = (res.sessions || []).find((s) => s.status === 'live');
-      setActiveSession(live || null);
-    } catch {
-      setActiveSession(null);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (authLoading || !isTeacher) return;
-    void checkActiveSessions();
-    const interval = setInterval(() => void checkActiveSessions(), 6000);
-    return () => clearInterval(interval);
-  }, [authLoading, isTeacher, checkActiveSessions]);
 
   const selectedSchool: TeacherWorkspaceSchool | undefined = useMemo(() => {
     if (!workspace || workspace.schools.length === 0) return undefined;
     return selectedSchoolId ? workspace.schools.find((s) => s.schoolId === selectedSchoolId) : workspace.schools[0];
   }, [workspace, selectedSchoolId]);
 
-  const teacherClasses = useMemo(() => {
+  const activeKey=JSON.stringify([user?.id,selectedSchool?.schoolId,selectedSchool?.assignments.map(a=>[a.classId,a.subjectId])]);
+  const activeSession=activeResult?.key===activeKey?activeResult.session:null;
+  const currentActiveKey=useRef(activeKey);
+  currentActiveKey.current=activeKey;
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
+  const endRequests=useRef(new Set<string>());
+  const [endingKeys,setEndingKeys]=useState<string[]>([]);
+  const endingActiveSession=Boolean(activeSession&&endingKeys.includes(activeKey+':'+activeSession.id));
+
+  const checkActiveSessions = useCallback(async () => {
+    if(authLoading||!isTeacher||!user?.id||!selectedSchool||
+      (selectedSchool.modules!==undefined&&!selectedSchool.modules.includes('SMART_CLASSROOM'))||
+      document.visibilityState==='hidden'||activeRequest.current)return;
+    const controller=new AbortController();
+    activeRequest.current=controller;
+    try {
+      const res=await classroomClient.teacherSessions(selectedSchool.schoolId,controller.signal);
+      if(controller.signal.aborted)return;
+      const live=(res.sessions||[]).find(s=>s.status==='live'&&s.teacherId===user.id&&s.schoolId===selectedSchool.schoolId&&
+        selectedSchool.assignments.some(a=>a.classId===s.classId&&a.subjectId===s.subjectId));
+      setActiveResult({key:activeKey,session:live||null});
+    }catch{
+      if(!controller.signal.aborted)setActiveResult({key:activeKey,session:null});
+    }finally{
+      if(activeRequest.current===controller)activeRequest.current=null;
+    }
+  },[authLoading,isTeacher,user?.id,selectedSchool,activeKey]);
+
+  // At most one in-flight read, only on the selected school and visible tab.
+  useEffect(()=>{
+    let cancelled=false;
+    queueMicrotask(()=>{if(!cancelled)void checkActiveSessions()});
+    const interval=setInterval(()=>void checkActiveSessions(),15000);
+    const visible=()=>{if(document.visibilityState==='visible')void checkActiveSessions();};
+    document.addEventListener('visibilitychange',visible);
+    return()=>{
+      cancelled=true;clearInterval(interval);document.removeEventListener('visibilitychange',visible);
+      activeRequest.current?.abort();activeRequest.current=null;
+    };
+  },[checkActiveSessions]);
+
+  const teacherClassesKey = useMemo(() => {
     const unique = new Map<string, { id: string; name: string }>();
     for (const assignment of selectedSchool?.assignments || []) {
       if (!unique.has(assignment.classId)) {
         unique.set(assignment.classId, { id: assignment.classId, name: assignment.className });
       }
     }
-    return Array.from(unique.values());
+    return JSON.stringify(Array.from(unique.values()));
   }, [selectedSchool]);
-
-  const [teacherStudents, setTeacherStudents] = useState<Array<{ id: string; name: string; className: string }>>([]);
-  const [studentsLoading, setStudentsLoading] = useState(false);
-
-  useEffect(() => {
-    if (!selectedSchool || !selectedSchool.assignments || selectedSchool.assignments.length === 0) {
-      setTeacherStudents([]);
-      return;
-    }
-    const ctrl = new AbortController();
-    setTeacherStudents([]);
-    setStudentsLoading(true);
-
-    const loadStudents = async () => {
-      try {
-        const studentPromises = selectedSchool.assignments.map(async (a) => {
-          try {
-            const res = await organizationsClient.students(selectedSchool.schoolId, a.classId, ctrl.signal);
-            return (res.members || []).map((m) => ({
-              id: m.userId,
-              name: m.name,
-              className: a.className,
-            }));
-          } catch {
-            return [];
-          }
-        });
-        const allByClass = await Promise.all(studentPromises);
-        if (ctrl.signal.aborted) return;
-        const flattened = allByClass.flat();
-        const seen = new Set<string>();
-        const unique = flattened.filter((s) => {
-          if (seen.has(s.id)) return false;
-          seen.add(s.id);
-          return true;
-        });
-        setTeacherStudents(unique);
-      } finally {
-        if (!ctrl.signal.aborted) setStudentsLoading(false);
-      }
-    };
-
-    void loadStudents();
-    return () => ctrl.abort();
-  }, [selectedSchool]);
+  // Identical workspace refreshes should not trigger duplicate roster/evidence reads.
+  const teacherClasses = useMemo(() => JSON.parse(teacherClassesKey) as Array<{id:string;name:string}>, [teacherClassesKey]);
 
   // Multi-Dimensional Skills Filter States (Tab 5)
-  const evidence = useTeacherLearningEvidence(selectedSchool, teacherClasses);
+  const evidence = useTeacherLearningEvidence(selectedSchool, teacherClasses, activeTab === 'skills-radar' || activeTab === 'learning-evidence');
 
   const assessmentsCount = useTeacherAssessments(selectedSchool?.schoolId);
 
@@ -184,23 +173,46 @@ export function useTeacherWorkspace() {
     });
   };
 
-  const openScheduler = (classId = '', prepared?: PreparedClassroomLaunch) => {
-    setTargetClassForLaunch(classId);
+  const schedulerKey = JSON.stringify([user?.id, selectedSchool?.schoolId]);
+  const showSchedulerModal = schedulerOpen && schedulerScope === schedulerKey;
+  useEffect(()=>{
+    if(schedulerOpen&&schedulerScope!==schedulerKey){
+      setShowSchedulerModal(false);
+      setPreparedLaunch(undefined);
+      setTargetAssignmentForLaunch('');
+    }
+  },[schedulerKey,schedulerOpen,schedulerScope]);
+
+  const openScheduler = (assignmentId = '', prepared?: PreparedClassroomLaunch) => {
+    if (!user?.id || !selectedSchool) return;
+    setSchedulerScope(schedulerKey);
+    setTargetAssignmentForLaunch(assignmentId);
     setPreparedLaunch(prepared);
     setShowSchedulerModal(true);
   };
 
   const handleEndActiveSession = async () => {
     if (!activeSession) return;
+    const sessionID=activeSession.id;
+    const capturedKey=activeKey;
+    const operationKey=capturedKey+':'+sessionID;
+    if(endRequests.current.has(operationKey))return;
+    endRequests.current.add(operationKey);
+    setEndingKeys(keys=>[...keys,operationKey]);
     try {
-      const csrf = await getCsrfToken().catch(() => '');
-      await classroomClient.end(activeSession.id, csrf);
-      setActiveSession(null);
+      const csrf = await getCsrfToken();
+      if(!mounted.current||currentActiveKey.current!==capturedKey)return;
+      await classroomClient.end(sessionID, csrf);
+      if(!mounted.current||currentActiveKey.current!==capturedKey)return;
+      activeRequest.current?.abort();activeRequest.current=null;
+      setActiveResult({key:capturedKey,session:null});
       setFeedback('✅ تم إنهاء الحصة الذكية بنجاح وحفظ تقريرها.');
-      setTimeout(() => setFeedback(''), 4000);
       void checkActiveSessions();
     } catch (err: unknown) {
-      setFeedback('❌ حدث خطأ أثناء إنهاء الحصة: ' + (err instanceof Error ? err.message : ''));
+      if(mounted.current&&currentActiveKey.current===capturedKey)setFeedback('❌ تعذر تأكيد إنهاء الحصة: ' + (err instanceof Error ? err.message : ''));
+    } finally {
+      endRequests.current.delete(operationKey);
+      if(mounted.current)setEndingKeys(keys=>keys.filter(key=>key!==operationKey));
     }
   };
 
@@ -208,9 +220,9 @@ export function useTeacherWorkspace() {
     user, authLoading, navigate, setSearchParams, activeTab,
     workspace, selectedSchoolId, setSelectedSchoolId, busy, workspaceError,
     feedback, setFeedback, showSchedulerModal, setShowSchedulerModal, showCertificateModal,
-    setShowCertificateModal, targetClassForLaunch, preparedLaunch,
-    activeSession, isTeacher, loadWorkspace, checkActiveSessions,
-    selectedSchool, teacherClasses, teacherStudents, evidence, assessmentsCount,
+    setShowCertificateModal, targetAssignmentForLaunch, preparedLaunch,
+    activeSession, endingActiveSession, isTeacher, loadWorkspace, checkActiveSessions,
+    selectedSchool, teacherClasses, evidence, assessmentsCount,
     handleTabChange, openScheduler, handleEndActiveSession,
   };
 }

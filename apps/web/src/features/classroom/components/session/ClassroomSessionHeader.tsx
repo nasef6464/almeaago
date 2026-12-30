@@ -21,8 +21,8 @@ interface ClassroomSessionHeaderProps {
   schoolName?: string;
   className?: string;
   subjectName?: string;
-  joinedCount: number;
-  expectedCount?: number;
+  joinedCount: number | null;
+  expectedCount?: number | null;
   onRefresh: () => void;
   busy?: boolean;
 }
@@ -42,7 +42,7 @@ export const ClassroomSessionHeader: React.FC<ClassroomSessionHeaderProps> = ({
   className,
   subjectName,
   joinedCount,
-  expectedCount = 0,
+  expectedCount = null,
   onRefresh,
   busy = false,
 }) => {
@@ -99,9 +99,9 @@ export const ClassroomSessionHeader: React.FC<ClassroomSessionHeaderProps> = ({
               <Users size={16} className="text-cyan-300" />
               <div className="text-right">
                 <div className="text-xs font-black text-white">
-                  {joinedCount} {expectedCount ? `من ${expectedCount}` : ''} طالب
+                  {session?.status==='live'||joinedCount!==null? `${joinedCount??'—'} من ${expectedCount??'—'} طالب` : `${expectedCount??'—'} طالب`}
                 </div>
-                <div className="text-[10px] font-bold text-slate-400">حضور متصل</div>
+                <div className="text-[10px] font-bold text-slate-400">{session?.status==='live'?'الانضمام المسجل بالحصة':joinedCount!==null?'الانضمام في التقرير':'طلاب الفصل'}</div>
               </div>
             </div>
 

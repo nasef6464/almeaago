@@ -249,7 +249,7 @@ test('admin uses canonical school context for scoped access codes and capped sea
  await page.route('**/api/v1/commerce/admin/revenue?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
  await page.route('**/api/v1/schools?page=1&limit=100&status=active',r=>json(r,{schools:[{id:'school-1',code:'SCH1',name:'مدرسة الإبداع',status:'active'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
  await page.route('**/api/v1/schools/school-1/classes?**',r=>json(r,{classes:[{id:'class-1',schoolId:'school-1',code:'1A',name:'الأول أ',status:'active'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
- await page.route('**/api/v1/schools/school-1/roster?**',r=>json(r,{members:[{userId:'student-1',name:'طالب المدرسة',email:'student@school.test',status:'active',roles:['student'],classIds:['class-1']}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
+ await page.route('**/api/v1/schools/school-1/roster?**',r=>json(r,{members:[{userId:'student-1',name:'طالب المدرسة',email:'student@school.test',status:'active',roles:['student'],classIds:['class-1']}],pagination:{page:1,limit:20,total:1,totalPages:1}}));
  await page.route('**/api/v1/commerce/admin/access-codes',async r=>{
    expect(r.request().method()).toBe('POST');expect(r.request().headers()['x-csrf-token']).toBe('csrf');
    const body=JSON.parse(r.request().postData()||'{}');
@@ -372,4 +372,178 @@ test('checkout restores paid request status from requestId on Tap paymentReturn 
  await expect(statusCard).toBeVisible();
  await expect(statusCard).toContainText('تم اعتماد طلب الدفع');
  await expect(statusCard).toContainText('payment-tap-paid');
+});
+
+async function seatPanelFixture(page:Page){
+ await auth(page,admin);
+ const schoolPackage={id:'product-school-1',code:'SCHOOL-PKG',productType:'package',name:'باقة المدرسة الأولى',description:'',status:'active',accessMode:'paid',priceMinor:50000,currency:'SAR',courseId:'',isVisible:true,revision:1,package:{id:'package-school-1',productId:'product-school-1',packageKind:'school',seatCapacity:200,validityDays:90,items:[{scopeType:'all',courseId:'',pathId:'',subjectId:'',contentType:''}]},createdAt:'2026-09-28T04:00:00Z',updatedAt:'2026-09-28T04:00:00Z'};
+ const second={...schoolPackage,id:'product-school-2',code:'SCHOOL-PKG-2',name:'باقة المدرسة الثانية'};
+ const entitlement={id:'entitlement-a',subjectType:'school',userId:'',schoolId:'school-1',productId:schoolPackage.id,status:'active',revision:1};
+ const entitlementB={...entitlement,id:'entitlement-b',productId:second.id};
+ let productReads=0,entitlementReads=0;
+ await page.route('**/api/v1/commerce/products?**',r=>{productReads++;return json(r,{items:[schoolPackage,second],page:1,limit:100,hasMore:false})});
+ await page.route('**/api/v1/commerce/entitlements?**',r=>{entitlementReads++;return json(r,{items:[entitlement,entitlementB],page:1,limit:50,hasMore:false})});
+ for(const path of ['discounts','payment-requests','access-codes','revenue'])await page.route('**/api/v1/commerce/admin/'+path+'?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/schools?page=1&limit=100&status=active',r=>json(r,{schools:[{id:'school-1',code:'SCH1',name:'مدرسة الإبداع',status:'active'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
+ await page.route('**/api/v1/schools/school-1/classes?**',r=>json(r,{classes:[{id:'class-1',schoolId:'school-1',code:'1A',name:'الأول أ',status:'active'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
+ const rosterReads:{page:number;limit:number;search:string;classId:string}[]=[];
+ await page.route('**/api/v1/schools/school-1/roster?**',r=>{
+  const q=new URL(r.request().url()).searchParams,n=Number(q.get('page')),limit=Number(q.get('limit')),search=q.get('search')||'',classId=q.get('classId')||'';
+  rosterReads.push({page:n,limit,search,classId});
+  const rows=Array.from({length:130},(_,i)=>({userId:'student-'+(i+1),name:'طالب مدرسة '+(i+1),email:'test-'+(i+1)+'@example.invalid',status:'active',roles:['student'],classIds:['class-1']})).filter(x=>x.name.includes(search));
+  return json(r,{members:rows.slice((n-1)*limit,n*limit),pagination:{page:n,limit,total:rows.length,totalPages:Math.ceil(rows.length/limit)}});
+ });
+ const seatReads:{entitlement:string;page:number;limit:number}[]=[];const seatWrites:{entitlement:string;body:unknown}[]=[];
+ let seats=Array.from({length:52},(_,i)=>({id:'seat-'+(i+1),schoolEntitlementId:entitlement.id,userId:'existing-'+(i+1),userName:'اسم مقعد '+(i+1),userEntitlementId:'user-grant-'+(i+1),status:'active',revision:1,revokedAt:null,revokeReason:'',createdAt:'2026-09-28T04:05:00Z',updatedAt:'2026-09-28T04:05:00Z'}));
+ for(const e of [entitlement,entitlementB])await page.route('**/api/v1/commerce/admin/school-entitlements/'+e.id+'/seats**',r=>{
+  if(r.request().method()==='POST'){seatWrites.push({entitlement:e.id,body:r.request().postDataJSON()});const created={...seats[0],id:'new-seat',schoolEntitlementId:e.id,userId:'student-121',userName:'طالب مدرسة 121'};seats=[created,...seats];return json(r,{seat:created},201)}
+  const q=new URL(r.request().url()).searchParams,n=Number(q.get('page')),limit=Number(q.get('limit'));seatReads.push({entitlement:e.id,page:n,limit});const items=seats.filter(s=>s.schoolEntitlementId===e.id);return json(r,{items:items.slice((n-1)*limit,n*limit),page:n,limit,hasMore:items.length>n*limit});
+ });
+ return {rosterReads,seatReads,seatWrites,get productReads(){return productReads},get entitlementReads(){return entitlementReads}};
+}
+
+test('school seats page server-bounded records and reach student beyond first hundred by name',async({page})=>{
+ const f=await seatPanelFixture(page);
+ await page.goto('/admin-dashboard/commerce');
+ await page.getByLabel('منحة المدرسة للمقاعد').selectOption('entitlement-a');
+ await expect(page.getByText('اسم مقعد 50',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'الصفحة التالية للمقاعد'}).click();
+ await expect(page.getByText('اسم مقعد 52',{exact:true})).toBeVisible();
+ await expect(page.getByText('اسم مقعد 50',{exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'الصفحة التالية للمقاعد'})).toBeDisabled();
+ await page.getByLabel('فصل المقعد').selectOption('class-1');
+ await page.getByLabel('بحث عن طالب للمقعد').fill('طالب مدرسة 121');
+ await page.getByLabel('طالب المقعد').selectOption('student-121');
+ expect(f.rosterReads.every(r=>r.limit===20&&r.classId==='class-1')).toBe(true);
+ await expect(page.getByText(/الطالب المحدد: طالب مدرسة 121/)).toBeVisible();
+ const productsBefore=f.productReads;
+ await page.getByRole('button',{name:'تخصيص مقعد'}).click();
+ await expect.poll(()=>f.seatWrites.length).toBe(1);
+ expect(f.seatWrites[0]).toEqual({entitlement:'entitlement-a',body:{userId:'student-121'}});
+ await expect(page.getByRole('region',{name:'المقاعد المخصصة'}).getByText('طالب مدرسة 121',{exact:true})).toBeVisible();
+ await expect(page.getByText('اسم مقعد 52',{exact:true})).toHaveCount(0);
+ expect(f.seatReads.at(-1)).toEqual({entitlement:'entitlement-a',page:1,limit:50});
+ expect(f.productReads).toBe(productsBefore);
+});
+
+test('switching between entitlements of same school during CSRF never assigns the previous seat target',async({page})=>{
+ const f=await seatPanelFixture(page);
+ let csrfSent=false;let release!:()=>void;const held=new Promise<void>(r=>release=r);
+ await page.route('**/api/v1/auth/csrf',async r=>{csrfSent=true;await held;try{return await json(r,{csrfToken:'csrf'})}catch{return}});
+ await page.goto('/admin-dashboard/commerce');
+ await page.getByLabel('منحة المدرسة للمقاعد').selectOption('entitlement-a');
+ await page.getByLabel('فصل المقعد').selectOption('class-1');
+ await page.getByLabel('طالب المقعد').selectOption('student-1');
+ await page.getByRole('button',{name:'تخصيص مقعد'}).click();
+ await expect.poll(()=>csrfSent).toBe(true);
+ await page.getByLabel('منحة المدرسة للمقاعد').selectOption('entitlement-b');
+ try{
+  release();await expect(page.getByLabel('طالب المقعد')).toHaveValue('');
+  await expect(page.getByRole('button',{name:'تخصيص مقعد'})).toBeDisabled();
+  await expect(page.getByText('اسم مقعد 1',{exact:true})).toHaveCount(0);
+  await page.waitForTimeout(100);
+  expect(f.seatWrites).toHaveLength(0);
+ }finally{release()}
+});
+
+test('seats stay locked when the parent grant list changes during CSRF verification',async({page})=>{
+ const f=await seatPanelFixture(page);
+ let csrfSent=false;let releaseCsrf!:()=>void;const csrfHold=new Promise<void>(r=>releaseCsrf=r);
+ await page.route('**/api/v1/auth/csrf',async r=>{csrfSent=true;await csrfHold;try{return await json(r,{csrfToken:'csrf'})}catch{return}});
+ await page.goto('/admin-dashboard/commerce');
+ await page.getByLabel('منحة المدرسة للمقاعد').selectOption('entitlement-a');
+ await page.getByLabel('فصل المقعد').selectOption('class-1');
+ await page.getByLabel('طالب المقعد').selectOption('student-1');
+ await page.getByRole('button',{name:'تخصيص مقعد'}).click();
+ await expect.poll(()=>csrfSent).toBe(true);
+ let refreshing=false;let releaseRefresh!:()=>void;const held=new Promise<void>(r=>releaseRefresh=r);
+ await page.route('**/api/v1/commerce/entitlements?**',async r=>{refreshing=true;await held;try{return await r.fallback()}catch{return}});
+ try{
+  await page.getByRole('button',{name:'تحديث',exact:true}).click();
+  await expect.poll(()=>refreshing).toBe(true);
+  releaseCsrf();
+  await expect(page.getByRole('button',{name:'تخصيص مقعد'})).toBeDisabled();
+  await expect(page.getByText(/تغيّرت قائمة المنح أثناء التحقق/)).toBeVisible();
+  expect(f.seatWrites).toHaveLength(0);
+  releaseRefresh();
+ }finally{releaseCsrf();releaseRefresh()}
+});
+
+test('a malformed seat name is a retryable directory error rather than a page crash',async({page})=>{
+ await seatPanelFixture(page);
+ await page.route('**/api/v1/commerce/admin/school-entitlements/entitlement-a/seats**',r=>json(r,{items:[{id:'bad-seat',schoolEntitlementId:'entitlement-a',userId:'student-1',userName:123,userEntitlementId:'grant-1',status:'active',revision:1,createdAt:'2026-09-28T04:05:00Z'}],page:1,limit:50,hasMore:false}));
+ await page.goto('/admin-dashboard/commerce');
+ await page.getByLabel('منحة المدرسة للمقاعد').selectOption('entitlement-a');
+ await expect(page.getByRole('region',{name:'المقاعد المخصصة'}).getByRole('alert')).toContainText('تعذر التحقق من قائمة المقاعد');
+ await expect(page.getByRole('heading',{name:'المنتجات والخصومات وطلبات الدفع'})).toBeVisible();
+});
+
+test('school seat grants are independently scoped and paged beyond the recent global grant list',async({page})=>{
+  const f=await seatPanelFixture(page);
+  const directoryReads:Array<{page:number;limit:number;search:string}>=[];
+  const grantReads:Array<{page:number;limit:number;school:string}>=[];
+  await page.route('**/api/v1/schools?**',r=>{
+    const q=new URL(r.request().url()).searchParams;
+    if(q.get('limit')!=='20')return r.fallback();
+    const n=Number(q.get('page')),search=q.get('search')||'';
+    directoryReads.push({page:n,limit:20,search});
+    expect(q.get('status')).toBe('active');
+    const schools=search==='الإبداع'?[{id:'school-1',code:'SCH1',name:'مدرسة الإبداع',status:'active'}]:[];
+    return json(r,{schools,pagination:{page:n,limit:20,total:schools.length,totalPages:schools.length?1:0}});
+  });
+  await page.route('**/api/v1/commerce/entitlements?**',r=>{
+    const q=new URL(r.request().url()).searchParams;
+    if(!q.has('subjectType'))return json(r,{items:[{id:'entitlement-a',subjectType:'school',schoolId:'school-1',userId:'',productId:'product-school-1',status:'active',revision:1,startsAt:'2020-01-01T00:00:00Z',expiresAt:null}],page:1,limit:50,hasMore:true});
+    expect(q.get('subjectType')).toBe('school');
+    const n=Number(q.get('page')),school=q.get('subjectId')||'';
+    grantReads.push({page:n,limit:Number(q.get('limit')),school});
+    expect(school).toBe('school-1');
+    const rows=n===1?Array.from({length:20},(_,i)=>({id:'older-inactive-'+i,subjectType:'school',schoolId:school,userId:'',productId:'product-school-1',status:'revoked',revision:1,startsAt:'2020-01-01T00:00:00Z',expiresAt:null})):
+      [{id:'entitlement-b',subjectType:'school',schoolId:school,userId:'',productId:'product-school-2',status:'active',revision:1,startsAt:'2020-01-01T00:00:00Z',expiresAt:null}];
+    return json(r,{items:rows,page:n,limit:20,hasMore:n===1});
+  });
+  await page.goto('/admin-dashboard/commerce');
+  await expect(page.getByLabel('منحة المدرسة للمقاعد')).toBeVisible();
+  await expect(page.getByLabel('منحة المدرسة للمقاعد').locator('option[value=entitlement-b]')).toHaveCount(0);
+  expect(directoryReads).toHaveLength(0);expect(grantReads).toHaveLength(0);
+  await page.getByRole('button',{name:'البحث في منح مدرسة محددة'}).click();
+  await page.getByLabel('بحث المدرسة الممنوحة').fill('الإبداع');
+  await page.getByRole('button',{name:'بحث المدارس الممنوحة'}).click();
+  await page.getByRole('button',{name:'مدرسة الإبداع (SCH1)'}).click();
+  await expect(page.getByText('لا توجد منح نشطة في هذه الصفحة.',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'الصفحة التالية للمنح'}).click();
+  await page.getByLabel('منحة المدرسة للمقاعد').selectOption('entitlement-b');
+  await expect(page.getByLabel('فصل المقعد')).toBeVisible();
+  expect(grantReads).toEqual([{page:1,limit:20,school:'school-1'},{page:2,limit:20,school:'school-1'}]);
+  expect(directoryReads.at(-1)).toEqual({page:1,limit:20,search:'الإبداع'});
+  expect(f.seatWrites).toHaveLength(0);
+});
+
+test('scoped school grant directory rejects a mismatched school response and retries only that page',async({page})=>{
+  const f=await seatPanelFixture(page);
+  await page.route('**/api/v1/schools?**',r=>{
+    const q=new URL(r.request().url()).searchParams;
+    if(q.get('limit')!=='20')return r.fallback();
+    return json(r,{schools:[{id:'school-1',name:'مدرسة الإبداع',code:'SCH1',status:'active'}],pagination:{page:1,limit:20,total:1,totalPages:1}});
+  });
+  const scopedReads:string[]=[];
+  await page.route('**/api/v1/commerce/entitlements?**',r=>{
+    const q=new URL(r.request().url()).searchParams;
+    if(!q.has('subjectType'))return r.fallback();
+    scopedReads.push(r.request().url());
+    const row={id:'entitlement-a',subjectType:'school',schoolId:scopedReads.length===1?'foreign-school':'school-1',userId:'',productId:'product-school-1',status:'active',revision:1,startsAt:'2020-01-01T00:00:00Z',expiresAt:null};
+    return json(r,{items:[row],page:1,limit:20,hasMore:false});
+  });
+  await page.goto('/admin-dashboard/commerce');
+  await page.getByRole('button',{name:'البحث في منح مدرسة محددة'}).click();
+  await page.getByRole('button',{name:'مدرسة الإبداع (SCH1)'}).click();
+  await expect(page.getByRole('region',{name:'مقاعد المدارس المحدودة'}).getByRole('alert')).toContainText('تعذر التحقق من منح المدرسة.');
+  await expect(page.getByLabel('منحة المدرسة للمقاعد')).toBeDisabled();
+  expect(f.seatReads).toHaveLength(0);
+  await page.getByRole('button',{name:'إعادة تحميل منح المدرسة'}).click();
+  await page.getByLabel('منحة المدرسة للمقاعد').selectOption('entitlement-a');
+  await expect(page.getByLabel('فصل المقعد')).toBeVisible();
+  expect(scopedReads).toHaveLength(2);
+  expect(scopedReads[0]).toEqual(scopedReads[1]);
+  expect(f.seatWrites).toHaveLength(0);
 });

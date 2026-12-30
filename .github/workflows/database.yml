@@ -1,10 +1,10 @@
 name: Database CI
 on:
   pull_request:
-    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","cmd/api/learning_reminder_browser_test.go","cmd/api/learning_reminder_http_test.go","apps/web/tests/e2e/learning-reminder-real-stack.mjs","apps/web/src/features/notifications/**","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/communication/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
+    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/lib/questionMath*.ts","apps/web/src/lib/rtlMath/**","apps/web/src/shared/questionPresentation.ts","apps/web/src/features/questionbank/utils/questionAuthoringMathWarnings.ts","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","cmd/api/learning_reminder_browser_test.go","cmd/api/learning_reminder_http_test.go","apps/web/tests/e2e/learning-reminder-real-stack.mjs","apps/web/src/features/notifications/**","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/communication/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/questionbank/validation/**","cmd/formula-worker/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**","apps/web/tests/e2e/school-role-journey-live.spec.ts","apps/web/src/features/learning/pages/useLearningSpace.ts","apps/web/src/features/learning/pages/LearningSpacePage.tsx","apps/web/tests/e2e/content-learning-space.spec.ts","apps/web/tests/e2e/prepared-quiz-live.spec.ts","apps/web/tests/e2e/prepared-quiz-live.config.ts","apps/web/src/features/parents/components/dashboard/ParentResultsList.tsx","apps/web/src/features/parents/components/dashboard/ParentResultsTab.tsx","apps/web/src/features/parents/hooks/useParentDashboard.ts","apps/web/tests/e2e/parent-pagination-live.spec.ts","apps/web/tests/e2e/fixtures/parent-pagination.sql","apps/web/tests/e2e/fixtures/redemption-review.sql","apps/web/tests/e2e/reward-redemption-review-live.spec.ts","apps/web/tests/e2e/reward-learning-progress-live.spec.ts","apps/web/src/features/learning/pages/AchievementsPage.tsx","apps/web/src/features/rewards/**","apps/web/src/features/organizations/pages/schools-admin/**","apps/web/src/features/organizations/components/SchoolNominationPanel.tsx","apps/web/src/features/organizations/api/organizations-client.ts","apps/web/tests/e2e/school-admin-handover-report-live.spec.ts","apps/web/src/features/classroom/components/analytics/ClassroomProfessionalEvidence.tsx","apps/web/src/features/classroom/components/analytics/ClassroomHistoryReport.tsx","apps/web/src/features/classroom/api/classroom-client.ts","apps/web/src/features/classroom/components/analytics/classroomProfessionalEvidence.ts"]
   push:
     branches: [main]
-    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","cmd/api/learning_reminder_browser_test.go","cmd/api/learning_reminder_http_test.go","apps/web/tests/e2e/learning-reminder-real-stack.mjs","apps/web/src/features/notifications/**","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/communication/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
+    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/lib/questionMath*.ts","apps/web/src/lib/rtlMath/**","apps/web/src/shared/questionPresentation.ts","apps/web/src/features/questionbank/utils/questionAuthoringMathWarnings.ts","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","cmd/api/learning_reminder_browser_test.go","cmd/api/learning_reminder_http_test.go","apps/web/tests/e2e/learning-reminder-real-stack.mjs","apps/web/src/features/notifications/**","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/communication/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/questionbank/validation/**","cmd/formula-worker/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**","apps/web/tests/e2e/school-role-journey-live.spec.ts","apps/web/src/features/learning/pages/useLearningSpace.ts","apps/web/src/features/learning/pages/LearningSpacePage.tsx","apps/web/tests/e2e/content-learning-space.spec.ts","apps/web/tests/e2e/prepared-quiz-live.spec.ts","apps/web/tests/e2e/prepared-quiz-live.config.ts","apps/web/src/features/parents/components/dashboard/ParentResultsList.tsx","apps/web/src/features/parents/components/dashboard/ParentResultsTab.tsx","apps/web/src/features/parents/hooks/useParentDashboard.ts","apps/web/tests/e2e/parent-pagination-live.spec.ts","apps/web/tests/e2e/fixtures/parent-pagination.sql","apps/web/tests/e2e/fixtures/redemption-review.sql","apps/web/tests/e2e/reward-redemption-review-live.spec.ts","apps/web/tests/e2e/reward-learning-progress-live.spec.ts","apps/web/src/features/learning/pages/AchievementsPage.tsx","apps/web/src/features/rewards/**","apps/web/src/features/organizations/pages/schools-admin/**","apps/web/src/features/organizations/components/SchoolNominationPanel.tsx","apps/web/src/features/organizations/api/organizations-client.ts","apps/web/tests/e2e/school-admin-handover-report-live.spec.ts","apps/web/src/features/classroom/components/analytics/ClassroomProfessionalEvidence.tsx","apps/web/src/features/classroom/components/analytics/ClassroomHistoryReport.tsx","apps/web/src/features/classroom/api/classroom-client.ts","apps/web/src/features/classroom/components/analytics/classroomProfessionalEvidence.ts"]
   workflow_dispatch:
 concurrency:
   group: database-ci-${{ github.ref }}
@@ -137,6 +137,16 @@ jobs:
           grep -q '^--- PASS: TestSingleShotSubmitPostgres ' /tmp/single-shot-submit.log
           grep -q -- '--- PASS: TestSingleShotSubmitPostgres/expired_direct_replay_recovers_failed_learning_handoff ' /tmp/single-shot-submit.log
 
+      - name: Verify weighted public assessment submission including zero scores
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPublicAttemptWeightedSubmissionPostgres$' -count=1 -v | tee /tmp/public-weighted-submit.log
+          grep -q '^--- PASS: TestPublicAttemptWeightedSubmissionPostgres ' /tmp/public-weighted-submit.log
+          grep -q -- '--- PASS: TestPublicAttemptWeightedSubmissionPostgres/all_wrong ' /tmp/public-weighted-submit.log
+          grep -q -- '--- PASS: TestPublicAttemptWeightedSubmissionPostgres/all_unanswered_empty ' /tmp/public-weighted-submit.log
+
       - name: Verify enrollment pricing authority and preserved grants against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -187,11 +197,12 @@ jobs:
           grep -q 'PASS: TestIntelligenceGoalsPublishedDraftAndPlanSuppressionPostgres' /tmp/g4-pg.log
           go test ./internal/assessment/repository/postgres -run '^TestAssessmentUUIDCastQueriesPostgres$' -count=1 -v | tee /tmp/g5-preview-pg.log
           grep -q 'PASS: TestAssessmentUUIDCastQueriesPostgres' /tmp/g5-preview-pg.log
-          go test ./internal/learning/repository/postgres -run '^Test(CTTShadowPostgres|GoalPolicyDraftPostgres|ContentGapPreviewHTTPPostgres|SupportSchedulePreviewHTTPPostgres|ParentStudentLearningSnapshotsEvidenceFilterPostgres)$' -count=1 -v | tee /tmp/g6-ctt-pg.log
+          go test ./internal/learning/repository/postgres -run '^Test(CTTShadowPostgres|GoalPolicyDraftPostgres|ContentGapPreviewHTTPPostgres|SupportSchedulePreviewHTTPPostgres|InterventionStaffNamesPostgres|ParentStudentLearningSnapshotsEvidenceFilterPostgres)$' -count=1 -v | tee /tmp/g6-ctt-pg.log
           grep -q 'PASS: TestCTTShadowPostgres' /tmp/g6-ctt-pg.log
           grep -q 'PASS: TestGoalPolicyDraftPostgres' /tmp/g6-ctt-pg.log
           grep -q 'PASS: TestContentGapPreviewHTTPPostgres' /tmp/g6-ctt-pg.log
           grep -q 'PASS: TestSupportSchedulePreviewHTTPPostgres' /tmp/g6-ctt-pg.log
+          grep -q 'PASS: TestInterventionStaffNamesPostgres' /tmp/g6-ctt-pg.log
           grep -q 'PASS: TestParentStudentLearningSnapshotsEvidenceFilterPostgres' /tmp/g6-ctt-pg.log
 
       - name: Verify school director assessment publication and audiences against PostgreSQL
@@ -264,7 +275,8 @@ jobs:
       - name: Install browser integration dependencies
         working-directory: apps/web
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
+          git diff --exit-code -- "$GITHUB_WORKSPACE/apps/web/package-lock.json"
           bash "$GITHUB_WORKSPACE/.github/scripts/drop-broken-microsoft-apt.sh" && npx playwright install --with-deps chromium
       - name: Verify book factory handoff and source resume in real browser
         env:
@@ -304,6 +316,12 @@ jobs:
           export QF7_PASSWORD=$(sed -n 's/^[[:space:]]*defaultPassword := "\([^"]*\)"$/\1/p' cmd/seed/main.go)
           test -n "$QF7_PASSWORD"
           echo "::add-mask::$QF7_PASSWORD"
+          node internal/questionbank/validation/formula/generate.cjs "$GITHUB_WORKSPACE"
+          git diff --exit-code -- apps/web/package-lock.json internal/questionbank/validation/formula/{bundle.js,vendor-bundle.js,provenance.json,LICENSE-katex.txt}
+          go build -o "$RUNNER_TEMP/formula-worker" ./cmd/formula-worker
+          export FORMULA_WORKER="$RUNNER_TEMP/formula-worker" FORMULA_NODE="$(command -v node)"
+          export FORMULA_APPROVAL_WORKER_PATH="$FORMULA_WORKER"
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL="$DATABASE_URL" go test ./internal/questionbank/validation/formula ./cmd/formula-worker ./internal/questionbank/transport/http -run 'TestEvaluateAndNodeParity|TestWorkerAndStrictProtocol|TestAdapterFailClosed|TestPublishedLearnerPresentationHTTPPostgres|TestMemoryGuard|TestDisabledApprovalWorkerKeepsUnvalidatedCandidatesPending|TestFormulaApprovalHTTPFailsClosedWhenWorkerUnavailable' -count=1 -v
           go build -o "$RUNNER_TEMP/qf-factory-api" ./cmd/api
           api_pid=0
           node apps/web/tests/e2e/question-book-media-stub.mjs > "$RUNNER_TEMP/qf-factory-media.log" 2>&1 &
@@ -322,6 +340,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:18092/health/ready >/dev/null
           cd apps/web
+          npx playwright test tests/e2e/drawing-labels.spec.ts tests/e2e/scientific-symbols.spec.ts --project=chromium --workers=1 --reporter=line
           npx playwright test tests/e2e/question-book-factory-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-book-browser.log
           grep -q '3 passed' /tmp/factory-book-browser.log
           npx playwright test tests/e2e/question-book-crop-media-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-book-media.log
@@ -329,16 +348,41 @@ jobs:
           npx playwright test tests/e2e/question-rich-authoring-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-authoring.log
           grep -q '4 passed' /tmp/factory-rich-authoring.log
           npx playwright test tests/e2e/question-rich-package-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_PREVIEW_BOUNDARY' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_CURRENT_BATCH_AND_CANONICAL_CHECK' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_VISUAL_READ_BOUND' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_STAFF_BOUNDED_SEARCH' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_ROW_ASSIGNMENT_CANONICAL' /tmp/factory-rich-package.log
           grep -q 'ACTUAL_FACTORY_SUBSKILL_IMPORT' /tmp/factory-rich-package.log
           grep -q 'ACTUAL_NAFES_MATH_IMPORT_PREVIEW_LEARNER' /tmp/factory-rich-package.log
           grep -q 'ACTUAL_NAFES_CANONICAL_RTL_IMPORT_LEARNER' /tmp/factory-rich-package.log
           grep -q '1 passed' /tmp/factory-rich-package.log
+          npx playwright test tests/e2e/path-display-switches-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/path-display-switches-live.log
+          grep -q 'ACTUAL_T6_PATH_DISPLAY_FLAGS_ACTIVE_PATH_PERSISTS' /tmp/path-display-switches-live.log
+          grep -q '1 passed' /tmp/path-display-switches-live.log
           npx playwright test tests/e2e/question-comparison-roundtrip-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-comparison-browser.log
           grep -q 'ACTUAL_COMPARISON_ROUNDTRIP' /tmp/factory-comparison-browser.log
           grep -q '1 passed' /tmp/factory-comparison-browser.log
           npx playwright test tests/e2e/question-classification-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-classification-browser.log
           grep -q 'ACTUAL_WRITTEN_CLASSIFICATION' /tmp/factory-classification-browser.log
           grep -q '1 passed' /tmp/factory-classification-browser.log
+          npx playwright test tests/e2e/trainer-question-editor-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-trainer-editor.log
+          grep -q 'REAL_TRAINER_EDITOR_SCOPE' /tmp/factory-trainer-editor.log
+          grep -q 'REAL_TRAINER_UNIFIED_CREATE' /tmp/factory-trainer-editor.log
+          grep -q '2 passed' /tmp/factory-trainer-editor.log
+          # A separate disposable object store proves the generated drawing reaches learner media intact.
+          kill "$media_pid" 2>/dev/null || true
+          wait "$media_pid" || true
+          node tests/e2e/question-book-media-stub.mjs > "$RUNNER_TEMP/qf-factory-drawing-media.log" 2>&1 &
+          media_pid=$!
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null
+          npx playwright test tests/e2e/question-drawing-authoring-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-drawing-browser.log
+          grep -q 'REAL_DRAWING_RELEASED' /tmp/factory-drawing-browser.log
+          grep -q '1 passed' /tmp/factory-drawing-browser.log
           # Restart disposable object boundary; the manual private-media test verifies held PUTs and needs an empty store.
           kill "$media_pid" 2>/dev/null || true
           wait "$media_pid" || true
@@ -386,26 +430,43 @@ jobs:
           grep -q '2 passed' /tmp/school-admin-staff-placement.log
           SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-contract-controls-live.spec.ts tests/e2e/school-admin-contract-capacity-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-contract-controls.log
           grep -q 'ACTUAL_SCHOOL_CONTRACT_CONTROLS' /tmp/school-admin-contract-controls.log
+          grep -q 'ACTUAL_T6_SCHOOL_CONTRACT_DRAFT_LOCK' /tmp/school-admin-contract-controls.log
           grep -q 'ACTUAL_SCHOOL_SUCCESS_CENTER_RENEWAL_CAPACITY' /tmp/school-admin-contract-controls.log
           grep -q 'ACTUAL_SCHOOL_CONTRACT_CAPACITY' /tmp/school-admin-contract-controls.log
           grep -q '2 passed' /tmp/school-admin-contract-controls.log
           SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-class-lifecycle-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-class-lifecycle.log
           grep -q 'ACTUAL_SCHOOL_CLASS_LIFECYCLE' /tmp/school-admin-class-lifecycle.log
           grep -q '1 passed' /tmp/school-admin-class-lifecycle.log
-          SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-archive-reopen-live.spec.ts tests/e2e/school-admin-package-access-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-archive-package.log
+          SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-archive-reopen-live.spec.ts tests/e2e/school-admin-package-access-live.spec.ts tests/e2e/school-admin-portfolio-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-archive-package.log
           grep -q 'ACTUAL_SCHOOL_ARCHIVE_REOPEN' /tmp/school-admin-archive-package.log
           grep -q 'ACTUAL_SCHOOL_PACKAGE_ACCESS_CODES' /tmp/school-admin-archive-package.log
-          grep -q '2 passed' /tmp/school-admin-archive-package.log
+          grep -q 'ACTUAL_SCHOOL_ACCESS_CODES_BOUNDED_WORKSPACE' /tmp/school-admin-archive-package.log
+          grep -q 'ACTUAL_SCHOOL_SEAT_DIRECTORY_AND_SCOPE' /tmp/school-admin-archive-package.log
+          grep -q 'ACTUAL_SCHOOL_SCOPED_GRANT_DIRECTORY' /tmp/school-admin-archive-package.log
+          grep -q 'ACTUAL_ADMIN_SCHOOL_PORTFOLIO_BOUNDED_AND_EFFECTIVE_CONTRACT' /tmp/school-admin-archive-package.log
+          grep -q 'ACTUAL_ADMIN_SCHOOL_WORKSPACE_EFFECTIVE_READINESS' /tmp/school-admin-archive-package.log
+          grep -q '4 passed' /tmp/school-admin-archive-package.log
           SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-admin-handover-report-live.spec.ts tests/e2e/school-admin-sponsorship-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-admin-handover-sponsorship.log
           grep -q 'ACTUAL_SCHOOL_HANDOVER_REPORT' /tmp/school-admin-handover-sponsorship.log
+          grep -q 'ACTUAL_SCHOOL_HANDOVER_PRINT_CURRENT_SCOPE' /tmp/school-admin-handover-sponsorship.log
           grep -q 'ACTUAL_SCHOOL_WIDE_PACKAGE_SPONSORSHIP' /tmp/school-admin-handover-sponsorship.log
+          grep -q 'ACTUAL_SCHOOL_GRANT_RECORD_READ_ONLY' /tmp/school-admin-handover-sponsorship.log
           grep -q 'ACTUAL_DIRECTOR_SUSPENSION_PRESERVES_PERSONAL_ACCESS' /tmp/school-admin-handover-sponsorship.log
           grep -q 'ACTUAL_SCHOOL_GRANT_LIFECYCLE_IDEMPOTENCY' /tmp/school-admin-handover-sponsorship.log
           grep -q '2 passed' /tmp/school-admin-handover-sponsorship.log
-          SCHOOL_ADMIN_LIVE=1 npx playwright test tests/e2e/school-role-journey-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-role-journey.log
+          # Build once before the school-role browser journeys; reuse this exact
+          # bundle for the later path-visibility preview.
+          npm run build
+          SCHOOL_ADMIN_LIVE=1 PREPARED_QUIZ_E2E_PREVIEW=1 E2E_WEB_PORT="$PLAYWRIGHT_VITE_PORT" npx playwright test --config tests/e2e/prepared-quiz-live.config.ts school-role-journey-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/school-role-journey.log
           grep -q 'ACTUAL_SCHOOL_SKILL_PICKER_TEACHER_PUBLISH_LEARNER_RESULT' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_LEARNER_PINNED_PRESTART_INSTRUCTIONS' /tmp/school-role-journey.log
           grep -q 'ACTUAL_TEACHER_EXACT_ASSESSMENT_RESULT_DIALOG' /tmp/school-role-journey.log
           grep -q 'ACTUAL_TEACHER_INDIVIDUAL_ASSIGNMENT' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_INTERVENTION_SCOPED_STUDENT_PICKER' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_INTERVENTION_EVIDENCE_INSUFFICIENT' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_INTERVENTION_BOUNDED_PAGE' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_CLASSROOM_CANONICAL_NAMED_ATTENDANCE' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_TEACHER_SCOPED_ASSIGNMENT_PICKER' /tmp/school-role-journey.log
           grep -q 'ACTUAL_SCHOOL_SUPERVISOR_SCOPED_PUBLISH_DIRECTOR_WORKSPACE' /tmp/school-role-journey.log
           grep -q 'ACTUAL_SUPERVISOR_INDIVIDUAL_PROFILE_30_60' /tmp/school-role-journey.log
           grep -q 'ACTUAL_SCHOOL_LIVE_CLASSROOM_TWO_STUDENTS_PRIVATE_REPORT' /tmp/school-role-journey.log
@@ -415,7 +476,15 @@ jobs:
           grep -q 'ACTUAL_G5_SCHOOL_SUPPORT_SCHEDULE_PREVIEW_SCOPE' /tmp/school-role-journey.log
           grep -q 'ACTUAL_TEACHER_EVIDENCE_SUPPORT_GROUP_TARGET_ONLY' /tmp/school-role-journey.log
           grep -q 'ACTUAL_REWARD_SCHOOL_NOMINATION_REVIEW_ONLY' /tmp/school-role-journey.log
-          grep -q '5 passed' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_SCHOOL_NOMINATION_REVIEW_TIME_SCOPE' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_SCHOOL_PROFESSIONAL_EVIDENCE_FROM_SAVED_CLASSROOM_REPORT' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_SCHOOL_SAVED_EVIDENCE_INDEX_SCOPE' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_TEACHER_WORKSHEET_DRAFT_PINNED_PRIVATE_KEY' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_TEACHER_WORKSHEET_VERSIONED_INSTRUCTIONS' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_TEACHER_QUICK_FREE_LAUNCH_PINNED_CHALLENGE_RETRY' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_TEACHER_MANUAL_APPRECIATION_NO_ISSUANCE' /tmp/school-role-journey.log
+          grep -q 'ACTUAL_TEACHER_SCOPED_ROSTER_PAGE_SEARCH' /tmp/school-role-journey.log
+          grep -q '9 passed' /tmp/school-role-journey.log
           G4_LIVE=1 G5_PREVIEW_LIVE=1 G4_ADVANCED_LIVE=1 npx playwright test tests/e2e/owner-content-quality-live.spec.ts tests/e2e/study-plan-preview-live.spec.ts tests/e2e/intelligence-advanced-controls-live.spec.ts tests/e2e/parent-intelligence-live.spec.ts tests/e2e/diagnostic-template-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/learning-intelligence-live.log
           grep -q 'ACTUAL_G4_OWNER_SIX_TABS_PRIVATE_SCOPE' /tmp/learning-intelligence-live.log
           grep -q 'ACTUAL_G5_TIMED_PLAN_PREVIEW_NO_WRITE' /tmp/learning-intelligence-live.log
@@ -424,6 +493,22 @@ jobs:
           grep -q 'ACTUAL_STUDENT_DAILY_ACTION_DUE_REVIEW' /tmp/learning-intelligence-live.log
           grep -q 'ACTUAL_DIAGNOSTIC_DRAFT_GUIDE_SCOPE_NO_WRITE' /tmp/learning-intelligence-live.log
           grep -q '5 passed' /tmp/learning-intelligence-live.log
+          # After other learning journeys, add synthetic older history only to the isolated factory database.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/e2e/fixtures/parent-pagination.sql
+          PARENT_PAGINATION_LIVE=1 npx playwright test tests/e2e/parent-pagination-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/parent-pagination-live.log
+          grep -q 'ACTUAL_PARENT_HISTORY_PAGE_2_LINKED_SCOPE' /tmp/parent-pagination-live.log
+          grep -q '1 passed' /tmp/parent-pagination-live.log
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/e2e/fixtures/redemption-review.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/e2e/fixtures/redemption-review-pagination.sql
+          RW4_REVIEW_LIVE=1 npx playwright test tests/e2e/reward-redemption-review-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/redemption-review-live.log
+          grep -q 'ACTUAL_RW4_REDEMPTION_REVIEW_UI_SCOPE' /tmp/redemption-review-live.log
+          grep -q 'ACTUAL_RW4_REDEMPTION_REVIEW_CURSOR_UI' /tmp/redemption-review-live.log
+          # Recheck synthetic account/ledger invariants; fixture is idempotent and returns without writes.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/e2e/fixtures/redemption-review-pagination.sql
+          grep -q '1 passed' /tmp/redemption-review-live.log
+          RW6_PROGRESS_LIVE=1 npx playwright test tests/e2e/reward-learning-progress-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/reward-learning-progress-live.log
+          grep -q 'ACTUAL_RW6_LEARNING_INDICATORS_REWARDS_INDEPENDENT' /tmp/reward-learning-progress-live.log
+          grep -q '1 passed' /tmp/reward-learning-progress-live.log
 
       - name: Verify practice answer integrity and disabled-assignment start guards
         env:
@@ -577,6 +662,8 @@ jobs:
           grep -q 'genuine school teacher browser: scoped practice and exam drafts, class publication, distinct feedback, other student excluded; private draft reopened and edited safely' /tmp/assessment-school-browser.log
           go test ./internal/assessment/repository/postgres -run '^TestSchoolBoundDraftEditScopePostgres$' -count=1 -v | tee /tmp/assessment-school-draft-scope.log
           grep -q '^--- PASS: TestSchoolBoundDraftEditScopePostgres ' /tmp/assessment-school-draft-scope.log
+          go test ./internal/assessment/repository/postgres -run '^TestTeacherWorksheetScopeAndPinnedContentPostgres$' -count=1 -v | tee /tmp/assessment-teacher-worksheet.log
+          grep -q '^--- PASS: TestTeacherWorksheetScopeAndPinnedContentPostgres ' /tmp/assessment-teacher-worksheet.log
           grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/assessment-school-browser.log
 
       - name: Verify full timed mock authoring and learner section journey through real browser
@@ -643,6 +730,7 @@ jobs:
           PREPARED_QUIZ_LIVE_BROWSER: '1'
           PREPARED_SKILL_FOLLOWUP: '1'
           PREPARED_QUIZ_TEST_FILTER: 'subject path visibility and learner access policies'
+          PREPARED_QUIZ_E2E_PREVIEW: '1'
           COMMERCE_BROWSER_E2E: '1'
           COMMERCE_ADMIN_PATH_DATA: '1'
         run: |
@@ -653,12 +741,30 @@ jobs:
           go test ./internal/content/repository/postgres -run '^Test(LearnerFoundationPaginationPostgres|PublicCoursesPublicationIsolationPostgres)$' -count=1 -v | tee /tmp/path-foundation-db.log
           grep -q '^--- PASS: TestLearnerFoundationPaginationPostgres ' /tmp/path-foundation-db.log
           grep -q '^--- PASS: TestPublicCoursesPublicationIsolationPostgres ' /tmp/path-foundation-db.log
+          test -f apps/web/dist/index.html
           go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/path-visibility-browser.log
           grep -q 'ACTUAL_PATH_VISIBILITY_AND_ACCESS_RESTORED' /tmp/path-visibility-browser.log
+          grep -q 'ACTUAL_HIDDEN_LEARNING_CATALOG_ZERO_AND_RESTORED' /tmp/path-visibility-browser.log
           grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/path-visibility-browser.log
           go test ./internal/commerce/repository/postgres -run '^TestPackageTermsProtectExistingSubscriptionsPostgres$' -count=1 -v | tee /tmp/package-terms-protection.log
           grep -q 'ACTUAL_PACKAGE_TERMS_PROTECT_EXISTING_SUBSCRIPTIONS' /tmp/package-terms-protection.log
           grep -q 'ACTUAL_PACKAGE_COMPOSITE_SCOPE_ACCESS' /tmp/package-terms-protection.log
+          go test ./internal/commerce/repository/postgres -run '^TestSchoolSeatDirectoryPostgres$' -count=1 -v | tee /tmp/school-seat-directory.log
+          grep -q '^--- PASS: TestSchoolSeatDirectoryPostgres ' /tmp/school-seat-directory.log
+          go test ./internal/commerce/repository/postgres -run '^TestSchoolGrantRecordPostgres$' -count=1 -v | tee /tmp/school-grant-record.log
+          grep -q 'ACTUAL_SCHOOL_GRANT_RECORD_PREDICATE' /tmp/school-grant-record.log
+          go test ./internal/commerce/repository/postgres -run '^TestSchoolAccessCodesSummaryPostgres$' -count=1 -v | tee /tmp/school-access-codes-summary.log
+          grep -q 'ACTUAL_SCHOOL_ACCESS_CODES_SUMMARY' /tmp/school-access-codes-summary.log
+          go test ./internal/commerce/repository/postgres -run '^TestSchoolAccessCodeDirectoryIndexPostgres$' -count=1 -v | tee /tmp/school-access-code-index-plan.log
+          grep -q 'ACTUAL_SCHOOL_ACCESS_CODE_INDEX_PLAN' /tmp/school-access-code-index-plan.log
+          go test ./internal/commerce/repository/postgres -run '^TestScopedEntitlementDirectoryPostgres$' -count=1 -v | tee /tmp/scoped-entitlement-directory.log
+          grep -q 'ACTUAL_SCOPED_ENTITLEMENT_DIRECTORY_INDEX' /tmp/scoped-entitlement-directory.log
+          go test ./internal/commerce/repository/postgres -run '^TestPackageItemDirectoryPostgres$' -count=1 -v | tee /tmp/package-item-directory.log
+          grep -q 'ACTUAL_PACKAGE_ITEM_DIRECTORY_INDEX' /tmp/package-item-directory.log
+          go test ./internal/organizations/repository/postgres -run '^TestSchoolPortfolioPostgres$' -count=1 -v | tee /tmp/school-portfolio-directory.log
+          grep -q 'ACTUAL_ADMIN_SCHOOL_PORTFOLIO_SCOPE_SUMMARY' /tmp/school-portfolio-directory.log
+          go test ./internal/commerce/repository/postgres -run '^TestSchoolSeatRejectsStaleMembershipPostgres$' -count=1 -v | tee /tmp/school-seat-membership.log
+          grep -q '^--- PASS: TestSchoolSeatRejectsStaleMembershipPostgres ' /tmp/school-seat-membership.log
           go test ./internal/commerce/repository/postgres -run '^TestSchoolSponsoredPathLicensePreservesIndependentAccessPostgres$' -count=1 -v | tee /tmp/school-sponsored-path-license.log
           grep -q '^--- PASS: TestSchoolSponsoredPathLicensePreservesIndependentAccessPostgres ' /tmp/school-sponsored-path-license.log
           grep -q '^--- PASS: TestPackageTermsProtectExistingSubscriptionsPostgres ' /tmp/package-terms-protection.log
@@ -693,6 +799,7 @@ jobs:
           grep -q 'ACTUAL_SUBJECT_MOCK_PLACEMENT_LIFECYCLE_POSTGRES' /tmp/subject-mock-db.log
           go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/subject-mock-browser.log
           grep -q 'ACTUAL_SUBJECT_MOCK_VISIBILITY_AND_LIFECYCLE' /tmp/subject-mock-browser.log
+          grep -q 'ACTUAL_T6_SUBJECT_SETTINGS_DELTA' /tmp/subject-mock-browser.log
           grep -q 'ACTUAL_TRAINING_INHERITED_ACCESS_HIDE_RESTORE_AND_HISTORY' /tmp/subject-mock-browser.log
           grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/subject-mock-browser.log
 
@@ -1087,6 +1194,9 @@ jobs:
           REWARDS_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
         run: |
           go test ./internal/rewards/repository/postgres -run '^Test(NominationScopeIdempotencyAndReview|IndependentBudgetApproval|BudgetReviewSnapshot|AppealAuditRollbackAndOwnership|RewardsLedgerIdempotencyConcurrencyBudgetAndReversal|EducationalEventsAndAchievementsUnlock|RewardsKillSwitchRestartIdempotencyBindingSchoolIsolation|RW1ReversalRedemptionIdempotencyAndCrossOpCollisions|RW2OutboxTransientFailureRecoveryAndStatusDistinction|RW1LegacyIdempotencyAndAdjustmentBinding)$' -count=1 -v
+          go test ./internal/rewards/repository/postgres -run '^TestReadOnlyRedemptionReviewPostgres$' -count=1 -v | tee /tmp/redemption-review-pg.log
+          grep -q 'ACTUAL_RW4_REDEMPTION_REVIEW_READ_ONLY' /tmp/redemption-review-pg.log
+          grep -q 'ACTUAL_RW4_REDEMPTION_REVIEW_CURSOR' /tmp/redemption-review-pg.log
           go test ./cmd/api -run '^TestRW2ProductionProducersEndToEndPostgres$' -count=1 -v
 
       - name: Verify webhook idempotency and notification lease-fencing concurrency against PostgreSQL

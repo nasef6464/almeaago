@@ -420,6 +420,53 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 	if first.Sessions[0].ID != sess.ID || second.Sessions[1].ID != legacyID {
 		t.Fatal("archive order and historical sessions incorrect")
 	}
+	// Evidence-only archive must use saved final snapshots, not status alone.
+	for _, tc := range []struct{ days, count int }{{0, 2}, {30, 1}, {60, 2}} {
+		h, err := repo.StaffSessionHistory(ctx, realtime.SessionHistoryFilter{ActorID: teacherID, Role: "teacher", SchoolID: schoolID, ClassID: classID, SubjectID: subjectID, Days: tc.days, Page: 1, EvidenceOnly: true})
+		if err != nil || len(h.Sessions) != tc.count || h.HasMore || h.Sessions[0].ID != sess.ID {
+			t.Fatalf("saved snapshot filter days=%d expected=%d got=%+v err=%v", tc.days, tc.count, h, err)
+		}
+		if tc.count == 2 && h.Sessions[1].ID != legacyID {
+			t.Fatal("legacy saved report must be listed without claiming witness eligibility")
+		}
+	}
+	empty, err := repo.StaffSessionHistory(ctx, realtime.SessionHistoryFilter{ActorID: foreignStudentID, Role: "teacher", SchoolID: schoolID, Page: 1, EvidenceOnly: true})
+	if err != nil || len(empty.Sessions) != 0 {
+		t.Fatalf("outside instructor saved evidence: %+v %v", empty, err)
+	}
+	empty, err = repo.StaffSessionHistory(ctx, realtime.SessionHistoryFilter{ActorID: teacherID, Role: "teacher", SchoolID: schoolBID, Page: 1, EvidenceOnly: true})
+	if err != nil || len(empty.Sessions) != 0 {
+		t.Fatalf("other school saved evidence: %+v %v", empty, err)
+	}
+	// More saved reports than a single page: filtering must occur before LIMIT.
+	if _, err = pool.Exec(ctx, `WITH ended AS (
+		INSERT INTO classroom_sessions(school_id,class_id,teacher_id,subject_id,status,pin_hash,pin_expires_at,started_at,ended_at)
+		SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,'ended',repeat('c',64),now()-interval '1 day',now()-interval '1 day 1 hour',now()-interval '1 day'+n*interval '1 minute'
+		FROM generate_series(1,26) n RETURNING id,ended_at
+	) INSERT INTO classroom_report_snapshots(session_id,finalized_at,snapshot) SELECT id,ended_at,'{}'::jsonb FROM ended`, schoolID, classID, teacherID, subjectID); err != nil {
+		t.Fatal(err)
+	}
+	filter := realtime.SessionHistoryFilter{ActorID: teacherID, Role: "teacher", SchoolID: schoolID, Page: 1, EvidenceOnly: true}
+	savedFirst, err := repo.StaffSessionHistory(ctx, filter)
+	if err != nil || len(savedFirst.Sessions) != 25 || !savedFirst.HasMore {
+		t.Fatalf("saved first page: %v %+v", err, savedFirst)
+	}
+	filter.Page = 2
+	savedSecond, err := repo.StaffSessionHistory(ctx, filter)
+	if err != nil || len(savedSecond.Sessions) != 3 || savedSecond.HasMore {
+		t.Fatalf("saved second page: %v %+v", err, savedSecond)
+	}
+	seen := map[string]bool{}
+	for _, session := range append(savedFirst.Sessions, savedSecond.Sessions...) {
+		if seen[session.ID] {
+			t.Fatal("duplicate saved archive row")
+		}
+		seen[session.ID] = true
+	}
+	if !seen[sess.ID] || !seen[legacyID] {
+		t.Fatal("lost original snapshots in saved archive")
+	}
+	t.Log("ACTUAL_SAVED_CLASSROOM_REPORT_HISTORY_FILTER")
 	// xAPI synthesis
 	stmts, err := repo.SynthesizeXAPIStatements(ctx, sess.ID)
 	if err != nil || len(stmts) < 4 {

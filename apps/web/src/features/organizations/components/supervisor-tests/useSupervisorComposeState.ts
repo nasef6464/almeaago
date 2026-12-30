@@ -38,6 +38,12 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
       roleMode === 'teacher' ? 'اختبار صفي مقترح من معلم المادة' : 'اختبار تشخيصي مقترح من المشرف التربوي'
     );
 
+  const [composeDescription,setComposeDescription]=useState('');
+  const canAddInstructions=roleMode==='teacher'&&directSchoolDraft;
+  const composeDescriptionBytes=new TextEncoder().encode(composeDescription.trim()).length;
+  useEffect(()=>{setComposeDescription('')},[schoolId,user?.id,roleMode,composePathId,composeSubjectId]);
+  useEffect(()=>{if(!composeModalOpen)setComposeDescription('')},[composeModalOpen]);
+
   const [composeKind, setComposeKind] = useState<'normal' | 'mock' | 'drill'>('normal');
   const [composeFeedbackMode, setComposeFeedbackMode] = useState<PracticeFeedbackMode>('after_submission');
 
@@ -162,6 +168,7 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
     if (!composeIntent || appliedIntent.current === composeIntent.requestId) return;
     appliedIntent.current = composeIntent.requestId;
     setComposeTitle(composeIntent.title);
+    setComposeDescription('');
     setComposeKind(composeIntent.kind);
     setComposeModalOpen(true);
   }, [composeIntent, setComposeModalOpen]);
@@ -187,6 +194,10 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
       setComposeError('');
       if (!composeTitle.trim() || composeTitle.trim().length < 2) {
         setComposeError('أدخل عنوانًا صالحًا للاختبار.');
+        return;
+      }
+      if(canAddInstructions&&composeDescriptionBytes>8000){
+        setComposeError('تجاوزت تعليمات الورقة حد 8000 بايت. اختصر النص ثم أعد المحاولة.');
         return;
       }
       if (roleMode !== 'teacher' && !schoolId) {
@@ -235,7 +246,7 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
               version: 1,
               accessType: 'private',
               title: composeTitle.trim(),
-              description: '',
+              description: canAddInstructions?composeDescription.trim():'',
               pathId: composePathId,
               subjectId: isMock ? '' : composeSubjectId,
               kind: isMock ? 'mock' : 'normal',
@@ -365,6 +376,7 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
     setComposeDifficulty,
     composeTitle,
     setComposeTitle,
+    composeDescription,setComposeDescription,composeDescriptionBytes,canAddInstructions,
     composeKind,
     setComposeKind,
     composeFeedbackMode,

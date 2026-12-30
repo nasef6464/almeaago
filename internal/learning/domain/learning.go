@@ -72,6 +72,7 @@ type ReviewCard struct {
 	QuestionID      string     `json:"questionId"`
 	QuestionVersion int        `json:"questionVersion"`
 	PathID          string     `json:"pathId"`
+	PathCode        string     `json:"pathCode,omitempty"`
 	SubjectID       string     `json:"subjectId"`
 	ReviewType      string     `json:"reviewType"`
 	SavedForReview  bool       `json:"savedForReview"`

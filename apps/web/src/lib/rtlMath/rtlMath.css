@@ -1,3 +1,12 @@
+/* Local math-only subset; this stylesheet is loaded on demand for RTL questions. */
+@font-face {
+  font-family: "Almeaa Math";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../assets/math/AlmeaaMath-Regular.woff2") format("woff2");
+}
+
 .almeaa-rtl-text {
   direction: rtl;
   unicode-bidi: plaintext;
@@ -6,6 +15,8 @@
   overflow-wrap: anywhere;
   max-width: 100%;
 }
+
+.almeaa-localized-digits { font-family: "Almeaa Math", "Tajawal", sans-serif !important; }
 
 .almeaa-rtl-math,
 .almeaa-rtl-math-block {
@@ -66,6 +77,8 @@
   direction: ltr;
   unicode-bidi: isolate;
   display: inline-block;
+  font-family: "Almeaa Math", "Tajawal", sans-serif;
+  font-weight: 400;
   font-variant-numeric: lining-nums tabular-nums;
 }
 
@@ -77,6 +90,8 @@
 }
 
 .almeaa-rtl-ident {
+  font-family: "Almeaa Math", "Tajawal", sans-serif;
+  font-weight: 400;
   display: inline-block;
   padding-inline: 0.05em;
 }
@@ -98,12 +113,14 @@
 }
 
 .almeaa-rtl-op {
+  font-family: "Almeaa Math", "Tajawal", sans-serif;
   display: inline-block;
   padding-inline: 0.2em;
   font-weight: 500;
 }
 
 .almeaa-rtl-delims {
+  font-family: "Almeaa Math", "Tajawal", sans-serif;
   display: inline-block;
   padding-inline: 0.02em;
 }
@@ -287,6 +304,51 @@ html.dark .almeaa-rtl-text {
   transform: rotate(135deg);
 }
 
+.almeaa-rtl-decoration--underline { flex-direction: column-reverse; }
+.almeaa-rtl-decoration--dot .almeaa-rtl-decoration-mark,
+.almeaa-rtl-decoration--ddot .almeaa-rtl-decoration-mark,
+.almeaa-rtl-decoration--hat .almeaa-rtl-decoration-mark,
+.almeaa-rtl-decoration--tilde .almeaa-rtl-decoration-mark {
+  border: 0;
+  height: .24em;
+  min-width: .35em;
+}
+.almeaa-rtl-decoration--dot .almeaa-rtl-decoration-mark::before,
+.almeaa-rtl-decoration--ddot .almeaa-rtl-decoration-mark::before,
+.almeaa-rtl-decoration--ddot .almeaa-rtl-decoration-mark::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: .14em;
+  height: .14em;
+  border-radius: 50%;
+  background: currentColor;
+}
+.almeaa-rtl-decoration--ddot .almeaa-rtl-decoration-mark::before { transform: translateX(-120%); }
+.almeaa-rtl-decoration--ddot .almeaa-rtl-decoration-mark::after { transform: translateX(20%); }
+.almeaa-rtl-decoration--hat .almeaa-rtl-decoration-mark::before {
+  content: '';
+  position: absolute;
+  top: .07em;
+  left: 50%;
+  width: .3em;
+  height: .3em;
+  border-top: 1.5px solid currentColor;
+  border-left: 1.5px solid currentColor;
+  transform: translateX(-50%) rotate(45deg);
+}
+.almeaa-rtl-decoration--tilde .almeaa-rtl-decoration-mark::before {
+  content: '~';
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: -.5em;
+  transform: translateX(-50%);
+  font: 700 .9em "Almeaa Math", sans-serif;
+}
+
 .almeaa-rtl-math-unsupported {
   display: inline-block;
   border: 1px dashed currentColor;
@@ -295,3 +357,29 @@ html.dark .almeaa-rtl-text {
   overflow-wrap: anywhere;
   unicode-bidi: isolate;
 }
+
+/* Source columns remain in logical order, laid out from the right.
+   Row order is never reversed. A wide matrix scrolls rather than reflowing cells. */
+.almeaa-rtl-matrix{
+  display:inline-flex;align-items:stretch;direction:rtl;vertical-align:middle;
+  max-width:100%;overflow-x:auto;padding-block:.15em;gap:.08em;unicode-bidi:isolate;
+}
+.almeaa-rtl-matrix-table{
+  display:inline-table;direction:rtl;flex-shrink:0;border-collapse:separate;border-spacing:.16em .12em;
+}
+.almeaa-rtl-matrix-row{display:table-row}
+.almeaa-rtl-matrix-cell{display:table-cell;text-align:center;vertical-align:middle;white-space:nowrap;padding:.08em .24em}
+.almeaa-rtl-matrix-delimiter{width:.30em;min-width:.30em;flex:none}
+.almeaa-rtl-matrix--pmatrix .almeaa-rtl-matrix-delimiter:first-child{
+  border-right:1.5px solid currentColor;border-top-right-radius:90% 50%;border-bottom-right-radius:90% 50%;
+}
+.almeaa-rtl-matrix--pmatrix .almeaa-rtl-matrix-delimiter:last-child{
+  border-left:1.5px solid currentColor;border-top-left-radius:90% 50%;border-bottom-left-radius:90% 50%;
+}
+.almeaa-rtl-matrix--bmatrix .almeaa-rtl-matrix-delimiter{border-block:1.5px solid currentColor}
+.almeaa-rtl-matrix--bmatrix .almeaa-rtl-matrix-delimiter:first-child,
+.almeaa-rtl-matrix--vmatrix .almeaa-rtl-matrix-delimiter:first-child{border-right:1.5px solid currentColor}
+.almeaa-rtl-matrix--bmatrix .almeaa-rtl-matrix-delimiter:last-child,
+.almeaa-rtl-matrix--vmatrix .almeaa-rtl-matrix-delimiter:last-child{border-left:1.5px solid currentColor}
+.almeaa-rtl-matrix--Vmatrix .almeaa-rtl-matrix-delimiter:first-child{border-right:3px double currentColor}
+.almeaa-rtl-matrix--Vmatrix .almeaa-rtl-matrix-delimiter:last-child{border-left:3px double currentColor}

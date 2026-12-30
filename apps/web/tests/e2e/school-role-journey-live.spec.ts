@@ -1,4 +1,4 @@
-import {expect,test,type Page} from '@playwright/test';
+import {expect,test,type Page,type BrowserContext} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {buildWrittenQuestionCreateVersion,parseWrittenQuestionUpdates} from '../../src/features/questionbank/utils/writtenQuestionUpdates';
 
@@ -81,17 +81,33 @@ test('actual school teacher composes from a skill and publishes, learner receive
   test.skip(process.env.SCHOOL_ADMIN_LIVE!=='1','requires disposable real stack');
   test.setTimeout(180000);page.setDefaultTimeout(15000);
   for(const url of [baseURL,process.env.E2E_API_TARGET]) expect(['127.0.0.1','localhost','[::1]']).toContain(new URL(url!).hostname);
-  const {nonce,password,schoolId,school,schoolClassB,path,subject,skill,qcode,text,userEmail,studentEmail,student2Email,supervisorEmail,directorEmail}=await setupRoleSchool(page);
+  const {nonce,password,schoolId,school,classId,schoolClassB,path,subject,skill,qcode,text,userEmail,studentEmail,student2Email,supervisorEmail,directorEmail}=await setupRoleSchool(page);
   await login(page,userEmail,password);
+  const overviewReads: string[]=[];
+  page.on('request',r=>{if(r.url().includes('/api/v1/learning/evidence?'))overviewReads.push(r.url());});
   await page.goto('/school-teacher-dashboard?schoolId='+schoolId);
+  const rosterPreview=page.getByRole('heading',{name:'قائمة طلاب فصولي المسندة'}).locator('xpath=../..');
+  for(const width of [390,820,1440]){
+    await page.setViewportSize({width,height:900});
+    await expect(rosterPreview.getByText('طالب رحلة أ',{exact:true})).toBeVisible();
+    await expect(rosterPreview.getByText('طالب رحلة ب',{exact:true})).toHaveCount(0);
+    await expect(rosterPreview).not.toContainText(/فيصل بن سعد|محمد الدوسري|94%|52%/);
+  }
+  expect(overviewReads).toHaveLength(0);
+  console.log('ACTUAL_TEACHER_ROSTER_OVERVIEW: assigned class only, real learner name, no fabricated scores, zero evidence reads');
   await page.getByRole('button',{name:'اختباراتي وتكليفاتي',exact:true}).click();
   const manager=page.getByTestId('teacher-assessments-manager');
   await manager.getByRole('button',{name:'إنشاء اختبار جديد'}).click();
   await page.getByRole('button',{name:/إنشاء بالمواصفات من بنك الأسئلة المعتمد/}).click();
   const dialog=page.getByRole('dialog');
   const examTitle='اختبار رحلة '+nonce;
+  const instructions='اقرأ تعليمات المعلم '+nonce+'\nأجب عن السؤال بتركيز. <img src=https://media.example.invalid/prestart.png>';
+  const teacherMessage='رسالة خاصة بالتكليف '+nonce;
+  let instructionMediaReads=0;
+  await page.route('https://media.example.invalid/prestart.png',r=>{instructionMediaReads++;return r.abort()});
   await dialog.getByLabel('عنوان الاختبار المركب').fill(examTitle);
   await expect(dialog.getByLabel('المادة الدراسية للاختبار')).toHaveValue(subject.id);
+  await dialog.getByLabel('هدف الاختبار وتعليماته للطالب').fill(instructions);
   await dialog.getByLabel(skill.name,{exact:true}).check();
   await dialog.getByRole('searchbox').fill(qcode);
   await expect(dialog.getByText(qcode,{exact:true})).toBeVisible();
@@ -114,11 +130,24 @@ test('actual school teacher composes from a skill and publishes, learner receive
   await page.goto('/assessment-assignments');
   await expect(page.getByRole('heading',{name:'الاختبارات الموجهة لك'})).toBeVisible();
   await expect(page.getByText(examTitle,{exact:true})).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText(instructions);
+  const otherInventory=await page.request.get('/api/v1/assessment-assignments/mine?page=1&limit=30');
+  expect((await otherInventory.json()).items.some((item:any)=>item.assessmentId===assessmentId||item.instructions===instructions)).toBe(false);
   await login(page,studentEmail,password);
   await page.setViewportSize({width:390,height:844});
+  const inventory=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/assessment-assignments/mine'&&r.request().method()==='GET');
   await page.goto('/assessment-assignments');
+  const prestartResponse=await inventory;
+  expect(prestartResponse.headers()['cache-control']).toBe('private, no-store');
+  const scopedInventory=await prestartResponse.json();
+  const firstGrant=scopedInventory.items.find((item:any)=>item.assessmentId===assessmentId);
+  expect(firstGrant).toMatchObject({instructions,attemptCount:0,canStart:true});
   const assigned=page.locator('article').filter({hasText:examTitle});
   await expect(assigned).toBeVisible();
+  await expect(assigned.getByRole('heading',{name:'تعليمات الاختبار'})).toBeVisible();
+  await expect(assigned).toContainText('أجب عن السؤال بتركيز. <img src=https://media.example.invalid/prestart.png>');
+  await expect(assigned.locator('img')).toHaveCount(0);
+  expect(instructionMediaReads).toBe(0);
   await assigned.getByRole('button',{name:'ابدأ التكليف'}).click();
   await expect(page).toHaveURL(/assessment-attempts\//);
   await expect(page.getByText(text,{exact:true})).toBeVisible();
@@ -144,15 +173,36 @@ test('actual school teacher composes from a skill and publishes, learner receive
   await expect(resultDialog.getByText('100%',{exact:true})).toBeVisible();
   await expect(resultDialog.getByText('طالب رحلة ب',{exact:true})).toHaveCount(0);
   await resultDialog.getByRole('button',{name:'إغلاق'}).click();
+  const classRosterReply=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/schools/'+schoolId+'/roster');
   await row.getByRole('button',{name:'تكليف إضافي'}).click();
+  const actualRoster=await classRosterReply;expect(actualRoster.status()).toBe(200);
+  expect(new URL(actualRoster.url()).searchParams.get('classId')).toBe(classId);
+  expect(new URL(actualRoster.url()).searchParams.get('limit')).toBe('20');
   const individualPicker=page.getByRole('group',{name:'طلاب محددون (اختياري)'});
   await individualPicker.getByLabel('طالب رحلة أ',{exact:true}).check();
+  await expect(individualPicker.getByRole('button',{name:'إزالة طالب رحلة أ'})).toBeVisible();
   await expect(individualPicker.getByLabel('طالب رحلة ب',{exact:true})).toHaveCount(0);
+  await page.getByLabel('رسالة المعلم للطلاب (تظهر مع التكليف)').fill(teacherMessage);
   const individual=page.waitForResponse(r=>r.url().endsWith('/'+assessmentId+'/assignments')&&r.request().method()==='POST');
   await page.getByRole('button',{name:/حفظ التكليف/}).click();
   const assignedIndividual=await individual;
   expect(assignedIndividual.status()).toBe(201);
-  expect(assignedIndividual.request().postDataJSON()).toMatchObject({classIds:[],userIds:expect.arrayContaining([expect.any(String)])});
+  expect(assignedIndividual.request().postDataJSON()).toMatchObject({classIds:[],userIds:expect.arrayContaining([expect.any(String)]),supervisorMessage:teacherMessage});
+  const teacherInventory=await page.request.get('/api/v1/assessment-assignments/mine?page=1&limit=30');
+  expect(teacherInventory.status()).toBe(403);
+  await login(page,studentEmail,password);
+  await page.goto('/assessment-assignments');
+  const individualCard=page.locator('article').filter({hasText:teacherMessage});
+  await expect(individualCard).toContainText('تعليمات الاختبار');
+  await expect(individualCard).toContainText('اقرأ تعليمات المعلم '+nonce);
+  const nextInventory=await (await page.request.get('/api/v1/assessment-assignments/mine?page=1&limit=30')).json();
+  const individualGrants=nextInventory.items.filter((item:any)=>item.assessmentId===assessmentId&&item.supervisorMessage===teacherMessage);
+  expect(individualGrants).toHaveLength(1);
+  expect(individualGrants[0].assignmentId).not.toBe(firstGrant.assignmentId);
+  expect(individualGrants[0]).toMatchObject({assessmentVersion:firstGrant.assessmentVersion,instructions,supervisorMessage:teacherMessage,attemptCount:0});
+  expect(instructionMediaReads).toBe(0);
+  console.log('ACTUAL_LEARNER_PINNED_PRESTART_INSTRUCTIONS');
+  console.log('ACTUAL_TEACHER_SCOPED_ASSIGNMENT_PICKER');
   console.log('ACTUAL_TEACHER_INDIVIDUAL_ASSIGNMENT');
   console.log('ACTUAL_TEACHER_EXACT_ASSESSMENT_RESULT_DIALOG');
   console.log('ACTUAL_SCHOOL_SKILL_PICKER_TEACHER_PUBLISH_LEARNER_RESULT');
@@ -240,7 +290,7 @@ test('actual school teacher composes from a skill and publishes, learner receive
   console.log('ACTUAL_SCHOOL_SUPERVISOR_SCOPED_PUBLISH_DIRECTOR_WORKSPACE');
 });
 
-test('actual smart classroom starts without questions, two students answer, board and private report',async({page,baseURL})=>{
+test('actual smart classroom starts without questions, two students answer, board and private report',async({page,browser,baseURL})=>{
   test.skip(process.env.SCHOOL_ADMIN_LIVE!=='1','requires disposable real stack');
   test.setTimeout(180000);page.setDefaultTimeout(15000);
   for(const url of [baseURL,process.env.E2E_API_TARGET]) expect(['127.0.0.1','localhost','[::1]']).toContain(new URL(url!).hostname);
@@ -248,6 +298,8 @@ test('actual smart classroom starts without questions, two students answer, boar
   await login(page,userEmail,password);
   const workspace=await(await page.request.get('/api/v1/schools/teacher-workspace')).json();
   const assignment=workspace.schools.find((s:{schoolId:string})=>s.schoolId===schoolId).assignments.find((a:{classId:string})=>a.classId===classId);
+  const classroomRosterReads:string[]=[];
+  page.on('request',r=>{if(new URL(r.url()).pathname==='/api/v1/schools/'+schoolId+'/roster')classroomRosterReads.push(r.url())});
   await page.goto('/school-teacher-dashboard/classroom?schoolId='+schoolId+'&assignmentId='+assignment.assignmentId);
   const picker=page.getByRole('combobox',{name:'نمط نشر الفصل الذكي'});
   await expect(picker).toBeVisible();
@@ -260,21 +312,36 @@ test('actual smart classroom starts without questions, two students answer, boar
   const started=page.waitForResponse(r=>r.url().endsWith('/'+session.id+'/start')&&r.request().method()==='POST');
   await page.getByRole('button',{name:'بدء الحصة',exact:true}).click();
   expect((await started).status()).toBe(200);
+  // Separate authenticated contexts represent two actual learners; no repeated
+  // cross-role cookie clearing/navigation in a long-lived classroom renderer.
+  const students:Page[]=[];
+  const studentContexts:BrowserContext[]=[];
+  try {
   for(const email of [studentEmail,student2Email]){
-    await login(page,email,password);
-    await page.setViewportSize({width:820,height:1180});
+    const context=await browser.newContext({baseURL,viewport:{width:820,height:1180}});
+    studentContexts.push(context);
+    const learner=await context.newPage();learner.setDefaultTimeout(15000);students.push(learner);
+    await login(learner,email,password);
     if(email===studentEmail){
-      await page.goto('/dashboard');
-      const notice=page.getByTestId('student-live-class-notice');
+      await learner.goto('/dashboard');
+      const notice=learner.getByTestId('student-live-class-notice');
       await expect(notice.getByText('بدأت حصتك الذكية الآن')).toBeVisible();
       await notice.getByRole('link',{name:'دخول الحصة'}).click();
       console.log('ACTUAL_STUDENT_LIVE_CLASS_DISCOVERY_DIRECT_JOIN');
-    }else await page.goto('/classroom/join?pin='+pin);
-    await expect(page).toHaveURL(new RegExp('/classroom/'+session.id+'$'));
-    await expect(page.getByText('بانتظار طرح السؤال من المعلم',{exact:true})).toBeVisible();
+    }else await learner.goto('/classroom/join?pin='+pin);
+    await expect(learner).toHaveURL(new RegExp('/classroom/'+session.id+'$'));
+    await expect(learner.getByText('بانتظار طرح السؤال من المعلم',{exact:true})).toBeVisible();
   }
-  await login(page,userEmail,password);
   await page.goto('/classroom/'+session.id+'/teacher');
+  const attendanceURL='/api/v1/classroom/sessions/'+session.id+'/attendance';
+  const teacherAttendance=await page.request.get(attendanceURL);expect(teacherAttendance.status()).toBe(200);
+  expect(teacherAttendance.headers()['cache-control']).toContain('no-store');
+  const named=(await teacherAttendance.json()).attendance;
+  expect(named.rows.map((r:{studentName:string})=>r.studentName).sort()).toEqual(['طالب رحلة أ','طالب رحلة ب'].sort());
+  expect(named.rows.every((row:Record<string,unknown>)=>!('email' in row))).toBe(true);
+  expect((await students[0].request.get(attendanceURL)).status()).toBe(403);
+  expect(classroomRosterReads).toHaveLength(0);
+  console.log('ACTUAL_CLASSROOM_CANONICAL_NAMED_ATTENDANCE');
   const questionPicker=page.getByLabel('بحث أسئلة الفصل الذكي');
   await expect(questionPicker).toBeVisible();
   await questionPicker.fill(text);
@@ -286,20 +353,20 @@ test('actual smart classroom starts without questions, two students answer, boar
   const publishButton=page.getByRole('button',{name:'إضافة ونشر الدفعة'});
   await expect(publishButton).toBeEnabled();await publishButton.click();
   expect((await append).status()).toBe(201);
-  // Appending and publishing are two distinct requests. Do not navigate to a learner before confirmed publication.
+  // Appending and publishing are two distinct requests. The two authenticated
+  // learner tabs must receive only the confirmed publication.
   expect((await publishConfirmed).status()).toBe(200);
   await expect(page.getByText('تم تأكيد نشر الدفعة للطلاب.')).toBeVisible();
   await expect(page.getByText(text,{exact:true}).first()).toBeVisible();
-  for(const [email,answer] of [[studentEmail,'٢'],[student2Email,'١']] as const){
-    await login(page,email,password);
-    await page.goto('/classroom/'+session.id);
+  for(const [learner,answer] of [[students[0],'٢'],[students[1],'١']] as const){
     // Offline safety current reads are every 5s plus debounce; allow one bounded repair cycle.
-    await expect(page.getByText(text,{exact:true})).toBeVisible({timeout:12000});
-    const answered=page.waitForResponse(r=>r.url().includes('/'+session.id+'/answers/')&&r.request().method()==='PUT');
-    await page.getByRole('button',{name:new RegExp(answer+'$')}).click();
+    await expect(learner.getByText(text,{exact:true})).toBeVisible({timeout:12000});
+    const answered=learner.waitForResponse(r=>r.url().includes('/'+session.id+'/answers/')&&r.request().method()==='PUT');
+    await learner.getByRole('button',{name:new RegExp(answer+'$')}).click();
     expect((await answered).status()).toBe(200);
   }
-  await login(page,userEmail,password);
+  await studentContexts[1].close();
+  expect(classroomRosterReads).toHaveLength(0);
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/classroom/'+session.id+'/projector');
   await expect(page.getByText('طالب رحلة أ',{exact:true})).toBeVisible();
@@ -319,15 +386,14 @@ test('actual smart classroom starts without questions, two students answer, boar
   await expect(page.getByRole('heading',{name:'أداء كل طالب في الحصة'})).toBeVisible();
   await expect(page.getByRole('row').filter({hasText:'طالب رحلة أ'})).toContainText('100%');
   await expect(page.getByRole('row').filter({hasText:'طالب رحلة ب'})).toContainText('0%');
-  await login(page,studentEmail,password);
-  await page.goto('/classroom/'+session.id);
-  await expect(page.getByRole('heading',{name:'انتهت الحصة بنجاح'})).toBeVisible();
-  const discovery=page.waitForResponse(r=>r.url().endsWith('/classroom/student/live-sessions')&&r.request().method()==='GET');
-  await page.goto('/dashboard');
+  const firstStudent=students[0];
+  await expect(firstStudent.getByRole('heading',{name:'انتهت الحصة بنجاح'})).toBeVisible({timeout:12000});
+  const discovery=firstStudent.waitForResponse(r=>r.url().endsWith('/classroom/student/live-sessions')&&r.request().method()==='GET');
+  await firstStudent.goto('/dashboard');
   expect((await (await discovery).json()).sessions).toEqual([]);
-  await expect(page.getByTestId('student-live-class-notice')).toHaveCount(0);
+  await expect(firstStudent.getByTestId('student-live-class-notice')).toHaveCount(0);
   console.log('ACTUAL_STUDENT_ENDED_CLASS_NOTICE_REMOVED');
-  await login(page,userEmail,password);
+  await studentContexts[0].close();
   await page.goto('/school-teacher-dashboard?schoolId='+schoolId+'&tab=reports');
   const past=page.getByRole('region',{name:'أرشيف الحصص وتقاريرها'});
   await expect(past.getByText('الحصص الماضية وتقاريرها')).toBeVisible();
@@ -341,25 +407,56 @@ test('actual smart classroom starts without questions, two students answer, boar
   await archived.getByRole('button',{name:'إغلاق',exact:true}).click();
   console.log('ACTUAL_SCHOOL_ARCHIVED_CLASSROOM_REPORT_AND_CSV');
   console.log('ACTUAL_SCHOOL_LIVE_CLASSROOM_TWO_STUDENTS_PRIVATE_REPORT');
-
+  } finally { for(const context of studentContexts) await context.close().catch(()=>{}); }
 });
 
-test('actual school support preview verifies scoped director options and rejects other-class supervisor',async({page,baseURL})=>{
+test('actual school support preview verifies scoped director options and rejects other-class supervisor',async({page,browser,baseURL})=>{
  test.skip(process.env.SCHOOL_ADMIN_LIVE!=='1','requires disposable real stack');
  test.setTimeout(120000);page.setDefaultTimeout(15000);
  for(const url of [baseURL,process.env.E2E_API_TARGET])expect(['127.0.0.1','localhost','[::1]']).toContain(new URL(url!).hostname);
  const {password,schoolId,classId,path,subject,skill,directorEmail,supervisorEmail}=await setupRoleSchool(page,false,true);
- await login(page,directorEmail,password);await page.goto('/school-director-dashboard/interventions');
- await page.getByLabel('الفصل',{exact:true}).selectOption(classId);await page.getByLabel('مسار التدخل').selectOption(path.id);await page.getByLabel('مادة التدخل').selectOption(subject.id);await page.getByLabel('مهارة التدخل').selectOption(skill.id);
- const creation=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/interventions/staff'&&r.request().method()==='POST');
- await page.getByRole('button',{name:'إنشاء خطة علاج'}).click();const created=await creation;expect(created.status(),await created.text()).toBe(201);const row=(await created.json()).intervention;
- await page.getByRole('button',{name:'فتح معاينة حصص الدعم'}).click();const optionsRes=page.waitForResponse(r=>r.url().includes('/schedule-options?'));await page.getByLabel('نطاق تنسيق الدعم').selectOption([schoolId,classId,path.id,subject.id,skill.id].join(':'));const opt=await optionsRes;expect(opt.status(),await opt.text()).toBe(200);const data=await opt.json();expect(data.options).toHaveLength(1);
- await page.getByRole('checkbox',{name:/طالب رحلة أ/}).check();await page.getByLabel('تكليف معلم الدعم').selectOption(data.options[0].assignmentId);
- const [start,end]=await page.evaluate(()=>{const local=(ms:number)=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16)};return [local(Date.now()+86400000),local(Date.now()+86400000+3600000)]});
- await page.getByLabel('بداية موعد الدعم').fill(start);await page.getByLabel('نهاية موعد الدعم').fill(end);await page.getByLabel('سعة موعد الدعم').fill('3');await page.getByRole('button',{name:'إضافة وقت مقترح'}).click();
- const preview=page.waitForResponse(r=>r.url().includes('/staff/schedule-preview'));await page.getByRole('button',{name:'معاينة تنسيق الحصص'}).click();const result=await preview;expect(result.status(),await result.text()).toBe(200);const out=await result.json();expect(out.previewOnly).toBe(true);expect(out.availabilitySource).toBe('staff_supplied_unconfirmed');expect(out.sessions[0].interventionIds).toEqual([row.id]);await expect(page.getByRole('region',{name:'نتيجة معاينة حصص الدعم'})).toContainText('مقترح غير محجوز');
- await login(page,supervisorEmail,password);const q=new URLSearchParams({schoolId,classId,pathId:path.id,subjectId:subject.id,skillId:skill.id});const denied=await page.request.get('/api/v1/interventions/staff/schedule-options?'+q);expect(denied.status(),await denied.text()).toBe(403);
+ const directorContext=await browser.newContext({baseURL});const supervisorContext=await browser.newContext({baseURL});
+ try{
+ const directorPage=await directorContext.newPage();const supervisorPage=await supervisorContext.newPage();
+ await login(directorPage,directorEmail,password);
+ const reads:URL[]=[];directorPage.on('request',r=>{const u=new URL(r.url());if(u.pathname==='/api/v1/schools/'+schoolId+'/roster')reads.push(u)});
+ await directorPage.goto('/school-director-dashboard/interventions');
+ await directorPage.getByLabel('الفصل',{exact:true}).selectOption(classId);await directorPage.getByLabel('مسار التدخل').selectOption(path.id);await directorPage.getByLabel('مادة التدخل').selectOption(subject.id);await directorPage.getByLabel('مهارة التدخل').selectOption(skill.id);
+ const create=directorPage.getByRole('button',{name:'إنشاء خطة علاج'});
+ await expect(create).toBeDisabled();
+ await directorPage.getByLabel('بحث عن طالب للتدخل').fill('طالب رحلة أ');
+ await directorPage.getByLabel('الطالب',{exact:true}).selectOption({label:'طالب رحلة أ'});
+ expect(reads.some(u=>u.searchParams.get('classId')===classId&&u.searchParams.get('limit')==='20'&&u.searchParams.get('search')==='طالب رحلة أ')).toBe(true);
+ expect(reads.every(u=>u.searchParams.get('limit')==='20')).toBe(true);
+ const creation=directorPage.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/interventions/staff'&&r.request().method()==='POST');
+ await directorPage.getByRole('button',{name:'إنشاء خطة علاج'}).click();const created=await creation;expect(created.status(),await created.text()).toBe(201);const row=(await created.json()).intervention;
+ const list=await directorPage.request.get('/api/v1/interventions/staff?schoolId='+schoolId+'&classId='+classId+'&status=active&page=1&limit=50');
+ expect(list.status()).toBe(200);expect(list.headers()['cache-control']).toContain('no-store');
+ expect((await list.json()).items.find((i:{id:string})=>i.id===row.id)?.studentName).toBe('طالب رحلة أ');
+ console.log('ACTUAL_INTERVENTION_SCOPED_STUDENT_PICKER');
+ await directorPage.getByRole('button',{name:'فتح معاينة حصص الدعم'}).click();const optionsRes=directorPage.waitForResponse(r=>r.url().includes('/schedule-options?'));await directorPage.getByLabel('نطاق تنسيق الدعم').selectOption([schoolId,classId,path.id,subject.id,skill.id].join(':'));const opt=await optionsRes;expect(opt.status(),await opt.text()).toBe(200);const data=await opt.json();expect(data.options).toHaveLength(1);
+ await directorPage.getByRole('checkbox',{name:/طالب رحلة أ/}).check();await directorPage.getByLabel('تكليف معلم الدعم').selectOption(data.options[0].assignmentId);
+ const [start,end]=await directorPage.evaluate(()=>{const local=(ms:number)=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16)};return [local(Date.now()+86400000),local(Date.now()+86400000+3600000)]});
+ await directorPage.getByLabel('بداية موعد الدعم').fill(start);await directorPage.getByLabel('نهاية موعد الدعم').fill(end);await directorPage.getByLabel('سعة موعد الدعم').fill('3');await directorPage.getByRole('button',{name:'إضافة وقت مقترح'}).click();
+ const preview=directorPage.waitForResponse(r=>r.url().includes('/staff/schedule-preview'));await directorPage.getByRole('button',{name:'معاينة تنسيق الحصص'}).click();const result=await preview;expect(result.status(),await result.text()).toBe(200);const out=await result.json();expect(out.previewOnly).toBe(true);expect(out.availabilitySource).toBe('staff_supplied_unconfirmed');expect(out.sessions[0].interventionIds).toEqual([row.id]);await expect(directorPage.getByRole('region',{name:'نتيجة معاينة حصص الدعم'})).toContainText('مقترح غير محجوز');
+ const proposedSession=directorPage.getByRole('article',{name:'جلسة مقترحة 1'});await expect(proposedSession.getByText('طالب رحلة أ',{exact:true})).toBeVisible();await expect(proposedSession.locator('time').nth(1)).toHaveAttribute('datetime',new Date(out.sessions[0].end).toISOString());
+ await login(supervisorPage,supervisorEmail,password);const q=new URLSearchParams({schoolId,classId,pathId:path.id,subjectId:subject.id,skillId:skill.id});const denied=await supervisorPage.request.get('/api/v1/interventions/staff/schedule-options?'+q);expect(denied.status(),await denied.text()).toBe(403);
  console.log('ACTUAL_G5_SCHOOL_SUPPORT_SCHEDULE_PREVIEW_SCOPE');
+ const measurement=directorPage.waitForResponse(r=>r.url().includes('/interventions/staff/'+row.id+'/measure')&&r.request().method()==='POST');
+ await directorPage.getByRole('button',{name:'قياس النتيجة'}).click();const measured=await measurement;expect(measured.status(),await measured.text()).toBe(200);
+ const measuredBody=(await measured.json()).outcome;expect(measuredBody.confidence).toBe('insufficient');expect(measuredBody.delta).toBeUndefined();expect(measuredBody.thresholdMet).toBeUndefined();expect(measuredBody.intervention.baseline.evidenceCount).toBe(0);expect(measuredBody.intervention.outcome.evidenceCount).toBe(0);
+ await expect(directorPage.getByText(/فرق الأداء غير متاح لعدم كفاية أحد القياسين/)).toBeVisible();
+ await expect(directorPage.getByText(/فرق وصفي/)).toHaveCount(0);
+ await directorPage.reload();
+ await directorPage.getByLabel('الفصل',{exact:true}).selectOption(classId);
+ await expect(directorPage.getByText(/فرق الأداء غير متاح لعدم كفاية أحد القياسين/)).toBeVisible();
+ console.log('ACTUAL_INTERVENTION_EVIDENCE_INSUFFICIENT');
+ const interventionList=directorPage.getByRole('region',{name:'التدخلات الحالية'});
+ await expect(interventionList.getByText(/صفحة 1 · حتى 50 تدخلًا/)).toBeVisible();
+ await expect(interventionList.getByRole('button',{name:'الصفحة السابقة للتدخلات'})).toBeDisabled();
+ await expect(interventionList.getByRole('button',{name:'الصفحة التالية للتدخلات'})).toBeDisabled();
+ console.log('ACTUAL_INTERVENTION_BOUNDED_PAGE');
+ }finally{await directorContext.close();await supervisorContext.close()}
 });
 
 
@@ -406,6 +503,11 @@ test('actual teacher derives a bounded support group from five scored answers th
   await page.setViewportSize({width:390,height:844});
   await page.goto('/school-teacher-dashboard?schoolId='+schoolId+'&tab=skills-radar');
   await page.getByRole('combobox',{name:'الفصل لرادار المهارات'}).selectOption(classId);
+  const sixty=page.waitForResponse(r=>r.url().includes('/api/v1/learning/evidence?')&&new URL(r.url()).searchParams.get('days')==='60');
+  await page.getByLabel('الفترة لرادار المهارات').selectOption('60');
+  const sixtyReport=await sixty;expect(sixtyReport.status()).toBe(200);
+  expect((await sixtyReport.json()).days).toBe(60);
+  console.log('ACTUAL_TEACHER_EVIDENCE_60_DAYS');
   const card=page.locator('article').filter({has:page.getByRole('heading',{name:skill.name,exact:true})});
   await card.getByRole('button',{name:'عرض الشواهد الفردية'}).click();
   const drawer=page.getByRole('dialog',{name:'شواهد مهارة '+skill.name});
@@ -443,6 +545,7 @@ test('actual teacher nomination stays review-only and supervisor class scope is 
     finally{await ctx.close();}
   }
   let prior:{xp:number;ap:number;pending:number;reserved:number};
+  let createdAt:string|null=null,finishedAt:string|null=null;
   const balance=(a:{xpBalance:number;apAvailable:number;apPending:number;apReserved:number})=>({xp:a.xpBalance,ap:a.apAvailable,pending:a.apPending,reserved:a.apReserved});
   await withRole(studentEmail,async p=>{
     const previous=await p.request.get('/api/v1/rewards/me');expect(previous.status()).toBe(200);
@@ -460,6 +563,9 @@ test('actual teacher nomination stays review-only and supervisor class scope is 
     await panel.getByRole('button',{name:'حفظ ترشيح للمراجعة'}).click();
     expect((await sent).status()).toBe(200);
     await expect(panel.getByText('بانتظار المراجعة',{exact:true})).toBeVisible();
+    createdAt=await panel.getByTestId('nomination-created-at').getAttribute('datetime');
+    expect(Number.isFinite(Date.parse(createdAt!))).toBe(true);
+    await expect(panel.getByTestId('nomination-finished-at')).toHaveCount(0);
     for(const width of [390,820,1440]){
       await p.setViewportSize({width,height:900});
       await expect.poll(()=>p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
@@ -480,16 +586,390 @@ test('actual teacher nomination stays review-only and supervisor class scope is 
     await expect(panel.getByText('ترشيح للمراجعة فقط',{exact:true})).toBeVisible();
     await panel.getByRole('button',{name:'تسجيل المراجعة دون منح'}).click();
     await expect(panel.getByText('تمت المراجعة دون منح',{exact:true})).toBeVisible();
+    await expect(panel.getByTestId('nomination-created-at')).toHaveAttribute('datetime',createdAt!);
+    finishedAt=await panel.getByTestId('nomination-finished-at').getAttribute('datetime');
+    expect(Date.parse(finishedAt!)).toBeGreaterThanOrEqual(Date.parse(createdAt!));
   });
   await withRole(userEmail,async p=>{
     await p.goto('/school-teacher-dashboard?schoolId='+schoolId+'&tab=overview');
     const panel=p.getByRole('region',{name:'ترشيحات التميز للمراجعة'});
     await panel.getByRole('button',{name:/ترشيحات التميز للمراجعة/}).click();
     await expect(panel.getByText('تمت المراجعة دون منح',{exact:true})).toBeVisible();
+    await expect(panel.getByTestId('nomination-created-at')).toHaveAttribute('datetime',createdAt!);
+    await expect(panel.getByTestId('nomination-finished-at')).toHaveAttribute('datetime',finishedAt!);
   });
   await withRole(studentEmail,async p=>{
     const after=await p.request.get('/api/v1/rewards/me');expect(after.status()).toBe(200);
     expect(balance((await after.json()).account)).toEqual(prior);
   });
   console.log('ACTUAL_REWARD_SCHOOL_NOMINATION_REVIEW_ONLY');
+  console.log('ACTUAL_SCHOOL_NOMINATION_REVIEW_TIME_SCOPE');
+});
+
+test('actual saved classroom report creates a private professional evidence sheet',async({page,browser,baseURL},testInfo)=>{
+  test.skip(process.env.SCHOOL_ADMIN_LIVE!=='1','requires disposable real stack');
+  test.setTimeout(180000);page.setDefaultTimeout(15000);
+  for(const url of [baseURL,process.env.E2E_API_TARGET])expect(['127.0.0.1','localhost','[::1]']).toContain(new URL(url!).hostname);
+  const {password,schoolId,school,classId,subject,qcode,userEmail,studentEmail,supervisorEmail,supervisorId}=await setupRoleSchool(page,true);
+  const teacherContext=await browser.newContext({baseURL});
+  let learnerContext:Awaited<ReturnType<typeof browser.newContext>>|undefined;
+  let supervisorContext:Awaited<ReturnType<typeof browser.newContext>>|undefined;
+  try{
+    const teacherPage=await teacherContext.newPage();
+    await login(teacherPage,userEmail,password);
+    const headers={'X-CSRF-Token':(await(await teacherPage.request.get('/api/v1/auth/csrf')).json()).csrfToken};
+    const query=new URLSearchParams({schoolId,classId,subjectId:subject.id,search:qcode});
+    const questions=await teacherPage.request.get('/api/v1/classroom/questions?'+query);
+    expect(questions.status()).toBe(200);
+    const question=(await questions.json()).items[0];expect(question?.id).toBeTruthy();
+    const created=await teacherPage.request.post('/api/v1/classroom/sessions',{headers,data:{schoolId,classId,subjectId:subject.id,questionIds:[question.id],day:'2026-12-29',period:1,publishedMode:'single'}});
+    expect(created.status(),await created.text()).toBe(201);
+    const session=(await created.json()).session;
+    const root='/api/v1/classroom/sessions/'+session.id;
+    const started=await teacherPage.request.post(root+'/start',{headers,data:{expectedRevision:session.revision}});
+    expect(started.status(),await started.text()).toBe(200);
+    learnerContext=await browser.newContext({baseURL});
+    const learner=await learnerContext.newPage();
+    await login(learner,studentEmail,password);
+    const learnerHeaders={'X-CSRF-Token':(await(await learner.request.get('/api/v1/auth/csrf')).json()).csrfToken};
+    const joined=await learner.request.post(root+'/join',{headers:learnerHeaders,data:{}});
+    expect(joined.status(),await joined.text()).toBe(200);
+    const published=await teacherPage.request.post(root+'/publish/0',{headers,data:{}});
+    expect(published.status(),await published.text()).toBe(200);
+    const answered=await learner.request.put(root+'/answers/0',{headers:learnerHeaders,data:{selectedOptionIndex:1}});
+    expect(answered.status(),await answered.text()).toBe(200);
+    const evidenceHistory='/api/v1/classroom/teacher/sessions?'+new URLSearchParams({schoolId,classId,subjectId:subject.id,history:'true',evidenceOnly:'true',page:'1'});
+    const beforeHistory=await teacherPage.request.get(evidenceHistory);
+    expect(beforeHistory.status()).toBe(200);
+    expect((await beforeHistory.json()).sessions).toHaveLength(0);
+    expect((await learner.request.get(evidenceHistory)).status()).toBe(403);
+    const finalized=await teacherPage.request.post(root+'/end',{headers,data:{}});
+    expect(finalized.status(),await finalized.text()).toBe(200);
+    expect((await finalized.json()).report.totals.responses).toBe(1);
+    const savedHistory=await teacherPage.request.get(evidenceHistory);
+    expect(savedHistory.status()).toBe(200);
+    expect(savedHistory.headers()['cache-control']).toBe('private, no-store');
+    expect((await savedHistory.json()).sessions.map((item:{id:string})=>item.id)).toEqual([session.id]);
+    const deniedReport=await learner.request.get(root+'/report');
+    expect(deniedReport.status()).toBe(403);
+    expect(deniedReport.headers()['cache-control']).toBe('private, no-store');
+    const storedReport=await teacherPage.request.get(root+'/report');
+    expect(storedReport.status()).toBe(200);
+    expect(storedReport.headers()['cache-control']).toBe('private, no-store');
+    await learnerContext.close();learnerContext=undefined;
+    supervisorContext=await browser.newContext({baseURL});
+    const supervisor=await supervisorContext.newPage();
+    await login(supervisor,supervisorEmail,password);
+    expect((await supervisor.request.get(root+'/report')).status()).toBe(403);
+    expect((await supervisor.request.get(evidenceHistory)).status()).toBe(403);
+    await teacherPage.goto('/school-teacher-dashboard?schoolId='+schoolId+'&tab=reports');
+    const archive=teacherPage.getByRole('region',{name:'أرشيف الحصص وتقاريرها'});
+    await archive.getByRole('button',{name:'عرض التقرير'}).click();
+    const report=teacherPage.getByRole('dialog',{name:/تقرير الحصة:/});
+    await expect(report.getByText('طالب رحلة أ',{exact:true})).toBeVisible();
+    await report.getByRole('button',{name:'شاهد مهني للحصة'}).click();
+    const evidence=report.getByRole('region',{name:'شاهد مهني للحصة'});
+    await expect(evidence).toContainText(session.id);
+    await expect(evidence).not.toContainText('طالب رحلة أ');
+    await expect(evidence).not.toContainText('طالب رحلة ب');
+    await expect(evidence).toContainText('وقت حفظ التقرير النهائي');
+    for(const width of [390,820,1440]){
+      await teacherPage.setViewportSize({width,height:900});
+      await expect(evidence).toBeVisible();
+      await expect.poll(()=>evidence.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+      await teacherPage.screenshot({path:testInfo.outputPath('actual-evidence-'+width+'.png')});
+    }
+    await teacherPage.emulateMedia({media:'print'});
+    await expect(teacherPage.locator('#classroom-professional-evidence-print')).toBeVisible();
+    await teacherPage.pdf({path:testInfo.outputPath('actual-classroom-professional-evidence.pdf'),format:'A4'});
+    await teacherPage.emulateMedia({media:'screen'});
+    await report.getByRole('button',{name:'إغلاق',exact:true}).click();
+    let directReportReads=0,directTaxonomyReads=0;
+    teacherPage.on('request',request=>{
+      const url=new URL(request.url());
+      if(url.pathname===root+'/report')directReportReads++;
+      if(url.pathname==='/api/v1/taxonomy/bootstrap'&&url.searchParams.get('phase')==='full')directTaxonomyReads++;
+    });
+    await archive.getByRole('checkbox',{name:'حصص لها تقرير نهائي محفوظ'}).check();
+    await expect(archive.getByRole('button',{name:'معاينة الشاهد',exact:true})).toHaveCount(1);
+    expect(directReportReads).toBe(0);
+    await archive.getByRole('button',{name:'معاينة الشاهد',exact:true}).click();
+    await expect(evidence).toContainText(session.id);
+    await expect(report).not.toContainText('طالب رحلة أ');
+    expect(directReportReads).toBe(1);
+    expect(directTaxonomyReads).toBe(0);
+    await report.getByRole('button',{name:'إغلاق',exact:true}).click();
+
+    const adminHeaders={'X-CSRF-Token':(await(await page.request.get('/api/v1/auth/csrf')).json()).csrfToken};
+    const scopeChange=await page.request.put(school+'/supervisors/'+supervisorId,{headers:adminHeaders,data:{scope:'classes',classIds:[classId]}});
+    expect(scopeChange.status(),await scopeChange.text()).toBe(200);
+    await supervisor.goto('/supervisor-dashboard?tab=live-sessions');
+    await supervisor.getByRole('button',{name:'الحصص الماضية والتقارير'}).click();
+    await supervisor.getByRole('button',{name:'عرض التقرير',exact:true}).click();
+    const scoped=supervisor.getByRole('dialog',{name:/تقرير الحصة:/});
+    await scoped.getByRole('button',{name:'شاهد مهني للحصة'}).click();
+    await expect(scoped.getByRole('region',{name:'شاهد مهني للحصة'})).toContainText(session.id);
+    await expect(scoped.getByRole('button',{name:'طباعة الشاهد / PDF'})).toHaveCount(0);
+    await expect(supervisor.locator('#classroom-professional-evidence-print')).toHaveCount(0);
+    await scoped.getByRole('button',{name:'إغلاق',exact:true}).click();
+    const supervisorArchive=supervisor.getByRole('region',{name:'أرشيف الحصص وتقاريرها'});
+    await supervisorArchive.getByRole('checkbox',{name:'حصص لها تقرير نهائي محفوظ'}).check();
+    await supervisorArchive.getByRole('button',{name:'معاينة الشاهد',exact:true}).click();
+    await expect(scoped.getByRole('region',{name:'شاهد مهني للحصة'})).toContainText(session.id);
+    await expect(scoped.getByRole('button',{name:'طباعة الشاهد / PDF'})).toHaveCount(0);
+    console.log('ACTUAL_SCHOOL_SAVED_EVIDENCE_INDEX_SCOPE');
+    console.log('ACTUAL_SCHOOL_PROFESSIONAL_EVIDENCE_FROM_SAVED_CLASSROOM_REPORT');
+  }finally{
+    await teacherContext.close();await learnerContext?.close();await supervisorContext?.close();
+  }
+});
+
+test('actual teacher worksheet uses the saved private draft and separate staff answer key',async({page,browser,baseURL},testInfo)=>{
+ test.skip(process.env.SCHOOL_ADMIN_LIVE!=='1','requires disposable real stack');
+ test.setTimeout(180000);page.setDefaultTimeout(15000);
+ for(const url of [baseURL,process.env.E2E_API_TARGET])expect(['127.0.0.1','localhost','[::1]']).toContain(new URL(url!).hostname);
+ const {password,schoolId,classId,subject,skill,qcode,text,userEmail,studentEmail,supervisorEmail}=await setupRoleSchool(page);
+ const teacherContext=await browser.newContext({baseURL});
+ const learnerContext=await browser.newContext({baseURL});
+ const supervisorContext=await browser.newContext({baseURL});
+ try{
+  const teacherPage=await teacherContext.newPage();const learner=await learnerContext.newPage();const supervisor=await supervisorContext.newPage();
+  await login(teacherPage,userEmail,password);
+  await teacherPage.goto('/school-teacher-dashboard?schoolId='+schoolId+'&tab=assessments');
+  const manager=teacherPage.getByTestId('teacher-assessments-manager');
+  await manager.getByRole('button',{name:'إنشاء اختبار جديد'}).click();
+  await teacherPage.getByRole('button',{name:/إنشاء بالمواصفات من بنك الأسئلة المعتمد/}).click();
+  const composer=teacherPage.getByRole('dialog');
+  const title='ورقة عمل محفوظة';
+  const instructions='هدف الورقة: تبسيط الكسور.\nاكتب خطوات الحل بوضوح.';
+  await composer.getByLabel('عنوان الاختبار المركب').fill(title);
+  await composer.getByLabel('هدف الاختبار وتعليماته للطالب').fill('س'.repeat(4001));
+  await expect(composer.getByLabel('المادة الدراسية للاختبار')).toHaveValue(subject.id);
+  await composer.getByLabel(skill.name,{exact:true}).check();
+  await composer.getByRole('searchbox').fill(qcode);
+  await expect(composer.getByText(qcode,{exact:true})).toBeVisible();
+  await expect(composer.getByText('تم اختيار 1 سؤال',{exact:true})).toBeVisible();
+  await expect(composer.getByRole('button',{name:'حفظ مسودة',exact:true})).toBeDisabled();
+  await composer.getByLabel('هدف الاختبار وتعليماته للطالب').fill(instructions);
+  const saved=teacherPage.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/assessments'&&r.request().method()==='POST');
+  await composer.getByRole('button',{name:'حفظ مسودة',exact:true}).click();
+  const save=await saved;expect(save.status()).toBe(201);let draft=(await save.json()).assessment;
+  expect(save.request().postDataJSON().version.description).toBe(instructions);
+  const root='/api/v1/assessments/'+draft.id+'/worksheet?expectedRevision=';
+  const owned=teacherPage.getByRole('region',{name:'اختباراتي الشخصية'});
+  const row=owned.locator('li').filter({hasText:title});
+  const preview=teacherPage.waitForResponse(r=>r.url().includes('/'+draft.id+'/worksheet?')&&!r.url().includes('answerKey=true'));
+  await row.getByRole('button',{name:'معاينة ورقة عمل'}).click();
+  const previewResponse=await preview;
+  expect(previewResponse.status(),await previewResponse.text()).toBe(200);
+  expect((await previewResponse.allHeaders())['cache-control']).toBe('private, no-store');
+  const payload=(await previewResponse.json()).worksheet;
+  expect(payload.description).toBe(instructions);
+  expect(payload.questions[0].text).toBe(text);expect(payload.answerKey).toBeUndefined();
+  expect(JSON.stringify(payload)).not.toContain('correctOptionIndex');
+  const dialog=teacherPage.getByRole('dialog',{name:'معاينة ورقة العمل'});
+  await expect(dialog.getByText(text,{exact:true})).toBeVisible();
+  await expect(dialog.getByText(instructions,{exact:true})).toBeVisible();
+  await teacherPage.emulateMedia({media:'print'});
+  await teacherPage.pdf({path:testInfo.outputPath('actual-worksheet.pdf'),format:'A4'});
+  await teacherPage.emulateMedia({media:'screen'});
+  const keyReply=teacherPage.waitForResponse(r=>r.url().includes('/'+draft.id+'/worksheet?')&&r.url().includes('answerKey=true'));
+  await dialog.getByRole('button',{name:'عرض نموذج الإجابة'}).click();
+  const keyResponse=await keyReply;expect(keyResponse.status()).toBe(200);
+  const keyPayload=(await keyResponse.json()).worksheet;
+  expect(keyPayload.description).toBeUndefined();
+  const key=keyPayload.answerKey;
+  expect(key).toEqual([{questionId:payload.questions[0].id,questionVersion:payload.questions[0].version,correctOptionIndex:1}]);
+  await expect(dialog.getByText('نموذج إجابة خاص بالمعلم',{exact:true})).toBeVisible();
+  await expect(dialog).not.toContainText(text);
+  await expect(dialog).not.toContainText('هدف الورقة: تبسيط الكسور.');
+  await teacherPage.emulateMedia({media:'print'});
+  await teacherPage.pdf({path:testInfo.outputPath('actual-worksheet-key.pdf'),format:'A4'});
+  await teacherPage.emulateMedia({media:'screen'});
+  await dialog.getByRole('button',{name:'إغلاق',exact:true}).click();
+  await row.getByRole('button',{name:'تعديل المسودة'}).click();
+  const editor=teacherPage.getByRole('dialog',{name:'تعديل مسودة المدرسة'});
+  const description=editor.getByLabel('الوصف والتعليمات');
+  await expect(description).toHaveValue(instructions);
+  const revisedInstructions='تعليمات محدثة: تحقق من الناتج.';
+  await description.fill(revisedInstructions);
+  const updated=teacherPage.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/assessments/'+draft.id&&r.request().method()==='PATCH');
+  await editor.getByRole('button',{name:'حفظ المسودة الحالية',exact:true}).click();
+  const update=await updated;expect(update.status(),await update.text()).toBe(200);
+  const priorRevision=draft.revision;draft=(await update.json()).assessment;
+  expect(draft.revision).toBeGreaterThan(priorRevision);
+  expect((await teacherPage.request.get(root+priorRevision)).status()).toBe(409);
+  await teacherPage.reload();
+  await row.getByRole('button',{name:'معاينة ورقة عمل'}).click();
+  await expect(dialog.getByText(revisedInstructions,{exact:true})).toBeVisible();
+  await expect(dialog).not.toContainText('تبسيط الكسور');
+  await dialog.getByRole('button',{name:'إغلاق',exact:true}).click();
+  await manager.getByRole('button',{name:'إنشاء اختبار جديد'}).click();
+  await teacherPage.getByRole('button',{name:/إنشاء بالمواصفات من بنك الأسئلة المعتمد/}).click();
+  await expect(composer.getByLabel('هدف الاختبار وتعليماته للطالب')).toHaveValue('');
+  await composer.getByRole('button',{name:'إلغاء',exact:true}).click();
+  await login(learner,studentEmail,password);
+  expect((await learner.request.get(root+draft.revision+'&answerKey=true')).status()).toBe(403);
+  await login(supervisor,supervisorEmail,password);
+  expect((await supervisor.request.get(root+draft.revision+'&answerKey=true')).status()).toBe(403);
+  expect((await teacherPage.request.get(root+(draft.revision+1))).status()).toBe(409);
+  await row.getByRole('button',{name:'نشر للفصول'}).click();
+  await teacherPage.getByLabel('فصل رحلة أ',{exact:true}).check();
+  const published=teacherPage.waitForResponse(r=>r.url().endsWith('/'+draft.id+'/school-publication')&&r.request().method()==='POST');
+  await teacherPage.getByRole('button',{name:'تأكيد النشر'}).click();
+  expect((await published).status()).toBe(200);
+  expect((await teacherPage.request.get(root+draft.revision+'&answerKey=true')).status()).toBe(404);
+  expect(classId).toBeTruthy();
+  console.log('ACTUAL_TEACHER_WORKSHEET_DRAFT_PINNED_PRIVATE_KEY');
+  console.log('ACTUAL_TEACHER_WORKSHEET_VERSIONED_INSTRUCTIONS');
+ }finally{await teacherContext.close();await learnerContext.close();await supervisorContext.close()}
+});
+
+test('actual quick and free classroom launch use scoped bank, publish-clock challenge and safe start retry',async({page,browser,baseURL})=>{
+ test.skip(process.env.SCHOOL_ADMIN_LIVE!=='1','requires disposable real stack');
+ test.setTimeout(180000);
+ page.setDefaultTimeout(15000);
+ for(const url of [baseURL,process.env.E2E_API_TARGET])expect(['127.0.0.1','localhost','[::1]']).toContain(new URL(url!).hostname);
+ const {password,schoolId,classId,subject,userEmail}=await setupRoleSchool(page);
+ const teacherContext=await browser.newContext({baseURL,viewport:{width:820,height:900}});
+ try{
+  const teacherPage=await teacherContext.newPage();teacherPage.setDefaultTimeout(15000);
+  await login(teacherPage,userEmail,password);
+  const workspace=await (await teacherPage.request.get('/api/v1/schools/teacher-workspace')).json();
+  const assignment=workspace.schools.find((s:{schoolId:string})=>s.schoolId===schoolId)?.assignments.find((a:{classId:string;subjectId:string})=>a.classId===classId&&a.subjectId===subject.id);
+  expect(assignment?.assignmentId).toBeTruthy();
+  const freshHeaders=async()=>({'X-CSRF-Token':(await(await teacherPage.request.get('/api/v1/auth/csrf')).json()).csrfToken});
+  const dashboard='/school-teacher-dashboard?schoolId='+schoolId+'&tab=smart-classroom';
+  await teacherPage.goto(dashboard);
+  const open=async()=>{
+    await teacherPage.getByRole('button',{name:/إطلاق حصة الآن/}).click();
+    const modal=teacherPage.getByRole('dialog',{name:'إعداد وإطلاق الحصة الذكية'});
+    await modal.getByLabel('الفصل والمادة المستهدفان').selectOption(assignment.assignmentId);
+    return modal;
+  };
+  let bankReads=0,freeBankReads=-1;
+  const onRequest=(r:import('@playwright/test').Request)=>{
+    const url=new URL(r.url());
+    if(url.pathname==='/api/v1/classroom/questions')bankReads++;
+    if(url.pathname==='/api/v1/classroom/sessions'&&r.method()==='POST'&&r.postDataJSON().questionIds?.length===0)freeBankReads=bankReads;
+  };
+  teacherPage.on('request',onRequest);
+  let modal=await open();
+  const baseline=bankReads;
+  await modal.getByRole('button',{name:/حصة حرة فورية/}).click();
+  const freeCreation=teacherPage.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/classroom/sessions'&&r.request().method()==='POST');
+  await modal.getByRole('button',{name:/إطلاق الحصة الذكية الآن/}).click();
+  const created=await freeCreation;expect(created.status()).toBe(201);
+  expect(created.request().postDataJSON()).toMatchObject({schoolId,classId,subjectId:subject.id,questionIds:[]});
+  expect(freeBankReads).toBe(baseline);
+  const free=(await created.json()).session;
+  await expect(teacherPage).toHaveURL(new RegExp('sessionId='+free.id));
+  const freeState=await(await teacherPage.request.get('/api/v1/classroom/sessions/'+free.id)).json();
+  expect(freeState.session.status).toBe('live');expect(freeState.pinned).toEqual([]);
+  expect((await teacherPage.request.post('/api/v1/classroom/sessions/'+free.id+'/end',{headers:await freshHeaders(),data:{}})).status()).toBe(200);
+  teacherPage.off('request',onRequest);
+  // Simulate a committed start whose response was lost, then retry that exact session.
+  await teacherPage.goto(dashboard);
+  let createCalls=0,startCalls=0,configureCalls=0;
+  teacherPage.on('request',r=>{
+    const url=new URL(r.url());
+    if(url.pathname==='/api/v1/classroom/sessions'&&r.method()==='POST')createCalls++;
+    if(url.pathname.endsWith('/competition/configure'))configureCalls++;
+  });
+  await teacherPage.route('**/api/v1/classroom/sessions/*/start',async route=>{
+    startCalls++;
+    if(startCalls===1){
+      const response=await route.fetch();expect(response.status()).toBe(200);
+      return route.fulfill({status:503,contentType:'application/json',body:'{"message":"اختبار محلي: لم تصل استجابة البدء"}'});
+    }
+    return route.continue();
+  });
+  modal=await open();
+  await modal.getByRole('button',{name:'45 ثانية'}).click();
+  const selectedBank=teacherPage.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/classroom/questions'&&r.request().method()==='GET');
+  const challengeCreation=teacherPage.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/classroom/sessions'&&r.request().method()==='POST');
+  await modal.getByRole('button',{name:/إطلاق الحصة الذكية الآن/}).click();
+  const questions=await selectedBank;
+  expect(questions.status()).toBe(200);
+  const q=new URL(questions.url()).searchParams;
+  expect(q.get('schoolId')).toBe(schoolId);expect(q.get('classId')).toBe(classId);expect(q.get('subjectId')).toBe(subject.id);
+  const approved=(await questions.json()).items[0];expect(approved?.id).toBeTruthy();
+  const challengeReply=await challengeCreation;expect(challengeReply.status()).toBe(201);
+  expect(challengeReply.request().postDataJSON()).toMatchObject({questionIds:[approved.id],challengeQuestionIds:[approved.id],challengeDurationSeconds:45,publishedMode:'single'});
+  const challenge=(await challengeReply.json()).session;
+  await expect(modal.getByRole('alert')).toContainText('تم إنشاء الحصة');
+  const root='/api/v1/classroom/sessions/'+challenge.id;
+  const before=await(await teacherPage.request.get(root)).json();
+  expect(before.session.status).toBe('live');
+  expect(before.pinned).toHaveLength(1);
+  expect(before.pinned[0]).toMatchObject({questionId:approved.id,questionVersion:approved.version,challengeDurationSeconds:45,publishedAt:null});
+  await modal.getByRole('button',{name:'إعادة محاولة بدء الحصة'}).click();
+  await expect(teacherPage).toHaveURL(new RegExp('sessionId='+challenge.id));
+  expect(createCalls).toBe(1);expect(startCalls).toBe(2);expect(configureCalls).toBe(0);
+  expect((await teacherPage.request.post(root+'/publish/0',{headers:await freshHeaders(),data:{}})).status()).toBe(200);
+  const after=await(await teacherPage.request.get(root)).json();
+  const presentation=await(await teacherPage.request.get(root+'/presentation')).json();
+  const published=after.pinned[0].publishedAt;
+  expect(published).toBeTruthy();
+  expect(Date.parse(presentation.presentation.questions[0].challengeEndsAt)-Date.parse(published)).toBe(45000);
+  expect((await teacherPage.request.post(root+'/end',{headers:await freshHeaders(),data:{}})).status()).toBe(200);
+  console.log('ACTUAL_TEACHER_QUICK_FREE_LAUNCH_PINNED_CHALLENGE_RETRY');
+ }finally{await teacherContext.close();}
+});
+
+test('actual teacher appreciation uses current roster and prints an unregistered manual template',async({page,browser,baseURL},testInfo)=>{
+ test.skip(process.env.SCHOOL_ADMIN_LIVE!=='1','requires disposable real stack');
+ test.setTimeout(180000);page.setDefaultTimeout(15000);
+ for(const url of [baseURL,process.env.E2E_API_TARGET])expect(['127.0.0.1','localhost','[::1]']).toContain(new URL(url!).hostname);
+ const {password,schoolId,classId,nonce,userEmail}=await setupRoleSchool(page);
+ const context=await browser.newContext({baseURL,viewport:{width:820,height:900}});
+ try{
+  const teacherPage=await context.newPage();
+  await login(teacherPage,userEmail,password);
+  await teacherPage.goto('/school-teacher-dashboard?schoolId='+schoolId+'&tab=certificates');
+  await expect(teacherPage.getByRole('heading',{name:'شهادات التقدير والتحفيز الصفي'})).toBeVisible();
+  const mutations:string[]=[],thirdParty:string[]=[],rosterReads:URL[]=[];
+  teacherPage.on('request',r=>{const u=new URL(r.url());if(u.pathname.startsWith('/api/')&&!['GET','HEAD','OPTIONS'].includes(r.method()))mutations.push(u.pathname);if(!['127.0.0.1','localhost','[::1]'].includes(u.hostname))thirdParty.push(u.hostname);if(u.pathname==='/api/v1/schools/'+schoolId+'/roster')rosterReads.push(u);});
+  await teacherPage.reload();
+  await expect(teacherPage.getByRole('heading',{name:'شهادات التقدير والتحفيز الصفي'})).toBeVisible();
+  expect(rosterReads).toHaveLength(0);
+  await teacherPage.getByRole('button',{name:/فتح قالب شهادة تقدير/}).click();
+  const dialog=teacherPage.getByRole('dialog',{name:'قالب شهادة تقدير صفي'});
+  const select=dialog.getByLabel('اختيار الطالب المكرم');
+  await expect(select.locator('option')).toHaveCount(2);
+  await expect(select).toHaveValue('');
+  await expect(select).not.toContainText('طالب رحلة ب');
+  await expect(dialog.getByRole('button',{name:'طباعة قالب التقدير'})).toBeDisabled();
+  expect(rosterReads).toHaveLength(1);
+  expect(rosterReads[0].searchParams.get('classId')).toBe(classId);
+  expect(rosterReads[0].searchParams.get('limit')).toBe('20');
+  const searchResult=teacherPage.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/schools/'+schoolId+'/roster'&&new URL(r.url()).searchParams.get('search')==='طالب رحلة أ');
+  await dialog.getByLabel('بحث عن طالب للتقدير').fill('طالب رحلة أ');
+  const searched=await searchResult;expect(searched.status()).toBe(200);
+  expect((await searched.json()).pagination.total).toBe(1);
+  await select.selectOption({label:'طالب رحلة أ — فصل رحلة أ'});
+  expect(rosterReads).toHaveLength(2);
+  expect(rosterReads.every(u=>u.searchParams.get('classId')===classId&&u.searchParams.get('limit')==='20')).toBe(true);
+  console.log('ACTUAL_TEACHER_SCOPED_ROSTER_PAGE_SEARCH');
+  const canvas=teacherPage.locator('#printable-certificate');
+  await expect(canvas).toContainText('طالب رحلة أ');await expect(canvas).toContainText(nonce);
+  await expect(canvas).toContainText('قالب تقدير يدوي غير معتمد أو مسجل');
+  await expect(canvas).not.toContainText('الاعتماد المدرسي');
+  await teacherPage.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(text:string)=>{(window as unknown as {__copied:string}).__copied=text}}}));
+  await dialog.getByRole('button',{name:'نسخ نص تهنئة للواتساب'}).click();
+  await expect(dialog.getByText('تم نسخ المسودة. لم تُرسل.',{exact:true})).toBeVisible();
+  expect(await teacherPage.evaluate(()=>(window as unknown as {__copied:string}).__copied)).toContain('طالب رحلة أ');
+  await teacherPage.evaluate(()=>document.documentElement.classList.add('dark'));
+  await teacherPage.emulateMedia({media:'print'});
+  const paper=teacherPage.locator('#teacher-appreciation-print .teacher-appreciation');
+  await expect(paper).toHaveCSS('background-color','rgb(255, 255, 255)');
+  await expect(paper).toHaveCSS('color','rgb(17, 17, 17)');
+  await expect(teacherPage.locator('#teacher-appreciation-print')).toContainText('قالب تقدير يدوي غير معتمد أو مسجل');
+  await teacherPage.pdf({path:testInfo.outputPath('actual-manual-appreciation.pdf'),format:'A4'});
+  await teacherPage.emulateMedia({media:'screen'});
+  await teacherPage.evaluate(()=>document.documentElement.classList.remove('dark'));
+  await dialog.getByRole('button',{name:'إغلاق',exact:true}).click();
+  expect(mutations).toEqual([]);expect(thirdParty).toEqual([]);
+  console.log('ACTUAL_TEACHER_MANUAL_APPRECIATION_NO_ISSUANCE');
+ }finally{await context.close()}
 });

@@ -47,6 +47,7 @@ func New(service *rewardsapp.Service, auth Authenticator) http.Handler {
 	r.Post("/admin/rules", h.createRule)
 	r.Post("/admin/adjust", h.recordAdjustment)
 	r.Get("/admin/reconcile/{accountId}", h.reconcile)
+	r.Get("/admin/redemptions/{accountId}", h.reviewRedemptions)
 	r.Get("/admin/reconcile-budgets", h.reconcileBudgets)
 	r.Get("/admin/reconcile-budget/{budgetId}", h.reconcileBudget)
 	r.Get("/admin/settings/kill-switch", h.getKillSwitch)
@@ -355,6 +356,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, rewards.ErrNominationForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", "School nomination not permitted.")
+	case errors.Is(err, rewards.ErrRedemptionReviewForbidden):
+		writeError(w, http.StatusForbidden, "forbidden", "Admin role required.")
 	case errors.Is(err, rewards.ErrReviewForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", "Independent budget reviewer required.")
 	case errors.Is(err, rewards.ErrInvalidInput):

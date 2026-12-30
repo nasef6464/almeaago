@@ -14,10 +14,9 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import katex from 'katex';
-import 'katex/dist/katex.min.css';
 import { phoneticArabicFromKatex } from '../../../ai/services/aiMediaClient';
 import { parseChalkboardSteps } from '../../utils/chalkboardParser';
+import type { LearnerQuestionPresentation } from '../../../../shared/questionPresentation';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { QuestionMathDirection } from '../../../../lib/questionHtml';
 
@@ -32,6 +31,7 @@ export interface StepSolutionPlayerProps {
   questionText?: string;
   explanation?: string;
   mathDirection?: QuestionMathDirection;
+  presentation?: LearnerQuestionPresentation;
   steps?: Step[];
   onComplete?: () => void;
 }
@@ -67,6 +67,7 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
   questionText = 'أوجد قيمة x في المعادلة الآتية:',
   explanation,
   mathDirection,
+  presentation,
   steps,
   onComplete,
 }) => {
@@ -132,21 +133,10 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
     };
   }, [isPlaying, currentStepIdx, resolvedSteps.length, onComplete]);
 
-  const renderFormula = (formula: string) => {
-    try {
-      return (
-        <div
-          dir="ltr"
-          className="my-3 text-2xl font-bold"
-          dangerouslySetInnerHTML={{
-            __html: katex.renderToString(formula, { displayMode: true, throwOnError: false }),
-          }}
-        />
-      );
-    } catch {
-      return <div dir="ltr" className="my-2 font-mono">{formula}</div>;
-    }
-  };
+  const renderFormula = (formula: string) => (
+    <QuestionRichContent as="div" className="my-3 text-2xl font-bold"
+      value={'$$'+formula+'$$'} mathDirection={mathDirection} presentation={presentation}/>
+  );
 
   const isDark = theme === 'dark';
 
@@ -195,7 +185,7 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
         <div className={`px-6 py-3 border-b text-sm font-bold ${
           isDark ? 'border-slate-800/60 bg-slate-900/30 text-slate-300' : 'border-slate-100 bg-slate-50/70 text-slate-700'
         }`}>
-          <QuestionRichContent value={questionText} mathDirection={mathDirection} />
+          <QuestionRichContent value={questionText} mathDirection={mathDirection} presentation={presentation} />
         </div>
       )}
 
@@ -215,7 +205,7 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
         {/* Step Explanation */}
         <QuestionRichContent as="p" className={`mt-2 max-w-xl text-base leading-7 font-bold ${
           isDark ? 'text-slate-300' : 'text-slate-600'
-        }`} value={activeStep.explanation} mathDirection={mathDirection} />
+        }`} value={activeStep.explanation} mathDirection={mathDirection} presentation={presentation} />
       </div>
 
       {/* Progress Dots */}

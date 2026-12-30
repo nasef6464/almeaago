@@ -1,3 +1,4 @@
+import {isMatrixEnvironment,renderRtlMatrix,type MatrixEnvironment} from './rtlMatrix.ts';
 export type RtlMathDigitsMode = 'preserve' | 'arabic-indic' | 'western';
 
 export interface RtlMathRenderOptions {
@@ -13,13 +14,14 @@ type AstNode =
   | { kind: 'text'; value: string }
   | { kind: 'paren'; open: string; close: string; body: AstNode }
   | { kind: 'abs'; body: AstNode }
-  | { kind: 'decoration'; decoration: 'overline' | 'overleftarrow' | 'overrightarrow' | 'overleftrightarrow'; body: AstNode }
+  | { kind: 'decoration'; decoration: 'overline' | 'overleftarrow' | 'overrightarrow' | 'overleftrightarrow' | 'underline' | 'dot' | 'ddot' | 'hat' | 'tilde'; body: AstNode }
   | { kind: 'frac'; num: AstNode; den: AstNode }
   | { kind: 'sqrt'; index: AstNode | null; body: AstNode }
-  | { kind: 'script'; base: AstNode; sup: AstNode | null; sub: AstNode | null };
+  | { kind: 'script'; base: AstNode; sup: AstNode | null; sub: AstNode | null }
+  | { kind:'matrix'; environment:MatrixEnvironment; rows:AstNode[][] };
 
 export interface LexToken {
-  type: 'cmd' | 'num' | 'ident' | 'op' | 'lbrace' | 'rbrace' | 'lbrack' | 'rbrack' | 'lparen' | 'rparen' | 'pipe' | 'caret' | 'under' | 'textlit';
+  type: 'cmd' | 'num' | 'ident' | 'op' | 'lbrace' | 'rbrace' | 'lbrack' | 'rbrack' | 'lparen' | 'rparen' | 'pipe' | 'caret' | 'under' | 'textlit' | 'matrix-start' | 'matrix-end' | 'matrix-cell' | 'matrix-row';
   value: string;
 }
 const COMMAND_OPS: Readonly<Record<string, string>> = {
@@ -31,6 +33,12 @@ const COMMAND_OPS: Readonly<Record<string, string>> = {
   forall: '∀', exists: '∃', neg: '¬', land: '∧', lor: '∨',
   alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', theta: 'θ', pi: 'π', lambda: 'λ', mu: 'μ', sigma: 'σ', omega: 'ω',
   Delta: 'Δ', Sigma: 'Σ', Omega: 'Ω',
+  epsilon:'ε', varepsilon:'ϵ', zeta:'ζ', eta:'η', vartheta:'ϑ', iota:'ι', kappa:'κ', nu:'ν', xi:'ξ', rho:'ρ', varrho:'ϱ', tau:'τ', upsilon:'υ', phi:'ϕ', varphi:'φ', chi:'χ', psi:'ψ',
+  Gamma:'Γ', Theta:'Θ', Lambda:'Λ', Xi:'Ξ', Pi:'Π', Upsilon:'Υ', Phi:'Φ', Psi:'Ψ',
+  propto:'∝', ll:'≪', gg:'≫', partial:'∂', nabla:'∇', hbar:'ℏ', ell:'ℓ', prime:'′', ast:'∗', bullet:'•', oplus:'⊕', otimes:'⊗',
+  to:'→', rightarrow:'→', leftarrow:'←', leftrightarrow:'↔', Rightarrow:'⇒', Leftarrow:'⇐', Leftrightarrow:'⇔',
+  notni:'∌', nsubseteq:'⊈', nsupseteq:'⊉', setminus:'∖', therefore:'∴', because:'∵',
+
 };
 const SIMPLE_OPS = new Set(['+', '-', '=', '<', '>', ',', ':', '؛', '،', '!', '/', '*', '%', '°']);
 const ARABIC_CHAR_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
@@ -46,12 +54,39 @@ export function formatDigitsForRtl(value: string, mode: RtlMathDigitsMode = 'pre
   if (mode === 'arabic-indic') {
     return value
       .replace(/[0-9]/g, (d) => String.fromCodePoint(0x0660 + Number(d)))
-      .replace(/(\d|[\u0660-\u0669])\.([\d\u0660-\u0669])/g, '$1٫$2');
+      .replace(/[\u06F0-\u06F9]/g, (d) => String.fromCodePoint(0x0660 + d.codePointAt(0)! - 0x06f0))
+      .replace(/(?<=[\u0660-\u0669])\.(?=[\u0660-\u0669])/g, '٫');
   }
   return value
     .replace(/[\u0660-\u0669]/g, (d) => String((d.codePointAt(0) ?? 0x0660) - 0x0660))
     .replace(/[\u06F0-\u06F9]/g, (d) => String((d.codePointAt(0) ?? 0x06f0) - 0x06f0))
-    .replace(/\u066B/g, '.');
+    .replace(/\u066B/g, '.').replace(/٪/g,'%');
+}
+
+/** Display numeric runs in prose, not mixed Latin identifiers, URLs or
+ * scientific text such as H2O. The actual authored string is never changed. */
+export function localizeStandaloneNumerals(value: string, mode: RtlMathDigitsMode = 'preserve'): string {
+  if (mode === 'preserve') return value;
+  // A slash left in prose was not certified as a fraction. Preserve its source,
+  // particularly mixed digit families and radical scope; normalization must not hide ambiguity.
+  return value.split(/(\s+)/u).map(token => /\p{Script=Latin}/u.test(token) || (token.includes('/') && /[0-9٠-٩۰-۹]/u.test(token))
+    ? token
+    : formatDigitsForRtl(token,mode).replace(/(?<=[٠-٩])%/gu,mode==='arabic-indic'?'٪':'%')).join('');
+}
+
+/** Context follows the nearest preceding written script within prose.
+ * Digits and punctuation alone inherit the paragraph's declared mode. Latin
+ * identifiers like H2O are preserved by the underlying numeral formatter. */
+export function localizeContextNumerals(value:string,fallback:RtlMathDigitsMode):string {
+  let mode=fallback;
+  return value.split(/(\s+)/u).map(token=>{
+    const letters=Array.from(token).filter(c=>/\p{Letter}/u.test(c));
+    for(const letter of letters){
+      if(/\p{Script=Latin}/u.test(letter))mode='western';
+      else if(/\p{Script=Arabic}/u.test(letter))mode='arabic-indic';
+    }
+    return localizeStandaloneNumerals(token,mode);
+  }).join('');
 }
 
 function readBalancedBraces(src: string, openIdx: number): { text: string; nextIdx: number } {
@@ -85,11 +120,17 @@ function tokenizeLatex(input: string): LexToken[] {
         i += 2;
         continue;
       }
+      if(rest.startsWith('\\')) {tokens.push({type:'matrix-row',value:'\\'});i+=2;continue;}
+      const matrix=/^(begin|end)\{([A-Za-z]+)\}/.exec(rest);
+      if(matrix){
+        if(!isMatrixEnvironment(matrix[2]))throw new Error('Unsupported matrix environment');
+        tokens.push({type:matrix[1]==='begin'?'matrix-start':'matrix-end',value:matrix[2]});i+=1+matrix[0].length;continue;
+      }
       const cmdMatch = /^[A-Za-z]+/.exec(rest);
       if (cmdMatch) {
         const cmd = cmdMatch[0];
         i += 1 + cmd.length;
-        if (cmd === 'text' || cmd === 'mathrm' || cmd === 'textbf') {
+        if (cmd === 'text' || cmd === 'mathrm' || cmd === 'textbf' || cmd === 'operatorname') {
           while (i < input.length && /\s/.test(input[i])) i += 1;
           if (input[i] === '{') {
             const grp = readBalancedBraces(input, i);
@@ -115,7 +156,8 @@ function tokenizeLatex(input: string): LexToken[] {
         tokens.push({ type: 'cmd', value: cmd });
         continue;
       }
-      if (i + 1 < input.length && /[,;:! ]/.test(input[i + 1])) { i += 2; }
+      if (input[i + 1] === '%') { tokens.push({ type: 'op', value: '%' }); i += 2; }
+      else if (i + 1 < input.length && /[,;:! ]/.test(input[i + 1])) { i += 2; }
       else { throw new Error('Unsupported escaped symbol'); }
       continue;
     }
@@ -124,7 +166,7 @@ function tokenizeLatex(input: string): LexToken[] {
     const identMatch = IDENT_RUN_RE.exec(input.slice(i));
     if (identMatch) { tokens.push({ type: 'ident', value: identMatch[0] }); i += identMatch[0].length; continue; }
     const charMap: Record<string, LexToken['type']> = {
-      '{': 'lbrace', '}': 'rbrace', '[': 'lbrack', ']': 'rbrack', '(': 'lparen', ')': 'rparen', '|': 'pipe', '^': 'caret', '_': 'under',
+      '{': 'lbrace', '}': 'rbrace', '[': 'lbrack', ']': 'rbrack', '(': 'lparen', ')': 'rparen', '|': 'pipe', '^': 'caret', '_': 'under', '&':'matrix-cell',
     };
     tokens.push({ type: charMap[ch] ?? 'op', value: ch });
     i += 1;
@@ -134,6 +176,7 @@ function tokenizeLatex(input: string): LexToken[] {
 
 class LatexParser {
   private pos = 0;
+  private insideMatrix=false;
   private readonly tokens: LexToken[];
   constructor(tokens: LexToken[]) { this.tokens = tokens; }
   private peek() { return this.tokens[this.pos]; }
@@ -182,7 +225,10 @@ class LatexParser {
     }
     // In TeX a non-braced argument is a single token. Numeric/identifier
     // runs and parenthesized expressions could otherwise be reinterpreted.
-    if ((['num','ident'].includes(tok.type) && Array.from(tok.value).length > 1)
+    const sign=(tok.type==='op' && /^[+−\-±∓]$/u.test(tok.value)) || (tok.type==='cmd' && ['pm','mp'].includes(tok.value));
+    const magnitude=this.tokens[this.pos+1]?.type;
+    if ((sign&&(magnitude==='num'||magnitude==='ident'))
+      || (['num','ident'].includes(tok.type) && Array.from(tok.value).length > 1)
       || ['lparen','lbrack'].includes(tok.type)) throw new Error('Use braces for a multi-token argument');
     return this.parseAtom() ?? { kind: 'text', value: '' };
   }
@@ -203,9 +249,34 @@ class LatexParser {
     return false;
   }
 
+  private parseMatrix(environment:MatrixEnvironment):AstNode {
+    if(this.insideMatrix)throw new Error('Nested matrix requires explicit support');
+    this.insideMatrix=true;
+    try {
+      const rows:AstNode[][]=[[]];
+      for(;;){
+        const cell=this.parseSequence(new Set(['matrix-cell','matrix-row','matrix-end']));
+        if(cell.kind==='row'&&!cell.items.length)throw new Error('Empty matrix cell');
+        const row=rows[rows.length-1];row.push(cell);
+        if(row.length>8||rows.length>8)throw new Error('Matrix exceeds 8 by 8');
+        const separator=this.consume();
+        if(separator?.type==='matrix-end'){
+          if(separator.value!==environment)throw new Error('Mismatched matrix environment');
+          break;
+        }
+        if(separator?.type==='matrix-row')rows.push([]);
+        else if(separator?.type!=='matrix-cell')throw new Error('Unclosed matrix');
+      }
+      if(rows.some(row=>row.length!==rows[0].length))throw new Error('Ragged matrix');
+      return {kind:'matrix',environment,rows};
+    } finally {this.insideMatrix=false;}
+  }
+
   private parseAtom(): AstNode | null {
     const tok = this.consume();
     if (!tok) return null;
+    if(tok.type==='matrix-start'&&isMatrixEnvironment(tok.value))return this.parseMatrix(tok.value);
+    if(['matrix-end','matrix-cell','matrix-row'].includes(tok.type))throw new Error('Unexpected matrix separator');
 
     if (tok.type === 'lbrace') {
       const inner = this.parseSequence(new Set(['rbrace']));
@@ -258,9 +329,13 @@ class LatexParser {
       }
       return { kind: 'sqrt', index, body: this.parseArg() };
     }
-    if (cmd === 'overline' || cmd === 'overleftarrow' || cmd === 'overrightarrow' || cmd === 'overleftrightarrow') {
-      return { kind: 'decoration', decoration: cmd, body: this.parseArg() };
-    }
+    // Compact accents keep the exact operand and explicit arrow direction.
+    const accents:Readonly<Record<string,Extract<AstNode,{kind:'decoration'}>['decoration']>>={
+      overline:'overline',bar:'overline',overleftarrow:'overleftarrow',overrightarrow:'overrightarrow',
+      overleftrightarrow:'overleftrightarrow',vec:'overrightarrow',underline:'underline',
+      dot:'dot',ddot:'ddot',hat:'hat',tilde:'tilde',
+    };
+    if (Object.hasOwn(accents,cmd)) return {kind:'decoration',decoration:accents[cmd],body:this.parseArg()};
     if (Object.hasOwn(COMMAND_OPS, cmd)) return { kind: 'op', symbol: COMMAND_OPS[cmd], raw: `\\${cmd}` };
     throw new Error('Unsupported RTL TeX command');
   }
@@ -285,13 +360,13 @@ function renderNode(node: AstNode, digits: RtlMathDigitsMode): string {
         ? `<span class="almeaa-rtl-latin" dir="ltr">${escapeHtml(node.value)}</span>`
         : `<span class="almeaa-rtl-ident">${escapeHtml(node.value)}</span>`;
     case 'text': {
-      const formatted = escapeHtml(formatDigitsForRtl(node.value, digits));
+      const formatted = escapeHtml(localizeStandaloneNumerals(node.value, digits));
       const cls = ARABIC_CHAR_RE.test(node.value) ? 'almeaa-rtl-text-run' : 'almeaa-rtl-text-ltr';
       const dir = ARABIC_CHAR_RE.test(node.value) ? 'rtl' : 'ltr';
       return `<span class="${cls}" dir="${dir}">${formatted}</span>`;
     }
     case 'op':
-      return `<span class="almeaa-rtl-op">${escapeHtml(node.symbol)}</span>`;
+      return `<span class="almeaa-rtl-op">${escapeHtml(digits==='arabic-indic' && node.symbol==='%'?'٪':node.symbol)}</span>`;
     case 'paren':
       return (
         `<span class="almeaa-rtl-paren">` +
@@ -321,6 +396,7 @@ function renderNode(node: AstNode, digits: RtlMathDigitsMode): string {
         `</span>`
       );
     }
+    case 'matrix': return renderRtlMatrix(node.environment,node.rows.map(row=>row.map(cell=>renderNode(cell,digits))));
     case 'script': {
       const baseHtml = renderNode(node.base, digits);
       if (node.sup && node.sub) {

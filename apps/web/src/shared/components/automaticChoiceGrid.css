@@ -34,6 +34,19 @@
   overscroll-behavior-inline: contain;
 }
 
+/* An inline formula is a scroll container, and KaTeX's own box is a pixel or
+   two wider than the span that holds it (radicals, subscripts, the sqrt surd),
+   so every such choice became a two-pixel scroller with arrow buttons on all
+   device sizes. This padding absorbs that overhang and takes the place of the
+   span's 2px inline margin, so the gap beside the formula and the choice's
+   width stay exactly as they were, while a genuinely long formula still
+   overflows and scrolls. Measured on main: 2px of overflow on radicals and
+   subscripts, none after this rule; a long product keeps 24px to scroll. */
+.automatic-choice-grid .choice-fit-text .katex-inline-wrapper {
+  padding-inline: 2px;
+  margin-inline: 0;
+}
+
 .automatic-choice-grid .automatic-choice-probe {
   position: absolute !important;
   visibility: hidden;

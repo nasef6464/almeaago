@@ -32,6 +32,7 @@ export function useQuestionImportDraft({
 }: UseQuestionImportDraftOptions) {
   const [batchId, setBatchId] = useState('');
   const [text, setText] = useState('[]');
+  const [draftPersistenceFailed, setDraftPersistenceFailed] = useState(false);
   const [docCode, setDocCode] = useState('DOC01');
   const [pdfPage, setPdfPage] = useState(1);
   const [printedPage, setPrintedPage] = useState(1);
@@ -63,6 +64,7 @@ export function useQuestionImportDraft({
       !activePdfMeta &&
       !pendingResumePdf
     ) {
+      setDraftPersistenceFailed(false);
       return;
     }
     const payload: SavedImportDraft = {
@@ -91,9 +93,8 @@ export function useQuestionImportDraft({
           : {}),
     };
     const saved = writeSavedImportDraft(draftStorageKey, payload, storage);
-    if (!saved) {
-      onSetUploadStatus((prev) => prev || 'تعذر حفظ المسودة محليًا لامتلاء مساحة المتصفح.');
-    }
+    // Storage acknowledgement is separate from an upload's success message.
+    setDraftPersistenceFailed(!saved);
   }, [
     draftStorageKey,
     docCode,
@@ -149,6 +150,7 @@ export function useQuestionImportDraft({
     setBatchId,
     text,
     setText,
+    draftPersistenceFailed,
     docCode,
     setDocCode,
     pdfPage,

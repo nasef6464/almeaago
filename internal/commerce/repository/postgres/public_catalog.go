@@ -100,7 +100,7 @@ LIMIT 100
 	}
 	rows.Close()
 	if len(packageIDs) > 0 {
-		items, e := r.db.Query(ctx, `SELECT package_id::text,scope_type,COALESCE(course_id::text,''),COALESCE(path_id::text,''),COALESCE(subject_id::text,''),COALESCE(content_type,'') FROM commerce_package_items WHERE package_id::text=ANY($1::text[]) ORDER BY package_id,scope_type,course_id,path_id,subject_id,content_type`, packageIDs)
+		items, e := r.db.Query(ctx, packageItemsSelect, packageIDs)
 		if e != nil {
 			return nil, e
 		}

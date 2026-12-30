@@ -362,7 +362,7 @@ export function QuestionAuthoringPanel({
           </div>
         </div>
       </div>
-      {formulaTarget?<QuestionFormulaComposer field={formulaTarget.field} range={formulaTarget.range} mathDirection={create.mathDirection} error={formulaError} onConfirm={confirmFormula} onCancel={cancelFormula}/>:formulaError?<p role="alert">{formulaError}</p>:null}
+      {formulaTarget?<QuestionFormulaComposer field={formulaTarget.field} range={formulaTarget.range} mathDirection={create.mathDirection} presentation={{...create,numericStyle:create.numericStyle??'context'}} error={formulaError} onConfirm={confirmFormula} onCancel={cancelFormula}/>:formulaError?<p role="alert">{formulaError}</p>:null}
     </section>
   );
 }

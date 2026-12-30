@@ -3,7 +3,6 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { contentClient } from '../../content/api/content-client';
 import {
   organizationsClient,
-  type RosterMember,
   type TeacherWorkspace,
   type TeacherWorkspaceAssignment,
   type TeacherWorkspaceSchool,
@@ -39,7 +38,7 @@ interface UseClassroomTeacherWorkspaceOptions {
 
 /**
  * Teacher workspace/scope/question-picker state: loads the workspace, scoped
- * sessions, question page and roster. Every load is abortable and epoch-guarded
+ * sessions and question page. Every load is abortable and epoch-guarded
  * so switching scope or unmounting cannot write stale data.
  */
 export function useClassroomTeacherWorkspace(options: UseClassroomTeacherWorkspaceOptions) {
@@ -69,7 +68,6 @@ export function useClassroomTeacherWorkspace(options: UseClassroomTeacherWorkspa
   const [skillNames, setSkillNames] = useState<Record<string, string>>({});
   const [scope, setScope] = useState<ClassroomTeacherScope | null>(null);
   const [questions, setQuestions] = useState<ClassroomQuestionSummary[]>([]);
-  const [roster, setRoster] = useState<RosterMember[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [search, setSearch] = useState('');
 
@@ -89,7 +87,6 @@ export function useClassroomTeacherWorkspace(options: UseClassroomTeacherWorkspa
     setScope(null);
     setSession(null);
     setQuestions([]);
-    setRoster([]);
     resetLiveState();
     setReport(null);
     setPin('');
@@ -238,25 +235,6 @@ export function useClassroomTeacherWorkspace(options: UseClassroomTeacherWorkspa
     return () => controller.abort();
   }, [scope, loadQuestions]);
 
-  const rosterSchoolId = scope?.school.schoolId;
-  const rosterClassId = scope?.assignment.classId;
-  useEffect(() => {
-    if (!rosterSchoolId || !rosterClassId) {
-      setRoster([]);
-      return;
-    }
-    const controller = new AbortController();
-    organizationsClient
-      .students(rosterSchoolId, rosterClassId, controller.signal)
-      .then((x) => {
-        if (!controller.signal.aborted) setRoster(x.members);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setRoster([]);
-      });
-    return () => controller.abort();
-  }, [rosterSchoolId, rosterClassId]);
-
   const toggle = useCallback((id: string) => {
     setSelected((rows) =>
       rows.includes(id) ? rows.filter((x) => x !== id) : rows.length >= 30 ? rows : [...rows, id],
@@ -273,7 +251,6 @@ export function useClassroomTeacherWorkspace(options: UseClassroomTeacherWorkspa
     setSelected,
     search,
     setSearch,
-    roster,
     loadWorkspace,
     chooseScope,
     toggle,

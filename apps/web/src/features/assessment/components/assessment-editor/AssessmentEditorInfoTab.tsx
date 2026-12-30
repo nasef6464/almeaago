@@ -44,6 +44,7 @@ export function AssessmentEditorInfoTab() {
             <div>
               <label className="block text-xs font-bold text-gray-700">الوصف والتعليمات</label>
               <textarea
+                aria-label="الوصف والتعليمات" dir="auto"
                 rows={3}
                 value={version.description}
                 onChange={(e) => setVersion((v) => ({ ...v, description: e.target.value }))}

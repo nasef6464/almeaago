@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { ClassroomPrivateStudentResponses } from './ClassroomPrivateStudentResponses';
 import { Hand, UserCheck } from 'lucide-react';
-import type { RosterMember } from '../../../organizations/api/organizations-client';
 import type { ClassroomAttendance, ClassroomAttendanceStatus } from '../../api/classroom-types';
 
 const attendanceLabel: Record<ClassroomAttendanceStatus, string> = {
@@ -13,7 +12,6 @@ const attendanceLabel: Record<ClassroomAttendanceStatus, string> = {
 
 interface ClassroomAttendanceSectionProps {
   attendance: ClassroomAttendance;
-  rosterById: Map<string, RosterMember>;
   raisedHands: string[];
   busy: string;
   onOpenRosterDrawer: () => void;
@@ -23,7 +21,6 @@ interface ClassroomAttendanceSectionProps {
 
 export function ClassroomAttendanceSection({
   attendance,
-  rosterById,
   raisedHands,
   busy,
   onOpenRosterDrawer,
@@ -31,6 +28,7 @@ export function ClassroomAttendanceSection({
   onChangeAttendance,
 }: ClassroomAttendanceSectionProps) {
   const [selected,setSelected]=useState('');
+  const studentNames = new Map(attendance.rows.map(row=>[row.studentId,row.studentName?.trim()||'الاسم غير متاح']));
   return (
     <section data-testid="classroom-attendance" className="rounded-3xl border bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -66,6 +64,7 @@ export function ClassroomAttendanceSection({
         </div>
       </div>
 
+      {attendance.rows.some(row=>!row.studentName?.trim())&&<p role="status" className="mt-2 text-sm font-bold text-amber-800">بعض أسماء الطلاب غير متاحة؛ يتوقف تعديل حضورهم حتى تتأكد هويتهم.</p>}
       {raisedHands.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-3 text-xs font-black text-amber-900">
           <Hand size={15} className="animate-bounce" />
@@ -77,7 +76,7 @@ export function ClassroomAttendanceSection({
               onClick={() => onLowerStudentHand(studentId)}
               className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100"
             >
-              {rosterById.get(studentId)?.name || studentId}
+              {studentNames.get(studentId) || 'الاسم غير متاح'}
               <span>✕</span>
             </button>
           ))}
@@ -86,15 +85,15 @@ export function ClassroomAttendanceSection({
 
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
         {attendance.rows.map((row) => {
-          const student = rosterById.get(row.studentId);
+          const name=studentNames.get(row.studentId)||'الاسم غير متاح';
           return (
             <div
               key={row.studentId}
               className="flex items-center justify-between gap-3 rounded-2xl border p-3"
             >
               <div className="min-w-0">
-                <div className="truncate font-black">{student?.name || row.studentId}</div>
-                {row.joinedAt&&<button type="button" aria-label={'تفاصيل إجابات '+(student?.name||row.studentId)} aria-expanded={selected===row.studentId} onClick={()=>setSelected(selected===row.studentId?'':row.studentId)} className="mt-1 text-xs font-bold text-indigo-700">تفاصيل الإجابات الخاصة</button>}
+                <div className="truncate font-black">{name}</div>
+                {row.joinedAt&&row.studentName?.trim()&&<button type="button" aria-label={'تفاصيل إجابات '+(name)} aria-expanded={selected===row.studentId} onClick={()=>setSelected(selected===row.studentId?'':row.studentId)} className="mt-1 text-xs font-bold text-indigo-700">تفاصيل الإجابات الخاصة</button>}
                 <div className="mt-1 text-[11px] font-bold text-gray-400">
                   {row.joinedAt
                     ? 'انضم ' +
@@ -107,9 +106,9 @@ export function ClassroomAttendanceSection({
                 </div>
               </div>
               <select
-                aria-label={'حضور ' + (student?.name || row.studentId)}
+                aria-label={'حضور ' + (name)}
                 value={row.attendanceStatus}
-                disabled={busy === 'attendance:' + row.studentId}
+                disabled={!row.studentName?.trim()||busy === 'attendance:' + row.studentId}
                 onChange={(e) =>
                   onChangeAttendance(row.studentId, e.target.value as ClassroomAttendanceStatus)
                 }
@@ -125,7 +124,7 @@ export function ClassroomAttendanceSection({
           );
         })}
       </div>
-      {selected&&attendance.rows.some(row=>row.studentId===selected)&&<ClassroomPrivateStudentResponses key={attendance.sessionId+':'+selected} sessionId={attendance.sessionId} studentId={selected} studentName={rosterById.get(selected)?.name||'الطالب'} onClose={()=>setSelected('')}/>}
+      {selected&&attendance.rows.some(row=>row.studentId===selected)&&<ClassroomPrivateStudentResponses key={attendance.sessionId+':'+selected} sessionId={attendance.sessionId} studentId={selected} studentName={studentNames.get(selected)||'الاسم غير متاح'} onClose={()=>setSelected('')}/>}
     </section>
   );
 }

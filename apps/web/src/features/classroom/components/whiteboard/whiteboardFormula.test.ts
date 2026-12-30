@@ -25,3 +25,16 @@ test('whiteboard formula rejects non-string, empty, and overlong input', () => {
   assert.equal(renderWhiteboardFormula('   '), null);
   assert.equal(renderWhiteboardFormula('x'.repeat(2001)), null);
 });
+
+test('preview and board share strict syntax and bounded trust checks', () => {
+  for (const source of ['\\frac{1}', '\\href{https://example.invalid}{x}', '\\def\\loop{\\loop}\\loop']) {
+    assert.equal(renderWhiteboardFormula(source), null);
+  }
+  assert.ok(renderWhiteboardFormula('س+١=٢'));
+  assert.ok(renderWhiteboardFormula('\\int_{0}^{1}x^2\\,dx'));
+});
+
+test('the limit counts original codepoints, including whitespace, as Go does', () => {
+  assert.ok(renderWhiteboardFormula(' '.repeat(1999)+'x'));
+  assert.equal(renderWhiteboardFormula(' '.repeat(2000)+'x'), null);
+});

@@ -57,6 +57,7 @@ function CourseLearningWorkspace() {
     completedLessonsCount,
     completionPercent,
     interactiveQuestions,
+    checkpointDecodeError,
     answeredQuestionIds,
     answeredIds,
     recordAnswer,
@@ -254,6 +255,7 @@ function CourseLearningWorkspace() {
                   answeredIds={answeredIds}
                   answeredQuestionIds={answeredQuestionIds}
                   interactiveQuestions={interactiveQuestions}
+                  checkpointDecodeError={checkpointDecodeError}
                   requiredVideoQuestionIds={requiredVideoQuestionIds}
                   unansweredRequiredVideoQuestionIds={unansweredRequiredVideoQuestionIds}
                   playerQuestions={playerQuestions}

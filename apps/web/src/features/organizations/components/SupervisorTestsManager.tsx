@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAuth } from '../../auth/state/AuthProvider';
 import { SchoolAssessmentResultsDialog, type SchoolResultTarget } from './supervisor-tests/SchoolAssessmentResultsDialog';
 import { SupervisorTestsProvider } from './supervisor-tests/SupervisorTestsContext';
 import type { SupervisorTestsManagerProps, SupervisorTestsScope } from './supervisor-tests/supervisorTestsTypes';
@@ -19,7 +20,14 @@ export type { AssessmentItem } from './supervisor-tests/supervisorTestsTypes';
 
 const EMPTY_TEACHER_ASSIGNMENTS: NonNullable<SupervisorTestsManagerProps['teacherAssignments']> = [];
 
-export function SupervisorTestsManager({
+export function SupervisorTestsManager(props: SupervisorTestsManagerProps) {
+  const { user } = useAuth();
+  if (!user?.id) return null;
+  // A manager's draft, picker and async mutation belong to one actor and scope.
+  return <ScopedSupervisorTestsManager key={JSON.stringify([user.id, props.schoolId || '', props.roleMode || 'supervisor'])} {...props} />;
+}
+
+function ScopedSupervisorTestsManager({
   schoolId,
   composeIntent,
   supportGroup, onClearSupportGroup,

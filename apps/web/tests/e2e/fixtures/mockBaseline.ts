@@ -143,7 +143,15 @@ export async function installBaselineMocks(page: Page): Promise<void> {
     });
   });
 
-  // 7. Notifications background polling -> Empty list
+  // 7. Notifications: canonical inbox and unread-count contracts.
+  // A single-segment glob does not match the nested /me routes.
+  await page.route((url) => url.pathname === '/api/v1/notifications/me', (route: Route) => {
+    const limit = Number(new URL(route.request().url()).searchParams.get('limit') || 20);
+    return route.fulfill({ status: 200, json: { items: [], page: 1, limit, hasMore: false } });
+  });
+  await page.route('**/api/v1/notifications/me/unread-count', (route: Route) =>
+    route.fulfill({ status: 200, json: { unreadCount: 0 } }),
+  );
   await page.route('**/api/v1/notifications*', (route: Route) => {
     return route.fulfill({
       status: 200,

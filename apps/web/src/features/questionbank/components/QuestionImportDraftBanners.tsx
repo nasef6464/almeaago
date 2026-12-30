@@ -11,6 +11,11 @@ interface QuestionImportDraftBannersProps {
   pdfPage: number;
   batchId: string;
   text: string;
+  previewError: string | null;
+  draftPersistenceFailed: boolean;
+  needsFreshLookup: boolean;
+  lookupNotice: string;
+  batchError: string;
   allowRepeatedImages: boolean;
   collectionId?: string;
   pending: ImportPendingKind;
@@ -34,6 +39,11 @@ export function QuestionImportDraftBanners({
   pdfPage,
   batchId,
   text,
+  previewError,
+  draftPersistenceFailed,
+  needsFreshLookup,
+  lookupNotice,
+  batchError,
   allowRepeatedImages,
   collectionId,
   pending,
@@ -63,6 +73,7 @@ export function QuestionImportDraftBanners({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              disabled={pending !== null}
               onClick={onResumeDraft}
               className="rounded-lg bg-amber-700 px-2.5 py-1 font-black text-white hover:bg-amber-800"
             >
@@ -70,6 +81,7 @@ export function QuestionImportDraftBanners({
             </button>
             <button
               type="button"
+              disabled={pending !== null}
               onClick={onDiscardDraft}
               className="rounded-lg border border-amber-400 bg-white px-2.5 py-1 font-bold text-amber-900 hover:bg-amber-100"
             >
@@ -94,6 +106,11 @@ export function QuestionImportDraftBanners({
       ) : null}
 
       {cropper}
+      {needsFreshLookup && (
+        <p role="status" className="rounded-xl bg-amber-50 p-2 text-xs font-bold text-amber-950">تعذّر التأكد من التعديل السابق. أُوقفت إجراءات الدفعة مؤقتًا؛ افحص حالة الدفعة لإظهار البيانات المحفوظة قبل متابعة التعديلات.</p>
+      )}
+      {lookupNotice && <p role="status" className="rounded-xl bg-sky-50 p-2 text-xs font-bold text-sky-950">{lookupNotice}</p>}
+      {batchError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-bold text-rose-800">{batchError}</p>}
 
       <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
         <label className="min-w-0 space-y-1 text-sm font-bold">
@@ -114,10 +131,14 @@ export function QuestionImportDraftBanners({
             dir="ltr"
             spellCheck={false}
             value={text}
+            aria-invalid={Boolean(previewError)}
+            aria-describedby={[previewError?'import-preview-error':'',draftPersistenceFailed?'import-draft-persistence-warning':''].filter(Boolean).join(' ')||undefined}
             onChange={(event) => onTextChange(event.target.value)}
             disabled={pending !== null}
             className="block min-h-40 w-full rounded-xl border p-3 font-mono text-xs"
           />
+          {previewError ? <span id="import-preview-error" data-testid="import-preview-error" role="alert" className="block text-xs font-semibold text-rose-800">{previewError}</span> : null}
+          {draftPersistenceFailed ? <span id="import-draft-persistence-warning" data-testid="import-draft-persistence-warning" role="alert" className="block rounded-lg bg-amber-50 p-2 text-xs font-bold text-amber-950">لم تُحفظ التعديلات الحالية محليًا. ما زالت في هذه الصفحة؛ انسخ JSON إلى ملف قبل تحديث الصفحة أو مغادرتها.</span> : null}
         </label>
       </div>
 
@@ -136,7 +157,7 @@ export function QuestionImportDraftBanners({
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={pending !== null}
+          disabled={pending !== null || needsFreshLookup || Boolean(previewError)}
           onClick={() => onSubmit(true)}
           className="min-h-11 rounded-xl bg-sky-700 px-4 py-2 text-sm font-black text-white disabled:opacity-50"
         >
@@ -144,7 +165,7 @@ export function QuestionImportDraftBanners({
         </button>
         <button
           type="button"
-          disabled={!canImport || pending !== null}
+          disabled={!canImport || pending !== null || needsFreshLookup || Boolean(previewError)}
           onClick={() => onSubmit(false)}
           className="min-h-11 rounded-xl bg-slate-950 px-4 py-2 text-sm font-black text-white disabled:opacity-40"
         >
@@ -166,7 +187,7 @@ export function QuestionImportDraftBanners({
         {batchStatus === 'imported' ? (
           <button
             type="button"
-            disabled={pending !== null}
+            disabled={pending !== null || needsFreshLookup}
             onClick={onRollbackBatch}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-sm font-black text-rose-800 hover:bg-rose-100 disabled:opacity-40"
           >

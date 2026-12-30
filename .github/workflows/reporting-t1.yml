@@ -1,0 +1,98 @@
+name: Reporting T1 real stack
+on:
+  pull_request:
+    paths:
+      - 'internal/reporting/**'
+      - 'apps/web/src/features/reporting/**'
+      - 'apps/web/tests/e2e/reporting-t1-real-stack.mjs'
+      - '.github/workflows/reporting-t1.yml'
+      - 'apps/web/package-lock.json'
+      - 'go.mod'
+      - 'go.sum'
+      - 'migrations/**'
+  push:
+    branches: [main]
+    paths:
+      - 'internal/reporting/**'
+      - 'apps/web/src/features/reporting/**'
+      - 'apps/web/tests/e2e/reporting-t1-real-stack.mjs'
+      - '.github/workflows/reporting-t1.yml'
+      - 'apps/web/package-lock.json'
+      - 'go.mod'
+      - 'go.sum'
+      - 'migrations/**'
+  workflow_dispatch:
+concurrency:
+  group: reporting-t1-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  reporting-t1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:18
+        env:
+          POSTGRES_USER: almeaa
+          POSTGRES_PASSWORD: almeaa
+          POSTGRES_DB: almeaa_reporting_t1
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U almeaa -d almeaa_reporting_t1"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_reporting_t1?sslmode=disable
+      E2E_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_reporting_t1?sslmode=disable
+      E2E_ISOLATED_STACK: "1"
+      E2E_API_URL: http://127.0.0.1:18091
+      E2E_WEB_URL: http://127.0.0.1:14184
+      E2E_REDIS_PORT: "16390"
+      APP_ENV: development
+      ALLOW_SEED: "true"
+      AUTH_OTP_PEPPER: reporting-t1-isolated-test-only-pepper
+      COOKIE_SECURE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prepare isolated test-only tools and exact lockfile
+        run: |
+          bash .github/scripts/drop-broken-microsoft-apt.sh
+          sudo apt-get update
+          sudo apt-get install -y redis-server postgresql-client
+          python -m pip install --no-deps openpyxl==3.1.5 et-xmlfile==2.0.0
+          cd apps/web
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Migrate disposable PostgreSQL and build API
+        run: |
+          go run ./cmd/migrate up
+          go run ./cmd/seed
+          go test ./internal/reporting/application ./internal/reporting/transport/http
+          go build -o "$RUNNER_TEMP/reporting-t1-api" ./cmd/api
+      - name: Verify native Excel, scoped CSV and PDF on actual browser
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          npm run build
+          export E2E_REPORTING_BUILT_PREVIEW=1
+          export E2E_API_BIN="$RUNNER_TEMP/reporting-t1-api"
+          export E2E_REDIS_BIN="$(command -v redis-server)"
+          export E2E_PYTHON_BIN="$(command -v python)"
+          node tests/e2e/reporting-t1-real-stack.mjs | tee "$RUNNER_TEMP/reporting-t1.log"
+          grep -q 'ACTUAL_REPORT_XLSX_NATIVE' "$RUNNER_TEMP/reporting-t1.log"
+          grep -q 'ACTUAL_REPORT_PRINT_ISOLATED' "$RUNNER_TEMP/reporting-t1.log"
+          grep -q 'ACTUAL_REPORT_AGGREGATE_SCOPE_READS' "$RUNNER_TEMP/reporting-t1.log"
+          grep -q '"ok": true' "$RUNNER_TEMP/reporting-t1.log"

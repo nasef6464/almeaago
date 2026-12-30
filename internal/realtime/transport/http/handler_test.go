@@ -12,6 +12,7 @@ import (
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
+	org "github.com/nasef6464/almeaago/internal/organizations/domain"
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 	realtimeapp "github.com/nasef6464/almeaago/internal/realtime/application"
 	realtime "github.com/nasef6464/almeaago/internal/realtime/domain"
@@ -38,14 +39,15 @@ func (stubAuth) VerifyCSRF(_ identityapp.Authenticated, token string) error {
 }
 
 type httpRepoStub struct {
-	session    realtime.Session
-	pinned     []realtime.PinnedQuestion
-	joinedAt   *time.Time
-	whiteboard realtime.WhiteboardState
-	poll       *realtime.Poll
-	hands      []realtime.HandRaise
-	schedules  []realtime.RemedialSchedule
-	xapi       []realtime.XAPIStatement
+	session       realtime.Session
+	pinned        []realtime.PinnedQuestion
+	joinedAt      *time.Time
+	whiteboard    realtime.WhiteboardState
+	poll          *realtime.Poll
+	hands         []realtime.HandRaise
+	schedules     []realtime.RemedialSchedule
+	xapi          []realtime.XAPIStatement
+	historyFilter realtime.SessionHistoryFilter
 }
 
 func (r *httpRepoStub) CreateSession(context.Context, realtime.CreateRecord) (realtime.Session, error) {
@@ -231,6 +233,10 @@ func (httpOrgStub) SmartClassroomRoster(context.Context, string, string) ([]stri
 	return []string{"student-1"}, nil
 }
 
+func (httpOrgStub) SmartClassroomRosterWithNames(context.Context, string, string) ([]org.ClassroomRosterStudent, error) {
+	return []org.ClassroomRosterStudent{{StudentID: "student-1", Name: "طالب اختبار"}}, nil
+}
+
 type httpQuestionStub struct {
 	rows []question.ClassroomQuestion
 }
@@ -315,6 +321,13 @@ func TestHTTPHandlersCSRF_RBAC_AndExplanationReveal(t *testing.T) {
 	// Unauthenticated -> 401
 	if rec := doReq(h, http.MethodGet, "/sessions/session-1/whiteboard", "", "", nil); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", rec.Code)
+	}
+	// Saved full reports, including authorization errors, must never be cached.
+	if rec := doReq(h, http.MethodGet, "/sessions/session-1/report", "student-token", "", nil); rec.Code != http.StatusForbidden || rec.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("private report denial status=%d headers=%v", rec.Code, rec.Header())
+	}
+	if rec := doReq(h, http.MethodGet, "/sessions/session-1/report", "teacher-token", "", nil); rec.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("private report header missing: %d", rec.Code)
 	}
 	// Missing CSRF on PUT whiteboard -> 403
 	if rec := doReq(h, http.MethodPut, "/sessions/session-1/whiteboard", "teacher-token", "", map[string]any{"theme": "white", "elements": []any{}}); rec.Code != http.StatusForbidden {
@@ -444,6 +457,44 @@ func (r *httpRepoStub) PeriodReport(context.Context, realtime.PeriodReportFilter
 	return realtime.PeriodReport{}, nil
 }
 
-func (r *httpRepoStub) StaffSessionHistory(context.Context, realtime.SessionHistoryFilter) (realtime.SessionHistoryPage, error) {
-	return realtime.SessionHistoryPage{}, nil
+func (r *httpRepoStub) StaffSessionHistory(_ context.Context, filter realtime.SessionHistoryFilter) (realtime.SessionHistoryPage, error) {
+	r.historyFilter = filter
+	return realtime.SessionHistoryPage{Page: filter.Page, Sessions: []realtime.Session{}}, nil
+}
+
+func TestSavedClassroomHistoryQuery(t *testing.T) {
+	repo := &httpRepoStub{}
+	h := New(realtimeapp.NewService(repo, httpOrgStub{}, httpQuestionStub{}, nil, "secret"), stubAuth{}, nil, "http://127.0.0.1:5176")
+	base := "/teacher/sessions?schoolId=00000000-0000-4000-8000-000000000001"
+	for _, suffix := range []string{"&evidenceOnly=true", "&history=true&evidenceOnly=", "&history=true&evidenceOnly=yes", "&history=true&evidenceOnly=true&evidenceOnly=false", "&history=true&reportDays=30&evidenceOnly=true", "&history=true&history=false&evidenceOnly=true"} {
+		if rec := doReq(h, http.MethodGet, base+suffix, "teacher-token", "", nil); rec.Code != http.StatusBadRequest {
+			t.Fatalf("invalid filter %s: %d", suffix, rec.Code)
+		}
+	}
+	if rec := doReq(h, http.MethodGet, base+"&history=true&evidenceOnly=true&page=2", "teacher-token", "", nil); rec.Code != http.StatusOK || !repo.historyFilter.EvidenceOnly || repo.historyFilter.Page != 2 || repo.historyFilter.ActorID != "teacher-1" || rec.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("scoped filter status=%d filter=%+v headers=%v", rec.Code, repo.historyFilter, rec.Header())
+	}
+	if rec := doReq(h, http.MethodGet, base+"&history=true", "teacher-token", "", nil); rec.Code != http.StatusOK || repo.historyFilter.EvidenceOnly {
+		t.Fatalf("default history changed: %d", rec.Code)
+	}
+	if rec := doReq(h, http.MethodGet, base+"&history=true&evidenceOnly=true", "student-token", "", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("student status=%d", rec.Code)
+	}
+}
+
+func TestAttendancePresenterNamesOnlyWhenSupplied(t *testing.T) {
+	snapshot := realtime.AttendanceSnapshot{Rows: []realtime.AttendanceRow{
+		{StudentID: "first", StudentName: "طالب اختبار", AttendanceStatus: realtime.AttendanceAbsent},
+		{StudentID: "second", AttendanceStatus: realtime.AttendanceAbsent},
+	}}
+	rows := presentAttendance(snapshot)["rows"].([]map[string]any)
+	if rows[0]["studentName"] != "طالب اختبار" {
+		t.Fatal("named row missing")
+	}
+	if _, ok := rows[1]["studentName"]; ok {
+		t.Fatal("name appeared for ID-only row")
+	}
+	if _, ok := rows[0]["email"]; ok {
+		t.Fatal("unexpected contact detail")
+	}
 }

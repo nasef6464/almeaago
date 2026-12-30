@@ -119,7 +119,7 @@ export function ReviewQuestionCard({
             as="div"
             className="whitespace-pre-line rounded-xl border border-amber-100 bg-white/80 p-2.5 text-xs font-medium leading-relaxed text-slate-800"
             value={question.passage}
-            mathDirection={presentation?.mathDirection}
+            presentation={presentation}
           />
         </div>
       ) : null}
@@ -127,11 +127,11 @@ export function ReviewQuestionCard({
       <QuestionStemLayout
         text={!imageEmbeddedOptions && question.text ? (
           <h3 className="whitespace-pre-wrap text-base font-black text-gray-900">
-            <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} />
+            <QuestionRichContent value={question.text} presentation={presentation} />
           </h3>
         ) : !resolvedImageUrl && !question.imageAssetId ? (
           <h3 className="text-base font-black text-gray-900">
-            <QuestionRichContent value={question.text || 'سؤال بصري'} mathDirection={presentation?.mathDirection} />
+            <QuestionRichContent value={question.text || 'سؤال بصري'} presentation={presentation} />
           </h3>
         ) : null}
         figure={resolvedImageUrl || question.imageAssetId ? (
@@ -145,7 +145,7 @@ export function ReviewQuestionCard({
         ) : null}
       />
 
-      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null}
+      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null} presentation={presentation}
         className={dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-4 gap-3'}
         changeKey={JSON.stringify([question.questionId, question.questionVersion, choicesShowText, question.options])}
         count={question.options.length}
@@ -181,7 +181,7 @@ export function ReviewQuestionCard({
                     </span>
                   ) : null}
                   {!imageEmbeddedOptions && choicesShowText ? (
-                    <QuestionRichContent className="choice-fit-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.imageUrl || option.assetId), showOptionLabels(presentation, imageEmbeddedOptions))} mathDirection={presentation?.mathDirection} />
+                    <QuestionRichContent className="choice-fit-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.imageUrl || option.assetId), showOptionLabels(presentation, imageEmbeddedOptions))} presentation={presentation} />
                   ) : null}
                   {dualArtwork ? feedback : null}
                 </div>
@@ -206,9 +206,9 @@ export function ReviewQuestionCard({
           </div>
           {detail.showExplanations && (question.explanation || question.hint || question.solvingStrategy) ? (
             <div className="space-y-2 text-slate-700">
-              {question.explanation && <p><strong>الشرح:</strong> <QuestionRichContent value={question.explanation} mathDirection={presentation?.mathDirection} /></p>}
-              {question.hint && <p><strong>تلميح:</strong> <QuestionRichContent value={question.hint} mathDirection={presentation?.mathDirection} /></p>}
-              {question.solvingStrategy && <p><strong>طريقة الحل:</strong> <QuestionRichContent value={question.solvingStrategy} mathDirection={presentation?.mathDirection} /></p>}
+              {question.explanation && <p><strong>الشرح:</strong> <QuestionRichContent value={question.explanation} presentation={presentation} /></p>}
+              {question.hint && <p><strong>تلميح:</strong> <QuestionRichContent value={question.hint} presentation={presentation} /></p>}
+              {question.solvingStrategy && <p><strong>طريقة الحل:</strong> <QuestionRichContent value={question.solvingStrategy} presentation={presentation} /></p>}
             </div>
           ) : (
             <p className="text-xs font-bold text-slate-500">

@@ -130,6 +130,7 @@ type StudentQuestion struct {
 	Ordinal                int
 	QuestionID             string
 	QuestionVersion        int
+	PathCode               string
 	Text                   string
 	Passage                string
 	LearnerPresentation    any
@@ -208,6 +209,7 @@ type ReportSnapshot struct {
 
 type AttendanceRow struct {
 	StudentID              string
+	StudentName            string
 	JoinedAt               *time.Time
 	JoinedMethod           string
 	AttendanceStatus       AttendanceStatus

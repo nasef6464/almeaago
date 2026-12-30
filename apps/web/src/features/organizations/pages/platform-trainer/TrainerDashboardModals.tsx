@@ -1,13 +1,12 @@
 import { TrainerCreateQuizModal } from './TrainerCreateQuizModal';
 import { TrainerScheduleModal } from './TrainerScheduleModal';
-import { Check, Eye, FilePlus2, Loader2, X } from 'lucide-react';
+import { FilePlus2, X } from 'lucide-react';
 import { useTrainerDashboard } from './TrainerDashboardContext';
 import { statusLabel } from './trainerDashboardUtils';
-import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
-import { optionLabel } from '../../../../shared/questionPresentation';
+import { TrainerQuestionPreviewModal } from './TrainerQuestionPreviewModal';
 
 export function TrainerDashboardModals() {
-  const { previewLoading, submitting, taxonomy, scopedPaths, selectedPathId, setSelectedPathId, selectedSubjectId, setSelectedSubjectId, scopedSubjects, subjectSkills, showCreateCourseModal, setShowCreateCourseModal, courseSkillId, setCourseSkillId, courseFormError, setCourseFormError, newCourseTitle, setNewCourseTitle, newCourseDescription, setNewCourseDescription, newCourseLevel, setNewCourseLevel, newCourseDuration, setNewCourseDuration, handleCreateCourse, previewQuiz, setPreviewQuiz, previewQuestion, setPreviewQuestion, showCreateQuestionModal, setShowCreateQuestionModal, newQuestionText, setNewQuestionText, newQuestionDifficulty, setNewQuestionDifficulty, newQuestionSkillId, setNewQuestionSkillId, newQuestionOptions, setNewQuestionOptions, newQuestionCorrectIdx, setNewQuestionCorrectIdx, newQuestionExplanation, setNewQuestionExplanation, handleCreateQuestion } = useTrainerDashboard();
+  const { previewLoading, submitting, taxonomy, scopedPaths, selectedPathId, setSelectedPathId, selectedSubjectId, setSelectedSubjectId, scopedSubjects, subjectSkills, showCreateCourseModal, setShowCreateCourseModal, courseSkillId, setCourseSkillId, courseFormError, setCourseFormError, newCourseTitle, setNewCourseTitle, newCourseDescription, setNewCourseDescription, newCourseLevel, setNewCourseLevel, newCourseDuration, setNewCourseDuration, handleCreateCourse, previewQuiz, setPreviewQuiz, previewQuestion } = useTrainerDashboard();
 
   return (
     <>
@@ -130,97 +129,6 @@ export function TrainerDashboardModals() {
     <TrainerScheduleModal />
     <TrainerCreateQuizModal />
 
-    {showCreateQuestionModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 overflow-y-auto" dir="rtl">
-              <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <h3 className="text-base font-black text-slate-900">إضافة سؤال جديد</h3>
-                  <button type="button" onClick={() => setShowCreateQuestionModal(false)} className="rounded-xl p-1 text-slate-400 hover:bg-slate-100">
-                    <X size={18} />
-                  </button>
-                </div>
-                <form onSubmit={handleCreateQuestion} className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">نص السؤال</label>
-                    <textarea
-                      rows={2}
-                      required
-                      value={newQuestionText}
-                      onChange={(e) => setNewQuestionText(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">المهارة الرئيسية</label>
-                      <select
-                        value={newQuestionSkillId}
-                        onChange={(e) => setNewQuestionSkillId(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
-                      >
-                        {subjectSkills.map((sk) => (
-                          <option key={sk.id} value={sk.id}>{sk.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">الصعوبة</label>
-                      <select
-                        value={newQuestionDifficulty}
-                        onChange={(e) => setNewQuestionDifficulty(e.target.value as typeof newQuestionDifficulty)}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
-                      >
-                        <option value="easy">سهل</option>
-                        <option value="medium">متوسط</option>
-                        <option value="hard">صعب</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <label className="block text-xs font-bold text-slate-700">الخيارات الأربعة (حدد الإجابة الصحيحة)</label>
-                    {newQuestionOptions.map((opt, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <input
-                          type="radio"
-                          name="correctOpt"
-                          checked={newQuestionCorrectIdx === idx}
-                          onChange={() => setNewQuestionCorrectIdx(idx)}
-                        />
-                        <input
-                          type="text"
-                          required
-                          value={opt}
-                          onChange={(e) =>
-                            setNewQuestionOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))
-                          }
-                          placeholder={`الخيار ${idx + 1}`}
-                          className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-800"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">الشرح التوضيحي (اختياري)</label>
-                    <input
-                      type="text"
-                      value={newQuestionExplanation}
-                      onChange={(e) => setNewQuestionExplanation(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
-                    />
-                  </div>
-                  <div className="flex items-center justify-end gap-2 pt-2">
-                    <button type="button" onClick={() => setShowCreateQuestionModal(false)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700">
-                      إلغاء
-                    </button>
-                    <button type="submit" disabled={submitting} className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50">
-                      {submitting ? 'جارٍ الحفظ...' : 'حفظ السؤال'}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          )}
-
     {previewQuiz && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" dir="rtl">
               <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4">
@@ -248,98 +156,7 @@ export function TrainerDashboardModals() {
             </div>
           )}
 
-    {(previewQuestion || previewLoading) && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" dir="rtl">
-              <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
-                      <Eye size={18} />
-                    </span>
-                    <div>
-                      <h3 className="text-base font-black text-slate-900">معاينة السؤال التدريبي</h3>
-                      {previewQuestion && (
-                        <span className="text-[10px] text-slate-400 font-bold" dir="ltr">
-                          {previewQuestion.questionCode} · v{previewQuestion.currentVersion}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <button type="button" onClick={() => setPreviewQuestion(null)} className="rounded-xl p-1 text-slate-400 hover:bg-slate-100">
-                    <X size={18} />
-                  </button>
-                </div>
-
-                {previewLoading ? (
-                  <div className="flex items-center justify-center py-8 text-xs font-bold text-slate-500 gap-2">
-                    <Loader2 size={16} className="animate-spin" /> جارٍ جلب خيارات السؤال...
-                  </div>
-                ) : previewQuestion ? (
-                  <>
-                    <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-                      <p className="text-sm font-black text-slate-900 leading-relaxed">
-                        {previewQuestion.version?.text || previewQuestion.text || previewQuestion.questionCode}
-                      </p>
-                      {previewQuestion.version?.imageUrl || previewQuestion.imageUrl ? (
-                        <img loading="lazy" decoding="async" src={previewQuestion.version?.imageUrl || previewQuestion.imageUrl} alt={previewQuestion.version?.imageAlt || 'صورة السؤال'} className="mx-auto mt-2 max-h-[240px] max-w-full rounded-xl object-contain" />
-                      ) : previewQuestion.version?.imageAssetId ? (
-                        <QuestionAssetImage assetId={previewQuestion.version.imageAssetId} alt={previewQuestion.version?.imageAlt || 'صورة السؤال'} className="mx-auto mt-2 max-h-[240px] max-w-full rounded-xl object-contain" />
-                      ) : null}
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="text-xs font-black text-slate-700">خيارات الإجابة:</div>
-                      {previewQuestion.options && previewQuestion.options.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-bold">
-                          {previewQuestion.options.map((opt) => {
-                            const isCorrect =
-                              previewQuestion.version?.correctOptionIndex !== null &&
-                              previewQuestion.version?.correctOptionIndex !== undefined &&
-                              opt.index === previewQuestion.version.correctOptionIndex;
-                            return (
-                              <div
-                                key={opt.index}
-                                className={`rounded-xl border p-2.5 flex flex-col items-start gap-1.5 ${
-                                  isCorrect
-                                    ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800'
-                                    : 'border-slate-200 bg-white text-slate-700'
-                                }`}
-                              >
-                                <span>{optionLabel(opt.index, previewQuestion.learnerPresentation)}) {opt.text}</span>
-                                {opt.assetId ? <QuestionAssetImage assetId={opt.assetId} alt={`صورة الخيار ${optionLabel(opt.index, previewQuestion.learnerPresentation)}`} className="mx-auto max-h-[120px] max-w-full object-contain sm:max-h-[144px]" /> : null}
-                                {isCorrect && <Check size={14} className="text-emerald-600 shrink-0" />}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-slate-500 font-bold">لا توجد خيارات نصية مسجلة لهذا السؤال.</p>
-                      )}
-                    </div>
-
-                    {previewQuestion.version?.explanation && (
-                      <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 p-3 text-xs text-indigo-900 font-bold">
-                        الشرح: {previewQuestion.version.explanation}
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-black text-slate-700">
-                        {statusLabel(previewQuestion.workflowStatus)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewQuestion(null)}
-                        className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-black text-white hover:bg-slate-800"
-                      >
-                        إغلاق المعاينة
-                      </button>
-                    </div>
-                  </>
-                ) : null}
-              </div>
-            </div>
-          )}
+    {(previewQuestion || previewLoading) && <TrainerQuestionPreviewModal/>}
     </>
   );
 }

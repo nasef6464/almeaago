@@ -8,7 +8,7 @@ import { useTrainerDashboard } from '../TrainerDashboardContext';
 
 export function TrainerQuestionReview() {
   const { user, trainerScope, taxonomy, selectedPathId, setSelectedPathId, selectedSubjectId,
-    setSelectedSubjectId, setQuestions, showError, showToast, handleOpenQuestionPreview } = useTrainerDashboard();
+    setSelectedSubjectId, setQuestions, showError, showToast, handleOpenQuestionPreview, questionRefreshVersion } = useTrainerDashboard();
   const { getCsrfToken } = useAuth();
   // Match the existing path-or-subject scope, never display a global fallback.
   const grantedPaths = new Set(trainerScope?.pathIds || []);
@@ -36,7 +36,7 @@ export function TrainerQuestionReview() {
     setResult(null); setPage(1); setSelected(new Set()); setZoom(null); setBusy(false); applying.current = false;
     return () => { activeScope.current = ''; scopeGeneration.current += 1; };
   }, [scopeKey]);
-  const key = JSON.stringify([scopeKey, page, reload]);
+  const key = JSON.stringify([scopeKey, page, reload,questionRefreshVersion]);
   const current = result?.key === key ? result : null;
   // A previous page/scope key can recur. Discard its snapshot before paint
   // and fence any response belonging to an earlier request generation.
@@ -95,7 +95,7 @@ export function TrainerQuestionReview() {
         for (const q of chosen) {
           if (!currentActor()) return;
           try {
-            await questionBankClient.workflow(q.id, q.currentVersion, 'approved', '', csrf);
+            await questionBankClient.workflow(q.id, q.currentVersion, 'approved', '', csrf, currentActor);
             succeeded.add(q.id);
           } catch { /* Keep each failed selection; server stays authoritative. */ }
         }
@@ -155,7 +155,7 @@ export function TrainerQuestionReview() {
                 aria-label={`تحديد السؤال ${row.questionCode}`} onChange={()=>setSelected(prev=>{ const next=new Set(prev); if(next.has(row.id)) next.delete(row.id); else next.add(row.id); return next; })}/>{row.questionCode}</label>
               <span className="text-xs font-bold">{questionStatusLabel[row.workflowStatus]} · النسخة {row.currentVersion}</span>
             </header>
-            <QuestionReviewContent row={row} pathDescriptor={`${path?.code||''} ${path?.name||''}`} onZoom={setZoom}/>
+            <QuestionReviewContent row={row} pathDescriptor={row.pathCode || path?.code || path?.name || ''} onZoom={setZoom}/>
             <button type="button" disabled={busy} className="mt-3 rounded-lg border px-3 py-2 text-xs font-bold" onClick={()=>void handleOpenQuestionPreview(row)}>فتح وتفاصيل</button>
           </article>)}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white p-3 text-sm font-bold">
