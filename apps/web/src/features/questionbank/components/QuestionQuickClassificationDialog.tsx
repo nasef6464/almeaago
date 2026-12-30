@@ -6,6 +6,15 @@ import {replacePrimarySkillLinks,sameQuestionSkillLinks,validQuestionSkillLinks}
 import {QuestionSkillClassificationFields} from './QuestionSkillClassificationFields';
 import {userFacingError} from '../../../shared/api/http';
 
+function rejectionHint(error:unknown){
+  if(!(error instanceof QuestionBankRequestError))return '';
+  if(error.status===409)return 'تعارضت حالة السؤال. راجع أحدث إصدار قبل المتابعة.';
+  if(error.status!==403)return '';
+  if(error.message==='Invalid CSRF token')return 'تعذر التحقق من الجلسة. حدّث الصفحة وراجع حالة السؤال قبل المتابعة.';
+  if(error.message==='Forbidden')return 'العملية غير متاحة لصلاحيات الحساب. راجع مدير المنصة.';
+  return 'راجع حالة السؤال والصلاحية.';
+}
+
 function explicitRejection(error:unknown){
   return error instanceof QuestionBankRequestError && (error.status===403||error.status===409);
 }
@@ -86,7 +95,7 @@ export function QuestionQuickClassificationDialog({targets,skills,getCsrf,onClos
       setMessage(`الإصدار ${current.currentVersion} للسؤال ${current.questionCode} بانتظار المراجعة. لم يُنشأ إصدار آخر. أعد فتح الجدول لمراجعة بقية الدفعة.`);
     }catch(error){
       if(mounted.current)setMessage(!sent?'تعذر التحقق من النسخة. لم يُرسل طلب تعديل.':explicitRejection(error)
-        ?'رُفض إرسال الإصدار المحفوظ. راجع الصلاحية وحالة السؤال.'
+        ?`رُفض إرسال الإصدار المحفوظ. ${rejectionHint(error)}`
         :'لم يتأكد الإرسال. تحقّق من الحالة قبل المتابعة.');
     }finally{
       running.current=false;
@@ -152,8 +161,8 @@ export function QuestionQuickClassificationDialog({targets,skills,getCsrf,onClos
     }catch(error){
       if(stage!=='read'&&explicitRejection(error)){
         outcome=stage==='append'
-          ?`رُفض حفظ الإصدار للسؤال ${activeCode}. راجع الحالة والصلاحية قبل التعديل.`
-          :`حُفظ الإصدار للسؤال ${activeCode} لكن رُفض إرسال الإصدار للمراجعة. تحقّق من الحالة والصلاحية.`;
+          ?`رُفض حفظ الإصدار للسؤال ${activeCode}. ${rejectionHint(error)}`
+          :`حُفظ الإصدار للسؤال ${activeCode} لكن رُفض إرسال الإصدار للمراجعة. ${rejectionHint(error)}`;
       }
       const reason=stage==='read'?userFacingError(error,'تعذر فحص التصنيف.'):'';
       if(mounted.current)setMessage(`توقف التنفيذ بعد ${completed.length} سؤالًا مؤكدًا. ${outcome} ${reason}`);

@@ -62,7 +62,7 @@ async function mockBase(page:Page){
   await page.route('**/api/v1/questions?**',r=>json(r,{items:[summary()],page:1,limit:50,hasMore:false}));
 }
 
-for(const failure of ['conflict','denied','stale','lostReply','wrongSkills','lostAppend','server'] as const){
+for(const failure of ['csrf','conflict','denied','stale','lostReply','wrongSkills','lostAppend','server'] as const){
   test('classification recovery without duplicate writes: '+failure,async({page})=>{
     await auth(page,admin);await mockBase(page);
     const row={...detail(),skillLinks:[]};
@@ -81,6 +81,7 @@ for(const failure of ['conflict','denied','stale','lostReply','wrongSkills','los
       }else{
         expect(body.expectedCurrentVersion).toBe(2);
         expect(body.status).toBe('pending_review');
+        if(writes.length===2&&failure==='csrf')return json(r,{message:'Invalid CSRF token'},403);
         if(writes.length===2&&['denied','stale'].includes(failure))return json(r,{message:'Forbidden'},403);
         row.workflowStatus='pending_review';
         if(failure==='lostReply')return r.abort();
@@ -115,10 +116,15 @@ for(const failure of ['conflict','denied','stale','lostReply','wrongSkills','los
     }else{
       await expect(status).toContainText(failure==='lostReply'?'لم يتأكد إرساله':'رُفض إرسال الإصدار');
     }
+    if(failure==='csrf'||failure==='denied'){
+      await expect(status).toContainText(failure==='csrf'?'تعذر التحقق من الجلسة':'العملية غير متاحة لصلاحيات الحساب');
+      await expect(status).not.toContainText(/Invalid CSRF token|Forbidden/);
+      expect(writes).toEqual(['versions','workflow']);
+    }
     if(failure==='stale')row.currentVersion++;
     await retry.click();
     await expect(status).toContainText(failure==='stale'?'تغيّر':'بانتظار المراجعة');
-    expect(writes).toEqual(failure==='denied'?['versions','workflow','workflow']:['versions','workflow']);
+    expect(writes).toEqual((failure==='denied'||failure==='csrf')?['versions','workflow','workflow']:['versions','workflow']);
     await expect(retry).toHaveCount(0);
   });
 }
@@ -867,6 +873,14 @@ test('admin written update rejects invalid JSON before any write',async({page})=
   await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
   await expect(panel.getByText('ملف JSON غير صالح.')).toBeVisible();
   await expect(panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'})).toBeDisabled();
+});
+
+test('teacher cannot start quick classification of platform questions',async({page})=>{
+  await auth(page,teacher);await mockBase(page);
+  await page.route('**/api/v1/questions?**',r=>json(r,{items:[detail('approved'),{...detail('draft'),id:'q2',questionCode:'Q-002'}],page:1,limit:50,hasMore:false}));
+  await page.goto('/admin-dashboard/questions');
+  await expect(page.getByText('Q-002',{exact:true}).first()).toBeVisible({timeout:15000});
+  await expect(page.getByRole('button',{name:/تغيير تصنيف/})).toHaveCount(0);
 });
 
 test('teacher mobile gets bounded authoring workspace without admin import controls',async({page})=>{
