@@ -1410,7 +1410,7 @@ paths:
         "400": { description: Invalid query or revision }
         "401": { description: Authentication required }
         "403": { description: Teacher role required }
-        "404": { description: Ineligible draft, owner, assignment or school scope }
+        "404": { description: "Ineligible draft, owner, assignment or school scope" }
         "409": { description: Revision conflict or unavailable pinned question }
         "413": { description: Printable question count or content size exceeds limits }
         "422": { description: Question or media cannot be printed safely }
