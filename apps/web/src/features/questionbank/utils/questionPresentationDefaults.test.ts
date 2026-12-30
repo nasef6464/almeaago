@@ -58,3 +58,14 @@ test('explicit LTR override survives the new Arabic NAFES math default', () => {
   const items = applyQuestionPresentationDefaultsToImportItems([{version:{sourceMeta:{learnerPresentation:{mathDirection:'ltr'}}}}],preset);
   assert.deepEqual(items,[{version:{sourceMeta:{learnerPresentation:{optionLabelStyle:'arabic',mathDirection:'ltr'}}}}]);
 });
+
+test('batch numeric policy is applied to omitted values and preserves the per-question setting',()=>{
+  const items=applyQuestionPresentationDefaultsToImportItems([
+    {version:{sourceMeta:{}}},
+    {version:{sourceMeta:{learnerPresentation:{numericStyle:'preserve'}}}},
+  ],{optionLabelStyle:'arabic',mathDirection:'rtl',numericStyle:'western'});
+  assert.deepEqual(items,[
+    {version:{sourceMeta:{learnerPresentation:{optionLabelStyle:'arabic',mathDirection:'rtl',numericStyle:'western'}}}},
+    {version:{sourceMeta:{learnerPresentation:{optionLabelStyle:'arabic',mathDirection:'rtl',numericStyle:'preserve'}}}},
+  ]);
+});

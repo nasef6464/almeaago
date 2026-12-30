@@ -88,7 +88,7 @@ export function matchAuthoringManifest(expected:AuthoringMatch,items:unknown,pat
     const ordinal=source.printedQuestionNumber;
     const sourceKeys=['documentCode','sourceItemId','printedPageNumber','printedQuestionNumber','externalClientKey','learnerPresentation'];
     const presentation=source.learnerPresentation;
-    if(!exact(source,sourceKeys)||!exact(presentation,['optionLabelStyle','mathDirection'])||
+    if(!exact(source,sourceKeys)||!(exact(presentation,['optionLabelStyle','mathDirection'])||(exact(presentation,['optionLabelStyle','mathDirection','numericStyle'])&&['context','preserve','arabic-indic','western'].includes(String(presentation.numericStyle))))||
       (presentation.optionLabelStyle!=='arabic'&&presentation.optionLabelStyle!=='latin')||(presentation.mathDirection!=='rtl'&&presentation.mathDirection!=='ltr')||
       source.printedPageNumber!==1||typeof ordinal!=='number'||!Number.isInteger(ordinal)||ordinal<1||ordinal>expected.count||ordinals.has(ordinal))
       return fail('بيانات المصدر أو الترتيب الاصطناعي لا تطابق الطلب. أزل الطلب إذا أردت الاستيراد المعتاد بمصدر مختلف.');

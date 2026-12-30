@@ -200,7 +200,7 @@ func presentStaff(row question.Question) map[string]any {
 	return map[string]any{
 		"id": row.ID, "questionCode": row.QuestionCode, "currentVersion": row.CurrentVersion,
 		"workflowStatus": row.WorkflowStatus, "ownerType": row.OwnerType, "ownerId": row.OwnerID,
-		"pathId": row.PathID, "subjectId": row.SubjectID, "assignedTeacherId": row.AssignedTeacherID, "assignedReviewerId": row.AssignedReviewerID,
+		"pathId": row.PathID, "pathCode": row.PathCode, "subjectId": row.SubjectID, "assignedTeacherId": row.AssignedTeacherID, "assignedReviewerId": row.AssignedReviewerID,
 		"approvedBy": row.ApprovedBy, "approvedAt": row.ApprovedAt, "reviewerNotes": row.ReviewerNotes,
 		"revenueSharePercentage": row.RevenueSharePercentage,
 		"version": map[string]any{
@@ -223,12 +223,20 @@ func presentLearner(row question.Question) map[string]any {
 	presentation, _ := question.ParseLearnerPresentation(row.Version.SourceMeta)
 	out := map[string]any{
 		"id": row.ID, "questionCode": row.QuestionCode, "version": row.CurrentVersion,
-		"pathId": row.PathID, "subjectId": row.SubjectID, "type": row.Version.QuestionType,
+		"pathId": row.PathID, "pathCode": row.PathCode, "subjectId": row.SubjectID, "type": row.Version.QuestionType,
 		"text": row.Version.TextContent, "imageAssetId": row.Version.ImageAssetID, "imageUrl": row.Version.ImageURL, "imageAlt": row.Version.ImageAlt,
 		"optionsEmbeddedInImage": row.Version.OptionsEmbeddedInImage, "videoUrl": row.Version.VideoURL,
 		"difficulty": row.Version.Difficulty, "examType": row.Version.ExamType,
 		"embeddedOptionTexts": learnerEmbeddedOptionTexts(row.Version.AIContext),
 		"options":             presentOptions(row.Options), "skillLinks": presentSkillLinks(row.SkillLinks),
+	}
+	// Passage is part of the pinned learner-facing stem; do not return the
+	// rest of the source metadata or any staff-only content.
+	var source struct {
+		Passage string `json:"passage"`
+	}
+	if json.Unmarshal(row.Version.SourceMeta, &source) == nil && source.Passage != "" {
+		out["passage"] = source.Passage
 	}
 	if presentation != nil {
 		out["learnerPresentation"] = presentation
@@ -286,6 +294,10 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func writeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, questionapp.ErrMathReviewRequired):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"message": "لا يمكن اعتماد هذا الإصدار؛ راجع الصيغ الرياضية في السؤال."})
+	case errors.Is(err, questionapp.ErrMathCheckUnavailable):
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"message": "تعذر فحص الصيغ الرياضية على الخادم؛ لم يُعتمد السؤال. أعد المحاولة."})
 	case errors.Is(err, questionapp.ErrReviewNotesRequired):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض السؤال حتى يعرف المؤلف ما يجب إصلاحه."})
 	case errors.Is(err, questionapp.ErrSeparateFigureRequired):

@@ -45,3 +45,23 @@ func TestPresentStaffExposesPublicLearnerPresentationFromSourceMeta(t *testing.T
 		t.Fatalf("staff detail learnerPresentation missing: %#v", got["learnerPresentation"])
 	}
 }
+
+func TestPresentLearnerProjectsPinnedReadingPassageAndPathOnly(t *testing.T) {
+	row := question.Question{ID: "q1", PathCode: "TAH-MATH", CurrentVersion: 7, Version: question.QuestionVersion{
+		Version: 7, TextContent: "نص", SourceMeta: json.RawMessage(`{"passage":"قطعة معادلة","secret":"STAFF-ONLY","learnerPresentation":{"mathDirection":"ltr"}}`),
+		Explanation: "PRIVATE-EXPLANATION",
+	}}
+	got := presentLearner(row)
+	if got["pathCode"] != "TAH-MATH" || got["passage"] != "قطعة معادلة" || got["version"] != 7 {
+		t.Fatalf("incorrect public checkpoint projection: %#v", got)
+	}
+	data, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"STAFF-ONLY", "PRIVATE-EXPLANATION", "sourceMeta", "correctOptionIndex"} {
+		if strings.Contains(string(data), forbidden) {
+			t.Fatalf("leaked %q", forbidden)
+		}
+	}
+}

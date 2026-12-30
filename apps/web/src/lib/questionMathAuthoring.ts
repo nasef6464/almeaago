@@ -1,5 +1,6 @@
 import katex from 'katex';
-import { splitMathSegments, type QuestionMathDirection } from './questionMath.ts';
+import 'katex/contrib/mhchem';
+import { splitMathSegments, resolveFormulaNotation, type QuestionMathDirection } from './questionMath.ts';
 import { isRtlLatexSupported } from './rtlMath/arabicRtlMath.ts';
 
 export type MathAuthoringWarning = 'invalid_tex' | 'unsupported_rtl' | 'unclosed_delimiter' | 'limit';
@@ -31,35 +32,48 @@ function hasUnclosedDelimiter(text: string): boolean {
  * author-supplied expressions; unsupported syntax is a warning, never a rewrite.
  * Bound work because this runs on the user's browser before saving a draft.
  */
-export function lintQuestionMathText(value: string, mathDirection: QuestionMathDirection = 'ltr'): MathAuthoringWarning[] {
+type FormulaMemo = Map<string, MathAuthoringWarning | null>;
+
+// One question, one memo. Never retain user-authored source across requests.
+function inspectFormula(latex:string,direction:QuestionMathDirection,display:boolean):MathAuthoringWarning|null {
+  if (direction === 'rtl' && isRtlLatexSupported(latex)) return null;
+  try {
+    let deniedTrust = false;
+    katex.renderToString(latex, {
+      displayMode: display,
+      throwOnError: true,
+      // Denied trust commands can produce error-coloured markup without throwing.
+      trust: () => { deniedTrust = true; return false; },
+      strict: false,
+      maxExpand: 100,
+      maxSize: 10,
+      output: 'mathml',
+    });
+    if (deniedTrust) return 'invalid_tex';
+    return direction === 'rtl' ? 'unsupported_rtl' : null;
+  } catch { return 'invalid_tex'; }
+}
+export function lintQuestionMathText(value: string, mathDirection: QuestionMathDirection = 'ltr', memo:FormulaMemo=new Map()): MathAuthoringWarning[] {
   if (value.length > MAX_FIELD_LENGTH) return ['limit'];
   const segments = splitMathSegments(value);
   const formulae = segments.filter(segment => segment.kind === 'math');
-  if (formulae.length > MAX_EXPRESSIONS || formulae.some(segment => segment.value.length > MAX_EXPRESSION_LENGTH)) {
-    return ['limit'];
-  }
+  if (formulae.length > MAX_EXPRESSIONS || formulae.some(segment => segment.value.length > MAX_EXPRESSION_LENGTH)) return ['limit'];
   const warnings = new Set<MathAuthoringWarning>();
   for (const segment of segments) {
     if (segment.kind !== 'math') {
       if (hasUnclosedDelimiter(segment.value)) warnings.add('unclosed_delimiter');
       continue;
     }
-    const latex = mathEntities(segment.value);
-    if (mathDirection === 'rtl' && isRtlLatexSupported(latex)) continue;
-    try {
-      katex.renderToString(latex, {
-        displayMode: segment.display,
-        throwOnError: true,
-        trust: false,
-        strict: false,
-        maxExpand: 100,
-        maxSize: 10,
-        output: 'mathml',
-      });
-      if (mathDirection === 'rtl') warnings.add('unsupported_rtl');
-    } catch {
-      warnings.add('invalid_tex');
+    const notation=resolveFormulaNotation(mathEntities(segment.value),mathDirection);
+    if(!notation){warnings.add('invalid_tex');continue;}
+    const {latex,direction}=notation;
+    const key=JSON.stringify([direction,segment.display,latex]);
+    let result=memo.get(key);
+    if (result===undefined) {
+      result=inspectFormula(latex,direction,segment.display);
+      memo.set(key,result);
     }
+    if(result)warnings.add(result);
   }
   return [...warnings];
 }
@@ -80,6 +94,7 @@ export function lintQuestionMathFields(fields: readonly MathAuthoringField[]): M
   const found: MathAuthoringFieldWarning[] = [];
   let expressions = 0;
   let bytes = 0;
+  const memo:FormulaMemo=new Map();
   for (const field of fields) {
     if (!field.value.includes('$') && !/\\[()[\]]/.test(field.value)) continue;
     if (field.value.length > MAX_FIELD_LENGTH) {
@@ -91,7 +106,7 @@ export function lintQuestionMathFields(fields: readonly MathAuthoringField[]): M
         found.push({ label: 'باقي المحتوى', warning: 'limit' });
         break;
       }
-      for (const warning of lintQuestionMathText(field.value, field.mathDirection)) found.push({label: field.label, warning});
+      for (const warning of lintQuestionMathText(field.value, field.mathDirection,memo)) found.push({label: field.label, warning});
     }
     if (found.length >= 30) {
       found.push({label:'باقي المحتوى',warning:'limit'});

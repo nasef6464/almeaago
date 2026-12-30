@@ -234,3 +234,29 @@ export function editableQuestionSource(value?: string | null): string {
     return /<[A-Za-z/!?]/.test(protectPlainQuestionComparisons(decoded)) ? segment.value : decoded;
   }).join('');
 }
+
+/** Explicit per-expression direction. A platform marker is accepted only as
+ * one complete, balanced outer group, never as an arbitrary nested macro.
+ * Chemistry/unit-only expressions use their conventional Latin notation. */
+export function resolveFormulaNotation(value:string,defaultDirection:QuestionMathDirection):{latex:string;direction:QuestionMathDirection;explicit:boolean}|null {
+  const source=value.trim();
+  const marker=/^\\almeaa(LTR|RTL)\{/.exec(source);
+  if(!marker){
+    if(/\\almeaa(?:LTR|RTL)\b/.test(source))return null;
+    const science=/^\\(?:ce|pu)\{/.test(source);
+    return {latex:source,direction:science?'ltr':defaultDirection,explicit:false};
+  }
+  let depth=1;
+  const start=marker[0].length;
+  for(let i=start;i<source.length;i++){
+    if(source[i]==='\\'){i++;continue;}
+    if(source[i]==='{')depth++;
+    else if(source[i]==='}'&&--depth===0){
+      if(i!==source.length-1)return null;
+      const latex=source.slice(start,i).trim();
+      if(!latex||/\\almeaa(?:LTR|RTL)\b/.test(latex))return null;
+      return {latex,direction:marker[1]==='RTL'?'rtl':'ltr',explicit:true};
+    }
+  }
+  return null;
+}

@@ -88,6 +88,7 @@ func TestLessonBankCheckpointPinsPostgres(t *testing.T) {
 		return q
 	}
 	bank := newQuestion("canonical-v1", "platform", "approved")
+	exec("UPDATE question_versions SET source_meta=$2::jsonb WHERE question_id=$1::uuid AND version=1", bank, `{"passage":"pinned passage","learnerPresentation":{"mathDirection":"rtl","numericStyle":"context"}}`)
 	private := newQuestion("not-public", "teacher", "approved")
 	draft := newQuestion("never-approved", "platform", "draft")
 	img := id("INSERT INTO assets(object_key,mime_type,size_bytes,status) VALUES($1,'image/webp',4,'active') RETURNING id::text", "questions/v1/pin-"+suffix)
@@ -130,6 +131,9 @@ func TestLessonBankCheckpointPinsPostgres(t *testing.T) {
 		}
 		if version != expected || defs[0].SourceQuestionVersion != expected || (expected == 1 && !defs[0].Correct(1)) || (expected == 2 && !defs[0].Correct(0)) {
 			t.Fatalf("unexpected pin %d %+v", version, defs[0])
+		}
+		if defs[0].InlineQuestion.PathCode != "PIN-"+suffix || (expected == 1 && defs[0].InlineQuestion.Passage != "pinned passage") {
+			t.Fatalf("pinned display data lost: %+v", defs[0].InlineQuestion)
 		}
 		if fingerprint != "" && defs[0].Fingerprint != fingerprint {
 			t.Fatal("immutable pin changed")

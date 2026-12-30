@@ -1,10 +1,13 @@
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 
 import { aiClient, type GeneratedQuestion } from '../../ai/api/ai-client';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyFull, TaxonomySkill } from '../../content/api/content-types';
-import { questionBankClient, type QuestionSkillLink } from '../api/questionbank-client';
+import type { QuestionSkillLink } from '../api/questionbank-client';
+import { useLocation,useNavigate } from 'react-router-dom';
+import { questionFactoryCreateHref } from '../utils/questionFactoryNavigation';
+import type { GeneratedQuestionHandoff } from '../utils/generatedQuestionHandoff';
 
 interface GenerationScope {
   pathId: string;
@@ -23,37 +26,32 @@ interface GeneratedBatch {
   meta: { provider: string; model: string; latencyMs: number };
 }
 
-function normalizeDifficulty(raw: string): string {
-  const lower = (raw || '').trim().toLowerCase();
-  if (lower === 'easy' || lower === 'سهل') return 'easy';
-  if (lower === 'hard' || lower === 'صعب') return 'hard';
-  return 'medium';
-}
-
 export function useQuizGeneration() {
   const { user, getCsrfToken } = useAuth();
+  const navigate=useNavigate();
+  const location=useLocation();
+  const returned=user?.id&&location.state?.generatorBatch?.actorId===user.id?location.state.generatorBatch:undefined;
   const [taxonomy, setTaxonomy] = useState<TaxonomyFull | null>(null);
-  const [pathId, setPathId] = useState('');
-  const [subjectId, setSubjectId] = useState('');
-  const [skillId, setSkillId] = useState('');
+  const [pathId, setPathId] = useState<string>(returned?.batch?.scope.pathId||'');
+  const [subjectId, setSubjectId] = useState<string>(returned?.batch?.scope.subjectId||'');
+  const [skillId, setSkillId] = useState<string>(returned?.batch?.scope.skillId||'');
   const [promptText, setPromptText] = useState('');
   const [file, setFile] = useState<File | null>(null);
 
   const [generating, setGenerating] = useState(false);
-  const [savingIndex, setSavingIndex] = useState<number | null>(null);
-  const [savedIndexes, setSavedIndexes] = useState<number[]>([]);
-  const [cardSkills, setCardSkills] = useState<Record<number, { mainId: string; subId: string }>>({});
+  const [cardSkills, setCardSkills] = useState<Record<number, { mainId: string; subId: string }>>(returned?.cardSkills||{});
   const [error, setError] = useState('');
-  const [statusMessage, setStatusMessage] = useState('');
-  const [batch, setBatch] = useState<GeneratedBatch | null>(null);
+  const [batch, setBatch] = useState<GeneratedBatch | null>(returned?.batch||null);
+  const generation=useRef<AbortController|null>(null);
+  useEffect(()=>()=>generation.current?.abort(),[]);
   const [access, setAccess] = useState<'loading' | 'allowed' | 'denied'>('loading');
 
   useEffect(() => {
     const controller = new AbortController();
     aiClient
       .assessmentGeneratorAccess(controller.signal)
-      .then((res) => setAccess(res.allowed ? 'allowed' : 'denied'))
-      .catch(() => setAccess('denied'));
+      .then((res) => {if(!controller.signal.aborted)setAccess(res.allowed ? 'allowed' : 'denied');})
+      .catch(() => {if(!controller.signal.aborted)setAccess('denied');});
     return () => controller.abort();
   }, []);
 
@@ -62,6 +60,7 @@ export function useQuizGeneration() {
     contentClient
       .taxonomyFull(controller.signal)
       .then((data) => {
+        if(controller.signal.aborted)return;
         setTaxonomy(data);
         if (data.paths[0]) {
           setPathId((prev) => prev || data.paths[0].id);
@@ -110,9 +109,8 @@ export function useQuizGeneration() {
 
   async function handleGenerate(event: FormEvent) {
     event.preventDefault();
-    if (generating || savingIndex !== null) return;
+    if (generating || generation.current || access!=='allowed') return;
     setError('');
-    setStatusMessage('');
     if (!promptText.trim() && !file) {
       setError('يرجى كتابة موضوع الأسئلة أو إرفاق ملف مرجعي.');
       return;
@@ -148,82 +146,50 @@ export function useQuizGeneration() {
       .join(' | ');
     const fullPrompt = contextHeader ? `${contextHeader}\n${promptText.trim()}` : promptText.trim();
 
+    const actorId=user?.id;
+    if(!actorId)return;
+    const controller=new AbortController();
+    generation.current=controller;
+    const isCurrent=()=>generation.current===controller&&!controller.signal.aborted;
     setGenerating(true);
     try {
       const csrf = await getCsrfToken();
-      const res = await aiClient.generateAssessment({ actorId: user?.id, promptText: fullPrompt, pathId: scope.pathId, subjectId: scope.subjectId, file: file || undefined }, csrf);
+      if(!isCurrent())return;
+      const res = await aiClient.generateAssessment({ actorId, promptText: fullPrompt, pathId: scope.pathId, subjectId: scope.subjectId, file: file || undefined }, csrf,controller.signal);
+      if(!isCurrent())return;
       setBatch({
         scope,
         questions: res.questions || [],
         meta: { provider: res.provider, model: res.model, latencyMs: res.latencyMs },
       });
-      setSavedIndexes([]);
       setCardSkills({});
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر توليد الأسئلة عبر الذكاء الاصطناعي.');
+      if(isCurrent())setError(err instanceof Error ? err.message : 'تعذر توليد الأسئلة عبر الذكاء الاصطناعي.');
     } finally {
-      setGenerating(false);
+      if(isCurrent()){generation.current=null;setGenerating(false);}
     }
   }
 
-  async function handleSaveToBank(q: GeneratedQuestion, idx: number) {
-    if (!batch || generating || savingIndex !== null || savedIndexes.includes(idx)) return;
+  function handleSaveToBank(q: GeneratedQuestion, idx: number) {
+    if (!user?.id || !batch || generating || access!=='allowed') return;
     const { scope, meta } = batch;
-    const { links: skillLinks } = cardClassification(idx);
-    if (!skillLinks.length) return;
-    setError('');
-    setSavingIndex(idx);
-    try {
-      const csrf = await getCsrfToken();
-      const isTeacher = user?.roles.includes('teacher') && !user?.roles.includes('admin');
-      const code = `AIQ-${Date.now().toString(36).toUpperCase()}-${idx + 1}`;
-      await questionBankClient.create(
-        {
-          questionCode: code,
-          ownerType: isTeacher ? 'teacher' : 'platform',
-          ownerId: isTeacher ? user?.id || '' : '',
-          assignedTeacherId: isTeacher ? user?.id || '' : '',
-          version: {
-            pathId: scope.pathId,
-            subjectId: scope.subjectId,
-            type: 'mcq',
-            text: q.text,
-            imageAssetId: '',
-            imageAlt: '',
-            optionsEmbeddedInImage: false,
-            correctOptionIndex: q.correctAnswer >= 0 ? q.correctAnswer : 0,
-            explanation: q.explanation || '',
-            hint: '',
-            solvingStrategy: '',
-            videoUrl: '',
-            sourceMeta: { generatedBy: meta?.provider || 'ai', model: meta?.model || '' },
-            aiContext: { skills: q.skills || [] },
-            voiceExplanation: {},
-            difficulty: normalizeDifficulty(q.difficulty),
-            examType: 'practice',
-            source: 'ai-quiz-gen',
-            year: null,
-            revisionNote: 'Generated by QuizGeneratorPage',
-            options: q.options.map((text) => ({ text, assetId: '' })),
-            skillLinks,
-          },
-        },
-        csrf,
-      );
-      setSavedIndexes((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
-      setStatusMessage(`تم حفظ السؤال ${idx + 1} كمسودة في بنك الأسئلة.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر حفظ السؤال في بنك الأسئلة.');
-    } finally {
-      setSavingIndex(null);
-    }
+    const classification=cardClassification(idx);
+    if(!classification.links.length||!classification.main)return;
+    const handoff:GeneratedQuestionHandoff={
+      actorId:user.id,pathId:scope.pathId,subjectId:scope.subjectId,mainId:classification.main.id,subId:classification.sub?.id||'',
+      questionCode:`AIQ-${Date.now().toString(36).toUpperCase()}-${idx+1}`,question:q,provider:meta.provider,model:meta.model,
+    };
+    // Keep the batch in the prior history entry so Back returns to the other
+    // unreviewed drafts. The selected question goes only to the canonical editor.
+    navigate(location.pathname+location.search,{replace:true,state:{generatorBatch:{actorId:user.id,batch,cardSkills}}});
+    navigate(questionFactoryCreateHref(scope.pathId,scope.subjectId),{state:{generatedQuestion:handoff}});
   }
 
   return {
     taxonomy, pathId, setPathId, subjectId, setSubjectId,
     skillId, setSkillId, promptText, setPromptText, file,
-    setFile, generating, savingIndex, savedIndexes, setCardSkills,
-    error, statusMessage, batch, access, subjects,
+    setFile, generating, setCardSkills,
+    error, batch, access, subjects,
     skills, resultMainSkills, cardClassification, handleGenerate, handleSaveToBank,
   };
 }

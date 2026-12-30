@@ -30,6 +30,7 @@ import (
 	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 	questionpg "github.com/nasef6464/almeaago/internal/questionbank/repository/postgres"
+	questionformula "github.com/nasef6464/almeaago/internal/questionbank/validation/formula"
 )
 
 func TestPublishedLearnerPresentationHTTPPostgres(t *testing.T) {
@@ -138,7 +139,15 @@ func TestPublishedLearnerPresentationHTTPPostgres(t *testing.T) {
 	auth := identityapp.NewService(users)
 	router := chi.NewRouter()
 	router.Mount("/api/v1/auth", identityhttp.New(auth, false))
-	router.Mount("/api/v1/questions", New(questionapp.NewService(repo), auth))
+	qService := questionapp.NewService(repo)
+	if worker := os.Getenv("FORMULA_WORKER"); worker != "" {
+		validator, e := questionformula.NewApprovalValidator(worker, 2*time.Second)
+		if e != nil {
+			t.Fatal(e)
+		}
+		qService.WithApprovalMathValidator(validator)
+	}
+	router.Mount("/api/v1/questions", New(qService, auth))
 	server := httptest.NewServer(router)
 	defer server.Close()
 	login := func(email string) *http.Client {
@@ -158,6 +167,19 @@ func TestPublishedLearnerPresentationHTTPPostgres(t *testing.T) {
 			t.Fatalf("synthetic login denied (%d)", r.StatusCode)
 		}
 		return client
+	}
+	staff := login("published-admin@example.invalid")
+	staffResponse, err := staff.Get(server.URL + "/api/v1/questions/" + row.ID + "/staff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var staffPayload struct {
+		Question map[string]any `json:"question"`
+	}
+	decodeErr := json.NewDecoder(staffResponse.Body).Decode(&staffPayload)
+	staffResponse.Body.Close()
+	if staffResponse.StatusCode != http.StatusOK || decodeErr != nil || staffPayload.Question["pathCode"] != "P-TAHSILI" {
+		t.Fatalf("staff detail missing authoritative path code: status=%d err=%v code=%v", staffResponse.StatusCode, decodeErr, staffPayload.Question["pathCode"])
 	}
 	student := login("published-student@example.invalid")
 	teacher := login("published-teacher@example.invalid")
@@ -224,5 +246,52 @@ func TestPublishedLearnerPresentationHTTPPostgres(t *testing.T) {
 	}
 	check(student, 2, meta2, v2.TextContent)
 	check(teacher, 2, meta2, v2.TextContent)
+	if os.Getenv("FORMULA_WORKER") != "" {
+		t.Run("actual_worker_rejects_direct_invalid_approval_and_publishes_corrected_revision", func(t *testing.T) {
+			bad := version(meta2, `$\frac{1}$`)
+			if _, e := repo.AppendVersion(ctx, admin.ID, row.ID, 2, true, bad); e != nil {
+				t.Fatal(e)
+			}
+			csrfResponse, e := staff.Get(server.URL + "/api/v1/auth/csrf")
+			if e != nil {
+				t.Fatal(e)
+			}
+			var csrf struct {
+				Token string `json:"csrfToken"`
+			}
+			if e = json.NewDecoder(csrfResponse.Body).Decode(&csrf); e != nil || csrf.Token == "" {
+				t.Fatal("CSRF unavailable", e)
+			}
+			csrfResponse.Body.Close()
+			approve := func(rev int, want int) {
+				data, _ := json.Marshal(map[string]any{"expectedCurrentVersion": rev, "status": "approved", "reviewerNotes": ""})
+				req, e := http.NewRequest(http.MethodPatch, server.URL+"/api/v1/questions/"+row.ID+"/workflow", bytes.NewReader(data))
+				if e != nil {
+					t.Fatal(e)
+				}
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("X-CSRF-Token", csrf.Token)
+				res, e := staff.Do(req)
+				if e != nil {
+					t.Fatal(e)
+				}
+				defer res.Body.Close()
+				if res.StatusCode != want {
+					var body any
+					_ = json.NewDecoder(res.Body).Decode(&body)
+					t.Fatalf("direct approval status %d want %d: %v", res.StatusCode, want, body)
+				}
+			}
+			approve(3, http.StatusUnprocessableEntity)
+			check(student, 2, meta2, v2.TextContent)
+			goodMeta := json.RawMessage(`{"learnerPresentation":{"mathDirection":"ltr","numericStyle":"western","optionLabelStyle":"latin"}}`)
+			good := version(goodMeta, `$\frac{1}{2}+\sqrt{9}$`)
+			if _, e := repo.AppendVersion(ctx, admin.ID, row.ID, 3, true, good); e != nil {
+				t.Fatal(e)
+			}
+			approve(4, http.StatusOK)
+			check(student, 4, goodMeta, good.TextContent)
+		})
+	}
 	t.Log("published learner detail HTTP: actual student/teacher login, safe typed explicit A/B and Arabic/RTL from pinned revision, pending draft hidden, private authoring fields absent")
 }

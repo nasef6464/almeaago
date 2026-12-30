@@ -1,6 +1,8 @@
+import type { NumericStyle } from '../../../shared/questionPresentation';
 export type QuestionPresentationPreset = {
   optionLabelStyle: 'arabic' | 'latin';
   mathDirection: 'ltr' | 'rtl';
+  numericStyle?: NumericStyle;
 };
 
 type NamedCode = { code?: string; name?: string } | null | undefined;

@@ -13,6 +13,7 @@ import (
 var ErrDefinition = errors.New("invalid interactive checkpoint definition")
 
 type Question struct {
+	PathCode               string        `json:"pathCode,omitempty"`
 	Text                   string        `json:"text"`
 	Options                []string      `json:"options"`
 	Passage                string        `json:"passage,omitempty"`
@@ -33,6 +34,7 @@ type Presentation struct {
 	OptionLabelStyle   string   `json:"optionLabelStyle,omitempty"`
 	OptionLabels       []string `json:"optionLabels,omitempty"`
 	MathDirection      string   `json:"mathDirection,omitempty"`
+	NumericStyle       string   `json:"numericStyle,omitempty"`
 }
 
 type Definition struct {

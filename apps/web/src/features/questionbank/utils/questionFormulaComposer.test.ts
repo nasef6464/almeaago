@@ -73,3 +73,13 @@ test('formula selection never crosses a real markup or comment boundary',()=>{
     assert.equal(applyFormulaRange(selection,source,expr),source);
   }
 });
+
+test('visual matrix templates generate and reopen exact logical source in both directions',()=>{
+  const slots=['١','٢','٣','٤'];
+  const latex=createTemplateLatex('matrix2',slots);
+  assert.equal(latex,'\\begin{pmatrix}١&٢\\\\٣&٤\\end{pmatrix}');
+  assert.equal(validateFormulaLatex(latex!,'rtl'),null);
+  assert.deepEqual(detectFormulaTemplate(latex!),{kind:'matrix2',slots});
+  assert.equal(createTemplateLatex('matrix2',['1&2','3','4','5']),null);
+  assert.equal(createTemplateLatex('matrix3',slots),null);
+});

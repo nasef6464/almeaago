@@ -70,6 +70,7 @@ import (
 	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
 	questionrepo "github.com/nasef6464/almeaago/internal/questionbank/repository/postgres"
 	questionhttp "github.com/nasef6464/almeaago/internal/questionbank/transport/http"
+	questionformula "github.com/nasef6464/almeaago/internal/questionbank/validation/formula"
 	realtimeapp "github.com/nasef6464/almeaago/internal/realtime/application"
 	realtimeredis "github.com/nasef6464/almeaago/internal/realtime/infrastructure/redis"
 	realtimerepo "github.com/nasef6464/almeaago/internal/realtime/repository/postgres"
@@ -232,6 +233,14 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	questionRepository := questionrepo.New(db, auditWriter)
 	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository).
 		WithAuthorNotifier(authorNotifier{comm: communicationService})
+	if cfg.FormulaApprovalWorkerPath != "" {
+		validator, err := questionformula.NewApprovalValidator(cfg.FormulaApprovalWorkerPath, 5*time.Second)
+		if err != nil {
+			logger.Error("formula_approval_config_invalid")
+			os.Exit(1)
+		}
+		questionService.WithApprovalMathValidator(validator)
+	}
 	classroomQuestionReader := questionapp.NewClassroomReader(questionRepository)
 	contentService.WithCheckpointBank(questionService)
 

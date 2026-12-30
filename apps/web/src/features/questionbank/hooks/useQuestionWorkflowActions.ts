@@ -70,7 +70,7 @@ export function useQuestionWorkflowActions({
         curVer = pr.question.currentVersion;
       }
       if (options?.isCurrent && !options.isCurrent()) return null;
-      const res = await questionBankClient.workflow(qId, curVer, nextStatus, reviewerNotes.trim(), csrf);
+      const res = await questionBankClient.workflow(qId, curVer, nextStatus, reviewerNotes.trim(), csrf, options?.isCurrent);
       if (options?.isCurrent && !options.isCurrent()) return null;
       if (detail && detail.id === qId) setDetail(res.question);
       setRows((prev) =>

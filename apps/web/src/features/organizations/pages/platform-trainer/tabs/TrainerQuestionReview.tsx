@@ -8,7 +8,7 @@ import { useTrainerDashboard } from '../TrainerDashboardContext';
 
 export function TrainerQuestionReview() {
   const { user, trainerScope, taxonomy, selectedPathId, setSelectedPathId, selectedSubjectId,
-    setSelectedSubjectId, setQuestions, showError, showToast, handleOpenQuestionPreview } = useTrainerDashboard();
+    setSelectedSubjectId, setQuestions, showError, showToast, handleOpenQuestionPreview, questionRefreshVersion } = useTrainerDashboard();
   const { getCsrfToken } = useAuth();
   // Match the existing path-or-subject scope, never display a global fallback.
   const grantedPaths = new Set(trainerScope?.pathIds || []);
@@ -36,7 +36,7 @@ export function TrainerQuestionReview() {
     setResult(null); setPage(1); setSelected(new Set()); setZoom(null); setBusy(false); applying.current = false;
     return () => { activeScope.current = ''; scopeGeneration.current += 1; };
   }, [scopeKey]);
-  const key = JSON.stringify([scopeKey, page, reload]);
+  const key = JSON.stringify([scopeKey, page, reload,questionRefreshVersion]);
   const current = result?.key === key ? result : null;
   // A previous page/scope key can recur. Discard its snapshot before paint
   // and fence any response belonging to an earlier request generation.
@@ -95,7 +95,7 @@ export function TrainerQuestionReview() {
         for (const q of chosen) {
           if (!currentActor()) return;
           try {
-            await questionBankClient.workflow(q.id, q.currentVersion, 'approved', '', csrf);
+            await questionBankClient.workflow(q.id, q.currentVersion, 'approved', '', csrf, currentActor);
             succeeded.add(q.id);
           } catch { /* Keep each failed selection; server stays authoritative. */ }
         }

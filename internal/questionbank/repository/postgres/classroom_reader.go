@@ -75,6 +75,7 @@ func (r *Repository) ClassroomBatch(
 			qv.text_content,
 			COALESCE(qv.source_meta->>'passage',''),
 			COALESCE(qv.source_meta,'{}'::jsonb),
+			COALESCE(p.code,''),
 			COALESCE(qv.image_asset_id::text,''),
 			qv.image_alt,
 			qv.options_embedded_in_image,
@@ -91,6 +92,8 @@ func (r *Repository) ClassroomBatch(
 		JOIN published_question_revisions q ON q.id::text=requested.id
 		JOIN question_versions qv
 		  ON qv.question_id=q.id AND qv.version=q.version
+		LEFT JOIN subjects subject ON subject.id=q.subject_id
+		LEFT JOIN paths p ON p.id=COALESCE(q.path_id,subject.path_id)
 		WHERE q.subject_id=$2::uuid
 		  AND ((q.owner_type='platform' AND q.owner_id IS NULL)
 		    OR (q.owner_type='school' AND q.owner_id=NULLIF($3,'')::uuid)
@@ -114,6 +117,7 @@ func (r *Repository) ClassroomBatch(
 			&item.TextContent,
 			&item.Passage,
 			&sourceMeta,
+			&item.PathCode,
 			&item.ImageAssetID,
 			&item.ImageAlt,
 			&item.OptionsEmbeddedInImage,
@@ -152,6 +156,7 @@ func (r *Repository) ClassroomBatchByRefs(
 			qv.text_content,
 			COALESCE(qv.source_meta->>'passage',''),
 			COALESCE(qv.source_meta,'{}'::jsonb),
+			COALESCE(p.code,''),
 			COALESCE(qv.image_asset_id::text,''),
 			qv.image_alt,
 			qv.options_embedded_in_image,
@@ -165,6 +170,10 @@ func (r *Repository) ClassroomBatchByRefs(
 				ORDER BY CASE qsl.relation_type WHEN 'main' THEN 0 WHEN 'sub' THEN 1 ELSE 2 END,qsl.skill_id
 			)::text[]
 		FROM question_versions qv
+		JOIN questions q ON q.id=qv.question_id
+		LEFT JOIN question_version_taxonomy t ON (t.question_id,t.question_version)=(qv.question_id,qv.version)
+		LEFT JOIN subjects subject ON subject.id=q.subject_id AND q.current_version=qv.version
+		LEFT JOIN paths p ON p.id=COALESCE(t.path_id,CASE WHEN q.current_version=qv.version THEN COALESCE(q.path_id,subject.path_id) END)
 		WHERE (` + predicate + `)
 		  AND qv.question_type IN ('mcq','true_false')
 	`
@@ -185,6 +194,7 @@ func (r *Repository) ClassroomBatchByRefs(
 			&item.TextContent,
 			&item.Passage,
 			&sourceMeta,
+			&item.PathCode,
 			&item.ImageAssetID,
 			&item.ImageAlt,
 			&item.OptionsEmbeddedInImage,

@@ -75,6 +75,7 @@ export interface ReviewCard {
   questionId: string;
   questionVersion: number;
   pathId: string;
+  pathCode?: string;
   subjectId: string;
   reviewType: 'error_recovery' | 'mastery_review' | 'saved_review';
   savedForReview: boolean;

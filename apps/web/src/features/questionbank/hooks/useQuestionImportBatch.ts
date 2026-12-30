@@ -171,7 +171,7 @@ export function useQuestionImportBatch({
       if (nextStatus === 'rejected' && !notes) {
         throw new Error('أدخل سبب الإرجاع للتعديل قبل إرجاع السؤال.');
       }
-      const updated = await client.workflow(questionId, ver, nextStatus, notes, csrf);
+      const updated = await client.workflow(questionId, ver, nextStatus, notes, csrf, () => mountedRef.current);
       if (!mountedRef.current) return;
       setWorkflowStateById((prev) => ({
         ...prev,

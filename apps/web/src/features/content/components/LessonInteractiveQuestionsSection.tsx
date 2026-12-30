@@ -1,8 +1,8 @@
 import { Clock, HelpCircle, RotateCcw, Search, Trash2 } from 'lucide-react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
-import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel } from '../../../shared/questionPresentation';
+import { CheckpointQuestionContent } from '../../learning/components/CheckpointQuestionContent';
+import { Link } from 'react-router-dom';
+import { questionFactoryCreateHref } from '../../questionbank/utils/questionFactoryNavigation';
 import type { SharedVideoPlayerHandle } from '../../learning/components/SharedVideoPlayer';
 import type { InteractiveVideoQuestion } from './lessonEditorConstants';
 import { VideoQuestionPicker } from './VideoQuestionPicker';
@@ -56,6 +56,7 @@ export function LessonInteractiveQuestionsSection({
           >
             <Search size={15} /> اختيار من بنك الأسئلة
           </button>
+          {canMutate?<Link to={questionFactoryCreateHref(pathId,subjectId)} target="_blank" rel="noopener" className="rounded-xl border border-indigo-200 px-3 py-2 text-xs font-bold text-indigo-700">إنشاء سؤال في المصنع الموحد</Link>:null}
 
         </div>
       </div>
@@ -76,6 +77,8 @@ export function LessonInteractiveQuestionsSection({
               mustPass: true,
               inlineQuestion: {
                 text: sq.text,
+                pathCode: sq.pathCode,
+                imageAlt: sq.imageAlt,
                 options: sq.options,
                 imageAssetId: sq.imageAssetId,
                 optionsEmbeddedInImage: sq.optionsEmbeddedInImage,
@@ -124,19 +127,7 @@ export function LessonInteractiveQuestionsSection({
                   <p className="text-xs text-gray-600">{q.sourceQuestionId
                     ? q.sourceQuestionVersion ? `من بنك الأسئلة، الإصدار المختار ${q.sourceQuestionVersion}` : 'من بنك الأسئلة؛ أعد اختيار السؤال لتحديد الإصدار قبل الحفظ.'
                     : 'سؤال سابق غير موثق الإصدار؛ لتغييره احذفه ثم اختر السؤال المعتمد من البنك.'}</p>
-                  {q.inlineQuestion.imageAssetId && <QuestionAssetImage assetId={q.inlineQuestion.imageAssetId} alt="صورة السؤال" />}
-                  {!q.inlineQuestion.imageAssetId && q.inlineQuestion.imageUrl && <img src={q.inlineQuestion.imageUrl} alt="صورة السؤال" className="max-h-40 object-contain" />}
-                  {q.inlineQuestion.passage && <QuestionRichContent value={q.inlineQuestion.passage} mathDirection={q.inlineQuestion.learnerPresentation?.mathDirection} />}
-                  {!q.inlineQuestion.optionsEmbeddedInImage && <QuestionRichContent value={q.inlineQuestion.text} mathDirection={q.inlineQuestion.learnerPresentation?.mathDirection} />}
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {q.inlineQuestion.options.map((opt, optIdx) => (
-                      <div key={optIdx} className="flex items-center gap-2 rounded-xl bg-slate-50 p-2">
-                        <span>{optionLabel(optIdx, q.inlineQuestion.learnerPresentation)}</span>
-                        {!q.inlineQuestion.optionsEmbeddedInImage && <QuestionRichContent value={opt} mathDirection={q.inlineQuestion.learnerPresentation?.mathDirection} />}
-                        {!q.inlineQuestion.optionsEmbeddedInImage && q.inlineQuestion.optionAssetIds?.[optIdx] && <QuestionAssetImage assetId={q.inlineQuestion.optionAssetIds[optIdx]} alt="صورة الخيار" />}
-                      </div>
-                    ))}
-                  </div>
+                  <CheckpointQuestionContent question={{...q.inlineQuestion,id:q.id}}/>
                 </div>
 
                 <div className="space-y-2 pt-2 border-t border-gray-100">

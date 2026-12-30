@@ -38,7 +38,7 @@ const taxonomy={
 function summary(status='draft'){
   return {
     id:'question-1',questionCode:'Q-001',currentVersion:1,workflowStatus:status,ownerType:'platform',ownerId:'',
-    pathId:'path-1',subjectId:'subject-1',assignedTeacherId:'',type:'mcq',difficulty:'medium',examType:'',source:'manual',
+    pathId:'path-1',pathCode:'QDR',subjectId:'subject-1',assignedTeacherId:'',type:'mcq',difficulty:'medium',examType:'',source:'manual',
     year:null,hasImage:true,hasVideo:false,hasExplanation:true,mainSkillId:'skill-main',skillIds:['skill-main'],updatedAt:'2026-09-27T10:00:00Z',
   };
 }

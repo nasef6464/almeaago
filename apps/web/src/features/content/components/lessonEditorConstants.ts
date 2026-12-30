@@ -11,6 +11,8 @@ export interface InteractiveVideoQuestion {
   mustPass: boolean;
   inlineQuestion: {
     text: string;
+    pathCode?: string;
+    imageAlt?: string;
     options: string[];
     correctOptionIndex?: number;
     imageAssetId?: string;

@@ -5,7 +5,7 @@ const admin = { id: 'admin-t5-1', name: 'مدير المصنع', email: 'admin-t
 const adminTwo = { id: 'admin-t5-2', name: 'مدير ثانٍ', email: 'admin-t5-2@almeaa.test', role: 'admin', roles: ['admin'], emailVerified: true };
 type ImportBatchBody = {
   dryRun?: boolean;
-  items?: Array<{ version?: { sourceMeta?: { learnerPresentation?: Record<string, unknown> } } }>;
+  items?: Array<{ version?: { sourceMeta?: { learnerPresentation?: Record<string, unknown> }; text?: string; options?: Array<{text:string;assetId:string}>; explanation?:string;hint?:string;solvingStrategy?:string } }>;
 };
 
 function json(route: Route, body: unknown, status = 200) {
@@ -164,9 +164,15 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
       },
     }),
   );
-  await page.route('**/api/v1/questions/q-imp-1/staff', (r) =>
-    json(r, { question: { id: 'q-imp-1', currentVersion: 1, workflowStatus: workflowStatusState } }),
-  );
+  await page.route('**/api/v1/questions/q-imp-1/staff', (r) => {
+    const stored = importBodies.findLast(body => body.dryRun === false)?.items?.[0]?.version;
+    if (!stored) return json(r, {message:'Missing imported version fixture'},404);
+    return json(r, { question: { id: 'q-imp-1', currentVersion: 1, pathCode:'QDR', workflowStatus: workflowStatusState,
+      version: { ...stored, version:1, text:stored.text ?? '' },
+      options: (stored.options ?? []).map((option,index)=>({...option,index})),
+      learnerPresentation: stored.sourceMeta?.learnerPresentation,
+    } });
+  });
   await page.route('**/api/v1/questions/q-imp-1/workflow', (r) => {
     const body = r.request().postDataJSON() as { status: string };
     workflowStatusState = body.status;

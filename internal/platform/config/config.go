@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -57,6 +58,7 @@ type Config struct {
 
 	ClassroomPINSecret        string
 	GoalCoverageShadowEnabled bool
+	FormulaApprovalWorkerPath string
 
 	AIRequestTimeoutMS                 int
 	AIProviderChainTimeoutMS           int
@@ -138,6 +140,10 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("GOAL_COVERAGE_SHADOW_ENABLED must be a boolean")
 	}
 	cfg.GoalCoverageShadowEnabled = shadowEnabled
+	cfg.FormulaApprovalWorkerPath = strings.TrimSpace(os.Getenv("FORMULA_APPROVAL_WORKER_PATH"))
+	if cfg.FormulaApprovalWorkerPath != "" && !filepath.IsAbs(cfg.FormulaApprovalWorkerPath) {
+		return Config{}, fmt.Errorf("FORMULA_APPROVAL_WORKER_PATH must be absolute")
+	}
 
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")

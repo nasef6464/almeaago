@@ -55,7 +55,7 @@ test.describe('real rich authoring acceptance',()=>{
     expect(await pasteHtml(stem,'<p class="MsoNormal"><m:oMath><m:f><m:num><m:r><m:t>5</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath></p>','5/2')).toBe(true);
     await expect(stem).toHaveValue('5/2');
     // Restore the genuinely pasted rich question for real persistence.
-    await pasteHtml(stem,WORD.replace('Compute <math',`Compute ${width} <math`),'احسب ٢٥ و25\nCompute 25/5');
+    await pasteHtml(stem,WORD.replace('Compute <math',`Compute ${width} ${Date.now()} <math`),'احسب ٢٥ و25\nCompute 25/5');
     await expect(preview.locator('table')).toBeVisible();
     await expect(preview.locator('b,strong')).toHaveText('احسب');
     await expect(preview.locator('p[lang="en"][dir="ltr"]')).toBeVisible();
@@ -78,12 +78,35 @@ test.describe('real rich authoring acceptance',()=>{
     const composer=page.getByRole('dialog',{name:'محرر المعادلات البصري'});
     await composer.getByRole('button',{name:'جذر تربيعي',exact:true}).click();
     await composer.getByLabel('ما تحت الجذر').fill('16');
-    await expect(composer.locator('.almeaa-rtl-sqrt-body')).toHaveText('16');
+    await expect(composer.locator('.almeaa-rtl-sqrt-body')).toHaveText('١٦');
     await composer.getByRole('button',{name:'إدراج المعادلة',exact:true}).click();
     await expect(first).toHaveValue('$\\sqrt{16}$');
     await expect(preview.getByRole('list',{name:'خيارات السؤال'})).toContainText('A');
     await page.getByLabel('حروف الاختيارات الافتراضية').selectOption('arabic');
     await expect(preview.getByRole('list',{name:'خيارات السؤال'})).toContainText('أ');
+    if(width===390){
+      const source=await stem.inputValue();
+      await stem.focus();await stem.evaluate(node=>(node as HTMLTextAreaElement).setSelectionRange((node as HTMLTextAreaElement).value.length,(node as HTMLTextAreaElement).value.length));
+      await page.getByText('إدراج رمز من المكتبة أو من الخارج (Ω)',{exact:true}).click();
+      await page.getByLabel('رمز خارجي').fill('ℏ');
+      await page.getByRole('button',{name:'إدراج الرمز الخارجي'}).click();
+      await expect(stem).toHaveValue(source+'ℏ');
+      await page.getByRole('button',{name:'إدراج معادلة في نص السؤال',exact:true}).click();
+      await composer.getByLabel('اتجاه هذه المعادلة').selectOption('ltr');
+      await composer.getByRole('button',{name:'صيغة LaTeX',exact:true}).click();
+      await composer.getByLabel('صيغة LaTeX').fill('\\ce{2 H2 + O2 -> 2 H2O}');
+      await expect(composer.locator('.katex')).toBeVisible();
+      await composer.getByRole('button',{name:'إدراج المعادلة',exact:true}).click();
+      await expect(stem).toHaveValue(source+'ℏ$\\almeaaLTR{\\ce{2 H2 + O2 -> 2 H2O}}$');
+      await stem.focus();await stem.evaluate(node=>(node as HTMLTextAreaElement).setSelectionRange((node as HTMLTextAreaElement).value.length,(node as HTMLTextAreaElement).value.length));
+      await page.getByRole('button',{name:'إدراج معادلة في نص السؤال',exact:true}).click();
+      await composer.getByLabel('اتجاه هذه المعادلة').selectOption('rtl');
+      await composer.getByRole('button',{name:'مصفوفة ٢×٢',exact:true}).click();
+      for (const [label,value] of [['صف 1، عمود 1','١'],['صف 1، عمود 2','٢'],['صف 2، عمود 1','٣'],['صف 2، عمود 2','٤']])await composer.getByLabel(label,{exact:true}).fill(value);
+      await expect(composer.getByRole('table').getByRole('cell')).toHaveCount(4);
+      await composer.getByRole('button',{name:'إدراج المعادلة',exact:true}).click();
+      expect(await stem.inputValue()).toContain('\\begin{pmatrix}١&٢\\\\٣&٤\\end{pmatrix}');
+    }
     await page.getByLabel('الإجابة الصحيحة 2').check();
     await page.getByLabel('شرح السؤال الجديد').fill('الناتج ٥؛ $\\frac{25}{5}=5$');
     await page.getByLabel('تلميح السؤال الجديد').fill('');
@@ -104,11 +127,13 @@ test.describe('real rich authoring acceptance',()=>{
     expect(saved.version.text).toMatch(/<(b|strong)>احسب<\/(b|strong)>/);
     expect(saved.version.text).toContain('dir="rtl"');
     expect(saved.version.text).toContain('٢٥');
+    if(width===390)expect(saved.version.text).toContain('ℏ$\\almeaaLTR{\\ce{2 H2 + O2 -&gt; 2 H2O}}$');
     expect(saved.options[0].text).toBe('$\\sqrt{16}$');
     expect(saved.options[1].text).toBe('<b>٥</b>');
     expect(saved.version.correctOptionIndex).toBe(1);
     expect(saved.version.hint).toBe('$\\frac{٢٥}{٥}$');
     expect(saved.version.sourceMeta.learnerPresentation.mathDirection).toBe('rtl');
+    expect(saved.version.sourceMeta.learnerPresentation.numericStyle).toBe('context');
     const student=await browser.newPage({baseURL,viewport:{width,height}});
     await student.goto('/login',{waitUntil:'domcontentloaded'});
     await student.locator('#smart-login-input').fill(process.env.QF7_STUDENT_EMAIL!);

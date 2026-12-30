@@ -141,7 +141,7 @@ func TestClassroomToolsHTTPPostgresIntegration(t *testing.T) {
 		{`INSERT INTO school_contract_modules(contract_id,module_code,enabled) VALUES($1::uuid,'SMART_CLASSROOM',true)`, []any{contractID}},
 		{`INSERT INTO classes(id,school_id,code,name,status) VALUES($1::uuid,$2::uuid,$3,'الأول أ','active')`, []any{classID, schoolID, "CA-" + classID[:8]}},
 		{`INSERT INTO classes(id,school_id,code,name,status) VALUES($1::uuid,$2::uuid,$3,'الثاني ب','active')`, []any{classBID, schoolBID, "CB-" + classBID[:8]}},
-		{`INSERT INTO paths(id,code,name,status) VALUES($1::uuid,$2,'مسار','active')`, []any{pathID, "PH-" + pathID[:8]}},
+		{`INSERT INTO paths(id,code,name,status) VALUES($1::uuid,$2,'مسار','active')`, []any{pathID, "TAH-" + pathID[:8]}},
 		{`INSERT INTO subjects(id,path_id,code,name,status) VALUES($1::uuid,$2::uuid,$3,'رياضيات','active')`, []any{subjectID, pathID, "SBH-" + subjectID[:8]}},
 		{`INSERT INTO skills(id,subject_id,code,name,kind,sort_order) VALUES($1::uuid,$2::uuid,$3,'مهارة HTTP','main',1)`, []any{skillID, subjectID, "SKH-" + skillID[:8]}},
 		{`INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,'teacher','active')`, []any{schoolID, teacherID}},
@@ -174,7 +174,7 @@ func TestClassroomToolsHTTPPostgresIntegration(t *testing.T) {
 	qReader := questionapp.NewClassroomReader(questionrepo.New(pool, audit))
 	resolved, err := qReader.ResolveRefs(ctx, []question.ReviewRef{{QuestionID: questionID, Version: 1}})
 	if err != nil || len(resolved) != 1 || resolved[0].Passage != "فهم النص: 2+2" || resolved[0].LearnerPresentation == nil ||
-		resolved[0].LearnerPresentation.MathDirection != "rtl" || resolved[0].LearnerPresentation.OptionLabelStyle != "arabic" {
+		resolved[0].LearnerPresentation.MathDirection != "rtl" || resolved[0].LearnerPresentation.OptionLabelStyle != "arabic" || resolved[0].PathCode != "TAH-"+pathID[:8] {
 		t.Fatalf("classroom question must expose passage and learnerPresentation: %#v err=%v", resolved, err)
 	}
 	rtRepo := realtimerepo.New(pool, audit)
@@ -301,6 +301,10 @@ func TestClassroomToolsHTTPPostgresIntegration(t *testing.T) {
 	}
 	if rec := doReq(h, http.MethodPost, "/sessions/"+sid+"/publish/0", "teacher", "valid-csrf", nil); rec.Code != http.StatusOK {
 		t.Fatalf("publish failed: %d %s", rec.Code, rec.Body.String())
+	}
+	studentState := doReq(h, http.MethodGet, "/sessions/"+sid+"/state", "student", "", nil)
+	if studentState.Code != http.StatusOK || !bytes.Contains(studentState.Body.Bytes(), []byte(`"pathCode":"TAH-`+pathID[:8]+`"`)) || bytes.Contains(studentState.Body.Bytes(), []byte(`"correctOptionIndex"`)) {
+		t.Fatalf("live question path policy or reveal boundary: %d %s", studentState.Code, studentState.Body.String())
 	}
 	if rec := doReq(h, http.MethodPut, "/sessions/"+sid+"/answers/0", "student", "valid-csrf", map[string]any{"selectedOptionIndex": 1}); rec.Code != http.StatusOK {
 		t.Fatalf("answer failed: %d %s", rec.Code, rec.Body.String())

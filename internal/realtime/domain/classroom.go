@@ -130,6 +130,7 @@ type StudentQuestion struct {
 	Ordinal                int
 	QuestionID             string
 	QuestionVersion        int
+	PathCode               string
 	Text                   string
 	Passage                string
 	LearnerPresentation    any

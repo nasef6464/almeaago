@@ -1,3 +1,4 @@
+import type { NumericStyle } from '../../../shared/questionPresentation';
 import { ImagePlus, Loader2 } from 'lucide-react';
 import type { ImportPendingKind } from '../hooks/useQuestionImportUpload';
 
@@ -24,6 +25,8 @@ interface QuestionImportMediaFactoryBarProps {
   onOptionLabelStyleChange: (style: 'arabic' | 'latin') => void;
   mathDirection: 'ltr' | 'rtl';
   onMathDirectionChange: (direction: 'ltr' | 'rtl') => void;
+  numericStyle: NumericStyle;
+  onNumericStyleChange: (value:NumericStyle)=>void;
   skillId: string;
   onSkillIdChange: (skillId: string) => void;
   skills: Array<{ id: string; name: string; code?: string }>;
@@ -55,6 +58,7 @@ export function QuestionImportMediaFactoryBar({
   onOptionLabelStyleChange,
   mathDirection,
   onMathDirectionChange,
+  numericStyle,onNumericStyleChange,
   skillId,
   onSkillIdChange,
   skills,
@@ -186,6 +190,9 @@ export function QuestionImportMediaFactoryBar({
           >
             <option value="ltr">LTR</option>
             <option value="rtl">RTL</option>
+          </select>
+          <select aria-label="شكل أرقام الدفعة" value={numericStyle} onChange={e=>onNumericStyleChange(e.target.value as NumericStyle)} disabled={pending!==null} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">
+            <option value="context">الأرقام حسب السياق</option><option value="arabic-indic">١٢٣</option><option value="western">123</option><option value="preserve">كما كُتبت</option>
           </select>
           {skills.length > 0 ? (
             <select

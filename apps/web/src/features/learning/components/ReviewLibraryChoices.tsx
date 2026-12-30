@@ -1,25 +1,26 @@
 import { CheckCircle2 } from 'lucide-react';
 import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
+import { optionLabel, pathPresentation, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
 import type { ReviewQuestion } from '../api/review-mastery-client';
 import { ChoiceArtwork } from './ChoiceArtwork';
 
 interface Props {
   question: ReviewQuestion;
+  pathCode?: string;
   hasImages: boolean;
   showAnswer: boolean;
   onZoom: (url: string) => void;
 }
 
-export function ReviewLibraryChoices({ question, hasImages, showAnswer, onZoom }: Props) {
-  const presentation = question.learnerPresentation;
+export function ReviewLibraryChoices({ question, pathCode, hasImages, showAnswer, onZoom }: Props) {
+  const presentation = pathPresentation(question.learnerPresentation, pathCode);
   const embedded = question.optionsEmbeddedInImage;
   const legacyLatin = embedded && question.options.some(option => /^[a-d]$/i.test(option.text.trim()));
   const showLabels = showOptionLabels(presentation, embedded);
   const showText = !embedded && showOptionText(presentation, false);
   return (
-    <AutomaticChoiceGrid stemText={!embedded ? question.text : null} className="mt-4 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={hasImages && Boolean(question.imageAssetId)}
+    <AutomaticChoiceGrid stemText={!embedded ? question.text : null} presentation={presentation} className="mt-4 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={hasImages && Boolean(question.imageAssetId)}
       changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
       {question.options.map((option) => {
         const label = optionLabel(option.index, presentation, embedded ? option.text : undefined, legacyLatin);
@@ -30,7 +31,7 @@ export function ReviewLibraryChoices({ question, hasImages, showAnswer, onZoom }
           }`}>
             <div className="min-w-0">
               {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
-              {showText ? <QuestionRichContent className="choice-fit-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.assetId), showLabels)} mathDirection={presentation?.mathDirection} /> : null}
+              {showText ? <QuestionRichContent className="choice-fit-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.assetId), showLabels)} presentation={presentation} /> : null}
               {revealCorrect ? <span className="mr-2 inline-flex items-center gap-1 text-xs"><CheckCircle2 size={14} />الإجابة الصحيحة</span> : null}
             </div>
             {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} onZoom={onZoom} /> : null}

@@ -16,6 +16,7 @@ type LearnerPresentation struct {
 	OptionLabelStyle   string   `json:"optionLabelStyle,omitempty"`
 	OptionLabels       []string `json:"optionLabels,omitempty"`
 	MathDirection      string   `json:"mathDirection,omitempty"`
+	NumericStyle       string   `json:"numericStyle,omitempty"`
 }
 
 var ErrInvalidLearnerPresentation = errors.New("invalid learner presentation")
@@ -41,6 +42,12 @@ func ParseLearnerPresentation(source json.RawMessage) (*LearnerPresentation, err
 	}
 	p.QuestionNumber = strings.TrimSpace(p.QuestionNumber)
 	p.MathDirection = strings.ToLower(strings.TrimSpace(p.MathDirection))
+	p.NumericStyle = strings.ToLower(strings.TrimSpace(p.NumericStyle))
+	switch p.NumericStyle {
+	case "", "context", "preserve", "arabic-indic", "western":
+	default:
+		return nil, ErrInvalidLearnerPresentation
+	}
 	if p.MathDirection == "" {
 		p.MathDirection = "ltr"
 	}

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 2,
+  "engine": "lazy-katex+canonical-almeaa-lint",
+  "dependencies": {
+    "typescript": {
+      "version": "5.9.3",
+      "license": "Apache-2.0",
+      "integrity": null
+    },
+    "katex": {
+      "version": "0.19.1",
+      "license": "MIT",
+      "integrity": "sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA=="
+    }
+  },
+  "sources": {
+    "package-lock.json": "b8cf30e54f2445fb8bb290b9d0c632171659b615b1255f4f6b895146f82833eb",
+    "node_modules/typescript/lib/typescript.js": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675",
+    "node_modules/katex/dist/katex.min.js": "fa140498b8cfc8302cbe5e7cb1bdbc1f952bc38b3fa258ede09e73edbf9a74bc",
+    "node_modules/katex/dist/contrib/mhchem.min.js": "aaf20145c0b8ecd450ccf6eb0cebece2f77d8e6a02c30d291f28c1167b57b2df",
+    "src/lib/questionMath.ts": "47942e744a53d2b64c7712fa9b5390e5118fe476cb44c795af0e13d1518722f8",
+    "src/lib/rtlMath/rtlMatrix.ts": "9d586ad263e4ae84d24b42e00186491ad6f65e2fefcda70469a3a048c53e4a28",
+    "src/lib/rtlMath/arabicRtlMath.ts": "e33901feb09afa2bac0841a72f22ebc3c3cafda451b078a001717285cef4a2b8",
+    "src/lib/questionMathAuthoring.ts": "708ce3f7acc0798a1778017a3d8e4662c5cccf52eb73cfac994f00ba73494a54",
+    "src/shared/questionPresentation.ts": "5315a45907f6b99cc36f8dbc18b38b47fc1c28b9e6e8c48bb3fa4b0ce156301b",
+    "src/features/questionbank/utils/questionAuthoringMathWarnings.ts": "870bd6d56463be0508c9c091f2fe086532d2baa016b3eb545bd03a1b4461e79e",
+    "node_modules/katex/LICENSE": "766ccc1f306c885aa45542a9846bbd0a505b27a0374f146778171c2254ce18e3"
+  },
+  "bundleSha256": "dfc73bd855a46c3a0f0df0f1c1ce5f8d451017bf3295737a9c58216fa5cc182f",
+  "coreSha256": "d73252d2578575a4b06120ac75caad6038e1545e4e4ee5da5626895ee9bec427",
+  "vendorSha256": "3005741a21001f7a7ea10cac3065278116158df7919bff55daa8d650f96104af"
+}

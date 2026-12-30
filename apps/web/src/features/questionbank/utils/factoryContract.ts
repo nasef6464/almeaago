@@ -80,7 +80,7 @@ const validText = (value: unknown, maxBytes: number): value is string => typeof 
 const PACKAGE_KEYS = ['schemaVersion', 'taxonomySnapshot', 'items'] as const;
 const ITEM_KEYS = ['clientKey', 'skillCode', 'text', 'options', 'correctOptionIndex', 'explanation', 'presentation', 'source'] as const;
 const SOURCE_KEYS = ['documentCode', 'sourceItemId', 'printedPageNumber', 'printedQuestionNumber'] as const;
-const PRESENTATION_KEYS = ['optionLabelStyle', 'mathDirection'] as const;
+const PRESENTATION_KEYS = ['optionLabelStyle', 'mathDirection', 'numericStyle'] as const;
 
 export function validateFactoryPackage(pkg: unknown, snapshot: FactoryPackageSnapshot): FactoryPackageIssue[] {
   const issues: FactoryPackageIssue[] = [];
@@ -125,7 +125,8 @@ export function validateFactoryPackage(pkg: unknown, snapshot: FactoryPackageSna
       const presentation = value.presentation;
       const validPresentation = record(presentation) && hasOnly(presentation, PRESENTATION_KEYS)
         && (!('optionLabelStyle' in presentation) || presentation.optionLabelStyle === 'arabic' || presentation.optionLabelStyle === 'latin')
-        && (!('mathDirection' in presentation) || presentation.mathDirection === 'rtl' || presentation.mathDirection === 'ltr');
+        && (!('mathDirection' in presentation) || presentation.mathDirection === 'rtl' || presentation.mathDirection === 'ltr')
+        && (!('numericStyle' in presentation) || ['context','preserve','arabic-indic','western'].some(mode=>mode===presentation.numericStyle));
       if (!validPresentation) add(index, 'presentation', 'invalid_presentation');
     }
     const source = value.source;
@@ -169,7 +170,7 @@ export interface FactoryPackageItem {
   options: string[];
   correctOptionIndex: number;
   explanation: string;
-  presentation?: { optionLabelStyle?: 'arabic' | 'latin'; mathDirection?: 'rtl' | 'ltr' };
+  presentation?: { optionLabelStyle?: 'arabic' | 'latin'; mathDirection?: 'rtl' | 'ltr'; numericStyle?: 'context'|'preserve'|'arabic-indic'|'western' };
   source: FactoryPackageSource;
 }
 
@@ -270,6 +271,7 @@ export function adaptFactoryPackageToImportItems(
       ...presentationDefault,
       ...(item.presentation?.optionLabelStyle ? { optionLabelStyle: item.presentation.optionLabelStyle } : {}),
       ...(item.presentation?.mathDirection ? { mathDirection: item.presentation.mathDirection } : {}),
+      ...(item.presentation?.numericStyle ? { numericStyle: item.presentation.numericStyle } : {}),
     };
     items.push({
       questionCode,

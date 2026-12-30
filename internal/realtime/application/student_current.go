@@ -24,7 +24,7 @@ type StudentCurrentResult struct {
 
 func (s *Service) currentToken(actorID, sessionID, digest string) string {
 	mac := hmac.New(sha256.New, s.pinSecret)
-	_, _ = mac.Write([]byte("classroom-current-v1\x00" + actorID + "\x00" + sessionID + "\x00" + digest))
+	_, _ = mac.Write([]byte("classroom-current-v2\x00" + actorID + "\x00" + sessionID + "\x00" + digest))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
