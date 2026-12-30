@@ -35,12 +35,14 @@ type repoStub struct {
 	current         question.Question
 	savedCollection question.Collection
 	workflowCalls   int
+	appendCalls     int
 }
 
 func (r *repoStub) Create(context.Context, string, question.CreateCommand) (question.Question, error) {
 	return r.current, nil
 }
 func (r *repoStub) AppendVersion(context.Context, string, string, int, bool, question.VersionCommand) (question.Question, error) {
+	r.appendCalls++
 	return r.current, nil
 }
 func (r *repoStub) SetWorkflow(context.Context, string, string, int, question.WorkflowStatus, question.WorkflowStatus, string) (question.Question, error) {
@@ -343,5 +345,22 @@ func TestFormulaApprovalHTTPFailsClosedWhenWorkerUnavailable(t *testing.T) {
 				t.Fatalf("status %d expected %d, workflow writes %d, body %s", response.Code, tc.status, repo.workflowCalls, response.Body.String())
 			}
 		})
+	}
+}
+
+func TestRevisionNoteLengthErrorIdentifiesField(t *testing.T) {
+	row := approvedQuestion()
+	auth := identityapp.Authenticated{User: identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}}
+	repo := &repoStub{current: row}
+	handler := New(questionapp.NewService(repo), authStub{auth: auth})
+	note := strings.Repeat("س", 500) + "x"
+	body := `{"expectedCurrentVersion":3,"version":{"type":"mcq","pathId":"` + row.PathID + `","subjectId":"` + row.SubjectID + `","text":"example","revisionNote":"` + note + `"}}`
+	request := httptest.NewRequest(http.MethodPost, "/"+row.ID+"/versions", strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	result := response.Body.String()
+	if response.Code != http.StatusBadRequest || !strings.Contains(result, "revisionNote") || !strings.Contains(result, "1000") || strings.Contains(result, note) || repo.appendCalls != 0 {
+		t.Fatalf("expected specific rejection, status=%d body=%s writes=%d", response.Code, result, repo.appendCalls)
 	}
 }

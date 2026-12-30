@@ -2,10 +2,15 @@ package application
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
+
+const RevisionNoteMaxBytes = 1000
+
+var ErrRevisionNoteTooLong = fmt.Errorf("%w: revisionNote exceeds UTF-8 byte limit", ErrInvalidInput)
 
 func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	input.TextContent = sanitizeQuestionRichText(input.TextContent)
@@ -34,8 +39,11 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	if !validUUID(input.PathID) || !validUUID(input.SubjectID) || !question.ValidQuestionType(input.QuestionType) || (input.TextContent == "" && input.ImageAssetID == "") {
 		return question.VersionCommand{}, ErrInvalidInput
 	}
-	if len(input.TextContent) > 20000 || len(input.Explanation) > 30000 || len(input.Hint) > 10000 || len(input.SolvingStrategy) > 20000 || len(input.ImageAlt) > 1000 || len(input.RevisionNote) > 1000 {
+	if len(input.TextContent) > 20000 || len(input.Explanation) > 30000 || len(input.Hint) > 10000 || len(input.SolvingStrategy) > 20000 || len(input.ImageAlt) > 1000 {
 		return question.VersionCommand{}, ErrInvalidInput
+	}
+	if len(input.RevisionNote) > RevisionNoteMaxBytes {
+		return question.VersionCommand{}, ErrRevisionNoteTooLong
 	}
 	if input.SourceYear != nil && (*input.SourceYear < 1900 || *input.SourceYear > 2200) {
 		return question.VersionCommand{}, ErrInvalidInput
