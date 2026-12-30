@@ -62,12 +62,73 @@ async function mockBase(page:Page){
   await page.route('**/api/v1/questions?**',r=>json(r,{items:[summary()],page:1,limit:50,hasMore:false}));
 }
 
-for(const failure of ['none','append','workflow','preflight'] as const){
+for(const failure of ['conflict','denied','stale','lostReply','wrongSkills','lostAppend','server'] as const){
+  test('classification recovery without duplicate writes: '+failure,async({page})=>{
+    await auth(page,admin);await mockBase(page);
+    const row={...detail(),skillLinks:[]};
+    const writes:string[]=[];
+    await page.route('**/api/v1/questions?**',r=>json(r,{items:[row],page:1,limit:50,hasMore:false}));
+    await page.route('**/api/v1/questions/question-1/*',r=>{
+      const op=r.request().url().split('/').pop()!;
+      if(op==='staff')return json(r,{question:row});
+      const body=r.request().postDataJSON();
+      writes.push(op);
+      if(op==='versions'){
+        if(failure==='conflict')return json(r,{message:'Question state conflicts with the requested operation'},409);
+        if(failure==='server')return json(r,{},500);
+        Object.assign(row,{currentVersion:2,version:{...body.version,version:2},skillLinks:body.version.skillLinks});
+        if(failure==='lostAppend')return r.abort();
+      }else{
+        expect(body.expectedCurrentVersion).toBe(2);
+        expect(body.status).toBe('pending_review');
+        if(writes.length===2&&['denied','stale'].includes(failure))return json(r,{message:'Forbidden'},403);
+        row.workflowStatus='pending_review';
+        if(failure==='lostReply')return r.abort();
+        if(failure==='wrongSkills')return json(r,{question:{...row,skillLinks:[]}});
+      }
+      return json(r,{question:row});
+    });
+    await page.goto('/admin-dashboard/questions');
+    const open=page.getByRole('button',{name:'تغيير تصنيف Q-001',exact:true});
+    await open.click();
+    const dialog=page.getByRole('dialog',{name:'تغيير تصنيف المهارات'});
+    await dialog.getByLabel('تعديل المهارة الرئيسية للسؤال').selectOption('skill-main');
+    await dialog.getByRole('checkbox',{name:'النسب',exact:true}).check();
+    const status=dialog.getByRole('status');
+    const retry=dialog.getByRole('button',{name:/إرسال الإصدار المحفوظ/});
+    await dialog.getByRole('button',{name:/حفظ التصنيف للمراجعة/}).click();
+    if(failure==='conflict'||failure==='server'){
+      await expect(status).toContainText(failure==='conflict'?'رُفض حفظ الإصدار':'لم يتأكد حفظ الإصدار');
+      await expect(status).not.toContainText('المحاولة مجددًا');
+      await expect(retry).toHaveCount(0);
+      expect(writes).toEqual(['versions']);
+      return;
+    }
+    if(failure==='wrongSkills'){
+      await expect(status).toContainText('0 سؤالًا مؤكدًا');
+      expect(writes).toEqual(['versions','workflow']);
+      return;
+    }
+    if(failure==='lostAppend'){
+      await expect(status).toContainText('لم يتأكد حفظ الإصدار');
+      await page.reload();await open.click();
+    }else{
+      await expect(status).toContainText(failure==='lostReply'?'لم يتأكد إرساله':'رُفض إرسال الإصدار');
+    }
+    if(failure==='stale')row.currentVersion++;
+    await retry.click();
+    await expect(status).toContainText(failure==='stale'?'تغيّر':'بانتظار المراجعة');
+    expect(writes).toEqual(failure==='denied'?['versions','workflow','workflow']:['versions','workflow']);
+    await expect(retry).toHaveCount(0);
+  });
+}
+
+for(const failure of ['none','append','workflow','preflight','readLost'] as const){
   test('classification progress and no replay: '+failure,async({page})=>{
     await auth(page,admin);await mockBase(page);
     const rows=Array.from({length:13},(_,i)=>({...detail(),id:'q'+i,questionCode:'C-'+i,skillLinks:[]}));
     const writes:string[]=[];
-    let saving=false;
+    let saving=false,readFailed=false;
     let release!:()=>void;
     const blocked=new Promise<void>(resolve=>{release=resolve;});
     await page.route('**/api/v1/questions?**',r=>json(r,{items:rows,page:1,limit:50,hasMore:false}));
@@ -76,6 +137,7 @@ for(const failure of ['none','append','workflow','preflight'] as const){
       const row=rows.find(x=>x.id===id)!;
       if(operation==='staff'){
         if(saving&&id==='q0')await blocked;
+        if(saving&&id==='q0'&&failure==='readLost'&&!readFailed){readFailed=true;return r.abort();}
         if(saving&&id==='q12'&&failure==='preflight')return json(r,{question:{...row,currentVersion:3}});
         return json(r,{question:row});
       }
@@ -100,7 +162,14 @@ for(const failure of ['none','append','workflow','preflight'] as const){
       await expect(save).toBeDisabled();
       expect(writes).toEqual([]);
     }finally{release();}
-    if(failure==='none'){
+    if(failure==='readLost'){
+      await expect(status).toContainText('لم تبدأ الكتابة');
+      await expect(save).toBeEnabled();
+      await expect(dialog.getByRole('checkbox',{name:'النسب',exact:true})).toBeChecked();
+      expect(writes).toEqual([]);
+      await save.click();
+    }
+    if(failure==='none'||failure==='readLost'){
       await expect(status).toContainText('حُفظ 13 سؤالًا');
       expect(writes).toEqual(rows.flatMap(row=>[row.id+':versions',row.id+':workflow']));
     }else if(failure==='preflight'){

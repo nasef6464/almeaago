@@ -201,6 +201,46 @@ test.describe('real question reclassification through written update and admin e
     expect(legacyPublic.version).toBe(1);expect(sorted(legacyPublic.skillLinks)).toEqual(sorted([main(legacyMain)]));
     await page.setViewportSize({width:1440,height:900});
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(1);
+    // Persist a draft exactly as after a successful append but interrupted review submission.
+    const recoverCode='QFR-RESUME-'+suffix;
+    const createDraft=await page.request.post('/api/v1/questions',{headers:await csrf(page),data:{
+      questionCode:recoverCode,ownerType:'platform',ownerId:'',assignedTeacherId:'',version,
+    }});
+    expect(createDraft.status()).toBe(201);
+    const recoverId=(await createDraft.json()).question.id;
+    const uri='/api/v1/questions/'+recoverId;
+    const readDraft=async()=> (await (await page.request.get(uri+'/staff')).json()).question;
+    for(const invalid of [{revisionNote:'س'.repeat(501)},{options:version.options.map(o=>({...o,text:'٤'}))}]){
+      const rejected=await page.request.post(uri+'/versions',{headers:await csrf(page),data:{expectedCurrentVersion:1,version:{...version,...invalid}}});
+      expect(rejected.status()).toBe(400);
+      expect((await readDraft()).currentVersion).toBe(1);
+    }
+    const append=await page.request.post(uri+'/versions',{headers:await csrf(page),data:{expectedCurrentVersion:1,version:{...version,skillLinks:target,revisionNote:'تعديل تصنيف المهارات فقط'}}});
+    expect(append.ok()).toBeTruthy();
+    const draft=await readDraft();
+    expect(draft.currentVersion).toBe(2);
+    expect(draft.workflowStatus).toBe('draft');
+    const beforeResume=appends;
+    await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
+    await page.getByLabel('بحث بنك الأسئلة').fill(recoverCode);
+    await page.getByRole('button',{name:'تغيير تصنيف '+recoverCode,exact:true}).click();
+    await quickDialog.getByRole('button',{name:/إرسال الإصدار المحفوظ/}).click();
+    await expect(quickDialog.getByRole('status')).toContainText('بانتظار المراجعة');
+    expect(appends).toBe(beforeResume);
+    await quickDialog.getByRole('button',{name:'إغلاق',exact:true}).click();
+    const resumed=await readDraft();
+    expect(resumed.workflowStatus).toBe('pending_review');
+    expect(resumed.currentVersion).toBe(2);
+    expect(sorted(resumed.skillLinks)).toEqual(sorted(target));
+    const rowArchive=page.getByRole('row').filter({hasText:recoverCode}).getByRole('button',{name:'أرشفة',exact:true});
+    page.once('dialog',d=>d.dismiss());
+    await rowArchive.click();
+    expect((await readDraft()).workflowStatus).toBe('pending_review');
+    page.once('dialog',d=>d.accept());
+    await rowArchive.click();
+    await expect.poll(async()=>(await readDraft()).workflowStatus).toBe('archived');
+    expect((await readDraft()).currentVersion).toBe(2);
+    console.log('ACTUAL_BANK_RECOVERY: invalid appends rejected; draft v2 resumed without append; archive cancel and confirm retained v2');
     await student.close();
     console.log('ACTUAL_WRITTEN_CLASSIFICATION: dry-run reads only; v1 old skills survive v2 pending; v2 approved; native v3 manual pending; v4 quick cell; continuous card quick dialog and v5 selected bulk; foreign untouched; newly required child rejected by dry-run and repaired through explicit batch classification; invalid hierarchy and student rejected');
   });
