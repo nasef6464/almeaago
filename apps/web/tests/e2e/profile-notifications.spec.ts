@@ -15,7 +15,7 @@ for (const role of ['student', 'parent']) {
       if (route.request().method() !== 'GET') writes.push(path);
       if (path.endsWith('/preferences')) {
         preferenceReads++;
-        return route.fulfill({ json: { preferences: { parentWhatsAppDigestEnabled: false, revision: 1 } } });
+        return route.fulfill({ json: { preferences: { userId:'profile-'+role,parentWhatsAppDigestEnabled: false, revision: 1 } } });
       }
       if (path.endsWith('/learning-reminder-policy')) {
         return route.fulfill({ json: { policy: { enabled: false, timezone: 'Asia/Riyadh', days: [1,3],

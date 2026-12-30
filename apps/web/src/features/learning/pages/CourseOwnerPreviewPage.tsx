@@ -4,65 +4,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { userFacingError } from '../../../shared/api/http';
+import { PassiveVideo } from '../components/PassiveVideo';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
-import { CheckpointQuestionContent, type CheckpointDisplayQuestion } from '../components/CheckpointQuestionContent';
+import { CheckpointQuestionContent } from '../components/CheckpointQuestionContent';
+import { CHECKPOINT_DECODE_MESSAGE, checkpointPlayerQuestions, decodeCheckpointLessonBody, type CheckpointPlayerQuestion } from '../components/checkpointLessonBody';
 import { contentClient } from '../../content/api/content-client';
 import type { CourseDetail, CourseModule, LessonDetail } from '../../content/api/content-types';
 import { parseCoursePresentation } from '../../content/utils/courseEditorHelpers';
 
 interface ModulePreview { module: CourseModule; lessons: LessonDetail[] }
 
-function embedVideoUrl(raw: string, source: string): string {
-  try {
-    const url = new URL(raw);
-    if (source === 'youtube') {
-      const id = url.hostname === 'youtu.be' ? url.pathname.slice(1) : url.searchParams.get('v');
-      return id ? `https://www.youtube.com/embed/${encodeURIComponent(id)}` : raw;
-    }
-    if (source === 'vimeo' && url.hostname.includes('vimeo.com')) {
-      const id = url.pathname.split('/').filter(Boolean)[0];
-      return id ? `https://player.vimeo.com/video/${encodeURIComponent(id)}` : raw;
-    }
-  } catch { /* keep the original URL for link */ }
-  return raw;
-}
-
-function parseVideoBody(contentText: string): {
-  text?: string;
-  questions: Array<CheckpointDisplayQuestion & {timestamp:number}>;
-} {
-  try {
-    const parsed = JSON.parse(contentText) as { text?: unknown; interactiveQuestions?: unknown };
-    const questions = Array.isArray(parsed.interactiveQuestions)
-      ? parsed.interactiveQuestions.flatMap((raw) => {
-          const item = raw as {
-            id?: unknown; timestamp?: unknown;
-            inlineQuestion?: { text?: unknown; options?: unknown; pathCode?: unknown; passage?: unknown; imageUrl?:unknown; imageAssetId?: unknown; imageAlt?: unknown; optionsEmbeddedInImage?: unknown; optionAssetIds?: unknown; learnerPresentation?: unknown };
-          };
-          if (typeof item.inlineQuestion?.text !== 'string' || !Array.isArray(item.inlineQuestion.options)) return [];
-          return [{
-            id: String(item.id || 'question'), timestamp: Number(item.timestamp || 0), text: item.inlineQuestion.text,
-            options: item.inlineQuestion.options.map(o=>typeof o==='string'?o:''),
-            pathCode: typeof item.inlineQuestion.pathCode==='string'?item.inlineQuestion.pathCode:undefined,
-            imageUrl: typeof item.inlineQuestion.imageUrl==='string'?item.inlineQuestion.imageUrl:undefined,
-            passage: typeof item.inlineQuestion.passage === 'string' ? item.inlineQuestion.passage : undefined,
-            imageAssetId: typeof item.inlineQuestion.imageAssetId === 'string' ? item.inlineQuestion.imageAssetId : undefined,
-            imageAlt: typeof item.inlineQuestion.imageAlt === 'string' ? item.inlineQuestion.imageAlt : undefined,
-            optionsEmbeddedInImage: item.inlineQuestion.optionsEmbeddedInImage === true,
-            optionAssetIds: Array.isArray(item.inlineQuestion.optionAssetIds) ? item.inlineQuestion.optionAssetIds.map(id => typeof id === 'string' ? id : '') : undefined,
-            learnerPresentation: item.inlineQuestion.learnerPresentation && typeof item.inlineQuestion.learnerPresentation === 'object'
-              ? item.inlineQuestion.learnerPresentation as CheckpointDisplayQuestion['learnerPresentation']
-              : undefined,
-          }];
-        })
-      : [];
-    return { text: typeof parsed.text === 'string' ? parsed.text : '', questions };
-  } catch {
-    return { text: contentText, questions: [] };
-  }
-}
-
-function InteractiveQuestionPreview({ question, index }: { question: ReturnType<typeof parseVideoBody>['questions'][number]; index: number }) {
+function InteractiveQuestionPreview({ question, index }: { question: CheckpointPlayerQuestion; index: number }) {
   const [zoom, setZoom] = useState<string | null>(null);
   return (
     <fieldset className="min-w-0 rounded-xl border border-indigo-100 bg-white p-3">
@@ -74,18 +26,19 @@ function InteractiveQuestionPreview({ question, index }: { question: ReturnType<
 }
 
 function LessonContent({ lesson }: { lesson: LessonDetail }) {
-  const video = lesson.type === 'video' ? parseVideoBody(lesson.contentText) : null;
-  const textHtml = useMemo(() => DOMPurify.sanitize(video ? video.text || '' : lesson.contentText || ''), [lesson, video]);
+  const video = useMemo(() => lesson.type === 'video' ? decodeCheckpointLessonBody(lesson.contentText || '') : null, [lesson.type,lesson.contentText]);
+  const questions = useMemo(() => video ? checkpointPlayerQuestions(video) : [], [video]);
+  const textHtml = useMemo(() => DOMPurify.sanitize(video ? video.text : lesson.contentText || ''), [lesson,video]);
   if (lesson.type === 'video') {
-    const embed = lesson.videoUrl ? embedVideoUrl(lesson.videoUrl, lesson.videoSource) : '';
     return (
       <div className="space-y-4">
-        {lesson.videoSource === 'upload' && embed ? <video controls preload="metadata" src={embed} className="aspect-video w-full rounded-2xl bg-black" /> : embed ? <iframe src={embed} title={lesson.title} className="aspect-video w-full rounded-2xl" allowFullScreen /> : <div className="rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-800">لا يوجد فيديو مضاف لهذا الدرس بعد.</div>}
+        <PassiveVideo url={lesson.videoUrl||''} title={lesson.title} context={{mode:'owner',declaredSource:lesson.videoSource||''}} className="aspect-video w-full rounded-2xl bg-black"/>
         {textHtml ? <div className="prose prose-sm max-w-none font-medium leading-8 text-slate-700" dangerouslySetInnerHTML={{ __html: textHtml }} /> : null}
-        {video?.questions.length ? (
+        {video?.error ? <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm font-bold text-rose-700">{CHECKPOINT_DECODE_MESSAGE}</p> : null}
+        {questions.length ? (
           <div className="space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4">
-            <h4 className="font-black text-indigo-900">الأسئلة التفاعلية داخل الفيديو ({video.questions.length})</h4>
-            {video.questions.map((question, index) => <InteractiveQuestionPreview key={question.id} question={question} index={index} />)}
+            <h4 className="font-black text-indigo-900">الأسئلة التفاعلية داخل الفيديو ({questions.length})</h4>
+            {questions.map((question, index) => <InteractiveQuestionPreview key={question.id} question={question} index={index} />)}
           </div>
         ) : null}
       </div>

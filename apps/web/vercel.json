@@ -4,6 +4,7 @@
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
   "git": {
     "deploymentEnabled": {
+      "integration/platform-coherent-20261230": false,
       "integration/prior45-business-20261230": false,
       "integration/vibe-preventive-operations-20261229": false,
       "integration/post-release-governance-20261229": false,
@@ -51,7 +52,8 @@
       "fix/question-factory-review-types-20261230": false,
       "fix/question-factory-tutor-board-20261230": false,
       "fix/question-factory-school-picker-20261230": false,
-      "integration/qf-release-20261230": false
+      "integration/qf-release-20261230": false,
+      "integration/unification-foundation-20261230": false
     }
   },
   "headers": [

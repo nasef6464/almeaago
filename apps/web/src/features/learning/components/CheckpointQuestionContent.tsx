@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
-import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+import type { CheckpointQuestionFields } from './checkpointLessonBody';
 import { QuestionDisplayContent,type DisplayChoice } from '../../../shared/components/QuestionDisplayContent';
 import { QuestionAssetImage } from './QuestionAssetImage';
 import { ChoiceArtwork } from './ChoiceArtwork';
 import { checkpointMediaAssetId } from './checkpointAssets';
 
-export type CheckpointDisplayQuestion = { id:string; text:string; options:string[]; imageAssetId?:string; imageUrl?:string; imageAlt?:string; passage?:string; optionsEmbeddedInImage?:boolean; optionAssetIds?:string[]; learnerPresentation?:LearnerQuestionPresentation; pathCode?:string };
+export type CheckpointDisplayQuestion = { id:string } & CheckpointQuestionFields;
 export type CheckpointChoiceView = DisplayChoice;
 
 export function CheckpointQuestionContent({question,onZoom,renderChoice}:{question:CheckpointDisplayQuestion;onZoom?:(url:string)=>void;renderChoice?:(choice:CheckpointChoiceView)=>ReactNode}){

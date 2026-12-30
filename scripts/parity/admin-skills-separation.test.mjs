@@ -195,13 +195,18 @@ test('question-bank client uses exact skill ID and omits unselected optional fil
   new Function('module', 'exports', ts.transpileModule(helperSource, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText)(helperModule, helperModule.exports);
+  const uploadSource = readFileSync(new URL('../../apps/web/src/shared/api/presigned-media-upload.ts', import.meta.url), 'utf8');
+  const uploadModule = { exports: {} };
+  new Function('require', 'module', 'exports', ts.transpileModule(uploadSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)((name) => name === './http' ? helperModule.exports : require(name), uploadModule, uploadModule.exports);
   const source = readFileSync(new URL('../../apps/web/src/features/questionbank/api/questionbank-client.ts', import.meta.url), 'utf8');
   const javascript = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', javascript)(
-    (name) => name.includes('/shared/api/http') ? helperModule.exports : require(name),
+    (name) => name.includes('/shared/api/http') ? helperModule.exports : name.includes('/shared/api/presigned-media-upload') ? uploadModule.exports : require(name),
     mod,
     mod.exports,
   );

@@ -363,7 +363,7 @@ test('learner notifications preserve legacy entry states over canonical V2 autho
 
   await page.unroute('**/api/v1/notifications/me?page=1&limit=50');
   await page.unroute('**/api/v1/notifications/me/unread-count');
-  await page.route('**/api/v1/notifications/me?page=1&limit=50',route=>json(route,{items:[{id:'n-1',title:'اختبار جديد',body:'تمت إضافة اختبار جديد لك.',createdAt:'2026-10-01T00:00:00Z',readAt:null}],page:1,limit:50,total:1}));
+  await page.route('**/api/v1/notifications/me?page=1&limit=50',route=>json(route,{items:[{recipientUserId:student.id,id:'n-1',title:'اختبار جديد',body:'تمت إضافة اختبار جديد لك.',createdAt:'2026-10-01T00:00:00Z',readAt:null}],page:1,limit:50,total:1}));
   await page.route('**/api/v1/notifications/me/unread-count',route=>json(route,{unreadCount:1}));
   await page.setViewportSize({width:1440,height:1000});
   await page.goto('/notifications');

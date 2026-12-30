@@ -1,5 +1,6 @@
 import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
-import { apiFetch, externalFetch } from '../../../shared/api/http';
+import { apiFetch } from '../../../shared/api/http';
+import { uploadPresignedMedia, type PresignedMedia } from '../../../shared/api/presigned-media-upload';
 export type QuestionWorkflowStatus='draft'|'pending_review'|'approved'|'rejected'|'archived';
 export type QuestionType='mcq'|'true_false'|'essay';
 
@@ -203,12 +204,6 @@ export interface MediaAsset{
   status:'pending_upload'|'active'|'orphan_candidate'|'archived';
   verifiedAt:string|null;
 }
-interface PresignResponse{
-  asset:MediaAsset;
-  uploadRequired:boolean;
-  upload?:{url:string;method?:'PUT'|'POST';headers?:Record<string,string>;formFields?:Record<string,string>;expiresAt:string};
-}
-
 async function convertQuestionImageToWebP(file:File,failClosed=false):Promise<File>{
   if(file.type==='image/webp')return file;
   if(!file.type.startsWith('image/')){
@@ -298,11 +293,6 @@ function qs(filters:QuestionFilters){
   return p.toString();
 }
 function csrfHeaders(csrf:string){return {'Content-Type':'application/json','X-CSRF-Token':csrf}}
-async function sha256Hex(file:File){
-  const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
-  return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('');
-}
-
 export const questionBankClient={
   changeCollectionMembers(id:string,questionIds:string[],operation:'add'|'remove',csrf:string){
     return request<{changed:number}>(`/api/v1/questions/collections/${encodeURIComponent(id)}/members`,{
@@ -471,30 +461,14 @@ export const questionBankClient={
     const uploadFile=kind==='explanation_audio'||kind==='question_source_page'
       ?file
       :await convertQuestionImageToWebP(file,kind==='question_import_image');
-    const sha256=await sha256Hex(uploadFile);
-    const presign=await request<PresignResponse>('/api/v1/media/uploads/presign',{
-      method:'POST',
-      headers:csrfHeaders(csrf),
-      body:JSON.stringify({kind,questionCode,sha256,mimeType:uploadFile.type,sizeBytes:uploadFile.size}),
-    },UPLOAD_REQUEST_TIMEOUT_MS);
-    if(presign.uploadRequired){
-      if(!presign.upload)throw new Error('لم يرجع مزود الوسائط رابط رفع صالحًا.');
-      let upload:Response;
-      if(presign.upload.method==='POST'){
-        if(!presign.upload.formFields)throw new Error('بيانات توقيع رفع الوسائط غير مكتملة.');
-        const form=new FormData();
-        for(const [key,value] of Object.entries(presign.upload.formFields))form.append(key,value);
-        form.append('file',uploadFile);
-        upload=await externalFetch(presign.upload.url,{method:'POST',body:form});
-      }else{
-        upload=await externalFetch(presign.upload.url,{method:'PUT',headers:presign.upload.headers,body:uploadFile});
-      }
-      if(!upload.ok)throw new Error('فشل الرفع المباشر إلى مخزن الوسائط.');
-      return request<{asset:MediaAsset}>(`/api/v1/media/uploads/${encodeURIComponent(presign.asset.id)}/complete`,{
-        method:'POST',
-        headers:{'X-CSRF-Token':csrf},
-      },UPLOAD_REQUEST_TIMEOUT_MS).then(x=>x.asset);
-    }
-    return presign.asset;
+    return uploadPresignedMedia<MediaAsset>({
+      file:uploadFile,mimeType:uploadFile.type,kind,code:questionCode,mode:'fetch',
+      presign:input=>request<PresignedMedia<MediaAsset>>('/api/v1/media/uploads/presign',{
+        method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify(input),
+      },UPLOAD_REQUEST_TIMEOUT_MS),
+      complete:assetId=>request<{asset:MediaAsset}>(`/api/v1/media/uploads/${encodeURIComponent(assetId)}/complete`,{
+        method:'POST',headers:{'X-CSRF-Token':csrf},
+      },UPLOAD_REQUEST_TIMEOUT_MS).then(result=>result.asset),
+    });
   },
 };
