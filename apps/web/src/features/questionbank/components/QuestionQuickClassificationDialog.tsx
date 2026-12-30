@@ -43,34 +43,43 @@ export function QuestionQuickClassificationDialog({targets,skills,getCsrf,onClos
     if(running.current||finished||!valid||!changed.length)return;
     running.current=true;setBusy(true);setMessage('');
     const completed:string[]=[];
+    let outcome='لم تبدأ الكتابة.';
     try{
       // Re-read every target before any write, then re-read the current head
       // again immediately before each CAS append. Never repeat a failed request.
-      for(const {question} of plan){
+      for(const [index,{question}] of plan.entries()){
+        setMessage(`فحص ${index+1} من ${plan.length} قبل الحفظ: ${question.questionCode}`);
         const {question:current}=await questionBankClient.get(question.id);
         if(!mounted.current)return;
         if(!unchangedClassificationHead(question,current))throw new Error('تغيّر سؤال منذ الفحص. لم يبدأ التنفيذ؛ افتح التصنيف مجددًا.');
       }
+      setMessage('اكتمل الفحص. جارٍ تجهيز الحفظ...');
       const csrf=await getCsrf();
       for(const row of changed){
         if(!mounted.current)return;
+        const code=row.question.questionCode;
+        outcome=`لم تبدأ كتابة السؤال ${code}.`;
+        setMessage(`جارٍ حفظ ${completed.length+1} من ${changed.length}: ${code}`);
         const {question:current}=await questionBankClient.get(row.question.id);
         if(!mounted.current)return;
         const version=classificationRevision(current,row.skillLinks);
         if(!unchangedClassificationHead(row.question,current)||!version)throw new Error('تغيّر السؤال أو تعذر الحفاظ على محتواه. توقف التنفيذ.');
+        outcome=`لم يتأكد حفظ الإصدار للسؤال ${code}. راجع سجل الإصدارات قبل أي محاولة أخرى.`;
         let {question:updated}=await questionBankClient.appendVersion(current.id,current.currentVersion,version,csrf);
         if(!mounted.current)return;
-        if(updated.currentVersion!==current.currentVersion+1||updated.pathId!==current.pathId||updated.subjectId!==current.subjectId||!sameQuestionSkillLinks(updated.skillLinks,row.skillLinks))throw new Error('استجابة الحفظ لا تطابق التصنيف المطلوب. أعد الفحص.');
+        if(updated.id!==current.id||updated.currentVersion!==current.currentVersion+1||updated.pathId!==current.pathId||updated.subjectId!==current.subjectId||!sameQuestionSkillLinks(updated.skillLinks,row.skillLinks))throw new Error('استجابة الحفظ لا تطابق التصنيف المطلوب. أعد الفحص.');
+        outcome=`حُفظ الإصدار للسؤال ${code} ولم يتأكد إرساله للمراجعة. تحقق من حالته دون إنشاء إصدار آخر.`;
         if(updated.workflowStatus==='draft'||updated.workflowStatus==='rejected'){
+          setMessage(`جارٍ إرسال ${code} للمراجعة (${completed.length+1} من ${changed.length})`);
           ({question:updated}=await questionBankClient.workflow(updated.id,updated.currentVersion,'pending_review','إرسال التصنيف للمراجعة',csrf));
           if(!mounted.current)return;
         }
-        if(updated.workflowStatus!=='pending_review')throw new Error('لم يدخل الإصدار الجديد قائمة المراجعة. أعد الفحص.');
+        if(updated.id!==current.id||updated.currentVersion!==current.currentVersion+1||updated.workflowStatus!=='pending_review')throw new Error('لم يدخل الإصدار الجديد قائمة المراجعة. أعد الفحص.');
         completed.push(updated.questionCode);setSaved([...completed]);
       }
       setMessage(`حُفظ ${completed.length} سؤالًا للمراجعة. لا اعتماد تلقائيًا.`);
     }catch(error){
-      if(mounted.current)setMessage(`توقف التنفيذ بعد ${completed.length} سؤالًا مؤكدًا. ${userFacingError(error,'تعذر حفظ التصنيف.')} أعد فتح التصنيف للتحقق من حالة آخر طلب.`);
+      if(mounted.current)setMessage(`توقف التنفيذ بعد ${completed.length} سؤالًا مؤكدًا. ${outcome} ${userFacingError(error,'تعذر حفظ التصنيف.')}`);
     }finally{
       running.current=false;
       if(mounted.current){setFinished(true);setBusy(false);onUpdated();}
@@ -86,7 +95,7 @@ export function QuestionQuickClassificationDialog({targets,skills,getCsrf,onClos
         {plan.map(row=><li key={row.question.id}><b>{row.question.questionCode}</b><div>الحالي: {label(row.question.skillLinks)}</div><div className="text-indigo-800">المطلوب: {label(row.skillLinks)}</div>{saved.includes(row.question.questionCode)?<span className="text-emerald-700">حُفظ للمراجعة</span>:null}</li>)}
       </ul>
     </fieldset>:null}
-    {message?<p role="status" className="my-2 text-sm font-bold">{message}</p>:null}
+    {message?<p role="status" aria-atomic="true" className="my-2 text-sm font-bold">{message}</p>:null}
     <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={onClose} disabled={busy} className="rounded-lg border px-3 py-2">{finished?'إغلاق':'إلغاء'}</button>
       <button type="button" disabled={loading||busy||finished||!valid||!changed.length} onClick={()=>void save()} className="rounded-lg bg-indigo-700 px-3 py-2 font-bold text-white disabled:opacity-50">حفظ التصنيف للمراجعة ({changed.length})</button></div>
   </dialog>;

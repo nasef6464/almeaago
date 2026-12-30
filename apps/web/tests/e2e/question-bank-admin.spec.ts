@@ -62,6 +62,60 @@ async function mockBase(page:Page){
   await page.route('**/api/v1/questions?**',r=>json(r,{items:[summary()],page:1,limit:50,hasMore:false}));
 }
 
+for(const failure of ['none','append','workflow','preflight'] as const){
+  test('classification progress and no replay: '+failure,async({page})=>{
+    await auth(page,admin);await mockBase(page);
+    const rows=Array.from({length:13},(_,i)=>({...detail(),id:'q'+i,questionCode:'C-'+i,skillLinks:[]}));
+    const writes:string[]=[];
+    let saving=false;
+    let release!:()=>void;
+    const blocked=new Promise<void>(resolve=>{release=resolve;});
+    await page.route('**/api/v1/questions?**',r=>json(r,{items:rows,page:1,limit:50,hasMore:false}));
+    await page.route('**/api/v1/questions/q*/*',async r=>{
+      const [,id,operation]=new URL(r.request().url()).pathname.split('/').slice(-3);
+      const row=rows.find(x=>x.id===id)!;
+      if(operation==='staff'){
+        if(saving&&id==='q0')await blocked;
+        if(saving&&id==='q12'&&failure==='preflight')return json(r,{question:{...row,currentVersion:3}});
+        return json(r,{question:row});
+      }
+      writes.push(id+':'+operation);
+      if(id==='q1'&&((operation==='versions'&&failure==='append')||(operation==='workflow'&&failure==='workflow')))return r.abort();
+      if(operation==='versions')Object.assign(row,{currentVersion:2,skillLinks:r.request().postDataJSON().version.skillLinks});
+      else row.workflowStatus='pending_review';
+      return json(r,{question:row});
+    });
+    await page.goto('/admin-dashboard/questions');
+    await page.getByLabel('تحديد جميع الأسئلة المعروضة',{exact:true}).check();
+    await page.getByRole('button',{name:'تغيير تصنيف المحدد (13)'}).click();
+    const dialog=page.getByRole('dialog',{name:'تغيير تصنيف المهارات'});
+    await dialog.getByLabel('تعديل المهارة الرئيسية للسؤال').selectOption('skill-main');
+    await dialog.getByRole('checkbox',{name:'النسب',exact:true}).check();
+    const save=dialog.getByRole('button',{name:/حفظ التصنيف للمراجعة/});
+    const status=dialog.getByRole('status');
+    saving=true;
+    await save.click();
+    try{
+      await expect(status).toContainText('فحص 1 من 13');
+      await expect(save).toBeDisabled();
+      expect(writes).toEqual([]);
+    }finally{release();}
+    if(failure==='none'){
+      await expect(status).toContainText('حُفظ 13 سؤالًا');
+      expect(writes).toEqual(rows.flatMap(row=>[row.id+':versions',row.id+':workflow']));
+    }else if(failure==='preflight'){
+      await expect(status).toContainText('لم تبدأ الكتابة');
+      expect(writes).toEqual([]);
+    }else{
+      await expect(status).toContainText('C-1');
+      await expect(status).toContainText('1 سؤالًا مؤكدًا');
+      await expect(status).toContainText(failure==='append'?'لم يتأكد حفظ الإصدار':'حُفظ الإصدار');
+      expect(writes).toEqual(['q0:versions','q0:workflow','q1:versions',...(failure==='workflow'?['q1:workflow']:[])]);
+    }
+    await expect(save).toBeDisabled();
+  });
+}
+
 test('question usage cells never claim invented attempts, accuracy or elapsed time', async ({page}) => {
   await auth(page, admin);
   await mockBase(page);
