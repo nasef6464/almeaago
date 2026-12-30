@@ -1365,10 +1365,14 @@ test('admin navigates multi-page PDF, crops page 2 with private PDF archival, an
   await expect.poll(()=>sourceCompletedId).toBe('asset-pdf-source-1');
   await expect.poll(()=>cropCompletedId).toBe('asset-pdf-crop-1');
   expect(sourcePresignMime).toBe('application/pdf');
-  expect(sourcePutBytes).not.toBeNull();
+  expect(sourcePutBytes).toEqual(pdfBuffer);
   expect(cropPutBytes).not.toBeNull();
-
-  const manifest=JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
+  // The mock completion handler can be entered before the browser receives
+  // and commits its response. Wait for acknowledged manifest creation.
+  await expect(factory.getByText('تم تحويل ورفع 1 صورة بصيغة WebP إلى R2 وبناء الدفعة بنجاح.',{exact:true})).toBeVisible();
+  const manifestInput=page.getByLabel('عناصر الدفعة بصيغة JSON');
+  await expect.poll(async()=>JSON.parse(await manifestInput.inputValue()).length).toBe(1);
+  const manifest=JSON.parse(await manifestInput.inputValue());
   expect(manifest).toHaveLength(1);
   expect(manifest[0].version.sourceMeta).toMatchObject({
     sourcePageAssetId:'asset-pdf-source-1',
@@ -1377,7 +1381,16 @@ test('admin navigates multi-page PDF, crops page 2 with private PDF archival, an
     pdfPageCount:2,
   });
 
-  // Reload and verify draft resume banner restores manifest and pdfPage
+  // Reload only after the exact scoped draft and PDF archive are persisted.
+  await expect.poll(()=>page.evaluate(({sha})=>{
+    const saved=JSON.parse(localStorage.getItem('qbank_import_draft_v1:admin-1:path-1:subject-1:all')||'null');
+    if(!saved)return false;
+    const rows=JSON.parse(saved.text);
+    return rows.length===1 && saved.pdfPage===2 && saved.sourcePdfSha256===sha &&
+      rows[0].version.sourceMeta.sourcePageAssetId==='asset-pdf-source-1' &&
+      rows[0].version.sourceMeta.sourcePdfSha256===sha &&
+      saved.archivedSources.some((entry: [string,{id:string;sha256:string}])=>entry[1].id==='asset-pdf-source-1'&&entry[1].sha256===sha);
+  },{sha:expectedPdfSha})).toBe(true);
   await page.reload();
   await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   await page.getByRole('button',{name:'الاستيراد الجماعي'}).click();

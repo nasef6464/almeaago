@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, type MutableRefObject } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { LearnerCourse, LearnerLessonDetail } from '../../../content/api/content-types';
 import type { LessonProgress } from '../../api/learning-client';
-import type { InteractiveVideoQuestion } from '../../pages/useCourseLearning';
+import { CHECKPOINT_DECODE_MESSAGE, type CheckpointDefinition, type CheckpointPlayerQuestion } from '../checkpointLessonBody';
 import { CourseAssessmentList } from '../CourseAssessmentList';
 import { LazySharedVideoPlayer, type SharedVideoPlayerHandle } from '../LazySharedVideoPlayer';
 
@@ -23,27 +23,11 @@ interface CourseLessonViewportProps {
   localOnly: boolean;
   answeredIds: string[];
   answeredQuestionIds: Set<string>;
-  interactiveQuestions: InteractiveVideoQuestion[];
+  interactiveQuestions: CheckpointDefinition[];
+  checkpointDecodeError: boolean;
   requiredVideoQuestionIds: string[];
   unansweredRequiredVideoQuestionIds: string[];
-  playerQuestions: Array<{
-    id: string;
-    timestamp: number;
-    text: string;
-    options: string[];
-    correctOptionIndex?: number;
-    passage?: string;
-    imageUrl?: string;
-    imageAssetId?: string;
-    imageAlt?: string;
-    optionsEmbeddedInImage?: boolean;
-    optionAssetIds?: string[];
-    pathCode?: string;
-    learnerPresentation?: import('../../../../shared/questionPresentation').LearnerQuestionPresentation;
-    mustPass: boolean;
-    actionOnFail: 'continue' | 'rewatch';
-    rewatchTimestamp: number;
-  }>;
+  playerQuestions: CheckpointPlayerQuestion[];
   parsedMeetingInfo: { meetingUrl?: string } | null;
   lessonTextDescription: string;
   onTimeUpdate: (currentTime: number) => void;
@@ -70,6 +54,7 @@ export function CourseLessonViewport({
   answeredIds,
   answeredQuestionIds,
   interactiveQuestions,
+  checkpointDecodeError,
   requiredVideoQuestionIds,
   unansweredRequiredVideoQuestionIds,
   playerQuestions,
@@ -87,7 +72,7 @@ export function CourseLessonViewport({
   returnParams.set('lesson', lessonId);
   const protectedCheckpointLoginUrl = userId ? undefined : `/login?returnTo=${encodeURIComponent(location.pathname + '?' + returnParams.toString() + location.hash)}`;
   const videoStageRef = useRef<HTMLDivElement>(null);
-  const hasVideo = activeDetail.type === 'video' && Boolean(activeDetail.videoUrl);
+  const hasVideo = activeDetail.type === 'video' && Boolean(activeDetail.videoUrl) && !checkpointDecodeError;
 
   useLayoutEffect(() => {
     const stage = videoStageRef.current;
@@ -143,7 +128,9 @@ export function CourseLessonViewport({
               : 'min-h-56 sm:min-h-72 flex items-center justify-center bg-slate-100'
           }`}
         >
-          {activeDetail.type === 'video' && activeDetail.videoUrl && loadingAnswers ? (
+          {checkpointDecodeError ? (
+            <p role="alert" className="max-w-xl p-6 text-center text-sm font-bold text-rose-700 bg-white rounded-xl">{CHECKPOINT_DECODE_MESSAGE}</p>
+          ) : activeDetail.type === 'video' && activeDetail.videoUrl && loadingAnswers ? (
             <div className="absolute inset-0 grid place-items-center text-sm font-bold text-white" role="status">
               جارٍ تحميل تقدّم أسئلة الفيديو…
             </div>
@@ -296,7 +283,7 @@ export function CourseLessonViewport({
                 ) : null}
                 <button
                   type="button"
-                  disabled={saving || activeProgress?.status === 'completed' || unansweredRequiredVideoQuestionIds.length > 0}
+                  disabled={saving || activeProgress?.status === 'completed' || checkpointDecodeError || unansweredRequiredVideoQuestionIds.length > 0}
                   onClick={onComplete}
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 font-black text-white transition hover:bg-emerald-700 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
                 >

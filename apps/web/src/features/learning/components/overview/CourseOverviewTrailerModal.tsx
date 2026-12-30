@@ -1,4 +1,4 @@
-import React from 'react';
+import { PassiveVideo } from '../PassiveVideo';
 import { PlayCircle, X } from 'lucide-react';
 
 interface CourseOverviewTrailerModalProps {
@@ -23,34 +23,14 @@ export function CourseOverviewTrailerModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="إغلاق الفيديو الترويجي"
             className="rounded-xl p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition cursor-pointer"
           >
             <X size={20} />
           </button>
         </div>
         <div className="relative aspect-video w-full bg-black">
-          {trailerVideoUrl.includes('youtube.com') || trailerVideoUrl.includes('youtu.be') ? (
-            <iframe
-              src={
-                trailerVideoUrl.includes('embed')
-                  ? trailerVideoUrl
-                  : trailerVideoUrl.includes('v=')
-                  ? `https://www.youtube.com/embed/${new URL(trailerVideoUrl).searchParams.get('v')}`
-                  : `https://www.youtube.com/embed/${trailerVideoUrl.split('/').pop()}`
-              }
-              title="Course Promo Video"
-              className="h-full w-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            />
-          ) : (
-            <video
-              src={trailerVideoUrl}
-              controls
-              autoPlay
-              className="h-full w-full object-contain"
-            />
-          )}
+          <PassiveVideo url={trailerVideoUrl} title={`الفيديو الترويجي · ${title}`} context={{mode:'trailer'}} className="h-full w-full object-contain"/>
         </div>
       </div>
     </div>
