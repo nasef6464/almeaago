@@ -381,8 +381,9 @@ test('teacher root restores the legacy school workspace shell before smart class
   await expect(page.getByTestId('teacher-workspace')).toBeVisible();
   await expect(page.getByRole('heading',{name:'لوحة معلم المدرسة'})).toBeVisible();
   await expect(page.getByRole('navigation',{name:'تنقل لوحة معلم المدرسة'})).toContainText('إدارة الحصص والجدول');
-  await expect(page.getByText('الصف الأول')).toBeVisible();
-  await expect(page.getByText('24 طالب',{exact:true})).toBeVisible();
+  const assignedClasses=page.getByRole('heading',{name:'فصولي المسندة وجدول الحصص',exact:true}).locator('../..');
+  await expect(assignedClasses.getByText('الصف الأول',{exact:true})).toBeVisible();
+  await expect(assignedClasses.getByText('24 طالب',{exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.screenshot({path:'test-results/ui5-teacher-workspace-mobile.png',fullPage:true});
   await page.setViewportSize({width:1440,height:1000});

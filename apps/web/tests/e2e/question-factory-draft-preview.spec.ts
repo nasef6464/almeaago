@@ -60,6 +60,55 @@ test('admin gets a live student-safe draft preview and a reviewer key mode', asy
   await expect(preview).toContainText('ما ناتج ٤ + ٤؟');
 });
 
+test('draft preview measures choices with the shared responsive grid', async ({page})=>{
+  await page.setViewportSize({width:820,height:1180});
+  await openDraft(page);
+  const preview=page.getByTestId('question-draft-preview');
+  const grid=preview.getByRole('list',{name:'خيارات السؤال'});
+  await expect(grid).toHaveClass(/automatic-choice-grid/);
+  await expect(grid.getByRole('listitem')).toHaveCount(4);
+  const columns=()=>grid.evaluate(el=>el.style.getPropertyValue('--automatic-choice-columns'));
+  await expect.poll(columns).toBe('4');
+  await page.getByLabel('نص الخيار 1').fill('x'.repeat(30));
+  await expect.poll(columns).toBe('2');
+  await page.getByLabel('نص الخيار 1').fill('x'.repeat(120));
+  await expect.poll(columns).toBe('1');
+  await page.getByLabel('نص الخيار 1').fill('٦');
+  await expect.poll(columns).toBe('4');
+  for(const width of [390,1440]){
+    await page.setViewportSize({width,height:900});
+    await expect.poll(columns).toMatch(/^[124]$/);
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await expect(preview.locator('[data-correct-option="true"]')).toHaveCount(0);
+  }
+  await preview.getByRole('button',{name:/مراجع/}).click();
+  await expect(preview.locator('[data-correct-option="true"]')).toHaveCount(1);
+  await expect(preview.locator('[data-correct-option="true"]')).toContainText('٧');
+  const before=await preview.evaluate(el=>getComputedStyle(el).backgroundColor);
+  await page.evaluate(()=>document.documentElement.classList.add('dark'));
+  await expect.poll(()=>preview.evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe(before);
+  await expect(preview.locator('[data-correct-option="true"]')).toContainText('٧');
+});
+
+test('draft preview shares the stem figure layout without merging the prompt', async ({page})=>{
+  await page.setViewportSize({width:820,height:1180});
+  await openDraft(page);
+  const preview=page.getByTestId('question-draft-preview');
+  await page.getByLabel('وصف صورة السؤال').fill('رسم تجريبي');
+  await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'figure.webp',mimeType:'image/webp',buffer:Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')});
+  await expect(preview.getByRole('img',{name:'رسم تجريبي'})).toBeVisible();
+  const stem=preview.locator('.learner-stem-layout');
+  await expect(stem.locator('.learner-stem-text')).toContainText('ما ناتج ٣ + ٤؟');
+  await expect(stem.locator('.learner-stem-figure img')).toBeVisible();
+  await expect.poll(()=>stem.locator('.learner-stem-figure img').evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(()=>stem.evaluate(el=>getComputedStyle(el).flexDirection)).toBe(
+    await stem.evaluate(el=>(el.parentElement?.clientWidth ?? 0)>=640?'row':'column')
+  );
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(()=>stem.evaluate(el=>getComputedStyle(el).flexDirection)).toBe('column');
+  await expect(preview.getByRole('list',{name:'خيارات السؤال'}).getByRole('listitem')).toHaveCount(4);
+});
+
 test('draft preview sits beside the editor on desktop and below it at 390/820 with no overflow', async ({page},testInfo)=>{
   await page.setViewportSize({width:1440,height:900});
   await openDraft(page);

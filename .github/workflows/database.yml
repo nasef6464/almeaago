@@ -321,7 +321,7 @@ jobs:
           go build -o "$RUNNER_TEMP/formula-worker" ./cmd/formula-worker
           export FORMULA_WORKER="$RUNNER_TEMP/formula-worker" FORMULA_NODE="$(command -v node)"
           export FORMULA_APPROVAL_WORKER_PATH="$FORMULA_WORKER"
-          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL="$DATABASE_URL" go test ./internal/questionbank/validation/formula ./cmd/formula-worker ./internal/questionbank/transport/http -run 'TestEvaluateAndNodeParity|TestWorkerAndStrictProtocol|TestAdapterFailClosed|TestPublishedLearnerPresentationHTTPPostgres|TestMemoryGuard' -count=1 -v
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL="$DATABASE_URL" go test ./internal/questionbank/validation/formula ./cmd/formula-worker ./internal/questionbank/transport/http -run 'TestEvaluateAndNodeParity|TestWorkerAndStrictProtocol|TestAdapterFailClosed|TestPublishedLearnerPresentationHTTPPostgres|TestMemoryGuard|TestDisabledApprovalWorkerKeepsUnvalidatedCandidatesPending|TestFormulaApprovalHTTPFailsClosedWhenWorkerUnavailable' -count=1 -v
           go build -o "$RUNNER_TEMP/qf-factory-api" ./cmd/api
           api_pid=0
           node apps/web/tests/e2e/question-book-media-stub.mjs > "$RUNNER_TEMP/qf-factory-media.log" 2>&1 &

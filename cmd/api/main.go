@@ -233,14 +233,15 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	questionRepository := questionrepo.New(db, auditWriter)
 	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository).
 		WithAuthorNotifier(authorNotifier{comm: communicationService})
-	if cfg.FormulaApprovalWorkerPath != "" {
-		validator, err := questionformula.NewApprovalValidator(cfg.FormulaApprovalWorkerPath, 5*time.Second)
-		if err != nil {
-			logger.Error("formula_approval_config_invalid")
-			os.Exit(1)
-		}
-		questionService.WithApprovalMathValidator(validator)
+	// Always enforce admission, including when the optional worker is not
+	// provisioned. Candidate formulas stay pending, plain questions do not
+	// allocate a process, and published revisions are not rewritten.
+	validator, err := questionformula.NewApprovalValidator(cfg.FormulaApprovalWorkerPath, 5*time.Second)
+	if err != nil {
+		logger.Error("formula_approval_config_invalid")
+		os.Exit(1)
 	}
+	questionService.WithApprovalMathValidator(validator)
 	classroomQuestionReader := questionapp.NewClassroomReader(questionRepository)
 	contentService.WithCheckpointBank(questionService)
 

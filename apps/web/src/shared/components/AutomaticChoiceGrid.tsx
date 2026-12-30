@@ -5,6 +5,8 @@ import { resolveChoiceDirection, type LearnerQuestionPresentation } from '../que
 
 interface Props {
   children: ReactNode;
+  as?: 'div' | 'ul';
+  ariaLabel?: string;
   className?: string;
   changeKey: string;
   count: number;
@@ -56,8 +58,8 @@ function fitArtworkToViewport(grid: HTMLElement, card: HTMLElement, artworkProbe
 }
 
 /** Choose one shared column count using the widest rendered choice, not an authored layout. */
-export function AutomaticChoiceGrid({ children, className, changeKey, count, stemText, presentation, hasImages, hasLongMath, separatesStemArtwork }: Props) {
-  const ref = useRef<HTMLDivElement>(null);
+export function AutomaticChoiceGrid({ children, className, changeKey, count, stemText, presentation, hasImages, hasLongMath, separatesStemArtwork, as: Container = 'div', ariaLabel = 'الاختيارات' }: Props) {
+  const ref = useRef<HTMLElement>(null);
   const artworkProbe = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const grid = ref.current;
@@ -147,9 +149,9 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, ste
 
   return <>
     {separatesStemArtwork ? <p aria-hidden="true" className="learner-choices-heading">الاختيارات</p> : null}
-    <div ref={ref} data-choice-direction={resolveChoiceDirection(stemText, presentation)} data-long-math={hasLongMath || undefined} className={`automatic-choice-grid learner-figure-scale ${className ?? ''}`} role="group" aria-label="الاختيارات">
+    <Container ref={(node: HTMLDivElement | HTMLUListElement | null) => { ref.current = node; }} data-choice-direction={resolveChoiceDirection(stemText, presentation)} data-long-math={hasLongMath || undefined} className={`automatic-choice-grid learner-figure-scale ${className ?? ''}`} role={Container === 'ul' ? 'list' : 'group'} aria-label={ariaLabel}>
       {children}
-    </div>
+    </Container>
     {hasImages ? <span ref={artworkProbe} aria-hidden="true" className="choice-artwork-probe learner-figure-scale" /> : null}
   </>;
 }

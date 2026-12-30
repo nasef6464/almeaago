@@ -44,7 +44,9 @@ test('student report is self-scoped, bounded and exposes no answer-level data',a
  await expect.poll(()=>lastOverviewUrl).toContain('dateFrom=2026-09-01');
  await expect.poll(()=>lastOverviewUrl).toContain('dateTo=2026-09-28');
  await expect(page.getByText(/الفترة المطبقة/)).toBeVisible();
+ const csvDownload=page.waitForEvent('download');
  await page.getByRole('button',{name:'CSV'}).click();
+ expect((await csvDownload).suggestedFilename()).toBe('assessment-results.csv');
  await expect.poll(()=>lastExportUrl).toContain('dateFrom=2026-09-01');
  await expect.poll(()=>lastExportUrl).toContain('dateTo=2026-09-28');
  const download=page.waitForEvent('download');

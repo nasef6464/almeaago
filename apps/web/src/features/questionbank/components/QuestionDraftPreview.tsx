@@ -1,5 +1,7 @@
 import { hasTrueFalseExtraOptions } from '../utils/questionCreateBuilder';
-import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
+import { ChoiceArtwork } from '../../learning/components/ChoiceArtwork';
+import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
+import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayout';
 import { useState } from 'react';
 import { Eye, ShieldCheck } from 'lucide-react';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
@@ -36,6 +38,7 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
   const displayText = showOptionText(presentation, create.optionsEmbeddedInImage);
   const hasQuestion = create.text.trim().length > 0 || Boolean(imagePreviewUrl);
   const previewOptions = create.type === 'true_false' ? create.options.slice(0, 2) : create.options;
+  const hasOptionArtwork = !create.optionsEmbeddedInImage && previewOptions.some((_, index) => Boolean(create.optionAssetIds[index]));
   const hasOptions = previewOptions.some((option, index) => option.trim().length > 0 || Boolean(create.optionAssetIds[index])) ||
     (create.type === 'true_false' && !displayText && displayLabels && previewOptions.length === 2);
 
@@ -44,12 +47,12 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
       aria-label="معاينة مباشرة للسؤال"
       data-testid="question-draft-preview"
       data-preview-mode={mode}
-      className="rounded-3xl border border-sky-200 bg-sky-50/50 p-4 shadow-sm xl:sticky xl:top-4"
+      className="rounded-3xl border border-sky-200 bg-sky-50/50 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 xl:sticky xl:top-4"
     >
       <div className="flex items-center justify-between gap-2">
         <div>
           <p className="text-xs font-black text-sky-800">LIVE PREVIEW · DRAFT</p>
-          <h3 className="text-lg font-black text-slate-900">معاينة السؤال</h3>
+          <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">معاينة السؤال</h3>
         </div>
         <Eye size={20} className="shrink-0 text-sky-700" aria-hidden="true" />
       </div>
@@ -89,41 +92,42 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
         </div>
 
         {create.showPassage && create.passage.trim() ? (
-          <div className="rounded-2xl border border-sky-100 bg-white p-3 text-sm leading-8">
+          <div className="rounded-2xl border border-sky-100 bg-white p-3 text-sm leading-8 dark:border-slate-700 dark:bg-slate-800">
             <QuestionRichContent value={create.passage} presentation={presentation} mathDirection={create.mathDirection} as="div" />
           </div>
         ) : null}
 
-        <div className={imagePreviewUrl ? 'flex flex-col gap-3' : undefined}>
-          <div className="min-w-0 flex-1">
-        {create.text.trim() ? (
-          <QuestionRichContent
-            value={create.text}
-            presentation={presentation} mathDirection={create.mathDirection}
-            className="block text-base font-bold leading-8 text-slate-900"
-            as="div"
-          />
-        ) : !hasQuestion ? (
-          <p className="rounded-2xl border border-dashed border-sky-200 bg-white p-3 text-xs font-bold text-slate-500">
-            اكتب نص السؤال أو أضف صورة لعرض المعاينة.
-          </p>
-        ) : null}
-
-          </div>
-        {imagePreviewUrl ? (
-          <img
-            src={imagePreviewUrl}
-            alt={create.imageAlt.trim() || 'معاينة صورة السؤال'}
-            className="mx-auto max-h-[240px] w-full max-w-[420px] rounded-2xl border border-sky-100 bg-white object-contain"
-          />
-        ) : null}
-        </div>
+        <QuestionStemLayout
+          text={create.text.trim() ? (
+            <QuestionRichContent
+              value={create.text}
+              presentation={presentation} mathDirection={create.mathDirection}
+              className="block text-base font-bold leading-8 text-slate-900 dark:text-slate-100"
+              as="div"
+            />
+          ) : !hasQuestion ? (
+            <p className="rounded-2xl border border-dashed border-sky-200 bg-white p-3 text-xs font-bold text-slate-500 dark:bg-slate-900 dark:text-slate-300">
+              اكتب نص السؤال أو أضف صورة لعرض المعاينة.
+            </p>
+          ) : null}
+          figure={imagePreviewUrl ? (
+            <img
+              src={imagePreviewUrl}
+              alt={create.imageAlt.trim() || 'معاينة صورة السؤال'}
+              className="rounded-2xl border border-sky-100 bg-white object-contain dark:border-slate-700"
+            />
+          ) : null}
+        />
 
         {hasTrueFalseExtraOptions(create) && (
           <p role="status" className="rounded-xl bg-amber-50 p-2 text-xs font-bold text-amber-800">المعاينة تعرض موضعي الخيارين لنوع الصح والخطأ؛ احذف الخيارات الزائدة قبل الحفظ.</p>
         )}
         {hasOptions ? (
-          <ul aria-label="خيارات السؤال" className="space-y-2">
+          <AutomaticChoiceGrid as="ul" ariaLabel="خيارات السؤال" count={previewOptions.length}
+            stemText={create.optionsEmbeddedInImage ? null : create.text}
+            presentation={presentation} hasImages={hasOptionArtwork}
+            className="list-none p-0 gap-2"
+            changeKey={JSON.stringify([previewOptions, create.optionAssetIds, presentation, create.optionsEmbeddedInImage])}>
             {previewOptions.map((option, index) => {
               const correct = showAnswers && index === create.correctOptionIndex;
               return (
@@ -131,10 +135,11 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
                   key={index}
                   data-correct-option={correct ? 'true' : undefined}
                   aria-label={correct ? `${optionLabel(index, presentation)} — الإجابة الصحيحة` : undefined}
-                  className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-sm leading-7 ${
-                    correct ? 'border-emerald-500 bg-emerald-50' : 'border-sky-100 bg-white'
+                  className={`min-w-0 rounded-xl border px-3 py-2 text-sm leading-7 ${hasOptionArtwork ? 'choice-artwork-tile' : ''} ${
+                    correct ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950' : 'border-sky-100 bg-white dark:border-slate-700 dark:bg-slate-800'
                   }`}
                 >
+                  <div className="flex min-w-0 items-start gap-2">
                   {displayLabels ? (
                     <span className={`mt-1 inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1 text-xs font-black ${
                       correct ? 'bg-emerald-600 text-white' : 'bg-sky-100 text-sky-800'
@@ -144,16 +149,17 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
                   ) : null}
                   {displayText ? (
                     option.trim() ? (
-                      <QuestionRichContent value={option} presentation={presentation} mathDirection={create.mathDirection} className="min-w-0 flex-1" />
+                      <QuestionRichContent value={option} presentation={presentation} mathDirection={create.mathDirection} className="choice-fit-text min-w-0 flex-1" />
                     ) : (
                       !create.optionAssetIds[index] ? <span className="text-slate-400">خيار فارغ</span> : null
                     )
                   ) : null}
-                  {!create.optionsEmbeddedInImage && create.optionAssetIds[index] ? <QuestionAssetImage assetId={create.optionAssetIds[index]} alt={`صورة الخيار ${index + 1}`} className="max-h-28 max-w-full object-contain" /> : null}
+                  </div>
+                  {hasOptionArtwork ? <ChoiceArtwork asset={create.optionAssetIds[index] || undefined} alt={`صورة الخيار ${index + 1}`} /> : null}
                 </li>
               );
             })}
-          </ul>
+          </AutomaticChoiceGrid>
         ) : !create.optionsEmbeddedInImage ? (
           <p className="rounded-2xl border border-dashed border-sky-200 bg-white p-3 text-xs font-bold text-slate-500">
             أضف خيارات لعرضها في المعاينة.

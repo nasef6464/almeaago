@@ -15,6 +15,11 @@ import (
 type ApprovalValidator struct{ adapter *Adapter }
 
 func NewApprovalValidator(path string, deadline time.Duration) (*ApprovalValidator, error) {
+	// Disabled runtime is a valid configuration, not permission to skip
+	// admission. Plain classified items retain the existing fast path.
+	if path == "" {
+		return &ApprovalValidator{}, nil
+	}
 	adapter, err := NewAdapter(path, deadline)
 	if err != nil {
 		return nil, err
@@ -63,6 +68,9 @@ func (v *ApprovalValidator) ValidateApprovalMath(ctx context.Context, row questi
 	}
 	if !needsWorker && inputs.PathCode != "" {
 		return nil
+	}
+	if v.adapter == nil {
+		return app.ErrMathCheckUnavailable
 	}
 	response, err := v.adapter.Check(ctx, inputs, int64(row.CurrentVersion))
 	if err != nil {

@@ -74,8 +74,9 @@ type Service struct {
 
 func NewService(repo Repository) *Service { return &Service{repo: repo} }
 
-// WithApprovalMathValidator is opt-in until the isolated validator is
-// provisioned and verified. A nil validator is not a complete server TeX gate.
+// WithApprovalMathValidator injects the admission gate from the API composition.
+// It remains present while the optional evaluator is dormant; direct unit
+// constructions without it do not certify the server TeX gate.
 func (s *Service) WithApprovalMathValidator(validator ApprovalMathValidator) *Service {
 	s.mathValidator = validator
 	return s
