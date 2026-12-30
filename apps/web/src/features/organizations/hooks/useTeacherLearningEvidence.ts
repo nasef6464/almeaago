@@ -8,6 +8,7 @@ import type { TeacherWorkspaceSchool } from '../api/organizations-client';
 import type { LearningEvidenceSource } from '../components/teacher/TeacherLearningEvidenceTab';
 
 const EVIDENCE_LIMIT = 30;
+const SEARCH_PAUSE_MS = 300;
 
 /**
  * Manages scoped learning evidence filters, pagination, and API fetching for a teacher's selected school.
@@ -15,16 +16,24 @@ const EVIDENCE_LIMIT = 30;
 export function useTeacherLearningEvidence(
   selectedSchool: TeacherWorkspaceSchool | undefined,
   teacherClasses: Array<{ id: string; name: string }>,
+  enabled: boolean,
 ) {
   const [evidenceSource, setEvidenceSource] = useState<LearningEvidenceSource>('school_assessment');
   const [evidenceStatusFilter, setEvidenceStatusFilter] = useState<LearningEvidenceStatus | ''>('');
   const [evidenceClassFilter, setEvidenceClassFilter] = useState<string>('');
   const [evidenceSubjectFilter, setEvidenceSubjectFilter] = useState('');
   const [evidenceSearch, setEvidenceSearch] = useState<string>('');
+  const [debouncedSearch,setDebouncedSearch] = useState('');
+  const searchPending = evidenceSearch.trim() !== debouncedSearch;
+  useEffect(()=>{
+    if(!enabled || !searchPending) return;
+    const timer=setTimeout(()=>setDebouncedSearch(evidenceSearch.trim()),SEARCH_PAUSE_MS);
+    return ()=>clearTimeout(timer);
+  },[enabled,evidenceSearch,searchPending]);
   const [evidenceDays, setEvidenceDays] = useState<number>(30);
   const [evidenceResult, setEvidenceReport] = useState<{key:string;report:LearningEvidenceReport}|null>(null);
-  const [evidenceLoading, setEvidenceLoading] = useState<boolean>(false);
-  const [evidenceError, setEvidenceError] = useState<string>('');
+  const [errorResult,setEvidenceError] = useState<{key:string;message:string}|null>(null);
+  const [retry,setRetry] = useState(0);
   const [evidencePagination, setEvidencePagination] = useState({ key: '', page: 1 });
 
   const evidenceClassId = teacherClasses.some((item) => item.id === evidenceClassFilter) ? evidenceClassFilter : '';
@@ -51,25 +60,26 @@ export function useTeacherLearningEvidence(
     evidenceSubjectId,
     evidenceSource,
     evidenceStatusFilter,
-    evidenceSearch,
+    debouncedSearch,
     evidenceDays,
   ]);
 
   const evidencePage = evidencePagination.key === evidenceKey ? evidencePagination.page : 1;
   const resultKey = JSON.stringify([evidenceKey,evidencePage]);
-  const evidenceReport = evidenceResult?.key === resultKey ? evidenceResult.report : null;
+  const evidenceReport = enabled && !searchPending && evidenceResult?.key === resultKey ? evidenceResult.report : null;
+  const evidenceError = enabled && !searchPending && errorResult?.key === resultKey ? errorResult.message : '';
+  const evidenceLoading = Boolean(enabled && selectedSchool?.schoolId && evidenceSubjectId && !evidenceReport && !evidenceError);
+  const retryEvidence = ()=>{setEvidenceError(null);setEvidenceReport(null);setRetry(n=>n+1);};
 
   useEffect(() => {
-    if (!selectedSchool?.schoolId || !evidenceSubjectId) {
+    if (!enabled || searchPending || !selectedSchool?.schoolId || !evidenceSubjectId) {
       setEvidenceReport(null);
-      setEvidenceError('');
-      setEvidenceLoading(false);
+      setEvidenceError(null);
       return;
     }
 
     const ctrl = new AbortController();
-    setEvidenceLoading(true);
-    setEvidenceError('');
+    setEvidenceError(null);
     setEvidenceReport(null);
 
     learningEvidenceClient
@@ -80,7 +90,7 @@ export function useTeacherLearningEvidence(
           subjectId: evidenceSubjectId,
           classId: evidenceClassId || undefined,
           status: evidenceStatusFilter || undefined,
-          search: evidenceSearch || undefined,
+          search: debouncedSearch || undefined,
           days: evidenceDays,
           page: evidencePage,
           limit: EVIDENCE_LIMIT,
@@ -90,15 +100,13 @@ export function useTeacherLearningEvidence(
       .then((res) => {
         if (!ctrl.signal.aborted) {
           setEvidenceReport({key:resultKey,report:res});
-          setEvidenceLoading(false);
         }
       })
       .catch((err: unknown) => {
         if (err instanceof Error && err.name === 'AbortError') return;
         if (!ctrl.signal.aborted) {
           setEvidenceReport(null);
-          setEvidenceError(err instanceof Error ? err.message : 'تعذر تحميل مؤشرات التعلم والجاهزية');
-          setEvidenceLoading(false);
+          setEvidenceError({key:resultKey,message:err instanceof Error ? err.message : 'تعذر تحميل مؤشرات التعلم والجاهزية'});
         }
       });
 
@@ -110,9 +118,12 @@ export function useTeacherLearningEvidence(
     evidenceSubjectId,
     evidencePage,
     evidenceStatusFilter,
-    evidenceSearch,
+    debouncedSearch,
     evidenceDays,
     resultKey,
+    enabled,
+    searchPending,
+    retry,
   ]);
 
   return {
@@ -132,6 +143,7 @@ export function useTeacherLearningEvidence(
     evidenceReport,
     evidenceLoading,
     evidenceError,
+    retryEvidence,
     evidencePage,
     setEvidencePage: (nextPage: number) => setEvidencePagination({ key: evidenceKey, page: nextPage }),
   };

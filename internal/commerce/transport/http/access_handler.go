@@ -10,6 +10,7 @@ import (
 )
 
 func (h *Handler) listAccessCodes(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authn(w, r, false)
 	if !ok {
 		return
@@ -90,6 +91,7 @@ func (h *Handler) redeemAccessCode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listSchoolSeats(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authn(w, r, false)
 	if !ok {
 		return

@@ -85,6 +85,7 @@ func (r *Repository) ValidateLearningInterventionStudent(ctx context.Context, sc
 			JOIN classes c ON c.school_id=s.id
 			JOIN school_memberships sm ON sm.school_id=s.id
 			JOIN class_memberships cm ON cm.class_id=c.id AND cm.user_id=sm.user_id
+			JOIN users u ON u.id=sm.user_id AND u.status='active'
 			WHERE s.id=$1::uuid
 			  AND s.status='active'
 			  AND c.id=$2::uuid

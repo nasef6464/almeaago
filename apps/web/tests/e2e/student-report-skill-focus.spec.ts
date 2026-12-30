@@ -70,6 +70,11 @@ for (const width of [390, 820, 1440]) {
     await expect(focused).toContainText('المهارة المحددة');
     await expect(focused).toContainText('المعادلات الخطية');
 
+    await page.getByTestId('report-print-preview-btn').click();
+    const preview=page.getByTestId('report-print-preview');
+    await expect(preview).toContainText('المهارة: المعادلات الخطية');
+    await page.keyboard.press('Escape');
+    await expect(preview).toHaveCount(0);
     await page.getByRole('button', { name: 'عرض كل المهارات' }).click();
     await expect(page.getByTestId('focused-skill-card')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -84,4 +89,27 @@ test('student report shows honest notice when requested skillId is not in weakes
 
   await page.goto('/reports?pathId=path-1&subjectId=subject-1&skillId=skill-unknown');
   await expect(page.getByTestId('focused-skill-missing')).toBeVisible();
+});
+
+test('an open report preview is invalidated on scope navigation and stays closed on return', async ({page}) => {
+  await page.route('**/api/v1/auth/me', route => json(route, {user:student}));
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=core', route => json(route,taxonomy));
+  await page.route('**/api/v1/reports/overview**', route => json(route,overview));
+  await page.route('**/api/v1/reports/results?**', route => json(route,results));
+  await page.goto('/reports?pathId=path-1&subjectId=subject-1&skillId=skill-2');
+  await page.getByTestId('report-print-preview-btn').click();
+  await expect(page.getByTestId('report-print-preview')).toContainText('المهارة: المعادلات الخطية');
+  // Simulate browser history navigation without reloading or unmounting the SPA.
+  const navigateScope=async(skillId:string)=>page.evaluate(skill=>{
+    const url=new URL(location.href);
+    url.searchParams.set('skillId',skill);
+    history.pushState(history.state,'',url);
+    dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
+  },skillId);
+  await navigateScope('skill-1');
+  await expect(page.getByTestId('focused-skill-card')).toContainText('النسبة والتناسب');
+  await expect(page.getByTestId('report-print-preview')).toHaveCount(0);
+  await navigateScope('skill-2');
+  await expect(page.getByTestId('focused-skill-card')).toContainText('المعادلات الخطية');
+  await expect(page.getByTestId('report-print-preview')).toHaveCount(0);
 });

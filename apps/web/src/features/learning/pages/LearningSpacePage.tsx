@@ -213,6 +213,8 @@ export function LearningSpacePage() {
               })}
             </div>
           </section>
+        ) : vm.currentPath && !vm.currentSubject ? (
+          <section role="status" className="rounded-2xl border bg-white p-10 text-center font-bold text-gray-500">المادة غير متاحة في المسار أو المرحلة المحددة. اختر مادة متاحة.</section>
         ) : vm.busy ? (
           <section className="rounded-2xl border bg-white p-10 text-center font-black text-gray-500">
             جاري تحميل المحتوى...

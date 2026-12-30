@@ -3,7 +3,7 @@ import { CheckCircle2, Loader2, X } from 'lucide-react';
 import { useSupervisorTestsModel } from './SupervisorTestsContext';
 
 export function SupervisorComposeModal() {
-  const { composeModalOpen, setComposeModalOpen, taxonomyLoading, composePathId, setComposePathId, composeSubjectId, setComposeSubjectId, composeCount, setComposeCount, composeDuration, setComposeDuration, composeDifficulty, setComposeDifficulty, composeTitle, setComposeTitle, composeKind, composeFeedbackMode, setComposeFeedbackMode, composeTargetClass, setComposeTargetClass, availableComposeQuestions, selectedComposeQuestionIds, picker, taxonomySkills, composeQuestionsLoading, composeError, savingCompose, pathOptions, teacherHasNoAssignment, composeFilteredSubjects, handleComposeSave, classes, roleMode, directSchoolDraft } = useSupervisorTestsModel();
+  const { composeModalOpen, setComposeModalOpen, taxonomyLoading, composePathId, setComposePathId, composeSubjectId, setComposeSubjectId, composeCount, setComposeCount, composeDuration, setComposeDuration, composeDifficulty, setComposeDifficulty, composeTitle, setComposeTitle, composeDescription, setComposeDescription, composeDescriptionBytes, canAddInstructions, composeKind, composeFeedbackMode, setComposeFeedbackMode, composeTargetClass, setComposeTargetClass, availableComposeQuestions, selectedComposeQuestionIds, picker, taxonomySkills, composeQuestionsLoading, composeError, savingCompose, pathOptions, teacherHasNoAssignment, composeFilteredSubjects, handleComposeSave, classes, roleMode, directSchoolDraft } = useSupervisorTestsModel();
   const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -50,6 +50,16 @@ export function SupervisorComposeModal() {
                   className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold text-gray-900 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
+
+              {canAddInstructions&&<div>
+                <label htmlFor="school-compose-instructions" className="text-xs font-black text-gray-700 mb-1.5 block">هدف الاختبار وتعليماته للطالب</label>
+                <textarea id="school-compose-instructions" dir="auto" rows={3} maxLength={8000}
+                  value={composeDescription} onChange={e=>setComposeDescription(e.target.value)}
+                  aria-describedby="school-compose-instructions-help" aria-invalid={composeDescriptionBytes>8000}
+                  disabled={savingCompose||taxonomyLoading||!composePathId||!composeSubjectId} className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none disabled:opacity-50"
+                  placeholder="مثال: تبسيط الكسور، مع كتابة خطوات الحل." />
+                <p id="school-compose-instructions-help" className={`mt-1 text-xs ${composeDescriptionBytes>8000?'font-bold text-rose-700':'text-gray-600'}`}>اختياري · يُحفظ مع إصدار المسودة ويظهر في ورقة العمل وقبل بدء التكليف المؤهل؛ يُمسح عند تغيير المادة أو المسار؛ لا تكتب ملاحظات سرية. {composeDescriptionBytes}/8000 بايت</p>
+              </div>}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -232,7 +242,7 @@ export function SupervisorComposeModal() {
               <button
                 type="button"
                 onClick={() => void handleComposeSave()}
-                disabled={savingCompose || composeQuestionsLoading || teacherHasNoAssignment || selectedComposeQuestionIds.length === 0}
+                disabled={savingCompose || composeQuestionsLoading || teacherHasNoAssignment || selectedComposeQuestionIds.length === 0 || (canAddInstructions&&composeDescriptionBytes>8000)}
                 className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {savingCompose ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}

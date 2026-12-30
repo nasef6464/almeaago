@@ -188,7 +188,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	organizationsRepository := orgrepo.New(db, auditWriter, identityRepository)
 	authorScope := contentapp.NewCombinedAuthorScope(contentRepository, organizationsRepository)
 	taxonomyRepository := taxonomyrepo.New(db, redisClient)
-	commerceRepository := commercerepo.New(db, auditWriter)
+	commerceRepository := commercerepo.New(db, auditWriter, organizationsRepository)
 	commerceService := commerceapp.NewService(commerceRepository, contentRepository, taxonomyRepository, organizationsRepository)
 	communicationRepository := communicationrepo.New(db, auditWriter)
 	communicationRealtime := communicationredis.New(redisClient)

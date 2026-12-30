@@ -182,3 +182,27 @@ test('resolveSetStateAction handles direct values and updater callbacks', () => 
   assert.equal(resolveSetStateAction(10, 25), 25);
   assert.equal(resolveSetStateAction(10, (prev) => prev + 5), 15);
 });
+
+test('display setting confirms the exact committed path and skips unrelated refresh', async () => {
+  const {deps,calls}=createFixture();
+  const committed:Array<[string,string,boolean]>=[];
+  let optionsSeen=false;
+  const client={...deps.client,async updatePath(id:string,input:Parameters<TaxonomyStatusActionClient['updatePath']>[1]){
+    calls.push('patch:'+id+':'+JSON.stringify(input));return {path:{id}};
+  }};
+  const run:TaxonomyStatusActionDeps['run']=async(key,action,_success,options)=>{
+    assert.equal(key,'toggle-p-a-showInHome');
+    await action('csrf-token');
+    assert.equal(options?.refresh,false);
+    options?.onConfirmed?.();optionsSeen=true;return true;
+  };
+  await executeTogglePathSetting({client,run,isCurrentPath:()=>true,applyConfirmed:(id,key,value)=>committed.push([id,key,value])},'p-a','showInHome',true);
+  assert.equal(optionsSeen,true);assert.deepEqual(committed,[['p-a','showInHome',false]]);
+  assert.deepEqual(calls,['patch:p-a:{"showInHome":false}']);
+});
+
+test('display setting with a superseded path scope never sends a request after CSRF',async()=>{
+  const {deps,calls}=createFixture();
+  await assert.rejects(executeTogglePathSetting({...deps,isCurrentPath:()=>false},'p-old','showInNavbar',true),/تغير المسار/);
+  assert.equal(calls.filter(c=>c.startsWith('updatePath:')).length,0);
+});

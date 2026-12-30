@@ -10,7 +10,6 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useAuth } from '../../../auth/state/AuthProvider';
-import type { RosterMember } from '../../../organizations/api/organizations-client';
 import { classroomClient } from '../../api/classroom-client';
 import { optionLabel } from '../../../../shared/questionPresentation';
 import type { ClassroomRemedialSchedule, ClassroomReport, SkillMasteryStat } from '../../api/classroom-types';
@@ -25,7 +24,6 @@ interface ClassroomPostSessionReportProps {
   schoolName?: string;
   className?: string;
   subjectName?: string;
-  roster?: RosterMember[];
   skillNames?: Record<string, string>;
   onBackToDashboard?: () => void;
 }
@@ -35,7 +33,6 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
   schoolName,
   className,
   subjectName,
-  roster = [],
   skillNames = {},
   onBackToDashboard,
 }) => {
@@ -46,7 +43,6 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
   const [remedialSchedules, setRemedialSchedules] = useState<ClassroomRemedialSchedule[]>([]);
   const [remedialError, setRemedialError] = useState('');
 
-  const rosterById = useMemo(() => new Map(roster.map((m) => [m.userId, m])), [roster]);
 
   useEffect(() => {
     if (!report.sessionId) return;
@@ -375,7 +371,7 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
                 {report.attendance.map((row) => (
                   <tr key={row.studentId}>
                     <td className="py-3 font-black text-slate-900 dark:text-white">
-                      {row.studentName || rosterById.get(row.studentId)?.name || row.studentId}
+                      {row.studentName || 'الاسم غير مسجل في التقرير'}
                     </td>
                     <td className="py-3">
                       <span

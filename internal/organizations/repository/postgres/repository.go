@@ -93,10 +93,10 @@ func scanSchool(row rowScanner) (org.School, error) {
 	return school, nil
 }
 
-func scanSchoolWithStats(row rowScanner) (org.School, error) {
+func scanSchoolWithStats(row rowScanner, extra ...any) (org.School, error) {
 	var school org.School
 	var metadata []byte
-	err := row.Scan(
+	targets := []any{
 		&school.ID,
 		&school.Code,
 		&school.Name,
@@ -111,11 +111,14 @@ func scanSchoolWithStats(row rowScanner) (org.School, error) {
 		&school.Stats.ActivePackagesCount,
 		&school.Stats.ActiveAccessCodesCount,
 		&school.Stats.ContractStatus,
-	)
+		&school.Stats.ContractEffective,
+	}
+	err := row.Scan(append(targets, extra...)...)
 	if err != nil {
 		return org.School{}, err
 	}
 	school.Metadata = json.RawMessage(metadata)
+	school.Stats.FactsKnown = true
 	if school.Stats.ContractStatus == "" {
 		school.Stats.ContractStatus = "none"
 	}

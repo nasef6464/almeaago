@@ -1,0 +1,51 @@
+# ALMEAA tracked-source scan. Narrow allowlists require rule + exact path + reviewed literal.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic AI client credential fixture (no provider call)"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)apps/web/src/features/ai/api/ai\-client\.test\.ts$''']
+regexes = ['''^AIzaSy\-test\-1234$''']
+
+[[allowlists]]
+description = "Synthetic credential used to test redaction and masked admin UI"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)apps/web/tests/e2e/ai\-admin\-credentials\.spec\.ts$''']
+regexes = ['''^AIzaSy\-never\-leak\-this\-9876$''']
+
+[[allowlists]]
+description = "Environment VARIABLE NAME for isolated browser fixture, not credential value"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)cmd/api/learning_reminder_browser_test\.go$''']
+regexes = ['''^G2_REMINDER_STUDENT=$''']
+
+[[allowlists]]
+description = "In-memory handler credential test fixture, not a provider credential"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/ai/transport/http/credentials_handler_test\.go$''']
+regexes = ['''^AIzaSy\-secret\-key\-9999$''']
+
+[[allowlists]]
+description = "Synthetic idempotency request key in PostgreSQL integration fixture"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/learning/repository/postgres/session_booking_integration_test\.go$''']
+regexes = ['''^req\-teacher\-forbidden\-1$''']
+
+[[allowlists]]
+description = "R2 presign TTL environment variable name, not a secret; numeric timeout"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)render\.yaml$''']
+regexes = ['''^R2_PRESIGN_TTL_SECONDS$''']

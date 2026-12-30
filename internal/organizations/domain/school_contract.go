@@ -73,3 +73,10 @@ type SchoolContractWrite struct {
 	ExpectedRevision int
 	Metadata         json.RawMessage
 }
+
+// ClassroomRosterStudent is the narrow identity projection for authorized
+// live attendance. It intentionally excludes contact and account details.
+type ClassroomRosterStudent struct {
+	StudentID string
+	Name      string
+}

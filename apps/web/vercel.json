@@ -4,6 +4,7 @@
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
   "git": {
     "deploymentEnabled": {
+      "integration/prior45-business-20261230": false,
       "integration/vibe-preventive-operations-20261229": false,
       "integration/post-release-governance-20261229": false,
       "integration/learning-schools-final-20261229": false,

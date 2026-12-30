@@ -360,8 +360,24 @@ func (r *Repository) SmartClassroomRoster(
 	ctx context.Context,
 	schoolID, classID string,
 ) ([]string, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT u.id::text
+	rows, err := r.db.Query(ctx, `SELECT u.id::text`+smartClassroomRosterScope, schoolID, classID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// Both projections must use the exact same canonical active school/class roster.
+const smartClassroomRosterScope = `
 		FROM class_memberships cm
 		JOIN users u ON u.id=cm.user_id AND u.status='active'
 		JOIN school_memberships sm
@@ -376,18 +392,23 @@ func (r *Repository) SmartClassroomRoster(
 		WHERE cm.class_id=$2::uuid
 		  AND cm.status='active'
 		ORDER BY u.id
-	`, schoolID, classID)
+`
+
+func (r *Repository) SmartClassroomRosterWithNames(
+	ctx context.Context, schoolID, classID string,
+) ([]org.ClassroomRosterStudent, error) {
+	rows, err := r.db.Query(ctx, `SELECT u.id::text,u.name`+smartClassroomRosterScope, schoolID, classID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []string{}
+	out := []org.ClassroomRosterStudent{}
 	for rows.Next() {
-		var id string
-		if err = rows.Scan(&id); err != nil {
+		var row org.ClassroomRosterStudent
+		if err = rows.Scan(&row.StudentID, &row.Name); err != nil {
 			return nil, err
 		}
-		out = append(out, id)
+		out = append(out, row)
 	}
 	return out, rows.Err()
 }

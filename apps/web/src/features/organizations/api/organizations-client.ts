@@ -47,6 +47,8 @@ export interface SchoolPortfolioStats {
   activePackagesCount: number;
   activeAccessCodesCount: number;
   contractStatus: string;
+  contractEffective?:boolean;
+  factsKnown?:boolean;
 }
 export interface SchoolSummary { id: string; code: string; name: string; status: string; stats?: SchoolPortfolioStats; metadata?: Record<string, unknown> }
 export interface DirectorStudent { studentId: string; name: string; email: string; phone: string; isActive: boolean; classId: string | null; className: string | null }
@@ -190,7 +192,7 @@ export class OrganizationsApiError extends Error {
     this.status = status;
   }
 }
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const r = await apiFetch(path, { ...init, credentials: 'include', headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers } });
   if (!r.ok) { const b = await r.json().catch(() => ({ message: 'تعذر تنفيذ الطلب' })); throw new OrganizationsApiError(b.message || 'تعذر تنفيذ الطلب', r.status) }
   return r.json() as Promise<T>;
@@ -200,6 +202,10 @@ export const organizationsClient = {
     return request<{ schools: SchoolSummary[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>(
       `/api/v1/schools?page=${page}&limit=100&status=active`, { signal });
   },
+  activeSchoolDirectory(search:string,page=1,signal?:AbortSignal){
+    const query=new URLSearchParams({page:String(page),limit:'20',status:'active',search:search.trim()});
+    return request<{schools:SchoolSummary[];pagination:{total:number;totalPages:number;page:number;limit:number}}>(`/api/v1/schools?${query}`,{signal,cache:'no-store'});
+  },
   archivedSchools(search:string,page=1,signal?:AbortSignal){
     const query=new URLSearchParams({page:String(page),limit:'50',status:'archived',search:search.trim()});
     return request<{schools:SchoolSummary[];pagination:{total:number;totalPages:number;page:number;limit:number}}>(`/api/v1/schools?${query}`,{signal});
@@ -208,8 +214,8 @@ export const organizationsClient = {
     const query = new URLSearchParams({ search, page: String(page), limit: '100' });
     return request<{ schools: SchoolSummary[]; pagination: { totalPages: number } }>(`/api/v1/schools?${query}`);
   },
-  school(schoolId: string) {
-    return request<{ school: SchoolSummary }>(`/api/v1/schools/${encodeURIComponent(schoolId)}`);
+  school(schoolId: string, signal?: AbortSignal) {
+    return request<{ school: SchoolSummary }>(`/api/v1/schools/${encodeURIComponent(schoolId)}`, { signal,cache:'no-store' });
   },
   teacherWorkspace(signal?: AbortSignal) {
     return request<TeacherWorkspace>('/api/v1/schools/teacher-workspace', { signal });

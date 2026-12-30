@@ -1,0 +1,77 @@
+import {mockSchoolPortfolio} from './fixtures/mockSchoolPortfolio';
+import {expect,test,type Route} from '@playwright/test';
+import {installBaselineMocks} from './fixtures/mockBaseline';
+
+const schoolId='018f0000-0000-7000-8000-000000000410';
+const productId='018f0000-0000-7000-8000-000000000412';
+function json(r:Route,body:unknown,status=200){return r.fulfill({status,contentType:'application/json',body:JSON.stringify(body)})}
+
+test('school grant history loads one server page and checks an existing grant outside that page before write',async({page})=>{
+ await installBaselineMocks(page);
+ await page.route('**/api/v1/auth/me*',r=>json(r,{user:{id:'admin-1',email:'admin@example.com',name:'مدير المنصة',status:'active',avatarUrl:'',emailVerified:true,role:'admin',roles:['admin']}}));
+ await page.route('**/api/v1/auth/csrf*',r=>json(r,{csrfToken:'csrf-school-grant'}));
+ const pagination={page:1,limit:100,total:0,totalPages:0};
+ await page.route('**/api/v1/schools?page=1&limit=100&status=active',r=>json(r,{schools:[{id:schoolId,code:'GRANTS-TEST',name:'مدرسة السجل',status:'active',stats:{classesCount:0,studentsCount:0,teachersCount:0,supervisorsCount:0,activePackagesCount:0,activeAccessCodesCount:0,contractStatus:'active'}}],pagination:{...pagination,total:1,totalPages:1}}));
+ await mockSchoolPortfolio(page,()=>[{id:schoolId,code:'GRANTS-TEST',name:'مدرسة السجل',status:'active',stats:{classesCount:0,studentsCount:0,teachersCount:0,supervisorsCount:0,activePackagesCount:0,activeAccessCodesCount:0,contractStatus:'active'}}]);
+ await page.route('**/api/v1/schools/*/classes*',r=>json(r,{classes:[],pagination}));
+ await page.route('**/api/v1/schools/*/roster*',r=>json(r,{members:[],pagination:{...pagination,limit:Number(new URL(r.request().url()).searchParams.get('limit')||100)}}));
+ await page.route('**/api/v1/schools/*/assignments*',r=>json(r,{assignments:[],pagination}));
+ await page.route('**/api/v1/schools/*/directors*',r=>json(r,{directors:[]}));
+ await page.route('**/api/v1/schools/*/contract',r=>json(r,{contract:{id:'contract',schoolId,revision:1,status:'active',modules:['SCHOOL_CORE'],validFrom:null,validUntil:null,metadata:{packageTier:'tier_foundation',allowedPaths:['qudurat_general'],maxSeats:200,maxClasses:5}}}));
+ const product={id:productId,code:'PKG-HIST',productType:'package',name:'باقة تاريخية',status:'active',accessMode:'paid',priceMinor:100,currency:'SAR',isVisible:true,package:{packageKind:'school',seatCapacity:null,validityDays:365,items:[]}};
+ await page.route('**/api/v1/commerce/products*',r=>json(r,{items:[product],page:1,limit:Number(new URL(r.request().url()).searchParams.get('limit')||50),hasMore:false}));
+ await page.route('**/api/v1/commerce/admin/access-codes*',r=>json(r,{items:[],page:1,limit:Number(new URL(r.request().url()).searchParams.get('limit')),hasMore:false}));
+ await page.route('**/api/v1/commerce/admin/school-access-codes-summary?**',r=>json(r,{schoolId,totalCodes:0,availableCodes:0,totalRegisteredUses:0,asOf:'2026-12-30T00:00:00Z'}));
+ const reads:number[]=[];let checks=0,writes=0;
+ await page.route('**/api/v1/commerce/entitlements?**',r=>{
+  const q=new URL(r.request().url()).searchParams;expect(q.get('subjectType')).toBe('school');expect(q.get('subjectId')).toBe(schoolId);
+  const n=Number(q.get('page'));reads.push(n);expect(q.get('limit')).toBe('20');
+  const items=Array.from({length:20},(_,i)=>({id:'history-'+n+'-'+i,schoolId,subjectType:'school',productId:'old-product',status:n===1&&i===0?'active':'revoked',revision:1,startsAt:n===1&&i===0?'2099-01-01T00:00:00Z':'2020-01-01T00:00:00Z',expiresAt:n===1&&i===0?'2100-01-01T00:00:00Z':null}));
+  return json(r,{items,page:n,limit:20,hasMore:true});
+ });
+ await page.route('**/api/v1/commerce/admin/school-grant-record?**',r=>{
+  ++checks;const q=new URL(r.request().url()).searchParams;
+  expect(q.get('schoolId')).toBe(schoolId);expect(q.get('productId')).toBe(productId);
+  if(checks===4)return json(r,{message:'temporary'},503);
+  if(checks===2)return json(r,{schoolId,productId:"foreign-product",hasCurrentStoredGrant:false});
+  return json(r,{schoolId,productId,hasCurrentStoredGrant:checks===1});
+ });
+ await page.route('**/api/v1/commerce/entitlements',r=>{writes++;return json(r,{message:'unexpected'},500)});
+ await page.goto('/admin-dashboard/schools');
+ await page.getByRole('button',{name:'فتح مساحة العمل التشغيلية',exact:true}).click();
+ await page.getByRole('button',{name:/باقات الوصول والأكواد/}).click();
+ const panel=page.getByRole('region',{name:'منح الاشتراك المدرسي'});
+ await expect(panel.getByText('صفحة المنح 1',{exact:true})).toBeVisible();
+ await expect(panel.getByText('باقة سابقة',{exact:true})).toHaveCount(20);
+ await expect(panel.getByText(/مجدولة/)).toBeVisible();
+ await expect(panel.getByRole('button',{name:'إلغاء منحة المدرسة'})).toHaveCount(1);
+ expect(reads).toEqual([1]);expect(checks).toBe(0);
+ await panel.getByRole('button',{name:'التالي',exact:true}).click();
+ await expect(panel.getByText('صفحة المنح 2',{exact:true})).toBeVisible();
+ await expect(panel.getByText('باقة سابقة',{exact:true})).toHaveCount(20);
+ expect(reads).toEqual([1,2]);
+ await panel.getByRole('button',{name:'منح باقة للمدرسة',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'منح باقة للمدرسة'});
+ await dialog.getByLabel('الباقة').selectOption(productId);
+ await expect(dialog.getByText('توجد منحة نشطة محفوظة لهذه الباقة ولم تنته بعد.')).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'اعتماد المنحة'})).toBeDisabled();
+ expect(checks).toBe(1);expect(writes).toBe(0);
+ await dialog.getByRole('button',{name:'إلغاء',exact:true}).click();
+ await panel.getByRole('button',{name:'منح باقة للمدرسة',exact:true}).click();
+ await dialog.getByLabel('الباقة').selectOption(productId);
+ await expect(dialog.getByRole('alert')).toContainText('تعذّر التحقق من سجل الباقة.');
+ await expect(dialog.getByRole('button',{name:'اعتماد المنحة'})).toBeDisabled();
+ await dialog.getByRole('button',{name:'أعد فحص سجل الباقة'}).click();
+ await expect(dialog.getByRole('button',{name:'اعتماد المنحة'})).toBeEnabled();
+ expect(checks).toBe(3);expect(writes).toBe(0);
+ await dialog.getByRole('button',{name:'اعتماد المنحة'}).click();
+ await expect(dialog.getByRole('alert')).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'اعتماد المنحة'})).toBeDisabled();
+ expect(checks).toBe(4);expect(writes).toBe(0);
+ await dialog.getByRole('button',{name:'أعد فحص سجل الباقة'}).click();
+ await expect(dialog.getByRole('button',{name:'اعتماد المنحة'})).toBeEnabled();
+ expect(checks).toBe(5);expect(writes).toBe(0);
+ await dialog.getByRole('button',{name:'اعتماد المنحة'}).click();
+ await expect.poll(()=>writes).toBe(1);
+ expect(checks).toBe(6);
+});

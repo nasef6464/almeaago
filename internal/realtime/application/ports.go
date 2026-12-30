@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	org "github.com/nasef6464/almeaago/internal/organizations/domain"
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 	realtime "github.com/nasef6464/almeaago/internal/realtime/domain"
 )
@@ -108,6 +109,7 @@ type OrganizationResolver interface {
 	CanStudentJoinSmartClassroom(context.Context, string, string, string) (bool, error)
 	CanStaffViewSmartClassroom(context.Context, string, string, string) (bool, error)
 	SmartClassroomRoster(context.Context, string, string) ([]string, error)
+	SmartClassroomRosterWithNames(context.Context, string, string) ([]org.ClassroomRosterStudent, error)
 }
 
 type QuestionResolver interface {

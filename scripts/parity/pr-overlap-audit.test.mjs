@@ -86,5 +86,6 @@ test('maps previously unassigned active domains, governance, and shared frontend
   assert.equal(ownerForPath('apps/web/src/shared/api/http.ts'), 'shared-frontend');
   assert.equal(ownerForPath('.agents/skills/almeaa-rbac-audit/SKILL.md'), 'governance');
   assert.equal(ownerForPath('AGENTS.md'), 'governance');
+  assert.equal(ownerForPath('.gitleaks.toml'), 'governance');
   assert.equal(ownerForPath('scripts/engineering/agent-toolchain.mjs'), 'governance');
 });

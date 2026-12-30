@@ -119,3 +119,68 @@ test('student dashboard click-through reaches all remaining certified learner de
  await expect(page).toHaveURL(/\/notifications$/);
  await expect(page.getByRole('heading',{name:'الإشعارات',exact:true})).toBeVisible();
 });
+
+test('fully hidden subject skips catalog request and opens again when a tab is restored',async({page})=>{
+ await mockLearning(page);
+ let visible=false,catalogReads=0;
+ const settings={showCourses:false,showSkills:false,showBanks:false,showTests:false,showSubjectMocks:false,showLibrary:false};
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=core',r=>json(r,{...taxonomy,subjects:[{...taxonomy.subjects[0],settings:{...settings,showCourses:visible}}]}));
+ await page.route('**/api/v1/learning-spaces/p1/subjects/s1?limit=50',r=>{catalogReads++;return visible?json(r,learningSpace):json(r,{message:'unexpected catalog error'},503)});
+ for(const width of [390,820,1440]){
+  await page.setViewportSize({width,height:900});
+  await page.goto('/category/p1?subject=s1&tab=skills');
+  await expect(page.getByText('لا توجد أقسام معروضة لهذه المادة حاليًا.',{exact:true})).toBeVisible();
+  await expect(page.getByText('unexpected catalog error')).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ }
+ expect(catalogReads).toBe(0);
+ visible=true;
+ await page.reload();
+ await expect(page.getByText('دورة الكمي')).toBeVisible();
+ expect(catalogReads).toBeGreaterThan(0);
+});
+
+test('hidden foundation direct link neither fetches topic detail nor opens a hidden dialog',async({page})=>{
+ const catalogReads=await mockLearning(page);
+ let topicReads=0;
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=core',r=>json(r,{...taxonomy,subjects:[{...taxonomy.subjects[0],settings:{showSkills:false,showCourses:true}}]}));
+ await page.route('**/api/v1/learning-spaces/foundation/hidden-topic',r=>{topicReads++;return json(r,{message:'unexpected hidden topic request'},503)});
+ await page.goto('/category/p1?subject=s1&tab=skills&topic=hidden-topic&content=lessons');
+ await expect(page.getByText('دورة الكمي')).toBeVisible();
+ await expect(page.getByRole('button',{name:'التأسيس',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ await expect(page.getByText('تعذر فتح موضوع التأسيس.')).toHaveCount(0);
+ expect(topicReads).toBe(0);
+ expect(catalogReads()).toBe(1);
+});
+
+test('same-name stage subjects resolve within the selected level, not across levels',async({page})=>{
+ await mockLearning(page);
+ const staged={...taxonomy,levels:[{id:'level-a',pathId:'p1',name:'ثالث ابتدائي'},{id:'level-b',pathId:'p1',name:'سادس ابتدائي'}],subjects:[
+  {id:'s1',pathId:'p1',levelId:'level-a',name:'رياضيات',code:'math-a'},
+  {id:'s2',pathId:'p1',levelId:'level-b',name:'رياضيات',code:'math-b'},
+ ]};
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=core',r=>json(r,staged));
+ const requested:string[]=[];
+ await page.route('**/api/v1/learning-spaces/p1/subjects/*?limit=50',r=>{
+  const id=new URL(r.request().url()).pathname.split('/').at(-1)!;
+  requested.push(id);
+  return json(r,{...learningSpace,subjectId:id,courses:{...learningSpace.courses,items:[{...learningSpace.courses.items[0],title:id==='s2'?'دورة المرحلة السادسة':'دورة المرحلة الثالثة'}]}});
+ });
+ let invalidBankReads=0;
+ await page.route('**/api/v1/questions/collection-catalog?*',r=>{
+  if(new URL(r.request().url()).searchParams.get('subjectId')==='s1')invalidBankReads++;
+  return json(r,{items:[]});
+ });
+ await page.goto('/learning?pathId=p1&level=level-b&subjectId='+encodeURIComponent('رياضيات'));
+ await expect(page.getByText('دورة المرحلة السادسة')).toBeVisible();
+ expect(requested).toEqual(['s2']);
+ await page.goto('/learning?pathId=p1&level=level-b&subjectId=s1&tab=questions');
+ await expect(page.getByLabel('المادة')).toBeVisible();
+ await expect(page.getByText('المادة غير متاحة في المسار أو المرحلة المحددة. اختر مادة متاحة.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'التدريب',exact:true})).toHaveCount(0);
+ await expect(page.getByText('دورة المرحلة الثالثة')).toHaveCount(0);
+ await expect(page.getByText('دورة المرحلة السادسة')).toHaveCount(0);
+ expect(requested).toEqual(['s2']);
+ expect(invalidBankReads).toBe(0);
+});

@@ -1,3 +1,4 @@
+import {validateRedemptionReview} from './redemption-review-validation';
 import { apiFetch, csrfHeaders } from '../../../shared/api/http';
 export type RewardLevelCode =
   | 'bronze'
@@ -181,9 +182,19 @@ export function budgetSummary(r: BudgetReview) {
     difference !== 0 ? `فرق المصروف عن السجل ${difference} AP` : ''].filter(Boolean).join(' · ');
 }
 
+export type RedemptionReviewStatus='reserved'|'fulfilled'|'released'|'failed';
+export interface RedemptionReviewCursor {createdAt:string;id:string}
+export interface RedemptionReview { accountId:string; status:RedemptionReviewStatus; limit:number; hasMore:boolean; before?:RedemptionReviewCursor;nextCursor?:RedemptionReviewCursor;items:Array<{id:string;status:RedemptionReviewStatus;apAmount:string;createdAt:string;updatedAt:string}> }
+
 const admin = '/api/v1/rewards/admin';
 
 export const rewardsClient = {
+  async redemptionReview(accountId:string,status:RedemptionReviewStatus,signal:AbortSignal,before:RedemptionReviewCursor|null=null):Promise<RedemptionReview>{
+    const query=new URLSearchParams({status});
+    if(before){query.set('beforeCreatedAt',before.createdAt);query.set('beforeId',before.id)}
+    const {review}=await request<{review:RedemptionReview}>(admin+'/redemptions/'+encodeURIComponent(accountId)+'?'+query,{signal,cache:'no-store'});
+    return validateRedemptionReview(review,accountId,status,before);
+  },
   appeals(review: boolean, before: string, signal: AbortSignal) {
     const url = review ? admin + '/appeals' : '/api/v1/rewards/appeals';
     return request<{ appeals: RewardAppeal[] }>(url + (before ? '?before=' + encodeURIComponent(before) : ''), { signal });

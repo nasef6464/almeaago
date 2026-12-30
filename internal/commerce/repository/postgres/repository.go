@@ -17,12 +17,24 @@ type AuditWriter interface {
 	WriteTx(context.Context, pgx.Tx, operations.AuditEvent) error
 }
 
-type Repository struct {
-	db    *pgxpool.Pool
-	audit AuditWriter
+// SchoolSeatMembershipFence is an Organizations-owned transaction boundary.
+type SchoolSeatMembershipFence interface {
+	LockActiveSchoolMemberForCommerceTx(context.Context, pgx.Tx, string, string) (bool, error)
 }
 
-func New(db *pgxpool.Pool, audit AuditWriter) *Repository { return &Repository{db: db, audit: audit} }
+type Repository struct {
+	db                  *pgxpool.Pool
+	audit               AuditWriter
+	seatMembershipFence SchoolSeatMembershipFence
+}
+
+func New(db *pgxpool.Pool, audit AuditWriter, fences ...SchoolSeatMembershipFence) *Repository {
+	r := &Repository{db: db, audit: audit}
+	if len(fences) > 0 {
+		r.seatMembershipFence = fences[0]
+	}
+	return r
+}
 
 func mapError(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -68,6 +80,13 @@ SELECT p.id::text,p.code,p.product_type,p.name,p.description,p.status,p.access_m
 FROM commerce_products p
 LEFT JOIN commerce_packages pk ON pk.product_id=p.id
 `
+
+// Package IDs originate from UUID columns in productSelect; use the existing
+// package_id-leading index without casting the indexed column to text.
+const packageItemsSelect = `
+SELECT package_id::text,scope_type,COALESCE(course_id::text,''),COALESCE(path_id::text,''),COALESCE(subject_id::text,''),COALESCE(content_type,'')
+FROM commerce_package_items WHERE package_id = ANY($1::uuid[])
+ORDER BY package_id,scope_type,course_id,path_id,subject_id,content_type`
 
 func (r *Repository) ListProducts(ctx context.Context, page, limit int, kind commerce.ProductType, status commerce.ProductStatus, search string) (commerce.ProductPage, error) {
 	return r.listProducts(ctx, page, limit, kind, status, search, "")
@@ -127,7 +146,7 @@ LIMIT $4 OFFSET $5
 		}
 	}
 	if len(packageIDs) > 0 {
-		items, e := r.db.Query(ctx, `SELECT package_id::text,scope_type,COALESCE(course_id::text,''),COALESCE(path_id::text,''),COALESCE(subject_id::text,''),COALESCE(content_type,'') FROM commerce_package_items WHERE package_id::text=ANY($1::text[]) ORDER BY package_id,scope_type,course_id,path_id,subject_id,content_type`, packageIDs)
+		items, e := r.db.Query(ctx, packageItemsSelect, packageIDs)
 		if e != nil {
 			return out, e
 		}
@@ -409,39 +428,6 @@ func scanEntitlement(row scanner) (commerce.Entitlement, error) {
 		return e, mapError(err)
 	}
 	return e, nil
-}
-
-const entitlementSelect = `
-SELECT id::text,subject_type,COALESCE(user_id::text,''),COALESCE(school_id::text,''),product_id::text,source_type,source_id,status,COALESCE(granted_by_user_id::text,''),starts_at,expires_at,revoked_at,revoke_reason,idempotency_key,revision,created_at,updated_at
-FROM commerce_entitlements
-`
-
-func (r *Repository) ListEntitlements(ctx context.Context, page, limit int, subjectType commerce.SubjectType, subjectID string) (commerce.EntitlementPage, error) {
-	rows, err := r.db.Query(ctx, entitlementSelect+`
-WHERE ($1='' OR subject_type=$1)
-  AND ($2='' OR user_id::text=$2 OR school_id::text=$2)
-ORDER BY created_at DESC,id DESC LIMIT $3 OFFSET $4
-`, string(subjectType), subjectID, limit+1, (page-1)*limit)
-	if err != nil {
-		return commerce.EntitlementPage{}, err
-	}
-	defer rows.Close()
-	out := commerce.EntitlementPage{Items: []commerce.Entitlement{}, Page: page, Limit: limit}
-	for rows.Next() {
-		e, x := scanEntitlement(rows)
-		if x != nil {
-			return out, x
-		}
-		out.Items = append(out.Items, e)
-	}
-	if err = rows.Err(); err != nil {
-		return out, err
-	}
-	if len(out.Items) > limit {
-		out.HasMore = true
-		out.Items = out.Items[:limit]
-	}
-	return out, nil
 }
 
 func (r *Repository) GrantEntitlement(ctx context.Context, actor string, in commerce.EntitlementGrant) (commerce.Entitlement, error) {

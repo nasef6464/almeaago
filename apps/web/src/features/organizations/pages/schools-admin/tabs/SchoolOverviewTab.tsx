@@ -3,7 +3,7 @@ import { useSchoolsAdmin } from '../SchoolsAdminContext';
 import { SchoolSuccessPanel } from './SchoolSuccessPanel';
 
 export function SchoolOverviewTab() {
-  const { setActiveTab, setSelectedClassId, classes, studentActiveCount, teachers, contractData, directorsList, accessCodes, activeAccessCodesCount, openAssignDirectorModal } = useSchoolsAdmin();
+  const { setActiveTab, setSelectedClassId, classes, studentActiveCount, teachers, contractData, directorsList, codeSummary, codeSummaryLoading, codeSummaryError, refreshCodeSummary, openAssignDirectorModal } = useSchoolsAdmin();
 
   return (
     <div className="space-y-6">
@@ -71,10 +71,10 @@ export function SchoolOverviewTab() {
               <span>تراخيص B2B والأكواد</span>
             </div>
             <p className="mt-2 text-xs font-bold text-gray-600 leading-5">
-              {accessCodes.length === 0
-                ? 'لم يتم إصدار أكواد تفعيل لهذه المدرسة بعد.'
-                : `إجمالي الأكواد: ${accessCodes.length} · النشطة: ${activeAccessCodesCount} · الاستخدامات المسجلة: ${accessCodes.reduce((sum, c) => sum + c.currentUses, 0)}`}
+              {codeSummaryLoading?'جارٍ تحميل ملخص الأكواد…':codeSummaryError||!codeSummary?'ملخص الأكواد غير متاح.':codeSummary.totalCodes===0?'لم يتم إصدار أكواد تفعيل لهذه المدرسة بعد.':
+                `إجمالي الأكواد: ${codeSummary.totalCodes} · النشطة: ${codeSummary.availableCodes} · الاستخدامات المسجلة: ${codeSummary.totalRegisteredUses}`}
             </p>
+            {codeSummaryError&&<button type="button" onClick={refreshCodeSummary} className="text-[11px] font-bold underline">إعادة تحميل ملخص الأكواد</button>}
           </div>
         </div>
       </div>

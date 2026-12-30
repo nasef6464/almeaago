@@ -77,6 +77,7 @@ func NewWithDistribution(service *app.Service, auth Authenticator, assignmentSer
 	r.Put("/prepared-groups/{groupID}/members/{userID}", h.changePreparedGroupMember)
 	r.Delete("/prepared-groups/{groupID}/members/{userID}", h.changePreparedGroupMember)
 	r.Get("/{id}", h.get)
+	r.Get("/{id}/worksheet", h.worksheet)
 	r.Patch("/{id}", h.update)
 	r.Delete("/{id}", h.deleteAssessment)
 	r.Post("/bulk-delete", h.bulkDeleteAssessments)

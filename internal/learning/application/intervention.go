@@ -8,12 +8,13 @@ import (
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	learning "github.com/nasef6464/almeaago/internal/learning/domain"
+	org "github.com/nasef6464/almeaago/internal/organizations/domain"
 )
 
 type InterventionRepository interface {
 	InterventionEvidenceSnapshot(context.Context, string, string, string, string, *time.Time) (learning.InterventionEvidence, error)
 	CreateSchoolIntervention(context.Context, string, learning.InterventionCreate, learning.StudyPlanWrite, []learning.StudyPlanItemSeed, learning.InterventionEvidence) (learning.SchoolIntervention, error)
-	ListSchoolInterventions(context.Context, string, string, learning.InterventionStatus, int, int) (learning.InterventionPage, error)
+	ListSchoolInterventions(context.Context, string, string, learning.InterventionStatus, int, int, bool) (learning.InterventionPage, error)
 	GetSchoolIntervention(context.Context, string) (learning.SchoolIntervention, error)
 	PatchSchoolIntervention(context.Context, string, string, learning.InterventionPatch) (learning.SchoolIntervention, error)
 	MeasureSchoolIntervention(context.Context, string, string, time.Time, learning.InterventionEvidence) (learning.SchoolIntervention, error)
@@ -21,6 +22,7 @@ type InterventionRepository interface {
 }
 
 type InterventionOrganizationResolver interface {
+	HasSchoolPermission(context.Context, string, string, string) (bool, error)
 	CanManageLearningIntervention(context.Context, string, string, string) (bool, error)
 	CanViewLearningInterventions(context.Context, string, string, string) (bool, error)
 	ValidateLearningInterventionStudent(context.Context, string, string, string) (bool, error)
@@ -179,7 +181,20 @@ func (s *InterventionService) List(ctx context.Context, actor identity.User, sch
 	if err := s.authorize(ctx, actor, schoolID, classID, false); err != nil {
 		return learning.InterventionPage{}, err
 	}
-	return s.repo.ListSchoolInterventions(ctx, schoolID, classID, status, page, limit)
+	includeNames := actor.HasRole(identity.RoleAdmin) || actor.HasRole(identity.RoleSupervisor)
+	// Match the existing school director roster permission, rather than widening
+	// intervention-view permission into student identity access.
+	if actor.HasRole(identity.RoleSchoolAdmin) && !actor.HasRole(identity.RoleAdmin) {
+		if s.org == nil {
+			return learning.InterventionPage{}, ErrForbidden
+		}
+		allowed, err := s.org.HasSchoolPermission(ctx, actor.ID, schoolID, org.PermissionSchoolStudentsView)
+		if err != nil {
+			return learning.InterventionPage{}, err
+		}
+		includeNames = allowed
+	}
+	return s.repo.ListSchoolInterventions(ctx, schoolID, classID, status, page, limit, includeNames)
 }
 
 func (s *InterventionService) Patch(ctx context.Context, actor identity.User, id string, patch learning.InterventionPatch) (learning.SchoolIntervention, error) {
@@ -215,6 +230,18 @@ func (s *InterventionService) Measure(ctx context.Context, actor identity.User, 
 	if err = s.authorize(ctx, actor, current.SchoolID, current.ClassID, true); err != nil {
 		return learning.InterventionOutcome{}, err
 	}
+	if s.org == nil {
+		return learning.InterventionOutcome{}, ErrForbidden
+	}
+	// Historical saved outcomes remain readable, but a live measurement must
+	// never gather fresh evidence for a student who has left this school/class.
+	member, err := s.org.ValidateLearningInterventionStudent(ctx, current.SchoolID, current.ClassID, current.StudentID)
+	if err != nil {
+		return learning.InterventionOutcome{}, err
+	}
+	if !member {
+		return learning.InterventionOutcome{}, ErrForbidden
+	}
 	since := current.CreatedAt
 	snapshot, err := s.repo.InterventionEvidenceSnapshot(ctx, current.StudentID, current.PathID, current.SubjectID, current.SkillID, &since)
 	if err != nil {
@@ -225,7 +252,7 @@ func (s *InterventionService) Measure(ctx context.Context, actor identity.User, 
 		return learning.InterventionOutcome{}, err
 	}
 	out := learning.InterventionOutcome{Intervention: measured, Confidence: "insufficient"}
-	if snapshot.EvidenceCount >= measured.MinimumEvidence && snapshot.Accuracy != nil && measured.Baseline.Accuracy != nil {
+	if snapshot.QualifiesForComparison(measured.MinimumEvidence) && measured.Baseline.QualifiesForComparison(measured.MinimumEvidence) {
 		out.Confidence = "measured"
 		delta := *snapshot.Accuracy - *measured.Baseline.Accuracy
 		out.Delta = &delta

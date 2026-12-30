@@ -1,8 +1,10 @@
 import { matchesSupportAssessment, type TeacherSupportGroup } from '../utils/teacherSupportGroup';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { SchoolDraftEditDialog } from './SchoolDraftEditDialog';
 import { assessmentClient } from '../../assessment/api/assessment-client';
 import type { AssessmentPage, AssessmentSummary, AssessmentWorkflowStatus } from '../../assessment/api/assessment-types';
+
+const TeacherWorksheetDialog=lazy(()=>import('./TeacherWorksheetDialog').then(module=>({default:module.TeacherWorksheetDialog})));
 
 const workflowLabels: Record<AssessmentWorkflowStatus, string> = {
   draft: 'مسودة',
@@ -20,7 +22,8 @@ export function TeacherOwnedAssessments({ schoolId, onPublish, onAnalyze, onAssi
   const [result, setResult] = useState<AssessmentPage>();
   const [error, setError] = useState(false);
   const [editing, setEditing] = useState<AssessmentSummary>();
-  useEffect(() => setEditing(undefined), [schoolId]);
+  const [worksheet,setWorksheet]=useState<AssessmentSummary>();
+  useEffect(() => {setEditing(undefined);setWorksheet(undefined)}, [schoolId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -34,6 +37,7 @@ export function TeacherOwnedAssessments({ schoolId, onPublish, onAnalyze, onAssi
 
   return (
     <section aria-labelledby="teacher-owned-assessments-title" className="rounded-2xl border border-indigo-100 bg-white p-4 text-sm">
+      {worksheet&&schoolId&&worksheet.schoolDraftSchoolId===schoolId&&<Suspense fallback={<p role="status">جارٍ فتح معاينة ورقة العمل…</p>}><TeacherWorksheetDialog key={worksheet.id} draft={worksheet} schoolId={schoolId} onClose={()=>setWorksheet(undefined)}/></Suspense>}
       {editing && schoolId && editing.schoolDraftSchoolId === schoolId && <SchoolDraftEditDialog key={editing.id} draft={editing} schoolId={schoolId} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); setRetry(value=>value+1); }} />}
       <h3 id="teacher-owned-assessments-title" className="text-lg font-black text-gray-900">اختباراتي الشخصية</h3>
       <p className="mb-3 text-gray-600">اختباراتك المملوكة لحسابك، منفصلة عن اختبارات المدرسة المختارة.</p>
@@ -57,6 +61,7 @@ export function TeacherOwnedAssessments({ schoolId, onPublish, onAnalyze, onAssi
                   {schoolId && item.schoolDraftSchoolId === schoolId && item.isPublished && onAnalyze && <button type="button" onClick={() => onAnalyze(item)} className="rounded-xl border border-indigo-200 px-3 py-2 font-bold text-indigo-800">تحليل النتائج</button>}
                   {schoolId && item.schoolDraftSchoolId === schoolId && item.workflowStatus === 'draft' && (
                     <div className="flex flex-wrap gap-2">
+                      {item.ownerType==='teacher'&&item.kind==='normal'&&!item.isPublished&&item.isVisible===false&&<button type="button" onClick={()=>setWorksheet(item)} className="min-h-10 rounded-xl border px-3 font-bold text-indigo-800">معاينة ورقة عمل</button>}
                       <button type="button" onClick={() => setEditing(item)} className="min-h-10 rounded-xl border px-3 font-bold text-indigo-800">تعديل المسودة</button>
                       <button type="button" onClick={() => onPublish(item)} className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 font-bold text-indigo-800">نشر للفصول</button>
                     </div>

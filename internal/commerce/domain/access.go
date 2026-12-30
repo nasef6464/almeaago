@@ -59,6 +59,7 @@ type SchoolSeatAssignment struct {
 	ID                  string           `json:"id"`
 	SchoolEntitlementID string           `json:"schoolEntitlementId"`
 	UserID              string           `json:"userId"`
+	UserName            string           `json:"userName,omitempty"`
 	UserEntitlementID   string           `json:"userEntitlementId"`
 	Status              SchoolSeatStatus `json:"status"`
 	Revision            int              `json:"revision"`

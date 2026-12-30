@@ -14,7 +14,7 @@ export function SchoolNominationPanel({schoolId,review=false,assignments=[]}:Pro
   return <section aria-label="ترشيحات التميز للمراجعة" className="rounded-2xl border bg-white p-4" dir="rtl">
     <button type="button" className="font-bold text-indigo-700" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>ترشيحات التميز للمراجعة {open?'−':'+'}</button>
     <p className="mt-1 text-xs text-slate-600">مراجعة تربوية فقط؛ لا تتضمن درجات أو نقاطًا أو جوائز أو استحقاقًا ماليًا.</p>
-    {open && <NominationContents key={user.id+':'+schoolId} schoolId={schoolId} review={review} assignments={assignments}/>}
+    {open && <NominationContents key={JSON.stringify([user.id,schoolId,review])} schoolId={schoolId} review={review} assignments={assignments}/>}
   </section>;
 }
 function NominationContents({schoolId,review,assignments}:Required<Props>) {
@@ -76,6 +76,7 @@ function NominationContents({schoolId,review,assignments}:Required<Props>) {
     finally{if(active.current)setBusy(false);}
   }
   const statuses={submitted:'بانتظار المراجعة',reviewed:'تمت المراجعة دون منح',withdrawn:'تم السحب'};
+  const dateLabel=(value:string)=>new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
   return <div className="mt-4 space-y-3">
     {!review && <form className="grid gap-3" onSubmit={event=>{event.preventDefault();void submit();}}>
       <label className={label}>الفصل والمادة<select className={control} value={assignmentId} disabled={busy} onChange={e=>{setAssignmentId(e.target.value);setStudentPage(1);setStudentId('');requestId.current='';}}><option value="">اختر تكليفًا قائمًا</option>{assignments.map(a=><option key={a.assignmentId} value={a.assignmentId}>{a.className} — {a.subjectName||'مادة'}</option>)}</select></label>
@@ -92,6 +93,9 @@ function NominationContents({schoolId,review,assignments}:Required<Props>) {
     <ul className="space-y-2">{items.map(item=><li key={item.id} className="break-words rounded-xl border p-3">
       <p className="font-bold">{item.studentName||'طالب'} — {item.className||'فصل'} / {item.subjectName||'مادة'}</p>
       <p>{item.reason}</p><p className="text-sm">{statuses[item.status]}</p>
+      <p className="text-xs text-slate-600">تاريخ الترشيح (الرياض): <time dateTime={item.createdAt} data-testid="nomination-created-at">{dateLabel(item.createdAt)}</time></p>
+      {item.status!=='submitted'&&<p className="text-xs text-slate-600">{item.status==='reviewed'?'وقت تسجيل المراجعة':'وقت تسجيل السحب'} (الرياض): {item.finishedAt?<time dateTime={item.finishedAt} data-testid="nomination-finished-at">{dateLabel(item.finishedAt)}</time>:'غير متاح'}</p>}
+
       {item.status==='submitted'&&<button type="button" className={action} disabled={busy} onClick={()=>void finish(item.id)}>{review?'تسجيل المراجعة دون منح':'سحب الترشيح'}</button>}
     </li>)}</ul>
     {more&&items.length>0&&<button type="button" className="font-bold text-indigo-700" disabled={busy} onClick={()=>void load(items[items.length-1].id)}>تحميل المزيد</button>}

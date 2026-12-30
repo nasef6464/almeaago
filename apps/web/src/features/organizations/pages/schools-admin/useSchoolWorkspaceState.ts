@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import type { AdminUser } from '../../../auth/api/auth-types';
 import { organizationsClient, OrganizationsApiError, type SchoolSummary, type SchoolClass, type DirectorStudent, type DirectorTeacher, type DirectorAssignment, type SchoolContractData, type SchoolDirectorRecord } from '../../api/organizations-client';
-import { loadAllSchoolAccessCodes,loadAllSchoolPackageProducts } from './schoolCommerceDirectory';
-import type { CommerceAccessCode, CommerceProduct } from '../../../commerce/api/commerce-types';
+import { useSchoolCommerceWorkspace } from './useSchoolCommerceWorkspace';
+import {useSchoolReadinessFacts} from './useSchoolReadinessFacts';
 import type { SchoolsDirectoryState } from './useSchoolsDirectory';
 
 export type SchoolWorkspaceState = ReturnType<typeof useSchoolWorkspaceState>;
@@ -11,8 +11,17 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
   const [selectedSchool, setSelectedSchoolState] = useState<SchoolSummary | null>(null);
   const activeSchoolIdRef = useRef('');
   const loadVersion = useRef(0);
+  const contractMutationRef=useRef<{workspace:number;actor:number;deferredRefresh?:SchoolSummary}|null>(null);
+  const codeOperationRef=useRef<{workspace:number;tab:number;schoolId:string;deferredRefresh?:SchoolSummary}|null>(null);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'classes' | 'packages' | 'relations' | 'import' | 'reports' | 'contract'>('overview');
+  type WorkspaceTab='overview'|'classes'|'packages'|'relations'|'import'|'reports'|'contract';
+  const [activeTab, setActiveTabState] = useState<WorkspaceTab>('overview');
+  const activeTabRef=useRef<WorkspaceTab>('overview');
+  const tabVersionRef=useRef(0);
+  function setActiveTab(tab:WorkspaceTab){
+    if(activeTabRef.current!==tab){activeTabRef.current=tab;tabVersionRef.current++;}
+    setActiveTabState(tab);
+  }
 
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
 
@@ -91,17 +100,16 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
 
   const [newStudentForm, setNewStudentForm] = useState({ name: '', email: '', password: '', classId: '' });
 
-  const [packageProducts, setPackageProducts] = useState<CommerceProduct[]>([]);
-
-  const [selectedProductId, setSelectedProductId] = useState<string>('');
-
   const [newCodeMaxUses, setNewCodeMaxUses] = useState<number>(50);
 
   const [newCodeDurationDays, setNewCodeDurationDays] = useState<number>(365);
 
   const [codeActionBusy, setCodeActionBusy] = useState<boolean>(false);
 
-  const [accessCodes, setAccessCodes] = useState<CommerceAccessCode[]>([]);
+  const commerceWorkspace=useSchoolCommerceWorkspace({schoolId:selectedSchool?.id||'',workspaceVersion:loadVersion.current,
+    packageTab:activeTab==='packages'&&!workspaceLoading,tabVersion:tabVersionRef.current});
+  const activeAccessCodesCount=commerceWorkspace.activeAccessCodesCount;
+  const readinessFacts=useSchoolReadinessFacts(selectedSchool?.id||'',loadVersion.current);
 
   function setSelectedSchool(school: SchoolSummary | null) {
     const nextId = school?.id ?? '';
@@ -109,8 +117,8 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
       activeSchoolIdRef.current = nextId;
       ++loadVersion.current;
       setClasses([]); setClassesLoaded(false); setDirectorsLoaded(false); setContractKnown(false); setStudents([]); setStudentActiveCount(null); setTeachers([]); setSupervisorsCount(0);
-      setAssignments([]); setDirectorsList([]); setAccessCodes([]); setCodeActionBusy(false); setPackageProducts([]);
-      setSelectedClassId(''); setSelectedProductId(''); setContractData(null);
+      setAssignments([]); setDirectorsList([]); setCodeActionBusy(false);
+      setSelectedClassId(''); setContractData(null);
       setNewStudentForm({name:'',email:'',password:'',classId:''}); setIsAddStudentOpen(false);
       setContractModules([]); setContractAllowedPaths([]); setContractError(null); setContractLoadFailed(false); setContractSaving(false);
       setContractNotice(null); setWorkspaceLoading(Boolean(school));
@@ -119,11 +127,22 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
   }
 
   const loadSchoolWorkspace = async (school: SchoolSummary) => {
+      const pending=contractMutationRef.current;
+      if(pending&&pending.workspace===loadVersion.current&&activeSchoolIdRef.current===school.id){
+        pending.deferredRefresh=school;
+        return;
+      }
+      const codePending=codeOperationRef.current;
+      if(codePending&&codePending.workspace===loadVersion.current&&codePending.schoolId===school.id&&activeSchoolIdRef.current===school.id){
+        codePending.deferredRefresh=school;
+        return;
+      }
       setSelectedSchool(school);
       const version = ++loadVersion.current;
       const isCurrent = () => loadVersion.current === version && activeSchoolIdRef.current === school.id;
       try {
         setWorkspaceLoading(true);
+        setContractSaving(false);
         setError(null);
         setContractError(null);
         setContractLoadFailed(false);
@@ -138,8 +157,6 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           assignmentsRes,
           contractRes,
           directorsRes,
-          productsRes,
-          accessCodesRes,
         ] = await Promise.allSettled([
           organizationsClient.allActiveClasses(school.id),
           organizationsClient.roster(school.id, { role: 'student', isActive:true, limit: 1 }),
@@ -148,8 +165,6 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           organizationsClient.assignments(school.id),
           organizationsClient.contract(school.id),
           organizationsClient.directors(school.id),
-          loadAllSchoolPackageProducts(),
-          loadAllSchoolAccessCodes(school.id),
         ]);
         if (!isCurrent()) return;
 
@@ -232,22 +247,6 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           setDirectorsList([]);
         }
 
-        if (productsRes.status === 'fulfilled' && Array.isArray(productsRes.value.items)) {
-          const pkgItems = productsRes.value.items.filter((p) => p.productType === 'package');
-          setPackageProducts(pkgItems);
-          const defaultPaid = pkgItems.find((p) => p.status === 'active' && p.accessMode === 'paid') || pkgItems[0];
-          setSelectedProductId((prev) => (prev && pkgItems.some((p) => p.id === prev) ? prev : defaultPaid?.id || ''));
-        } else {
-          setPackageProducts([]);
-          setSelectedProductId('');
-        }
-
-        if (accessCodesRes.status === 'fulfilled' && Array.isArray(accessCodesRes.value.items)) {
-          setAccessCodes(accessCodesRes.value.items);
-        } else {
-          setAccessCodes([]);
-        }
-
         setContractKnown(contractRes.status === 'fulfilled' && Boolean(contractRes.value.contract));
         if (contractRes.status === 'fulfilled' && contractRes.value.contract) {
           const c = contractRes.value.contract;
@@ -280,6 +279,14 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
           } else {
             setContractData(null);
             setContractModules([]);
+            setContractAllowedPaths([]);
+            setContractValidFrom('');
+            setContractValidUntil('');
+            setContractLogoUrl('');
+            setContractMaxSeats(0);
+            setContractMaxClasses(0);
+            setContractStatus('inactive');
+            setContractTier('custom');
             setContractLoadFailed(true);
             setContractError('تعذر قراءة العقد من الخادم. لم يتم تغيير أي بيانات محليًا.');
           }
@@ -291,31 +298,14 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
       }
     };
 
-  const activeAccessCodesCount = useMemo(
-      () =>
-        accessCodes.filter(
-          (c) => c.status === 'active' && new Date(c.expiresAt).getTime() > Date.now() && c.currentUses < c.maxUses,
-        ).length,
-      [accessCodes],
-    );
-
-  const workspaceReadiness = useMemo(() => {
-      const hasContract = contractData?.status === 'active' || (selectedSchool?.stats?.activePackagesCount ?? 0) > 0;
-      const checks = [
-        classes.length > 0,
-        (studentActiveCount ?? 0) > 0,
-        teachers.length > 0 || supervisorsCount > 0,
-        hasContract,
-        activeAccessCodesCount > 0,
-      ];
-      const done = checks.filter(Boolean).length;
-      return { done, total: checks.length, percent: done * 20 };
-    }, [classes.length, studentActiveCount, teachers.length, supervisorsCount, contractData?.status, selectedSchool?.stats?.activePackagesCount, activeAccessCodesCount]);
-
-  const paidPackageProducts = useMemo(
-      () => packageProducts.filter((p) => p.status === 'active' && p.accessMode === 'paid'),
-      [packageProducts],
-    );
+  const facts=readinessFacts.facts;
+  const workspaceReadiness=useMemo(()=>{
+    if(!facts||activeAccessCodesCount===null||workspaceLoading||contractSaving)return {done:0,total:5,percent:null};
+    const checks=[facts.classesCount>0,facts.studentsCount>0,facts.teachersCount>0||facts.supervisorsCount>0,
+      facts.contractEffective||facts.activePackagesCount>0,activeAccessCodesCount>0];
+    const done=checks.filter(Boolean).length;
+    return {done,total:checks.length,percent:done*20};
+  },[facts,activeAccessCodesCount,workspaceLoading,contractSaving]);
 
   const classStudents = useMemo(() => {
       if (!selectedClassId) return students;
@@ -405,23 +395,22 @@ export function useSchoolWorkspaceState({ setError }: Pick<SchoolsDirectoryState
     setIsAddStudentOpen,
     newStudentForm,
     setNewStudentForm,
-    packageProducts,
-    setPackageProducts,
-    selectedProductId,
-    setSelectedProductId,
+    ...commerceWorkspace,
     newCodeMaxUses,
     setNewCodeMaxUses,
     newCodeDurationDays,
     setNewCodeDurationDays,
     codeActionBusy,
     setCodeActionBusy,
-    accessCodes,
-    setAccessCodes,
     activeSchoolIdRef,
+    workspaceGenerationRef: loadVersion,
+    contractMutationRef,
+    codeOperationRef,
+    activeTabRef,
+    tabVersionRef,
     loadSchoolWorkspace,
-    activeAccessCodesCount,
     workspaceReadiness,
-    paidPackageProducts,
+    ...readinessFacts,
     classStudents,
   };
 }

@@ -66,8 +66,28 @@ test('actual contract settings toggle once and recover after invalid dates, pres
  await expect(page.getByText('تاريخ انتهاء العقد يجب ألا يسبق تاريخ البداية.')).toBeVisible();
  await expect(save).toBeEnabled();
  await dates.nth(0).fill('');await dates.nth(1).fill('');
+ const contractURL='**/api/v1/schools/'+schoolId+'/contract';
+ let releaseSave!:()=>void;
+ let putStarted=false;
+ const gate=new Promise<void>(resolve=>{releaseSave=resolve});
+ await page.route(contractURL,async route=>{
+   if(route.request().method()==='PUT'){putStarted=true;await gate;}
+   await route.continue();
+ });
  const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/schools/'+schoolId+'/contract'&&r.request().method()==='PUT');
- await save.click();expect((await saved).status()).toBe(200);
+ await expect(page.getByText('تغييرات غير محفوظة',{exact:true})).toBeVisible();
+ try{
+   await save.click();
+   await expect.poll(()=>putStarted).toBe(true);
+   await expect(custom).toBeDisabled();
+   await expect(dates.nth(1)).toBeDisabled();
+   await expect(page.getByRole('button',{name:/نظرة عامة والعمليات/})).toBeDisabled();
+ }finally{releaseSave()}
+ expect((await saved).status()).toBe(200);
+ await page.unroute(contractURL);
+ await expect(page.getByText('تغييرات غير محفوظة',{exact:true})).toHaveCount(0);
+ await expect(custom).toBeEnabled();
+ console.log('ACTUAL_T6_SCHOOL_CONTRACT_DRAFT_LOCK');
  const verified=await page.request.get('/api/v1/schools/'+schoolId+'/contract');
  expect((await verified.json()).contract.metadata).toMatchObject({packageTier:'custom',allowedPaths:expect.arrayContaining(['qudurat_general','tahsili_science',pathId]),maxSeats:200,maxClasses:5});
  const expiration=new Date(Date.now()+10*86400000).toISOString().slice(0,10);

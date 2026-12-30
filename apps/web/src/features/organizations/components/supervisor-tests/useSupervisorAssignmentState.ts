@@ -11,14 +11,17 @@ export type SupervisorAssignmentState = ReturnType<typeof useSupervisorAssignmen
 
 export function useSupervisorAssignmentState(scope: SupervisorTestsScope, ui: SupervisorUiState) {
   const { schoolId, roleMode, teacherAssignments,onClearSupportGroup } = scope;
-  const { setFeedback, getCsrf } = ui;
+  const { setFeedback, getCsrf, user } = ui;
 
   const [assignGroup,setAssignGroup]=useState<TeacherSupportGroup>();
   const [confirmedGroupSkill,setConfirmedGroupSkill]=useState(false);
   const latestScope=useRef(scope); latestScope.current=scope;
   const groupCheck=useRef<AbortController | undefined>(undefined);
-  useEffect(()=>()=>groupCheck.current?.abort(),[]);
+  const mounted=useRef(false);
+  const latestActor=useRef(user?.id);latestActor.current=user?.id;
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;groupCheck.current?.abort()}},[]);
   const [assignQuiz, setAssignQuiz] = useState<AssessmentItem | null>(null);
+  const latestQuiz=useRef(assignQuiz);latestQuiz.current=assignQuiz;
 
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
 
@@ -49,10 +52,17 @@ export function useSupervisorAssignmentState(scope: SupervisorTestsScope, ui: Su
     };
 
   const handleSaveAssign = async () => {
-      if (!assignQuiz || assigningRef.current) return;
+      if (!assignQuiz || !user?.id || assigningRef.current) return;
       if (!schoolId || (selectedClassIds.length === 0 && selectedStudentIds.length === 0)) {
         setFeedback('اختر مدرسة وفصلًا أو طالبًا قبل حفظ التكليف.');
         return;
+      }
+      if(roleMode==='teacher'){
+        const eligible=teacherAssignments.filter(a=>a.subjectId===assignQuiz.subjectId).map(a=>a.classId);
+        if(!assignQuiz.subjectId||!eligible.length||selectedClassIds.some(id=>!eligible.includes(id))){
+          setFeedback('الفصل أو مادة الاختبار لم تعد ضمن إسنادك الحالي. راجع التكليف.');
+          return;
+        }
       }
       if(assignGroup && (!confirmedGroupSkill || scope.supportGroup!==assignGroup || !matchesSupportAssessment(assignGroup, assignQuiz.subjectId, teacherAssignments)
           || selectedClassIds.length > 0 || selectedStudentIds.length === 0
@@ -60,6 +70,8 @@ export function useSupervisorAssignmentState(scope: SupervisorTestsScope, ui: Su
         setFeedback('راجع اختيار مجموعة الدعم ونطاق التكليف الحالي.');
         return;
       }
+      const actorId=user.id;
+      const stillCurrent=()=>mounted.current&&latestActor.current===actorId&&latestScope.current.schoolId===schoolId&&latestScope.current.roleMode===roleMode&&latestQuiz.current?.id===assignQuiz.id;
       assigningRef.current = true;
       setSavingAssign(true);
       setFeedback('');
@@ -70,7 +82,7 @@ export function useSupervisorAssignmentState(scope: SupervisorTestsScope, ui: Su
           const controller=new AbortController();
           groupCheck.current=controller;
           const valid=await confirmSupportGroupRoster(selectedStudentIds,assignGroup.classId,page=>organizationsClient.roster(schoolId,{role:'student',isActive:true,classId:assignGroup.classId,page,limit:100},controller.signal));
-          if(controller.signal.aborted)return;
+          if(controller.signal.aborted||!stillCurrent())return;
           if(!valid || latestScope.current.supportGroup!==assignGroup || latestScope.current.schoolId!==schoolId
             || !matchesSupportAssessment(assignGroup,assignQuiz.subjectId,latestScope.current.teacherAssignments)) {
             setFeedback('تعذر تأكيد عضوية جميع الطلاب المحددين في الفصل الحالي. أعد فتح الرادار للتحقق قبل التكليف.');
@@ -78,6 +90,13 @@ export function useSupervisorAssignmentState(scope: SupervisorTestsScope, ui: Su
           }
         }
         const csrf = await getCsrf();
+        if(!stillCurrent())return;
+        if(roleMode==='teacher'){
+          const eligible=latestScope.current.teacherAssignments.filter(a=>a.subjectId===assignQuiz.subjectId).map(a=>a.classId);
+          if(!assignQuiz.subjectId||!eligible.length||selectedClassIds.some(id=>!eligible.includes(id))){
+            setFeedback('تغيّر إسناد الاختبار قبل الحفظ. راجع الفصل أو المادة.');return;
+          }
+        }
         if(assignGroup && (groupCheck.current?.signal.aborted || latestScope.current.supportGroup!==assignGroup
            || latestScope.current.schoolId!==schoolId || !matchesSupportAssessment(assignGroup,assignQuiz.subjectId,latestScope.current.teacherAssignments))) {
           if(!groupCheck.current?.signal.aborted)setFeedback('تغيّر نطاق المجموعة. أعد فتح الرادار.');
@@ -100,6 +119,7 @@ export function useSupervisorAssignmentState(scope: SupervisorTestsScope, ui: Su
             maxAttemptsOverride: maxAttempts,
           }),
         });
+        if(!stillCurrent())return;
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           definitiveRejection = response.status >= 400 && response.status < 500 && response.status !== 408;
@@ -110,6 +130,7 @@ export function useSupervisorAssignmentState(scope: SupervisorTestsScope, ui: Su
         if(assignGroup) onClearSupportGroup?.();
         setAssignGroup(undefined);
       } catch (cause) {
+        if(!stillCurrent())return;
         if(dispatched && !definitiveRejection) {
           setFeedback('تعذر التأكد من حفظ التكليف؛ راجع التكليفات المحفوظة قبل إعادة المحاولة حتى لا يتكرر الإرسال.');
           setAssignQuiz(null);
@@ -120,7 +141,7 @@ export function useSupervisorAssignmentState(scope: SupervisorTestsScope, ui: Su
         }
       } finally {
         assigningRef.current = false;
-        setSavingAssign(false);
+        if(mounted.current)setSavingAssign(false);
       }
     };
 

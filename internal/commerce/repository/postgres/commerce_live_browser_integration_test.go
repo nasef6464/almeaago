@@ -192,7 +192,7 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 
 	contentRepo := contentpg.New(db, audit)
 	orgRepo := orgpg.New(db, audit, identityRepo)
-	commerceRepo := New(db, audit)
+	commerceRepo := New(db, audit, orgRepo)
 	commerceService := commerceapp.NewService(commerceRepo, contentRepo, taxRepo, orgRepo)
 
 	courseProduct, err := commerceService.CreateProduct(ctx, adminUser, commerce.ProductWrite{

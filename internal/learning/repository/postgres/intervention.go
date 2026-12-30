@@ -12,11 +12,14 @@ import (
 )
 
 func (r *Repository) InterventionEvidenceSnapshot(ctx context.Context, student, pathID, subjectID, skillID string, since *time.Time) (learning.InterventionEvidence, error) {
-	args := []any{student, pathID, subjectID, skillID}
-	filter := ""
+	// Capture one boundary for the observed window and its stored timestamp.
+	// Future evidence cannot be part of a measurement made now.
+	now := time.Now().UTC()
+	args := []any{student, pathID, subjectID, skillID, now}
+	filter := " AND me.occurred_at <= $5"
 	if since != nil {
 		args = append(args, *since)
-		filter = " AND me.occurred_at > $5"
+		filter += " AND me.occurred_at > $6"
 	}
 	var out learning.InterventionEvidence
 	var accuracy *float64
@@ -37,7 +40,6 @@ func (r *Repository) InterventionEvidenceSnapshot(ctx context.Context, student, 
 		return out, err
 	}
 	out.Accuracy = accuracy
-	now := time.Now().UTC()
 	out.MeasuredAt = &now
 	return out, nil
 }
@@ -132,17 +134,24 @@ const interventionColumns = `
 type interventionScanner interface{ Scan(...any) error }
 
 func scanIntervention(row interventionScanner) (learning.SchoolIntervention, error) {
+	return scanInterventionProjection(row, false)
+}
+func scanInterventionProjection(row interventionScanner, includeName bool) (learning.SchoolIntervention, error) {
 	var out learning.SchoolIntervention
 	var outcomeCount, outcomeCorrect *int
 	var outcomeAccuracy *float64
 	var outcomeMeasured *time.Time
-	err := row.Scan(
+	dest := []any{
 		&out.ID, &out.SchoolID, &out.ClassID, &out.StudentID, &out.PathID, &out.SubjectID,
 		&out.SkillID, &out.ActionType, &out.StudyPlanID, &out.Status, &out.AssignedBy, &out.FollowUpAt,
 		&out.RemediationThreshold, &out.MinimumEvidence,
 		&out.Baseline.EvidenceCount, &out.Baseline.Correct, &out.Baseline.Accuracy,
 		&outcomeCount, &outcomeCorrect, &outcomeAccuracy, &outcomeMeasured, &out.CreatedAt, &out.UpdatedAt, &out.SkillName,
-	)
+	}
+	if includeName {
+		dest = append(dest, &out.StudentName)
+	}
+	err := row.Scan(dest...)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return out, learning.ErrNotFound
@@ -163,27 +172,43 @@ func (r *Repository) GetSchoolIntervention(ctx context.Context, id string) (lear
 	return scanIntervention(r.db.QueryRow(ctx, `SELECT `+interventionColumns+` FROM school_interventions WHERE id=$1::uuid`, id))
 }
 
-func (r *Repository) ListSchoolInterventions(ctx context.Context, schoolID, classID string, status learning.InterventionStatus, page, limit int) (learning.InterventionPage, error) {
+// Use the same exact active student membership for names and final measurement
+// authorization. A former pupil's historical row is not deleted or renamed.
+const currentInterventionStudentScope = `
+ FROM users u JOIN schools s ON s.id=school_interventions.school_id AND s.status='active'
+ WHERE u.id=school_interventions.student_id AND u.status='active'
+ AND EXISTS (SELECT 1 FROM school_memberships sm
+   WHERE sm.school_id=s.id AND sm.user_id=u.id AND sm.role='student' AND sm.status='active')
+ AND EXISTS(SELECT 1 FROM class_memberships cm JOIN classes c ON c.id=cm.class_id AND c.school_id=s.id AND c.status='active'
+   WHERE cm.class_id=school_interventions.class_id AND cm.user_id=u.id AND cm.status='active')
+`
+
+func (r *Repository) ListSchoolInterventions(ctx context.Context, schoolID, classID string, status learning.InterventionStatus, page, limit int, includeNames bool) (learning.InterventionPage, error) {
 	args := []any{schoolID, string(status), limit + 1, (page - 1) * limit}
 	classFilter := ""
 	if classID != "" {
 		args = append(args, classID)
 		classFilter = " AND class_id=$5::uuid"
 	}
+	nameColumns := ""
+	if includeNames {
+		nameColumns = `,COALESCE((SELECT u.name ` + currentInterventionStudentScope + `),'')`
+	}
 	rows, err := r.db.Query(ctx, `
-		SELECT `+interventionColumns+`
-		FROM school_interventions
-		WHERE school_id=$1::uuid AND status=$2`+classFilter+`
-		ORDER BY created_at DESC,id DESC
-		LIMIT $3 OFFSET $4
-	`, args...)
+  SELECT `+interventionColumns+nameColumns+`
+  FROM school_interventions
+  WHERE school_id=$1::uuid AND status=$2`+classFilter+`
+  ORDER BY created_at DESC,id DESC
+  LIMIT $3 OFFSET $4
+ `, args...)
+
 	if err != nil {
 		return learning.InterventionPage{}, err
 	}
 	defer rows.Close()
-	out := learning.InterventionPage{Page: page, Limit: limit}
+	out := learning.InterventionPage{Page: page, Limit: limit, Items: []learning.SchoolIntervention{}}
 	for rows.Next() {
-		item, scanErr := scanIntervention(rows)
+		item, scanErr := scanInterventionProjection(rows, includeNames)
 		if scanErr != nil {
 			return out, scanErr
 		}
@@ -211,7 +236,7 @@ func (r *Repository) ListStudentInterventions(ctx context.Context, student strin
 		return learning.InterventionPage{}, err
 	}
 	defer rows.Close()
-	out := learning.InterventionPage{Page: page, Limit: limit}
+	out := learning.InterventionPage{Page: page, Limit: limit, Items: []learning.SchoolIntervention{}}
 	for rows.Next() {
 		item, scanErr := scanIntervention(rows)
 		if scanErr != nil {
@@ -274,7 +299,7 @@ func (r *Repository) MeasureSchoolIntervention(ctx context.Context, actor, id st
 		UPDATE school_interventions
 		SET outcome_evidence_count=$3,outcome_correct=$4,outcome_accuracy=$5,
 		    outcome_measured_at=$6,updated_at=now()
-		WHERE id=$1::uuid AND updated_at=$2
+		WHERE id=$1::uuid AND updated_at=$2 AND EXISTS(SELECT 1 `+currentInterventionStudentScope+`)
 	`, id, expected, snapshot.EvidenceCount, snapshot.Correct, snapshot.Accuracy, snapshot.MeasuredAt)
 	if err != nil {
 		return learning.SchoolIntervention{}, err

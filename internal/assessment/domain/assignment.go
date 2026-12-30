@@ -50,6 +50,7 @@ type LearnerAssignment struct {
 	OpensAt           *time.Time               `json:"opensAt"`
 	ClosesAt          *time.Time               `json:"closesAt"`
 	SupervisorMessage string                   `json:"supervisorMessage"`
+	Instructions      string                   `json:"instructions,omitempty"`
 	AttemptCount      int                      `json:"attemptCount"`
 	MaxAttempts       int                      `json:"maxAttempts"`
 	CanStart          bool                     `json:"canStart"`

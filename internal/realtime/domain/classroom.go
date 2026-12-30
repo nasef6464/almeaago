@@ -209,6 +209,7 @@ type ReportSnapshot struct {
 
 type AttendanceRow struct {
 	StudentID              string
+	StudentName            string
 	JoinedAt               *time.Time
 	JoinedMethod           string
 	AttendanceStatus       AttendanceStatus

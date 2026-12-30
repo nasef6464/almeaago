@@ -7,7 +7,7 @@ import { useAuth } from '../../../auth/state/AuthProvider';
 export type SchoolRosterActions = ReturnType<typeof useSchoolRosterActions>;
 
 export function useSchoolRosterActions(workspace: SchoolWorkspaceState, directory: Pick<SchoolsDirectoryState, 'setError' | 'setNotice' | 'loadSchools'>) {
-  const { selectedSchool, activeSchoolIdRef, classes, setClasses, selectedClassId, setStudents, setStudentActiveCount, setIsAddClassOpen, newClassName, setNewClassName, setIsAddStudentOpen, newStudentForm, setNewStudentForm } = workspace;
+  const { selectedSchool, activeSchoolIdRef, refreshSchoolFacts, classes, setClasses, selectedClassId, setStudents, setStudentActiveCount, setIsAddClassOpen, newClassName, setNewClassName, setIsAddStudentOpen, newStudentForm, setNewStudentForm } = workspace;
   const { setError, setNotice, loadSchools } = directory;
   const { getCsrfToken } = useAuth();
   const addPending = useRef(false);
@@ -20,9 +20,11 @@ export function useSchoolRosterActions(workspace: SchoolWorkspaceState, director
       if (createPending.current||!selectedSchool || !newClassName.trim()) return;
       const schoolId=selectedSchool.id;
       createPending.current=true;setClassCreateBusy(true);
+      let dispatched=false;
       try {
         setError(null);
         const csrf = await getCsrfToken();
+        dispatched=true;
         await organizationsClient.createClass(
           selectedSchool.id,
           { name: newClassName.trim() },
@@ -41,7 +43,7 @@ export function useSchoolRosterActions(workspace: SchoolWorkspaceState, director
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'تعذر إنشاء الفصل';
         if(activeSchoolIdRef.current===schoolId)setError(msg);
-      }finally{createPending.current=false;setClassCreateBusy(false);}
+      }finally{if(dispatched&&activeSchoolIdRef.current===schoolId)refreshSchoolFacts();createPending.current=false;setClassCreateBusy(false);}
     };
 
   const handleAddStudent = async (e: React.FormEvent) => {
@@ -50,6 +52,7 @@ export function useSchoolRosterActions(workspace: SchoolWorkspaceState, director
       const schoolId = selectedSchool.id;
       addPending.current = true;
       setStudentAddBusy(true);
+      let dispatched=false;
       try {
         setError(null);
         const targetClassId = newStudentForm.classId || selectedClassId;
@@ -58,6 +61,7 @@ export function useSchoolRosterActions(workspace: SchoolWorkspaceState, director
           return;
         }
         const csrf = await getCsrfToken();
+        dispatched=true;
         const result = await organizationsClient.addSchoolStudent(
           schoolId,
           {
@@ -97,7 +101,7 @@ export function useSchoolRosterActions(workspace: SchoolWorkspaceState, director
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'تعذر إضافة الطالب';
         if (activeSchoolIdRef.current === schoolId) setError(msg);
-      } finally { addPending.current = false; setStudentAddBusy(false); }
+      } finally { if(dispatched&&activeSchoolIdRef.current===schoolId)refreshSchoolFacts();addPending.current = false; setStudentAddBusy(false); }
     };
 
   return {

@@ -15,6 +15,7 @@ import {
 } from './classroomTeacherRealtime.ts';
 import {
   createClassroomRefreshExecutor,
+  validAttendanceSnapshot,
   type ClassroomRefreshApi,
 } from './classroomTeacherRefreshExecutor.ts';
 
@@ -440,7 +441,7 @@ function createExecutorHarness(epoch = 5) {
           late: 0,
           absent: 0,
           excused: 0,
-          rows: [],
+          rows: [{studentId:'student-1',studentName:'طالب اختبار',joinedAt:'2026-09-28T09:00:00Z',joinedMethod:'pin',attendanceStatus:'present',attendanceOverriddenBy:'',attendanceOverriddenAt:null}],
         },
       };
     },
@@ -500,7 +501,7 @@ function createExecutorHarness(epoch = 5) {
     },
   });
 
-  return { calls, whiteboardApplies, state, scopeEpoch, sessionRef, executor };
+  return { calls, whiteboardApplies, state, scopeEpoch, sessionRef, executor, api };
 }
 
 test('each event type calls only the endpoints owned by its own path (no cross-path requests)', async () => {
@@ -663,4 +664,34 @@ test('a delayed aggregate cannot overwrite another question presentation', async
   await h.executor('session-1', h.scopeEpoch.current, 'aggregate', new AbortController().signal);
   assert.equal(h.state.presentation.aggregate.joinedCount, 3);
   assert.equal(h.state.presentation.activeQuestionOrdinal, 7);
+});
+
+test('attendance accepts actual zero and complete named rows, rejects stale or inconsistent data',()=>{
+ const zero={sessionId:'session-1',expected:0,joined:0,present:0,late:0,absent:0,excused:0,rows:[]};
+ assert.equal(validAttendanceSnapshot(zero,'session-1'),true);
+ assert.equal(validAttendanceSnapshot(undefined,'session-1'),false);
+ assert.equal(validAttendanceSnapshot({...zero,sessionId:'other'},'session-1'),false);
+ assert.equal(validAttendanceSnapshot({...zero,expected:1},'session-1'),false);
+ const row={studentId:'student-121',studentName:'اسم طالب',joinedAt:null,joinedMethod:'',attendanceStatus:'absent' as const,attendanceOverriddenBy:'',attendanceOverriddenAt:null};
+ const one={...zero,expected:1,absent:1,rows:[row]};
+ assert.equal(validAttendanceSnapshot(one,'session-1'),true);
+ assert.equal(validAttendanceSnapshot({...one,absent:0},'session-1'),false);
+ assert.equal(validAttendanceSnapshot({...one,expected:2,absent:2,rows:[row,row]},'session-1'),false);
+ assert.equal(validAttendanceSnapshot({...one,rows:[{...row,studentName:42}]} as never,'session-1'),false);
+});
+test('attendance failure or wrong session clears current rows without extra requests',async()=>{
+ const harness=createExecutorHarness();
+ const signal=new AbortController().signal;
+ await harness.executor('session-1',harness.scopeEpoch.current,'attendance',signal);
+ assert.notEqual(harness.state.attendance,null);
+ const actual=harness.api.attendanceSnapshot;
+ harness.api.attendanceSnapshot=()=>actual('wrong-session');
+ await harness.executor('session-1',harness.scopeEpoch.current,'attendance',signal);
+ assert.equal(harness.state.attendance,null);
+ harness.api.attendanceSnapshot=actual;
+ await harness.executor('session-1',harness.scopeEpoch.current,'attendance',signal);
+ harness.api.attendanceSnapshot=async()=>{throw new Error('service unavailable')};
+ await assert.rejects(harness.executor('session-1',harness.scopeEpoch.current,'attendance',signal),/service unavailable/);
+ assert.equal(harness.state.attendance,null);
+ assert.deepEqual(harness.calls,['attendanceSnapshot','attendanceSnapshot','attendanceSnapshot']);
 });

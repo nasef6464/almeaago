@@ -124,7 +124,7 @@ export const ClassroomChallengeController: React.FC<ClassroomChallengeController
                 >
                   <span className="text-2xl">{medals[idx] || `#${idx + 1}`}</span>
                   <div className="mt-1 font-black text-slate-900 dark:text-white text-xs truncate max-w-full">
-                    {item.studentName || studentNames?.[item.studentId] || item.studentId}
+                    {item.studentName || studentNames?.[item.studentId] || 'الاسم غير متاح'}
                   </div>
                   <div className="mt-1 text-xl font-black text-violet-700 dark:text-violet-400">
                     {item.score} نقطة

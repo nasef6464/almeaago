@@ -89,6 +89,7 @@ func (h *Handler) endSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) report(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	authenticated, ok := h.authenticate(w, r, false)
 	if !ok {
 		return

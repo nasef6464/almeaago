@@ -23,19 +23,20 @@ test('teacher runs QR lobby roster attendance challenge reveal and immutable rep
  await page.route('**/api/v1/schools/teacher-workspace',route=>json(route,{
   personas:{platformTrainer:false,schoolTeacher:true},
   schools:[{schoolId:'school-1',schoolName:'مدرسة المئة',source:'membership',assignments:[{
-   assignmentId:'assignment-1',classId:'class-1',className:'الصف الأول',subjectId:'subject-1',studentCount:2
+   assignmentId:'assignment-1',classId:'class-1',className:'الصف الأول',subjectId:'subject-1',studentCount:130
   }]}]
  }));
  await page.route('**/api/v1/taxonomy/bootstrap?phase=core',route=>json(route,{
   paths:[{id:'path-1',code:'PATH',name:'المسار'}],
   subjects:[{id:'subject-1',pathId:'path-1',code:'MATH',name:'الرياضيات'}]
  }));
- await page.route('**/api/v1/schools/school-1/roster?**',route=>json(route,{
+ let rosterReads=0;
+ await page.route('**/api/v1/schools/school-1/roster?**',route=>{rosterReads++;return json(route,{
   members:[
    {userId:'student-1',name:'سارة',email:'sara@school.test',status:'active',roles:['student'],classIds:['class-1']},
    {userId:'student-2',name:'أحمد',email:'ahmad@school.test',status:'active',roles:['student'],classIds:['class-1']}
-  ],pagination:{page:1,limit:100,total:2,totalPages:1}
- }));
+  ],pagination:{page:1,limit:100,total:130,totalPages:2}
+ })});
  await page.route('**/api/v1/classroom/teacher/sessions',route=>json(route,{sessions:[]}));
  await page.route('**/api/v1/classroom/questions*',route=>json(route,{
   items:[{id:'question-1',version:3,questionType:'mcq',text:'٢ + ٢ = ؟',difficulty:'easy'}],
@@ -45,8 +46,9 @@ test('teacher runs QR lobby roster attendance challenge reveal and immutable rep
  let state:any={...baseSession};
  let revealed=false;
  let attendanceRows:any[]=[
-  {studentId:'student-1',joinedAt:'2026-09-28T09:01:30Z',joinedMethod:'qr',attendanceStatus:'present',attendanceOverriddenBy:'',attendanceOverriddenAt:null},
-  {studentId:'student-2',joinedAt:null,joinedMethod:'',attendanceStatus:'absent',attendanceOverriddenBy:'',attendanceOverriddenAt:null}
+  {studentId:'student-1',studentName:'سارة',joinedAt:'2026-09-28T09:01:30Z',joinedMethod:'qr',attendanceStatus:'present',attendanceOverriddenBy:'',attendanceOverriddenAt:null},
+  {studentId:'student-2',studentName:'أحمد',joinedAt:null,joinedMethod:'',attendanceStatus:'absent',attendanceOverriddenBy:'',attendanceOverriddenAt:null},
+  ...Array.from({length:128},(_,i)=>({studentId:'student-'+(i+3),studentName:'طالب رقم '+(i+3),joinedAt:null,joinedMethod:'',attendanceStatus:'absent',attendanceOverriddenBy:'',attendanceOverriddenAt:null}))
  ];
  let challenge:any=null;
  let challengeConfigured=0,attendanceWrites=0;
@@ -75,14 +77,14 @@ test('teacher runs QR lobby roster attendance challenge reveal and immutable rep
   aggregate:{sessionId:'session-1',status:state.status,activeBatchId:state.activeBatchId,activeQuestionOrdinal:state.activeQuestionOrdinal,joinedCount:1,questions:state.activeQuestionOrdinal===0?[{ordinal:0,questionId:'question-1',responseCount:1,correctCount:1,distribution:{'0':0,'1':1}}]:[]}
  }}));
  await page.route('**/api/v1/classroom/sessions/session-1/attendance',route=>{
-  const summary={expected:2,joined:attendanceRows.filter(x=>x.joinedAt).length,present:attendanceRows.filter(x=>x.attendanceStatus==='present').length,late:attendanceRows.filter(x=>x.attendanceStatus==='late').length,absent:attendanceRows.filter(x=>x.attendanceStatus==='absent').length,excused:attendanceRows.filter(x=>x.attendanceStatus==='excused').length};
+  const summary={expected:attendanceRows.length,joined:attendanceRows.filter(x=>x.joinedAt).length,present:attendanceRows.filter(x=>x.attendanceStatus==='present').length,late:attendanceRows.filter(x=>x.attendanceStatus==='late').length,absent:attendanceRows.filter(x=>x.attendanceStatus==='absent').length,excused:attendanceRows.filter(x=>x.attendanceStatus==='excused').length};
   return json(route,{attendance:{sessionId:'session-1',...summary,rows:attendanceRows}});
  });
- await page.route('**/api/v1/classroom/sessions/session-1/participants/student-2/attendance',route=>{
+ await page.route('**/api/v1/classroom/sessions/session-1/participants/student-121/attendance',route=>{
   headers.push(route.request().headers()['x-csrf-token']||'');attendanceWrites++;
   const body=route.request().postDataJSON() as{status:string};expect(body.status).toBe('excused');
-  attendanceRows=attendanceRows.map(x=>x.studentId==='student-2'?{...x,attendanceStatus:'excused',attendanceOverriddenBy:'teacher-1',attendanceOverriddenAt:'2026-09-28T09:03:00Z'}:x);
-  return json(route,{participant:attendanceRows[1]});
+  attendanceRows=attendanceRows.map(x=>x.studentId==='student-121'?{...x,attendanceStatus:'excused',attendanceOverriddenBy:'teacher-1',attendanceOverriddenAt:'2026-09-28T09:03:00Z'}:x);
+  return json(route,{participant:attendanceRows[120]});
  });
  await page.route('**/api/v1/classroom/sessions/session-1/competition',route=>json(route,{competition:{
   state:challenge||{sessionId:'session-1',activeBatchId:'',competitionEnabled:false,challengeDurationSeconds:null,timerStartedAt:null,timerEndsAt:null,expired:false,serverNow:new Date().toISOString()},
@@ -105,8 +107,8 @@ test('teacher runs QR lobby roster attendance challenge reveal and immutable rep
   return json(route,{report:{
    sessionId:'session-1',schoolId:'school-1',classId:'class-1',subjectId:'subject-1',teacherId:'teacher-1',status:'ended',
    startedAt:'2026-09-28T09:01:00Z',endedAt:'2026-09-28T09:10:00Z',durationMinutes:9,
-   roster:{expected:2,joined:1,absentFromSession:1,present:1,late:0,absent:0,excused:1},
-   attendance:attendanceRows.map(x=>({studentId:x.studentId,status:x.attendanceStatus,joinedAt:x.joinedAt,joinedMethod:x.joinedMethod,attendanceOverriddenBy:x.attendanceOverriddenBy,attendanceOverriddenAt:x.attendanceOverriddenAt})),
+   roster:{expected:130,joined:1,absentFromSession:129,present:1,late:0,absent:128,excused:1},
+   attendance:attendanceRows.map(x=>({studentId:x.studentId,studentName:x.studentName,status:x.attendanceStatus,joinedAt:x.joinedAt,joinedMethod:x.joinedMethod,attendanceOverriddenBy:x.attendanceOverriddenBy,attendanceOverriddenAt:x.attendanceOverriddenAt})),
    batches:[],questions:[],totals:{responses:1,correct:1}
   },finalizedAt:'2026-09-28T09:10:00Z'});
  });
@@ -120,7 +122,14 @@ test('teacher runs QR lobby roster attendance challenge reveal and immutable rep
  await page.getByRole('button',{name:'بدء الحصة'}).click();
  await page.getByRole('button',{name:'نشر السؤال الأول'}).click();
  await expect(page.getByTestId('classroom-attendance')).toContainText('سارة');
- await page.getByLabel('حضور أحمد').selectOption('excused');
+ await expect(page.getByTestId('classroom-attendance')).toContainText('طالب رقم 121');
+ await expect(page.getByText('1 من 130 طالب',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/إدارة الكشف/}).click();
+ const drawer=page.getByRole('dialog',{name:'حضور وغياب الطلاب اللحظي'});
+ await drawer.getByPlaceholder('بحث باسم الطالب…').fill('طالب رقم 121');
+ await drawer.getByLabel('تغيير حضور طالب رقم 121').selectOption('excused');
+ await drawer.getByRole('button',{name:'إغلاق',exact:true}).click();
+ expect(rosterReads).toBe(0);
  await expect.poll(()=>attendanceWrites).toBe(1);
  await expect(page.getByTestId('classroom-attendance')).toContainText('بعذر 1');
  await page.getByRole('button',{name:'بدء التحدي'}).click();

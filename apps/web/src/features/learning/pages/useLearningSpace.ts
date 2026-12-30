@@ -40,7 +40,7 @@ export function useLearningSpace() {
     error: string;
   } | null>(null);
   const [deepTopicRetry, setDeepTopicRetry] = useState(0);
-  const learningRequestRef = useRef<{ key: string; promise: Promise<LearningSpace> } | null>(null);
+  const learningRequestRef = useRef<{ key: string; promise: Promise<LearningSpace>; controller: AbortController } | null>(null);
   const [foundationExtra, setFoundationExtra] = useState<{
     scope: string;
     page: number;
@@ -67,8 +67,8 @@ export function useLearningSpace() {
   );
 
   const resolvedSubject = useMemo(
-    () => resolveCanonicalSubject(subjectId, taxonomy.subjects, effectivePathId),
-    [subjectId, taxonomy.subjects, effectivePathId],
+    () => resolveCanonicalSubject(subjectId, subjects, effectivePathId),
+    [subjectId, subjects, effectivePathId],
   );
   const effectiveSubjectId = resolvedSubject?.id || subjectId;
 
@@ -83,8 +83,22 @@ export function useLearningSpace() {
     [currentSubject],
   );
   const isTabAllowed = useCallback((tabKey: LearningTab) => isLearningTabVisible(tabKey, subjectSettings), [subjectSettings]);
-  const tabAllowed = Boolean(currentSubject) && isTabAllowed(tab);
+  const tabAllowed = subjectIsInScope && Boolean(currentSubject) && isTabAllowed(tab);
+  const allTabs: Array<[LearningTab, string, typeof BookOpen]> = useMemo(
+    () => [
+      ['courses', 'الدورات', BookOpen],
+      ['foundation', 'التأسيس', Target],
+      ['questions', 'التدريب', HelpCircle],
+      ['exams', 'الاختبارات', FileCheck],
+      ['mocks', 'المحاكيات', Award],
+      ['library', 'المكتبة', FileText],
+    ],
+    [],
+  );
 
+  const tabs = useMemo(() => !subjectId || subjectIsInScope ? allTabs.filter(([id]) => isTabAllowed(id)) : [], [allTabs, isTabAllowed, subjectId, subjectIsInScope]);
+
+  const hasVisibleTabs = subjectIsInScope && Boolean(currentSubject) && tabs.length > 0;
 
   const scopeKey = JSON.stringify([user?.id || '', effectivePathId, effectiveSubjectId]);
   const foundationScope = useRef(scopeKey);
@@ -116,7 +130,7 @@ export function useLearningSpace() {
   const placementScope = `${user?.id || ''}:${effectivePathId}:${effectiveSubjectId}:${tab}:${bankID}`;
 
   const visibleSpace =
-    !authLoading &&
+    !authLoading && hasVisibleTabs &&
     requestState.key === scopeKey &&
     space?.pathId === effectivePathId &&
     space?.subjectId === effectiveSubjectId
@@ -135,10 +149,10 @@ export function useLearningSpace() {
     effectiveSubjectId,
     'library',
     visibleSpace?.library,
-    tab === 'library' ? bankID : '',
+    tabAllowed && tab === 'library' ? bankID : '',
   );
-  const busy = requestState.key === scopeKey && requestState.busy;
-  const error = requestState.key === scopeKey ? requestState.error : '';
+  const busy = hasVisibleTabs && requestState.key === scopeKey && requestState.busy;
+  const error = hasVisibleTabs && requestState.key === scopeKey ? requestState.error : '';
 
   const placements = useLearningPlacements({
     user,
@@ -206,7 +220,12 @@ export function useLearningSpace() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!effectivePathId || !effectiveSubjectId || !subjectIsInScope) {
+    if (!effectivePathId || !effectiveSubjectId || !subjectIsInScope || !hasVisibleTabs) {
+      learningRequestRef.current?.controller.abort();
+      learningRequestRef.current = null;
+      foundationRequest.current?.abort();
+      foundationRequest.current = null;
+      setFoundationExtra(null);
       setSpace(null);
       setRequestState({ key: '', busy: false, error: '' });
       return;
@@ -214,11 +233,13 @@ export function useLearningSpace() {
 
     let active = true;
     const requestKey = scopeKey;
-    const request =
-      learningRequestRef.current?.key === requestKey
-        ? learningRequestRef.current.promise
-        : contentClient.learningSpace(effectivePathId, effectiveSubjectId, 50);
-    learningRequestRef.current = { key: requestKey, promise: request };
+    if (learningRequestRef.current?.key !== requestKey) {
+      learningRequestRef.current?.controller.abort();
+      const controller = new AbortController();
+      const promise = contentClient.learningSpace(effectivePathId, effectiveSubjectId, 50, controller.signal);
+      learningRequestRef.current = { key: requestKey, promise, controller };
+    }
+    const request = learningRequestRef.current.promise;
     foundationRequest.current?.abort();
     foundationRequest.current = null;
     setFoundationExtra(null);
@@ -260,21 +281,7 @@ export function useLearningSpace() {
     return () => {
       active = false;
     };
-  }, [effectivePathId, effectiveSubjectId, subjectIsInScope, retryNonce, authLoading, scopeKey]);
-
-  const allTabs: Array<[LearningTab, string, typeof BookOpen]> = useMemo(
-    () => [
-      ['courses', 'الدورات', BookOpen],
-      ['foundation', 'التأسيس', Target],
-      ['questions', 'التدريب', HelpCircle],
-      ['exams', 'الاختبارات', FileCheck],
-      ['mocks', 'المحاكيات', Award],
-      ['library', 'المكتبة', FileText],
-    ],
-    [],
-  );
-
-  const tabs = useMemo(() => allTabs.filter(([id]) => isTabAllowed(id)), [allTabs, isTabAllowed]);
+  }, [effectivePathId, effectiveSubjectId, subjectIsInScope, retryNonce, authLoading, scopeKey, hasVisibleTabs]);
 
   useEffect(() => {
     if (currentSubject && tabs.length > 0 && !isTabAllowed(tab)) {
@@ -290,7 +297,7 @@ export function useLearningSpace() {
   const listedTopic = foundationItems.find((item) => item.id === topicId);
 
   useEffect(() => {
-    if (!user || !visibleSpace || !subjectIsInScope || !topicId || listedTopic) return;
+    if (!user || !visibleSpace || !subjectIsInScope || !tabAllowed || !topicId || listedTopic) return;
     const controller = new AbortController();
     setDeepTopic({ key: deepTopicKey, topic: null, error: '' });
     contentClient
@@ -327,9 +334,10 @@ export function useLearningSpace() {
     effectivePathId,
     effectiveSubjectId,
     deepTopicRetry,
+    tabAllowed,
   ]);
 
-  const selectedTopic = listedTopic || (deepTopic?.key === deepTopicKey ? deepTopic.topic : null);
+  const selectedTopic = tabAllowed ? (listedTopic || (deepTopic?.key === deepTopicKey ? deepTopic.topic : null)) : null;
   const mainTopics = foundationItems.filter((item) => !item.parentTopicId);
   const foundationHasMore = Boolean(
     visibleSpace && (extra ? extra.hasMore : visibleSpace.foundation.hasMore),

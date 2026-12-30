@@ -1,11 +1,9 @@
 import { SchoolEntitlementPanel } from './SchoolEntitlementPanel';
-import { useState } from 'react';
 import { Download, Key } from 'lucide-react';
 import { useSchoolsAdmin } from '../SchoolsAdminContext';
 
 export function SchoolPackagesTab() {
-  const { packageProducts, selectedProductId, setSelectedProductId, newCodeMaxUses, setNewCodeMaxUses, newCodeDurationDays, setNewCodeDurationDays, codeActionBusy, accessCodes, paidPackageProducts, handleGenerateAccessCode, handleToggleAccessCodeStatus, handleExportAccessCodesCsv } = useSchoolsAdmin();
-  const [page,setPage]=useState(1);
+  const { packageProducts, selectedProductId, setSelectedProductId, newCodeMaxUses, setNewCodeMaxUses, newCodeDurationDays, setNewCodeDurationDays, codeActionBusy, accessCodes,accessCodesPage,accessCodesHasMore,accessCodesLoading,accessCodesError,previousAccessCodesPage,nextAccessCodesPage,retryAccessCodesPage,codeSummary,codeSummaryLoading,codeSummaryError,refreshCodeSummary,packageProductsLoading,packageProductsError,retryPackageProducts,paidPackageProducts, handleGenerateAccessCode, handleToggleAccessCodeStatus, handleExportAccessCodesCsv,createUncertain,canClearUncertain,clearUncertainCode } = useSchoolsAdmin();
 
   return (
     <div className="space-y-6">
@@ -22,16 +20,16 @@ export function SchoolPackagesTab() {
             <button
               type="button"
               onClick={() => void handleGenerateAccessCode()}
-              disabled={codeActionBusy || paidPackageProducts.length === 0}
+              disabled={codeActionBusy||packageProductsLoading||Boolean(packageProductsError)||accessCodesLoading||Boolean(accessCodesError)||(!createUncertain&&paidPackageProducts.length === 0)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
             >
               <Key size={15} />
-              <span>{codeActionBusy ? 'جاري التوليد...' : 'توليد كود وصول جديد'}</span>
+              <span>{codeActionBusy ? 'جارٍ تنفيذ الطلب...' : createUncertain?'إعادة محاولة الكود نفسه':'توليد كود وصول جديد'}</span>
             </button>
             <button
               type="button"
               onClick={()=>void handleExportAccessCodesCsv()}
-              disabled={accessCodes.length === 0 || codeActionBusy}
+              disabled={codeActionBusy||!codeSummary||codeSummary.totalCodes===0||packageProductsLoading}
               className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50 cursor-pointer"
             >
               <Download size={15} />
@@ -40,17 +38,24 @@ export function SchoolPackagesTab() {
           </div>
         </div>
 
+        {packageProductsLoading&&<p role="status" className="text-xs">جارٍ تحميل دليل الباقات…</p>}
+        {packageProductsError&&<p role="alert" className="text-xs text-rose-700">{packageProductsError} <button type="button" disabled={codeActionBusy} onClick={retryPackageProducts} className="underline">إعادة تحميل الباقات</button></p>}
+        {codeSummaryLoading&&<p role="status" className="text-xs">جارٍ تحديث ملخص الأكواد…</p>}
+        {codeSummaryError&&<p role="alert" className="text-xs text-rose-700">{codeSummaryError} <button type="button" disabled={codeActionBusy} onClick={refreshCodeSummary} className="underline">إعادة تحميل ملخص الأكواد</button></p>}
+        {codeSummary&&<p className="text-xs font-bold">إجمالي الأكواد {codeSummary.totalCodes} · المتاحة {codeSummary.availableCodes} · الاستخدامات المسجلة {codeSummary.totalRegisteredUses}</p>}
+        {createUncertain&&<div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs">لم يتأكد إنشاء الكود <b dir="ltr">{createUncertain.code}</b>. أعد المحاولة بنفس البيانات أو راجع الكشف الكامل؛ غياب الكود عن الصفحة الأولى ليس دليلاً على عدم وجوده. <button type="button" disabled={!canClearUncertain} onClick={clearUncertainCode} className="underline">راجعت الكشف الكامل وأريد بدء كود جديد</button></div>}
         <div className="grid gap-3 sm:grid-cols-3 border-t border-gray-100 pt-4">
           <div>
             <label className="block text-[11px] font-black text-gray-600 mb-1">الباقة المدفوعة المرتبطة</label>
             <select
               aria-label="الباقة المدفوعة المرتبطة"
+              disabled={codeActionBusy||Boolean(createUncertain)||packageProductsLoading||Boolean(packageProductsError)}
               value={selectedProductId}
               onChange={(e) => setSelectedProductId(e.target.value)}
               className="w-full rounded-xl border border-gray-200 bg-white p-2 text-xs font-bold"
             >
               {paidPackageProducts.length === 0 ? (
-                <option value="">لا توجد باقات مدفوعة نشطة في التجارة</option>
+                <option value="">{packageProductsLoading?'جارٍ تحميل الباقات…':packageProductsError?'تعذّر تحميل الباقات':'لا توجد باقات مدفوعة نشطة في التجارة'}</option>
               ) : (
                 paidPackageProducts.map((pkg) => (
                   <option key={pkg.id} value={pkg.id}>
@@ -67,6 +72,7 @@ export function SchoolPackagesTab() {
               type="number"
               min={1}
               max={10000}
+              disabled={codeActionBusy||Boolean(createUncertain)}
               value={newCodeMaxUses}
               onChange={(e) => setNewCodeMaxUses(Math.max(1, Number(e.target.value) || 1))}
               className="w-full rounded-xl border border-gray-200 p-2 text-xs font-bold"
@@ -79,6 +85,7 @@ export function SchoolPackagesTab() {
               type="number"
               min={1}
               max={3650}
+              disabled={codeActionBusy||Boolean(createUncertain)}
               value={newCodeDurationDays}
               onChange={(e) => setNewCodeDurationDays(Math.max(1, Number(e.target.value) || 1))}
               className="w-full rounded-xl border border-gray-200 p-2 text-xs font-bold"
@@ -102,16 +109,19 @@ export function SchoolPackagesTab() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 font-bold text-gray-700">
-              {accessCodes.length === 0 ? (
+              {accessCodesLoading ? <tr><td colSpan={6} className="p-8 text-center"><p role="status">جارٍ تحميل صفحة الأكواد…</p></td></tr>:
+              accessCodesError ? <tr><td colSpan={6} className="p-8 text-center"><p role="alert">{accessCodesError} <button type="button" disabled={codeActionBusy} onClick={retryAccessCodesPage} className="underline">إعادة تحميل الصفحة</button></p></td></tr>:
+              accessCodes.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-gray-400">
-                    لا توجد أكواد وصول مسجلة لهذه المدرسة بعد. اختر باقة مدفوعة ثم اضغط «توليد كود وصول جديد».
+                    {accessCodesPage===1?'لا توجد أكواد وصول مسجلة لهذه المدرسة بعد. اختر باقة مدفوعة ثم اضغط «توليد كود وصول جديد».':'لا توجد أكواد في هذه الصفحة.'}
                   </td>
                 </tr>
               ) : (
-                accessCodes.slice((page-1)*25,page*25).map((code) => {
+                accessCodes.map((code) => {
                   const pkgName = packageProducts.find((p) => p.id === code.productId)?.name || code.productId;
                   const expired = new Date(code.expiresAt).getTime() <= Date.now();
+                  const future=Date.parse(code.startsAt)>Date.now();
                   return (
                     <tr key={code.id} className="hover:bg-gray-50/50">
                       <td className="p-4 font-mono font-black text-indigo-700">{code.code}</td>
@@ -123,7 +133,7 @@ export function SchoolPackagesTab() {
                       <td className="p-4">
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
-                            code.status === 'active' && !expired && code.currentUses < code.maxUses
+                            code.status === 'active' && !expired && !future && code.currentUses < code.maxUses
                               ? 'bg-emerald-50 text-emerald-700'
                               : code.status === 'paused'
                                 ? 'bg-amber-50 text-amber-800'
@@ -135,7 +145,7 @@ export function SchoolPackagesTab() {
                             : code.currentUses >= code.maxUses
                               ? 'مكتمل الاستخدام'
                               : code.status === 'active'
-                                ? 'متاح للاستخدام'
+                                ? future?'لم يبدأ بعد':'متاح للاستخدام'
                                 : code.status === 'paused'
                                   ? 'موقوف مؤقتًا'
                                   : 'مؤرشف'}
@@ -162,7 +172,11 @@ export function SchoolPackagesTab() {
             </tbody>
           </table>
         </div>
-        {accessCodes.length>25&&<div className="flex justify-between p-3 text-xs"><button type="button" disabled={page===1||codeActionBusy} onClick={()=>setPage(page-1)}>السابق</button><span>{page}/{Math.ceil(accessCodes.length/25)}</span><button type="button" disabled={page*25>=accessCodes.length||codeActionBusy} onClick={()=>setPage(page+1)}>التالي</button></div>}
+        <div className="flex justify-between p-3 text-xs">
+          <button type="button" disabled={accessCodesPage===1||codeActionBusy||accessCodesLoading} onClick={previousAccessCodesPage}>السابق</button>
+          <span>صفحة الأكواد {accessCodesPage}</span>
+          <button type="button" disabled={!accessCodesHasMore||codeActionBusy||accessCodesLoading} onClick={nextAccessCodesPage}>التالي</button>
+        </div>
       </div>
     </div>
   );
