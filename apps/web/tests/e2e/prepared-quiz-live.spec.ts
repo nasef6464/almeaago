@@ -2488,7 +2488,7 @@ test('Continuous staff question review uses paged exact options without per-row 
   const region=page.getByRole('region',{name:'المراجعة المتتابعة للأسئلة'});
   await expect(region.locator('article').first()).toBeVisible();
   const card=region.locator('article').filter({hasText:data.items[0].questionCode});
-  await expect(card.getByText('خيار تجريبي 3',{exact:true})).toBeVisible();
+  await expect(card.getByText('خيار تجريبي ٣',{exact:true})).toBeVisible();
   for(const width of [390,820,1440]){
     await page.setViewportSize({width,height:900});
     await expect(card).toBeVisible();
@@ -2529,7 +2529,7 @@ test('Continuous trainer review and admin partial workflow retain exact failed s
   await expect(review.getByLabel('مادة مراجعة المدرب')).toHaveValue(subject);
   await expect(review.locator('article')).toHaveCount(50);
   const card=(code:string)=>review.locator('article').filter({has:page.getByLabel(`تحديد السؤال ${code}`,{exact:true})});
-  await expect(card('LIVE-TRAINER-REVIEW-2').getByText('اختيار المراجعة 3',{exact:true})).toBeVisible();
+  await expect(card('LIVE-TRAINER-REVIEW-2').getByText('اختيار المراجعة ٣',{exact:true})).toBeVisible();
   for(const [width,height] of [[390,844],[820,1180],[1440,900]]){
     await page.setViewportSize({width,height});
     await expect(card('LIVE-TRAINER-REVIEW-2')).toBeVisible();
@@ -2554,12 +2554,15 @@ test('Continuous trainer review and admin partial workflow retain exact failed s
   expect(target.options).toHaveLength(4);
   expect(target).not.toHaveProperty('correctOptionIndex');
   expect((await page.request.get('/api/v1/questions?includeOptions=true')).status()).toBe(403);
+  // Browsing, paging and selection never fetch per-row editorial details.
+  expect(noDetails).toEqual([]);
   const workflow=page.waitForResponse(r=>r.url().endsWith(`/questions/${target.id}/workflow`)&&r.request().method()==='PATCH');
   await review.getByRole('button',{name:'اعتماد جماعي (1)'}).click();
   expect((await workflow).status()).toBe(200);
   await expect(page.getByText('تم اعتماد 1 سؤال، وتعذر تنفيذ الإجراء على 0.',{exact:true})).toBeVisible();
   await expect(card('LIVE-TRAINER-REVIEW-2').getByText('معتمد · النسخة 1',{exact:true})).toBeVisible();
-  expect(noDetails).toEqual([]);
+  // Explicit approval validates only the chosen, exact staff revision first.
+  expect(noDetails.map(url=>new URL(url).pathname)).toEqual([`/api/v1/questions/${target.id}/staff`]);
   await page.getByRole('button',{name:'عرض القائمة'}).click();
   const normalCard=page.locator('div.rounded-3xl').filter({has:page.getByText('LIVE-TRAINER-REVIEW-2',{exact:true})});
   await expect(normalCard.getByText('معتمد',{exact:true})).toBeVisible();

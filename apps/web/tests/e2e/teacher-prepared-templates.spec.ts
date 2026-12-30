@@ -288,7 +288,8 @@ test('prepared preview pins the approved listed revision and uses shared Arabic 
   await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=prepared-questions');
   const preview=page.getByRole('button',{name:/معاينة السؤال مسألة معدة/});
   await preview.click();
-  await expect(page.getByText('الإصدار 2',{exact:false})).toBeVisible();
+  await expect(page.getByText('الإصدار 2',{exact:true})).toBeVisible();
+  await expect(page.getByText('المعرف: Q-PREP · الإصدار 2',{exact:true})).toBeVisible();
   await expect(page.getByText('اقرأ المعطى',{exact:true})).toBeVisible();
   const content=page.getByTestId('question-display-content');
   await expect(content.locator('.almeaa-rtl-frac')).toBeVisible();

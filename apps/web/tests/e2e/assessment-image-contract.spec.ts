@@ -378,7 +378,13 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
               parseFloat(getComputedStyle(tile).borderTopWidth) > 0 && getComputedStyle(art).borderTopWidth === '0px';
           }))).toBe(true);
         }
-        expect(geometry.direction).toBe('rtl');
+        // Declared choice labels, not Arabic stem prose, control tile order.
+        expect(geometry.direction).toBe(dual ? 'ltr' : 'rtl');
+        if (geometry.columns > 1) {
+          expect(geometry.tiles[0].y).toBeCloseTo(geometry.tiles[1].y, 0);
+          if (dual) expect(geometry.tiles[0].x).toBeLessThan(geometry.tiles[1].x);
+          else expect(geometry.tiles[0].x).toBeGreaterThan(geometry.tiles[1].x);
+        }
         expect(geometry.tiles).toHaveLength(4);
         for (const tile of geometry.tiles) {
           expect(Math.abs(tile.width - geometry.tiles[0].width)).toBeLessThan(1);
@@ -414,14 +420,19 @@ const physicsSubject = { subjectId: '06150973-f7eb-58d6-8449-16c368c498c2', subj
 const mathSubject = { subjectId: 'math', subjectName: 'الرياضيات' };
 const quantitativeSubject = { subjectId: 'fc35589b-c0c7-4f9d-a0f5-af968f097831', subjectName: 'الكمي' };
 const subjectRow = (subject: typeof physicsSubject, total: number) => ({ ...subject, total, correct: 0, wrong: 0, unanswered: total, score: 0 });
+// Independent visible-text expectations for the same source option indices
+// [2, 0, 3, 1]. Canonical path context localizes Arabic prose numerals;
+// legacy or other pinned paths preserve their authored Western digits.
+const preservedChoiceText = ['قيمة الاختيار 12', 'قيمة الاختيار 10', 'قيمة الاختيار 13', 'قيمة الاختيار 11'];
+const contextualChoiceText = ['قيمة الاختيار ١٢', 'قيمة الاختيار ١٠', 'قيمة الاختيار ١٣', 'قيمة الاختيار ١١'];
 
-for (const { name, title, learnerPresentation, expected, pathCode, subjects } of [
-  { name: 'Tahsili fallback', title: 'تدريب تحصيلي', learnerPresentation: undefined, pathCode: undefined, expected: ['C', 'A', 'D', 'B'], subjects: [subjectRow(mathSubject, 1)] },
-  { name: 'Tahsili generic title', title: 'تدريب الرياضيات', learnerPresentation: { mathDirection: 'ltr' }, pathCode: 'P_TAHSILI', expected: ['C', 'A', 'D', 'B'], subjects: [subjectRow(mathSubject, 1)] },
-  { name: 'Generic science authoritative path', title: 'تدريب تحصيلي', learnerPresentation: undefined, pathCode: 'science', expected: ['أ', 'ب', 'ج', 'د'], subjects: [subjectRow(physicsSubject, 1)] },
-  { name: 'Generic science legacy title', title: 'اختبار الفيزياء المدرسي', learnerPresentation: undefined, pathCode: undefined, expected: ['أ', 'ب', 'ج', 'د'], subjects: [subjectRow(physicsSubject, 1)] },
-  { name: 'explicit Arabic in Tahsili', title: 'تدريب تحصيلي', learnerPresentation: { optionLabelStyle: 'arabic' }, pathCode: 'tahsili', expected: ['C', 'A', 'D', 'B'], subjects: [subjectRow(physicsSubject, 1)] },
-  { name: 'Qudurat fallback', title: 'تدريب قدرات', learnerPresentation: undefined, pathCode: 'qudrat', expected: ['أ', 'ب', 'ج', 'د'], subjects: [subjectRow(quantitativeSubject, 1)] },
+for (const { name, title, learnerPresentation, expected, expectedText, pathCode, subjects } of [
+  { name: 'Tahsili fallback', title: 'تدريب تحصيلي', learnerPresentation: undefined, pathCode: undefined, expected: ['C', 'A', 'D', 'B'], expectedText: preservedChoiceText, subjects: [subjectRow(mathSubject, 1)] },
+  { name: 'Tahsili generic title', title: 'تدريب الرياضيات', learnerPresentation: { mathDirection: 'ltr' }, pathCode: 'P_TAHSILI', expected: ['C', 'A', 'D', 'B'], expectedText: contextualChoiceText, subjects: [subjectRow(mathSubject, 1)] },
+  { name: 'Generic science authoritative path', title: 'تدريب تحصيلي', learnerPresentation: undefined, pathCode: 'science', expected: ['أ', 'ب', 'ج', 'د'], expectedText: preservedChoiceText, subjects: [subjectRow(physicsSubject, 1)] },
+  { name: 'Generic science legacy title', title: 'اختبار الفيزياء المدرسي', learnerPresentation: undefined, pathCode: undefined, expected: ['أ', 'ب', 'ج', 'د'], expectedText: preservedChoiceText, subjects: [subjectRow(physicsSubject, 1)] },
+  { name: 'explicit Arabic in Tahsili', title: 'تدريب تحصيلي', learnerPresentation: { optionLabelStyle: 'arabic' }, pathCode: 'tahsili', expected: ['C', 'A', 'D', 'B'], expectedText: contextualChoiceText, subjects: [subjectRow(physicsSubject, 1)] },
+  { name: 'Qudurat fallback', title: 'تدريب قدرات', learnerPresentation: undefined, pathCode: 'qudrat', expected: ['أ', 'ب', 'ج', 'د'], expectedText: contextualChoiceText, subjects: [subjectRow(quantitativeSubject, 1)] },
 ]) {
   test(`${name} matches in attempt and review for the same shuffled question version`, async ({ page }, testInfo) => {
     await auth(page);
@@ -452,7 +463,7 @@ for (const { name, title, learnerPresentation, expected, pathCode, subjects } of
       await expect(rows).toHaveCount(4);
       for (const [i, label] of expected.entries()) {
         await expect(rows.nth(i).getByText(label, { exact: true })).toBeVisible();
-        await expect(rows.nth(i).getByText(question.options[i].text, { exact: true })).toBeVisible();
+        await expect(rows.nth(i).getByText(expectedText[i], { exact: true })).toBeVisible();
       }
       if (name === 'Tahsili fallback') {
         for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
@@ -554,6 +565,7 @@ test('full Tahsili mock with generic title retains per-version labels across fou
     text: `سؤال ${subject.subjectName}`, options: [2,0,1].map(option => ({ index: option, text: `قيمة الخيار ${option+10}`, assetId: '' })),
   }));
   const expected = [['C','A','B'],['C','A','B'],['C','A','B'],['C','A','B']];
+  const expectedText = ['قيمة الخيار ١٢', 'قيمة الخيار ١٠', 'قيمة الخيار ١١'];
   const attempt = {
     id: 'attempt-1', assessmentId: 'a1', assessmentVersion: 1, attemptNumber: 1, status: 'in_progress', title,
     kind: 'mock', mockPresentationMode: 'flexible', mockStrictSectionLock: false,
@@ -573,7 +585,7 @@ test('full Tahsili mock with generic title retains per-version labels across fou
     for (const [questionIndex,labels] of expected.entries()) {
       for (const [index,label] of labels.entries()) {
         await expect(rows.nth(index).getByText(label,{exact:true})).toBeVisible();
-        await expect(rows.nth(index).getByText(questions[questionIndex].options[index].text,{exact:true})).toBeVisible();
+        await expect(rows.nth(index).getByText(expectedText[index],{exact:true})).toBeVisible();
       }
       if (surface === 'review') await expect(rows.first().getByText('الإجابة الصحيحة',{exact:true})).toBeVisible();
       if (questionIndex < expected.length - 1) await page.getByRole('button',{name:'التالي',exact:true}).click();
