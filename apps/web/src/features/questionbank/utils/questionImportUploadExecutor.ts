@@ -1,4 +1,5 @@
 import type { MutableRefObject } from 'react';
+import { optionLabel, type LearnerQuestionPresentation } from '../../../shared/questionPresentation.ts';
 import type { MediaAsset } from '../api/questionbank-client';
 import type { CroppedQuestionPayload } from '../components/QuestionPageCropper';
 
@@ -31,6 +32,7 @@ export interface ExecuteBatchUploadParams {
   defaultSubjectId: string;
   defaultDifficulty: 'easy' | 'medium' | 'hard';
   defaultCorrectIndex: string;
+  batchPresentation?: LearnerQuestionPresentation;
   questionCodePrefix?: string;
   batchId: string;
   getCsrfToken: () => Promise<string>;
@@ -76,6 +78,7 @@ export async function executeBatchImageUpload({
   defaultSubjectId,
   defaultDifficulty,
   defaultCorrectIndex,
+  batchPresentation,
   questionCodePrefix = 'QDR-QNT',
   batchId,
   getCsrfToken,
@@ -140,7 +143,7 @@ export async function executeBatchImageUpload({
     setError(msg);
     throw new Error(msg);
   }
-  if (defaultCorrectIndex === '') {
+  if (!/^[0-3]$/.test(defaultCorrectIndex)) {
     const msg = 'حدّد الإجابة الصحيحة الافتراضية أو عدّل كل سؤال قبل الاستيراد.';
     setError(msg);
     throw new Error(msg);
@@ -158,6 +161,7 @@ export async function executeBatchImageUpload({
   const frozenSubjectId = defaultSubjectId;
   const frozenDifficulty = defaultDifficulty;
   const frozenCorrect = Number(defaultCorrectIndex);
+  const frozenPresentation = batchPresentation ? { ...batchPresentation, ...(batchPresentation.optionLabels ? { optionLabels:[...batchPresentation.optionLabels] } : {}) } : undefined;
 
   uploadLockRef.current = true;
   setPending('upload');
@@ -212,12 +216,7 @@ export async function executeBatchImageUpload({
           text: '',
           optionsEmbeddedInImage: true,
           correctOptionIndex: frozenCorrect,
-          options: [
-            { text: 'أ', assetId: '' },
-            { text: 'ب', assetId: '' },
-            { text: 'ج', assetId: '' },
-            { text: 'د', assetId: '' },
-          ],
+          options: [0,1,2,3].map(index => ({ text: optionLabel(index, frozenPresentation), assetId: '' })),
           imageAssetId: asset.id,
           skillLinks: [{ skillId: frozenSkillId, relationType: 'main' }],
           sourceMeta: {

@@ -10,9 +10,7 @@ import { speedDrillPresentation } from '../features/learning/components/dailySpe
 // stays Arabic RTL. A hardcoded array silently overrides the data.
 const screensWithPresentation = [
   './components/QuestionDisplayContent.tsx',
-  '../features/learning/components/DailySpeedDrillModal.tsx',
 
-  '../features/organizations/components/TeacherPreparedQuestionsManager.tsx',
   '../features/organizations/components/supervisor-tests/SupervisorTestsModals.tsx',
   '../features/questionbank/components/QuestionContentEditor.tsx',
   '../features/questionbank/components/QuestionImportItemReview.tsx',
@@ -32,6 +30,8 @@ const checkpointConsumers = [
 ];
 
 const sharedQuestionAdapters = [
+  '../features/organizations/components/PreparedQuestionPreview.tsx',
+  '../features/learning/components/DailySpeedDrillModal.tsx',
   '../features/learning/components/CheckpointQuestionContent.tsx',
   '../features/classroom/components/ClassroomQuestionDisplay.tsx',
   '../features/questionbank/pages/QuizGeneratorPage.tsx',

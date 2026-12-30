@@ -1,4 +1,4 @@
-import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+import { pathPresentation, type LearnerQuestionPresentation } from '../../../shared/questionPresentation.ts';
 
 /**
  * Drill questions are local data with no stored learnerPresentation, so the
@@ -9,7 +9,7 @@ import type { LearnerQuestionPresentation } from '../../../shared/questionPresen
 export function speedDrillPresentation(
   question: Pick<SpeedDrillQuestion, 'category'>,
 ): LearnerQuestionPresentation {
-  return { optionLabelStyle: question.category === 'تحصيلي' ? 'latin' : 'arabic' };
+  return pathPresentation(undefined, question.category === 'تحصيلي' ? 'TAH' : 'QDR')!;
 }
 
 export interface SpeedDrillQuestion {

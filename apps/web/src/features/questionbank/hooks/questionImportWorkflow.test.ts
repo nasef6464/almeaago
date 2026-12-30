@@ -126,6 +126,7 @@ test('executeBatchImageUpload freezes input fields and prevents concurrent uploa
     defaultDifficulty: 'hard',
     defaultCorrectIndex: '1',
     questionCodePrefix: 'TAH-MTH',
+    batchPresentation: {optionLabelStyle:'latin', mathDirection:'ltr', numericStyle:'context'},
     batchId: batchIdState,
     getCsrfToken: async () => 'csrf-1',
     clearReport: () => {},
@@ -199,7 +200,7 @@ test('executeBatchImageUpload freezes input fields and prevents concurrent uploa
 
   const items = JSON.parse(textState) as Array<{
     questionCode: string;
-    version: { pathId: string; subjectId: string; difficulty: string; correctOptionIndex: number };
+    version: { pathId: string; subjectId: string; difficulty: string; correctOptionIndex: number; options: Array<{text: string}>; sourceMeta: {learnerPresentation?: unknown} };
   }>;
   assert.equal(items.length, 1);
   assert.equal(items[0].questionCode, 'TAH-MTH-DOC07-P015-Q04');
@@ -208,6 +209,9 @@ test('executeBatchImageUpload freezes input fields and prevents concurrent uploa
   assert.equal(items[0].version.subjectId, 'subj-1');
   assert.equal(items[0].version.difficulty, 'hard');
   assert.equal(items[0].version.correctOptionIndex, 1);
+  assert.deepEqual(items[0].version.options.map(o => o.text), ['A','B','C','D']);
+  // Keep the item inheriting the chosen batch defaults until explicit review/import.
+  assert.equal(items[0].version.sourceMeta.learnerPresentation, undefined);
 });
 
 test('revokeTrackedBlobUrls revokes only blob URLs and clears the tracked set', () => {

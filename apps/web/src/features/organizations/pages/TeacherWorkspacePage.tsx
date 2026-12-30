@@ -238,7 +238,7 @@ export function TeacherWorkspacePage() {
             <div className="space-y-3">
               <label className="block text-sm font-bold">الفصل والمادة<select className="mt-2 block w-full rounded-xl border p-2" value={preparedAssignment?.assignmentId ?? ''} onChange={e => setPreparedAssignmentId(e.target.value)}>{selectedSchool?.assignments.map(a => <option key={a.assignmentId} value={a.assignmentId}>{a.className} · {a.subjectName}</option>)}</select></label>
             <TeacherPreparedQuestionsManager
-              key={JSON.stringify([selectedSchool?.schoolId, preparedAssignment?.classId, preparedAssignment?.subjectId])}
+              key={JSON.stringify([user?.id, user?.role, user?.status, user?.roles, selectedSchool?.schoolId, preparedAssignment?.classId, preparedAssignment?.subjectId])}
               schoolId={selectedSchool?.schoolId || ''}
               classId={preparedAssignment?.classId || ''}
               subjectId={preparedAssignment?.subjectId || ''}

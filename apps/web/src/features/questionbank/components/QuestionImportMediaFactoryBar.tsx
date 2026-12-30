@@ -1,4 +1,4 @@
-import type { NumericStyle } from '../../../shared/questionPresentation';
+import { optionLabel, type NumericStyle } from '../../../shared/questionPresentation';
 import { ImagePlus, Loader2 } from 'lucide-react';
 import type { ImportPendingKind } from '../hooks/useQuestionImportUpload';
 
@@ -22,6 +22,7 @@ interface QuestionImportMediaFactoryBarProps {
   defaultCorrectIndex: string;
   onDefaultCorrectIndexChange: (index: string) => void;
   optionLabelStyle: 'arabic' | 'latin';
+  fixedPathPresentation?: boolean;
   onOptionLabelStyleChange: (style: 'arabic' | 'latin') => void;
   mathDirection: 'ltr' | 'rtl';
   onMathDirectionChange: (direction: 'ltr' | 'rtl') => void;
@@ -55,6 +56,7 @@ export function QuestionImportMediaFactoryBar({
   defaultCorrectIndex,
   onDefaultCorrectIndexChange,
   optionLabelStyle,
+  fixedPathPresentation = false,
   onOptionLabelStyleChange,
   mathDirection,
   onMathDirectionChange,
@@ -165,17 +167,15 @@ export function QuestionImportMediaFactoryBar({
             className="rounded-lg border bg-white px-2 py-1 text-xs font-bold"
           >
             <option value="">اختر الإجابة...</option>
-            <option value="0">أ (0)</option>
-            <option value="1">ب (1)</option>
-            <option value="2">ج (2)</option>
-            <option value="3">د (3)</option>
+            {[0,1,2,3].map(index => <option key={index} value={index}>{optionLabel(index, {optionLabelStyle})} ({index})</option>)}
           </select>
           <span className="text-[11px] font-bold text-indigo-900">افتراضيات الدفعة:</span>
           <select
             aria-label="حروف اختيارات الدفعة"
             value={optionLabelStyle}
             onChange={(e) => onOptionLabelStyleChange(e.target.value as 'arabic' | 'latin')}
-            disabled={pending !== null}
+            disabled={pending !== null || fixedPathPresentation}
+            title={fixedPathPresentation ? "تحدده سياسة المسار" : undefined}
             className="rounded-lg border bg-white px-2 py-1 text-xs font-bold"
           >
             <option value="arabic">أ–د</option>
@@ -185,7 +185,8 @@ export function QuestionImportMediaFactoryBar({
             aria-label="اتجاه رياضيات الدفعة"
             value={mathDirection}
             onChange={(e) => onMathDirectionChange(e.target.value as 'ltr' | 'rtl')}
-            disabled={pending !== null}
+            disabled={pending !== null || fixedPathPresentation}
+            title={fixedPathPresentation ? "تحدده سياسة المسار" : undefined}
             className="rounded-lg border bg-white px-2 py-1 text-xs font-bold"
           >
             <option value="ltr">LTR</option>

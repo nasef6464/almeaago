@@ -6,8 +6,7 @@ import {
     Copy, Eye, X
 } from 'lucide-react';
 import type { ClassroomQuestionSummary } from '../../classroom/api/classroom-types';
-import { optionLabel } from '../../../shared/questionPresentation';
-import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
+import { PreparedQuestionPreview } from './PreparedQuestionPreview';
 
 const questionTypeLabels: Record<ClassroomQuestionSummary['questionType'], string> = {
   mcq: 'اختيار من متعدد',
@@ -33,7 +32,7 @@ export const TeacherPreparedQuestionsManager: React.FC<TeacherPreparedQuestionsM
     setDifficultyFilter, loading, questionsError, setReloadQuestionsTick, templates,
     templatesLoading, templatesError, newTemplateTitle, setNewTemplateTitle, showSaveModal,
     setShowSaveModal, savingTemplate, deletingTemplateId, feedback, actionError,
-    previewQuestion, setPreviewQuestion, previewLoading, handleCopyQuestion, handlePreview,
+    previewQuestion, closePreview, previewLoading, handleCopyQuestion, handlePreview,
     toggleSelect, toggleChallenge, handleSaveTemplate, handleDeleteTemplate, handleApplyTemplate,
     filteredQuestions,
   } = usePreparedQuestions({ schoolId, classId, subjectId });
@@ -326,94 +325,7 @@ export const TeacherPreparedQuestionsManager: React.FC<TeacherPreparedQuestionsM
         </div>
       )}
       {/* Question Preview Modal */}
-      {previewQuestion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs" dir="rtl">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
-                  <Eye size={18} />
-                </span>
-                <div>
-                  <h3 className="text-base font-black text-slate-900">معاينة السؤال</h3>
-                  <span className="text-[10px] text-slate-400 font-bold">المعرف: {previewQuestion.questionCode || previewQuestion.id} · الإصدار {previewQuestion.currentVersion}</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewQuestion(null)}
-                className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 space-y-2">
-              <p className="text-sm font-black text-slate-900 leading-relaxed">
-                {previewQuestion.version?.text || previewQuestion.text || 'سؤال بصري / صورة توضيحية'}
-              </p>
-              {previewQuestion.version?.imageUrl || previewQuestion.imageUrl ? (
-                <img loading="lazy" decoding="async"
-                  src={previewQuestion.version?.imageUrl || previewQuestion.imageUrl}
-                  alt={previewQuestion.version?.imageAlt || 'صورة السؤال'}
-                  className="mx-auto max-h-[240px] max-w-full rounded-xl object-contain"
-                />
-              ) : null}
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-xs font-black text-slate-700">خيارات الإجابة:</div>
-              {previewQuestion.options && previewQuestion.options.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-bold">
-                  {previewQuestion.options.map((opt) => {
-                    const isCorrect = previewQuestion.version?.correctOptionIndex === opt.index;
-                    const label = optionLabel(opt.index, previewQuestion.learnerPresentation);
-                    return (
-                      <div
-                        key={opt.index}
-                        className={`rounded-xl border p-2.5 flex flex-col items-start gap-1.5 ${
-                          isCorrect
-                            ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800'
-                            : 'border-slate-200 bg-white text-slate-700'
-                        }`}
-                      >
-                        <span>{label}) {opt.text}</span>
-                        {opt.assetId ? <QuestionAssetImage assetId={opt.assetId} alt={`صورة الخيار ${label}`} className="mx-auto max-h-[120px] max-w-full object-contain sm:max-h-[144px]" /> : null}
-                        {isCorrect ? <Check size={14} className="text-emerald-600" /> : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-xs font-bold text-slate-500">لا توجد خيارات نصية مرفقة لهذا السؤال.</p>
-              )}
-              {previewQuestion.version?.explanation ? (
-                <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 p-3 text-xs font-bold text-indigo-900">
-                  الشرح: {previewQuestion.version.explanation}
-                </div>
-              ) : null}
-            </div>
-
-            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-              <div className="flex items-center gap-1.5">
-                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-black text-emerald-700 border border-emerald-100">
-                  {previewQuestion.workflowStatus === 'approved' ? 'معتمد ✓' : previewQuestion.workflowStatus}
-                </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">
-                  {questionDifficultyLabel(previewQuestion.version?.difficulty || previewQuestion.difficulty)}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewQuestion(null)}
-                className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-black text-white hover:bg-slate-800"
-              >
-                إغلاق المعاينة
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {previewQuestion && <PreparedQuestionPreview preview={previewQuestion} onClose={closePreview}/> }
     </div>
   );
 };
