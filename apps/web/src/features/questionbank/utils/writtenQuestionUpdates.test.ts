@@ -296,3 +296,19 @@ test('existing written update accepts explicit classification, preserves seconda
   assert.equal(isWrittenQuestionAlreadyUpdated(parsed.items[0],observed,'abc123','asset-sha'),false);
   assert.equal(isWrittenQuestionAlreadyUpdated(parsed.items[0],{...observed,skillLinks:written.skillLinks,version:written},'abc123','asset-sha'),true);
 });
+
+test('written updates count the generated revision note prefix and identify oversized notes', () => {
+  const bytes = (s: string) => new TextEncoder().encode(s).length;
+  const prefixLength = bytes('تحديث مكتوب للسؤال 3. ');
+  for (const size of [999, 1000, 1001]) {
+    const correctionNote = 'س'.repeat(450) + 'x'.repeat(size - prefixLength - 900);
+    const parsed = parseWrittenQuestionUpdates(JSON.stringify([{ ...item, correctionNote }]), ['q03.png']);
+    if (size <= 1000) {
+      assert.deepEqual(parsed.errors, []);
+      assert.equal(parsed.items[0].correctionNote, correctionNote);
+    } else {
+      assert.equal(parsed.errors.length, 1);
+      assert.match(parsed.errors[0], /ملاحظة التعديل.*1001.*1000.*بايت/);
+    }
+  }
+});

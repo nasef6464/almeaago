@@ -149,6 +149,32 @@ test.describe('real question reclassification through written update and admin e
     expect(foreignHead.currentVersion).toBe(1);expect(foreignHead.workflowStatus).toBe('approved');await learner(2,target);
     const secondPublic=(await (await student.request.get('/api/v1/questions/'+secondId)).json()).question;
     expect(secondPublic.version).toBe(1);expect(sorted(secondPublic.skillLinks)).toEqual(sorted(initial));
+    // A separate batch exceeds the reported ten-row boundary.
+    const batchPrefix=code+'-BATCH-';
+    const batchIds:string[]=[];
+    for(let i=0;i<13;i++)batchIds.push(await createExtra(batchPrefix+i,subjectId,initial));
+    await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
+    await page.getByLabel('بحث بنك الأسئلة').fill(batchPrefix);
+    for(let i=0;i<13;i++)await page.getByLabel('تحديد السؤال '+batchPrefix+i,{exact:true}).check();
+    await page.getByRole('button',{name:'تغيير تصنيف المحدد (13)',exact:true}).click();
+    await quickDialog.getByLabel('تعديل المهارة الرئيسية للسؤال').selectOption(b);
+    await quickDialog.getByRole('checkbox',{name:'مهارة اختبار B2',exact:true}).check();
+    await quickDialog.getByRole('button',{name:'حفظ التصنيف للمراجعة (13)',exact:true}).click();
+    await expect(quickDialog.getByText('حُفظ 13 سؤالًا للمراجعة. لا اعتماد تلقائيًا.',{exact:true})).toBeVisible();
+    await quickDialog.getByRole('button',{name:'إغلاق',exact:true}).click();
+    await page.reload();
+    for(const id of batchIds){
+      const read=await page.request.get('/api/v1/questions/'+id+'/staff');
+      expect(read.status()).toBe(200);
+      const current=(await read.json()).question;
+      expect(current.currentVersion).toBe(2);
+      expect(current.workflowStatus).toBe('pending_review');
+      expect(sorted(current.skillLinks)).toEqual(sorted(bulkTarget));
+      const published=await student.request.get('/api/v1/questions/'+id);
+      expect(published.status()).toBe(200);
+      expect((await published.json()).question.version).toBe(1);
+    }
+    console.log('ACTUAL_CLASSIFICATION_13: pending v2, student pinned v1');
     // Legacy content may become invalid when the taxonomy gains an active child.
     // Reproduce Q05 without accessing or altering a real question.
     const legacyMain=await skill('LEGACY','main'),legacyCode=code+'-LEGACY';

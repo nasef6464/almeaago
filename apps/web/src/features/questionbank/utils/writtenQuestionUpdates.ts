@@ -55,6 +55,12 @@ export interface WrittenQuestionParseResult {
 const objectValue = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 
+function writtenRevisionNote(number: number, correctionNote: string) {
+  return correctionNote
+    ? `تحديث مكتوب للسؤال ${number}. ${correctionNote}`
+    : `تحديث مكتوب للسؤال ${number} من ملف تحديثات الأسئلة.`;
+}
+
 const stringValue = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
 const positiveInt = (value: unknown): number => Number.isInteger(value) && Number(value) > 0 ? Number(value) : 0;
 
@@ -216,12 +222,13 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
 
     const correctionNote = stringValue(row.correctionNote);
     const byteLength = (value: string) => new TextEncoder().encode(value).length;
-    const revisionNote = correctionNote
-      ? `تحديث مكتوب للسؤال ${number}. ${correctionNote}`
-      : `تحديث مكتوب للسؤال ${number} من ملف تحديثات الأسئلة.`;
+    const noteBytes = byteLength(writtenRevisionNote(number, correctionNote));
+    if (noteBytes > 1000) {
+      errors.push(`${label}: ملاحظة التعديل (correctionNote) بعد إضافة رقم السؤال حجمها ${noteBytes} بايت. الحد 1000 بايت بترميز UTF-8. اختصر الملاحظة وأعد الفحص.`);
+    }
     if (byteLength(code) > 120 || byteLength(text) > 20000 || byteLength(explanation) > 30000
       || byteLength(hint) > 10000 || byteLength(solvingStrategy) > 20000
-      || byteLength(figure?.alt ?? '') > 1000 || byteLength(revisionNote) > 1000
+      || byteLength(figure?.alt ?? '') > 1000
       || options.some((option) => byteLength(option.text) > 20000 || byteLength(option.figure?.alt ?? '') > 1000)) {
       errors.push(`${label}: أحد حقول السؤال أطول من حد الخادم.`);
     }
@@ -298,9 +305,7 @@ export function isWrittenQuestionContentCurrent(item: WrittenQuestionUpdate, cur
       ? Boolean(current.version.imageAssetId) && Boolean(figureSha256) && writtenUpdate?.figureSha256 === figureSha256
         && Boolean(figureAssetSha256) && writtenUpdate?.figureAssetSha256 === figureAssetSha256
       : !current.version.imageAssetId && writtenUpdate?.figureSha256 === '' && writtenUpdate?.figureAssetSha256 === '')
-    && current.version.revisionNote === (item.correctionNote
-      ? `تحديث مكتوب للسؤال ${item.number}. ${item.correctionNote}`
-      : `تحديث مكتوب للسؤال ${item.number} من ملف تحديثات الأسئلة.`)
+    && current.version.revisionNote === writtenRevisionNote(item.number, item.correctionNote)
     && canonicalJson(writtenUpdate?.optionFigures ?? item.options.map(() => null)) === canonicalJson(item.options.map((rawOption, index) => { const option = normalizeWrittenOption(rawOption); return option.figure ? {
       fileStem: figureStem(option.figure.file), alt: option.figure.alt, description: option.figure.description,
       mathDirection: option.mathDirection ?? '', sha256: optionFigureSha256[index] ?? '',
@@ -407,9 +412,7 @@ export function buildWrittenQuestionVersion(
     examType: current.version.examType || '',
     source: current.version.source || '',
     year: effectiveWrittenYear(item, current.version.year),
-    revisionNote: item.correctionNote
-      ? `تحديث مكتوب للسؤال ${item.number}. ${item.correctionNote}`
-      : `تحديث مكتوب للسؤال ${item.number} من ملف تحديثات الأسئلة.`,
+    revisionNote: writtenRevisionNote(item.number, item.correctionNote),
     options: item.options.map((rawOption, index) => { const option = normalizeWrittenOption(rawOption); return { text: option.text, assetId: option.figure ? (optionAssetIds[index] ?? '') : '' }; }),
     skillLinks: desiredSkillLinks ?? (item.skillLinks ? replacePrimarySkillLinks(current.skillLinks,item.skillLinks) : current.skillLinks),
   };

@@ -218,55 +218,6 @@ export function useQuestionBankMutations({
     });
   }
 
-  function removeRowFromState(rowId: string) {
-    setRows((prev) => prev.filter((r) => r.id !== rowId));
-    bulk.setSelectedQuestionIds((prev) => {
-      if (!prev.has(rowId)) return prev;
-      const next = new Set(prev);
-      next.delete(rowId);
-      return next;
-    });
-  }
-
-  async function deleteQuestion(rowId: string) {
-    const row = rows.find((r) => r.id === rowId);
-    const code = row?.questionCode || 'هذا السؤال';
-    if (
-      !window.confirm(
-        `هل أنت متأكد من حذف السؤال ${code} نهائيًا؟ (إذا كان مرتبطًا باختبارات أو محاولات نشطة ستتمكن من أرشفته بدل الحذف)`,
-      )
-    ) {
-      return;
-    }
-    await run('delete-' + rowId, async (csrf) => {
-      try {
-        await questionBankClient.deleteQuestion(rowId, csrf);
-        removeRowFromState(rowId);
-        setReload(value => value + 1);
-        setNotice(`تم حذف السؤال ${code} نهائيًا بنجاح`);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : '';
-        if (
-          (msg.includes('مرتبط') || msg.includes('نشطة')) &&
-          window.confirm(`${msg}\nهل تريد أرشفة السؤال ${code} بدلًا من الحذف النهائي؟`)
-        ) {
-          await questionBankClient.workflow(
-            rowId,
-            row ? row.currentVersion : 1,
-            'archived',
-            'تمت الأرشفة لوجود ارتباطات نشطة',
-            csrf,
-          );
-          removeRowFromState(rowId);
-          setReload(value => value + 1);
-          setNotice(`تمت أرشفة السؤال ${code} بنجاح`);
-          return;
-        }
-        throw err;
-      }
-    });
-  }
-
   async function createQuestion(keepOpen = false, keepMediaAndPassage = false) {
     if (pending === 'media' || mediaUpload.isOptionUploading() || mediaUpload.failedOptionUpload !== null) return setError('أعد رفع صورة الخيار أو ألغ محاولة الرفع قبل الحفظ.');
     const reservationId = isAdmin ? mediaUpload.creationReservationId() : '';
@@ -312,7 +263,7 @@ export function useQuestionBankMutations({
     showCreate, setShowCreate, create, setCreate,
     createCollections, createSubjects, createMainSkills, createSubSkills,
     autoGenerateCode, updateOption, openQuestion, cloneToBuilder,
-    duplicateQuestion, deleteQuestion, createQuestion,
+    duplicateQuestion, createQuestion,
     ...bulk, ...workflowActions, ...mediaUpload,
   };
 }

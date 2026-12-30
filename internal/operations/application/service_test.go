@@ -226,3 +226,26 @@ func TestBackupsAdminRBACAndValidation(t *testing.T) {
 		t.Fatalf("unexpected validation result: %+v err=%v", res, err)
 	}
 }
+
+func TestFormulaStartupProbeIsOptionalAndReportsOnlyStartup(t *testing.T) {
+	repo := &operationsRepoStub{health: operations.DependencyHealth{Postgres: true, Redis: true}}
+	status := "startup_degraded"
+	called := 0
+	s := NewService(repo, Config{FormulaStartupProbe: func() string { called++; return status }})
+	if _, err := s.Readiness(context.Background(), operationsActor(identity.RoleTeacher)); !errors.Is(err, ErrForbidden) || called != 0 {
+		t.Fatalf("unexpected nonadmin check %v %d", err, called)
+	}
+	for _, state := range []string{"startup_degraded", "startup_verified"} {
+		status = state
+		out, err := s.Readiness(context.Background(), operationsActor(identity.RoleAdmin))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Status == "blocked" || len(out.Integrations) != 1 || out.Integrations[0].ID != "formula_worker" || out.Integrations[0].Required || out.Integrations[0].Configured != (state == "startup_verified") {
+			t.Fatalf("incorrect optional worker state %+v", out)
+		}
+	}
+	if called != 2 {
+		t.Fatalf("probe state read %d times", called)
+	}
+}

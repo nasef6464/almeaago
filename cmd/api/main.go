@@ -116,7 +116,7 @@ func main() {
 	}
 	defer redisClient.Close()
 
-	server, rewardsService := buildServer(cfg, logger, db, redisClient)
+	server, rewardsService := buildServerWithProbe(ctx, cfg, logger, db, redisClient)
 	go func() {
 		processRewardsOutbox := func() {
 			stats, err := rewardsService.ProcessPendingOutbox(ctx, 50)
@@ -152,9 +152,24 @@ func main() {
 
 // buildServer wires HTTP dependencies without starting listeners or the outbox worker.
 func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redisClient *redis.Client) (*http.Server, *rewardsapp.Service) {
+	return buildServerWithProbe(nil, cfg, logger, db, redisClient)
+}
+
+func buildServerWithProbe(probeContext context.Context, cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redisClient *redis.Client) (*http.Server, *rewardsapp.Service) {
+	// Keep the admission validator shared between the questionbank and operations.
+	validator, err := questionformula.NewApprovalValidator(cfg.FormulaApprovalWorkerPath, 5*time.Second)
+	if err != nil {
+		logger.Error("formula_approval_config_invalid")
+		os.Exit(1)
+	}
+	if probeContext != nil {
+		validator.StartStartupProbe(probeContext)
+	}
+
 	auditWriter := operationsrepo.NewAuditWriter()
 	operationsReadRepository := operationsrepo.NewRepository(db, redisClient, auditWriter)
 	operationsService := operationsapp.NewService(operationsReadRepository, operationsapp.Config{
+		FormulaStartupProbe: validator.StartupProbeStatus,
 		Integrations: []operations.IntegrationCheck{
 			{ID: "r2", Configured: cfg.R2AccountID != "" && cfg.R2Bucket != "" && cfg.R2AccessKeyID != "" && cfg.R2SecretAccessKey != "", Detail: "Cloudflare R2 media storage"},
 			{ID: "cloudinary", Configured: cfg.CloudinaryCloudName != "" && cfg.CloudinaryAPIKey != "" && cfg.CloudinaryAPISecret != "", Detail: "Cloudinary media storage"},
@@ -236,11 +251,6 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	// Always enforce admission, including when the optional worker is not
 	// provisioned. Candidate formulas stay pending, plain questions do not
 	// allocate a process, and published revisions are not rewritten.
-	validator, err := questionformula.NewApprovalValidator(cfg.FormulaApprovalWorkerPath, 5*time.Second)
-	if err != nil {
-		logger.Error("formula_approval_config_invalid")
-		os.Exit(1)
-	}
 	questionService.WithApprovalMathValidator(validator)
 	classroomQuestionReader := questionapp.NewClassroomReader(questionRepository)
 	contentService.WithCheckpointBank(questionService)

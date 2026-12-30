@@ -62,6 +62,60 @@ async function mockBase(page:Page){
   await page.route('**/api/v1/questions?**',r=>json(r,{items:[summary()],page:1,limit:50,hasMore:false}));
 }
 
+for(const failure of ['none','append','workflow','preflight'] as const){
+  test('classification progress and no replay: '+failure,async({page})=>{
+    await auth(page,admin);await mockBase(page);
+    const rows=Array.from({length:13},(_,i)=>({...detail(),id:'q'+i,questionCode:'C-'+i,skillLinks:[]}));
+    const writes:string[]=[];
+    let saving=false;
+    let release!:()=>void;
+    const blocked=new Promise<void>(resolve=>{release=resolve;});
+    await page.route('**/api/v1/questions?**',r=>json(r,{items:rows,page:1,limit:50,hasMore:false}));
+    await page.route('**/api/v1/questions/q*/*',async r=>{
+      const [,id,operation]=new URL(r.request().url()).pathname.split('/').slice(-3);
+      const row=rows.find(x=>x.id===id)!;
+      if(operation==='staff'){
+        if(saving&&id==='q0')await blocked;
+        if(saving&&id==='q12'&&failure==='preflight')return json(r,{question:{...row,currentVersion:3}});
+        return json(r,{question:row});
+      }
+      writes.push(id+':'+operation);
+      if(id==='q1'&&((operation==='versions'&&failure==='append')||(operation==='workflow'&&failure==='workflow')))return r.abort();
+      if(operation==='versions')Object.assign(row,{currentVersion:2,skillLinks:r.request().postDataJSON().version.skillLinks});
+      else row.workflowStatus='pending_review';
+      return json(r,{question:row});
+    });
+    await page.goto('/admin-dashboard/questions');
+    await page.getByLabel('تحديد جميع الأسئلة المعروضة',{exact:true}).check();
+    await page.getByRole('button',{name:'تغيير تصنيف المحدد (13)'}).click();
+    const dialog=page.getByRole('dialog',{name:'تغيير تصنيف المهارات'});
+    await dialog.getByLabel('تعديل المهارة الرئيسية للسؤال').selectOption('skill-main');
+    await dialog.getByRole('checkbox',{name:'النسب',exact:true}).check();
+    const save=dialog.getByRole('button',{name:/حفظ التصنيف للمراجعة/});
+    const status=dialog.getByRole('status');
+    saving=true;
+    await save.click();
+    try{
+      await expect(status).toContainText('فحص 1 من 13');
+      await expect(save).toBeDisabled();
+      expect(writes).toEqual([]);
+    }finally{release();}
+    if(failure==='none'){
+      await expect(status).toContainText('حُفظ 13 سؤالًا');
+      expect(writes).toEqual(rows.flatMap(row=>[row.id+':versions',row.id+':workflow']));
+    }else if(failure==='preflight'){
+      await expect(status).toContainText('لم تبدأ الكتابة');
+      expect(writes).toEqual([]);
+    }else{
+      await expect(status).toContainText('C-1');
+      await expect(status).toContainText('1 سؤالًا مؤكدًا');
+      await expect(status).toContainText(failure==='append'?'لم يتأكد حفظ الإصدار':'حُفظ الإصدار');
+      expect(writes).toEqual(['q0:versions','q0:workflow','q1:versions',...(failure==='workflow'?['q1:workflow']:[])]);
+    }
+    await expect(save).toBeDisabled();
+  });
+}
+
 test('question usage cells never claim invented attempts, accuracy or elapsed time', async ({page}) => {
   await auth(page, admin);
   await mockBase(page);
@@ -522,6 +576,7 @@ test('admin sees all structured import errors and conflicts in Arabic', async ({
       ? json(route, { ...summary, status: 'INVALID', conflicts: [], issues: [
         { index: 0, questionCode: 'Q-001', code: 'INVALID_TAXONOMY', message: 'Invalid taxonomy' },
         { index: 1, questionCode: 'Q-002', code: 'IMAGE_REQUIRED', message: 'Image asset is required' },
+        { index: 1, questionCode: 'Q-002', code: 'REVISION_NOTE_TOO_LONG', message: 'revisionNote too long' },
       ] }, 400)
       : json(route, { ...summary, status: 'CONFLICT', prepared: 2, issues: [], conflicts: [
         { ID: 'question-1', QuestionCode: 'Q-001', ImportBatchID: 'LAST_BATCH', SourceItemID: 'doc-1' },
@@ -538,6 +593,7 @@ test('admin sees all structured import errors and conflicts in Arabic', async ({
   await check.click();
   await expect(panel.getByText('تحتاج الدفعة إلى تصحيح.')).toBeVisible();
   await expect(panel.getByText(/تصنيف السؤال غير صالح/)).toBeVisible();
+  await expect(panel.getByText(/ملاحظة التعديل.*1000 بايت/)).toBeVisible();
   await expect(panel.getByText(/أرفق صورة WebP موثقة/)).toBeVisible();
   await expect(save).toBeDisabled();
   await check.click();
@@ -2057,4 +2113,43 @@ test('failed local draft persistence remains visible alongside successful import
   await expect(warning).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('qbank_import_draft_v1:')).some(k=>JSON.parse(localStorage.getItem(k)!).text.includes('تعديل محفوظ محليًا')))).toBe(true);
   expect(presignCalls).toBe(1);
+});
+
+test('bank row archive cancels safely and only changes workflow, never deletes', async ({page}) => {
+  await auth(page,admin); await mockBase(page);
+  let status='approved';
+  const writes:string[]=[];
+  const prompts:string[]=[];
+  await page.route('**/api/v1/questions?**',r=>json(r,{items:[summary(status)],page:1,limit:50,hasMore:false}));
+  await page.route('**/api/v1/questions/question-1',r=>{
+    writes.push(r.request().method());
+    return json(r,{},409);
+  });
+  await page.route('**/api/v1/questions/question-1/workflow',r=>{
+    const req=r.request();
+    const body=req.postDataJSON();
+    writes.push(body.status);
+    expect(body.expectedCurrentVersion).toBe(1);
+    expect(req.headers()['x-csrf-token']).toBe('csrf-question-bank');
+    status=body.status;
+    return json(r,{question:detail(status)});
+  });
+  page.on('dialog',async d=>{
+    prompts.push(d.message());
+    if(prompts.length===1) await d.dismiss(); else await d.accept();
+  });
+  await page.goto('/admin-dashboard/questions');
+  const archive=page.getByRole('button',{name:'أرشفة',exact:true});
+  await archive.click();
+  expect(writes).toEqual([]);
+  await archive.click();
+  await expect.poll(()=>writes.length).toBeGreaterThan(0);
+  expect(writes).toEqual(['archived']);
+  expect(prompts).toHaveLength(2);
+  for(const message of prompts) expect(message).toContain('أرشفة السؤال Q-001');
+  await page.reload();
+  await expect(page.getByText('Q-001',{exact:true})).toBeVisible();
+  await expect(page.getByText('مؤرشف',{exact:true}).filter({visible:true}).first()).toBeVisible();
+  await expect(archive).toHaveCount(0);
+  expect(writes).toEqual(['archived']);
 });
