@@ -63,8 +63,7 @@ export function QuestionContentEditor({ question, isAdmin, presentation, skills,
   const converting = v.optionsEmbeddedInImage && (convertLegacy || Boolean(candidate));
   const embedded = v.optionsEmbeddedInImage && !converting;
   const nextSourceMeta = converting ? separateFigureSourceMeta(v.sourceMeta) : v.sourceMeta;
-  // The path convention outranks the stored presentation: the editor must show the
-  // same letters and math direction the student will get, not the legacy values.
+  // Path convention outranks the stored presentation: preview what the student gets.
   const resolvedPresentation = presentation ?? question.learnerPresentation;
   const previewPresentation = converting ? separateFigurePreview(resolvedPresentation) : resolvedPresentation;
   const hasCurrentFigure = Boolean(v.imageAssetId || v.imageUrl) && !removeStem;
