@@ -3,7 +3,7 @@ import { optionLabel, type LearnerQuestionPresentation } from '../../../shared/q
 import type { MediaAsset } from '../api/questionbank-client';
 import type { CroppedQuestionPayload } from '../components/QuestionPageCropper';
 
-export type ImportPendingKind = 'check' | 'write' | 'upload' | 'lookup' | 'rollback' | null;
+export type ImportPendingKind = 'check' | 'write' | 'upload' | 'lookup' | 'rollback' | 'row-assignment' | 'row-review' | null;
 
 export interface ImportUploadClient {
   uploadAsset(
@@ -93,7 +93,7 @@ export async function executeBatchImageUpload({
   client,
   createObjectUrl = (f) => URL.createObjectURL(f),
 }: ExecuteBatchUploadParams): Promise<void> {
-  if (files.length === 0) return;
+  if (files.length === 0 || !mountedRef.current) return;
   if (pending || uploadLockRef.current) {
     throw new Error('عملية رفع أخرى قيد التنفيذ حاليًا.');
   }
@@ -171,6 +171,7 @@ export async function executeBatchImageUpload({
     const csrf = await getCsrfToken().catch(() => {
       throw new Error('تعذر تأكيد جلسة الدخول. حدّث الصفحة ثم أعد المحاولة.');
     });
+    if (!mountedRef.current) return;
     const pdf3 = String(frozenPdfPage).padStart(3, '0');
     const p3 = String(frozenPrintedPage).padStart(3, '0');
     let archivedSourceMeta: Record<string, unknown> = {};
@@ -186,6 +187,7 @@ export async function executeBatchImageUpload({
           'question_source_page',
           csrf,
         );
+        if (!mountedRef.current) return;
         cached = { id: srcAsset.id, sha256: srcAsset.sha256 };
         sourceArchiveCacheRef.current.set(archiveKey, cached);
       }
@@ -195,6 +197,7 @@ export async function executeBatchImageUpload({
       };
     }
     for (let i = 0; i < files.length; i++) {
+      if (!mountedRef.current) return;
       const file = files[i];
       const qNum = frozenStartNum + i;
       const q2 = String(qNum).padStart(2, '0');
@@ -202,10 +205,9 @@ export async function executeBatchImageUpload({
       const sourceItemId = `${frozenDocCode}-PDF${pdf3}-P${p3}-N${q2}`;
       setUploadStatus(`جارٍ تحويل ورفع صورة ${i + 1} من ${files.length} إلى WebP على R2...`);
       const asset = await client.uploadAsset(file, questionCode, 'question_import_image', csrf);
-      if (mountedRef.current) {
-        const objUrl = createObjectUrl(file);
-        setPreviewUrls((prev) => ({ ...prev, [asset.id]: objUrl }));
-      }
+      if (!mountedRef.current) return;
+      const objUrl = createObjectUrl(file);
+      setPreviewUrls((prev) => ({ ...prev, [asset.id]: objUrl }));
       working.push({
         questionCode,
         version: {
@@ -234,12 +236,14 @@ export async function executeBatchImageUpload({
       uploadedCount++;
       setText(JSON.stringify(working, null, 2));
     }
+    if (!mountedRef.current) return;
     setStartQuestionNum(frozenStartNum + uploadedCount);
     if (!batchId.trim()) {
       setBatchId(`BATCH_${frozenDocCode}_P${p3}`);
     }
     setUploadStatus(`تم تحويل ورفع ${uploadedCount} صورة بصيغة WebP إلى R2 وبناء الدفعة بنجاح.`);
   } catch (failure) {
+    if (!mountedRef.current) return;
     const baseMsg = failure instanceof Error ? failure.message : 'تعذر رفع صور الدفعة إلى R2.';
     setError(
       uploadedCount > 0
@@ -249,6 +253,6 @@ export async function executeBatchImageUpload({
     throw failure instanceof Error ? failure : new Error(baseMsg);
   } finally {
     uploadLockRef.current = false;
-    setPending(null);
+    if (mountedRef.current) setPending(null);
   }
 }

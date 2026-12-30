@@ -62,11 +62,10 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
     expect(bootstrapResponse.status()).toBe(200);
     let bootstrap = await bootstrapResponse.json() as TaxonomyBootstrap;
     expect(bootstrap.snapshot).toMatch(/^tax-v1-[0-9a-f]{64}$/);
-    const path = bootstrap.paths.find((candidate) => candidate.status === 'active' &&
-      bootstrap.subjects.some((subject) => subject.status === 'active' && subject.pathId === candidate.id &&
-        bootstrap.skills.some((skill) => skill.status === 'active' && skill.subjectId === subject.id)));
+    // Use the isolated seed's exact trainer scope for the real row assignment.
+    const path = bootstrap.paths.find((candidate) => candidate.status === 'active' && candidate.code.toLowerCase() === 'qudrat');
     const subject = path && bootstrap.subjects.find((candidate) => candidate.status === 'active' &&
-      candidate.pathId === path.id && bootstrap.skills.some((skill) => skill.status === 'active' && skill.subjectId === candidate.id));
+      candidate.pathId === path.id && candidate.code.toUpperCase() === 'QNT');
     if (!path || !subject) throw new Error('No active path/subject in the seeded taxonomy');
     const headers={'X-CSRF-Token':(await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken};
     const suffix=Date.now().toString(36).toUpperCase();
@@ -121,6 +120,17 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
 
     await page.getByRole('button', { name: 'الاستيراد الجماعي' }).click();
     await expect(page.getByRole('region', { name: 'استيراد الأسئلة' })).toBeVisible();
+    const previewInput = page.getByLabel('عناصر الدفعة بصيغة JSON');
+    const previewError = page.getByTestId('import-preview-error');
+    for (const invalid of ['[null]', JSON.stringify(Array.from({length:101},(_,i)=>({questionCode:'SYNTH-PREVIEW-'+i,version:{}})))]) {
+      await previewInput.fill(invalid);
+      await expect(previewError).toBeVisible();
+      await expect(page.getByTestId('question-import-item-review')).toHaveCount(0);
+      await expect(page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'})).toBeDisabled();
+      await expect(previewInput).toHaveValue(invalid);
+    }
+    console.log('ACTUAL_FACTORY_PREVIEW_BOUNDARY');
+
     await page.getByLabel('استيراد ملف JSON').setInputFiles({
       name: 'qf7-live-package.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pkg), 'utf8'),
     });
@@ -168,7 +178,7 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
     await page.getByRole('button',{name:'تطبيق المهارة',exact:true}).click();
     expect(JSON.parse(await textarea.inputValue())[0].version.skillLinks).toEqual(adapted[0].version.skillLinks);
     const batchId = 'QF7LIVE-' + Date.now().toString(36).toUpperCase();
-    await page.getByLabel('معرف دفعة الاستيراد').fill(batchId);
+    await page.getByLabel('معرف دفعة الاستيراد').fill(batchId.toLowerCase());
     const dryResponsePromise = page.waitForResponse((response) =>
       response.url().endsWith('/api/v1/questions/import-batches') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'فحص الدفعة قبل الاستيراد' }).click();
@@ -180,6 +190,7 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
     expect(dryBody.prepared).toBe(1);
     expect(dryBody.issues).toEqual([]);
     expect(dryResponse.request().postDataJSON().taxonomySnapshot).toBe(kit.taxonomySnapshot);
+    expect(dryResponse.request().postDataJSON().batchId).toBe(batchId);
     await expect(page.getByText('الدفعة جاهزة للاستيراد.', { exact: true })).toBeVisible();
 
     const writeResponsePromise = page.waitForResponse((response) =>
@@ -193,6 +204,59 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
     expect(writeBody.questionCodes).toContain(questionCode);
     await expect(page.getByText('تم حفظ الدفعة كقيد مراجعة (pending_review).', { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('qf7-live-imported-pending-review.png'), fullPage: true });
+    const batchStatus = page.getByTestId('question-import-batch-status');
+    await expect(batchStatus).toContainText(batchId);
+    await page.getByLabel('معرف دفعة الاستيراد').fill(batchId + '-OTHER');
+    await expect(batchStatus).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'التراجع عن الدفعة'})).toHaveCount(0);
+    await page.getByLabel('معرف دفعة الاستيراد').fill(batchId);
+    await expect(batchStatus).toHaveCount(0);
+    await page.getByRole('button',{name:'فحص حالة الدفعة'}).click();
+    await expect(batchStatus).toContainText(batchId);
+    await expect(batchStatus).toContainText('imported');
+    console.log('ACTUAL_FACTORY_CURRENT_BATCH_AND_CANONICAL_CHECK');
+    const visualReads: number[] = [];
+    const collectVisual = (req: import('@playwright/test').Request) => {
+      if (!req.url().includes('/api/v1/questions/import-similarity-candidates?')) return;
+      const query = new URL(req.url()).searchParams;
+      expect(req.method()).toBe('GET');
+      expect(query.get('limit')).toBe('100');
+      visualReads.push(Number(query.get('offset') || '0'));
+    };
+    page.on('request', collectVisual);
+    try {
+      const visual = page.getByTestId('check-bank-similarity-btn');
+      await visual.click();
+      await expect(visual).toContainText('تم فحص');
+      expect(visualReads.length).toBeGreaterThan(0);
+      expect(visualReads.length).toBeLessThanOrEqual(5);
+      expect(visualReads).toEqual(Array.from({length:visualReads.length},(_,index)=>index*100));
+      console.log('ACTUAL_FACTORY_VISUAL_READ_BOUND');
+    } finally { page.off('request', collectVisual); }
+
+    const assignmentRow = page.getByTestId('batch-workflow-row-' + questionCode);
+    const saveAssignment = assignmentRow.getByRole('button', { name: 'حفظ الإسناد' });
+    await expect(saveAssignment).toBeDisabled();
+    const seededTrainerId = '018f0000-0000-7000-8000-000000000007';
+    const staffSearchResponse = page.waitForResponse(r => r.url().includes('/api/v1/auth/admin/users?') && new URL(r.url()).searchParams.get('search') === 'coach@almeaa.com');
+    await page.getByLabel('بحث المؤلف والمراجع').fill('coach@almeaa.com');
+    await page.getByRole('button',{name:'بحث الموظفين',exact:true}).click();
+    const people = await staffSearchResponse;
+    expect(people.status()).toBe(200);
+    expect(new URL(people.url()).searchParams.get('limit')).toBe('20');
+    await expect(assignmentRow.getByLabel('مؤلف ' + questionCode).locator('option[value="'+seededTrainerId+'"]')).toHaveCount(1);
+    console.log('ACTUAL_FACTORY_STAFF_BOUNDED_SEARCH');
+
+    await assignmentRow.getByLabel('مؤلف ' + questionCode).selectOption(seededTrainerId);
+    const assignmentResponse = page.waitForResponse(r => r.url().endsWith('/assignment') && r.request().method() === 'PATCH');
+    await saveAssignment.click();
+    const assigned = await assignmentResponse;
+    expect(assigned.status(), await assigned.text()).toBe(200);
+    await expect(saveAssignment).toBeDisabled();
+    await expect(assignmentRow.getByLabel('مؤلف ' + questionCode)).toHaveValue(seededTrainerId);
+    console.log('ACTUAL_FACTORY_ROW_ASSIGNMENT_CANONICAL');
+
+
 
     const pendingListResponse = await page.request.get('/api/v1/questions?search=' + encodeURIComponent(questionCode) + '&page=1&limit=20');
     expect(pendingListResponse.status()).toBe(200);
@@ -203,6 +267,7 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
 
     const pendingStaff = await (await page.request.get('/api/v1/questions/'+pendingItem.id+'/staff')).json();
     expect(pendingStaff.question.workflowStatus).toBe('pending_review');
+    expect(pendingStaff.question.assignedTeacherId).toBe(seededTrainerId);
     expect(pendingStaff.question.skillLinks).toEqual(expect.arrayContaining(adapted[0].version.skillLinks));
     expect(pendingStaff.question.skillLinks).toHaveLength(2);
     console.log('ACTUAL_FACTORY_SUBSKILL_IMPORT: canonical main+sub, dry-run PASS, imported pending_review');
@@ -303,7 +368,7 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
     const nafesCode=nafesKit.codePrefix+'-'+nafesDocument+'-P001-Q01';
     const stem='حدد المتباينة س < −٦ ثم ٦ > س > −٤.';
     const rtlCode=nafesKit.codePrefix+'-'+nafesDocument+'-P001-Q02';
-    const rtlStem='العدد الكسري $٢٣\\frac{٣}{٤}$ والأس $٣^{٥}$ في المثال التجريبي.';
+    const rtlStem='العدد الكسري $٢٣\\frac{٣}{٤}$ والأس $٣^{٥}$ ثم ٥^-٥ في المثال التجريبي.';
     const rtlOpts=['<bdi dir="ltr">&gt;</bdi>','٠,٠٥̅','$\\overleftarrow{\\text{س ص}}$','$س < −٦$'];
 
     const opts=['س ≤ −٦','٠,٠٥̅','−٤','س ≥ −٦'];
@@ -373,6 +438,13 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
       const base=root.locator('.almeaa-rtl-scripts-base').first(),sup=root.locator('.almeaa-rtl-sup').first();
       await expect(base).toHaveText('٣');await expect(sup).toHaveText('٥');
       expect((await base.boundingBox())!.x).toBeGreaterThan((await sup.boundingBox())!.x);
+      const signedBase=root.locator('.almeaa-rtl-scripts-base').nth(1),signedSup=root.locator('.almeaa-rtl-sup').nth(1);
+      await expect(signedBase).toHaveText('٥');await expect(signedSup).toHaveText('-٥');
+      const signedBaseBox=(await signedBase.boundingBox())!,signedSupBox=(await signedSup.boundingBox())!;
+      expect(signedBaseBox.x).toBeGreaterThan(signedSupBox.x);
+      // Compare the raised script centre and lower edge, not font ascenders.
+      expect(signedSupBox.y+signedSupBox.height/2).toBeLessThan(signedBaseBox.y+signedBaseBox.height/2);
+      expect(signedSupBox.y+signedSupBox.height).toBeLessThan(signedBaseBox.y+signedBaseBox.height);
       const standalone=root.locator('bdi[dir=ltr]').filter({hasText:/^>$/}).first();
       await expect(standalone).toBeVisible();await expect(standalone).toHaveCSS('direction','ltr');
       const period=root.locator('.question-repeating-digits').first();await expect(period).toHaveText('٥');await expect(period).toHaveCSS('text-decoration-line','overline');

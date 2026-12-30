@@ -17,7 +17,7 @@ function slashFractionPattern(digit: string): string {
   // The boundaries use all Unicode numbers even in LTR mode. Otherwise the
   // ASCII tail of a mixed digit run (e.g. ٥2/3) becomes a different fraction.
   const start = `(?<![${WORD_CHARACTER}${NUMERIC_JOINER}.])`;
-  const end = String.raw`(?![${WORD_CHARACTER}${NUMERIC_JOINER}]|\.\p{N})`;
+  const end = String.raw`(?![${WORD_CHARACTER}${NUMERIC_JOINER}]|\.\p{N}|[\p{Zs}\t]*[\^_])`;
   return `${start}(?<numerator>${digit}{1,3})/(?<denominator>${digit}{1,3})${end}`;
 }
 
@@ -37,8 +37,12 @@ const PLAIN_END = String.raw`(?![${WORD_CHARACTER}${NUMERIC_JOINER}+−*/√^-]|
 const LTR_COMPARISON = String.raw`${PLAIN_START}(?<comparison>${COMPARE_ATOM}(?:[ \t]*[<>≤≥][ \t]*${COMPARE_ATOM})+)${PLAIN_END}`;
 const LTR_SIGNED_NUMBER = String.raw`${PLAIN_START}(?<signed>[-−]${RTL_DIGIT}+(?:[.,٫]${RTL_DIGIT}+)?)${PLAIN_END}`;
 const REPEATING_DECIMAL = String.raw`${PLAIN_START}(?<repeating>[-−]?${RTL_DIGIT}+[.,٫]${RTL_DIGIT}*(?:${RTL_DIGIT}\u0305)+${RTL_DIGIT}*)${PLAIN_END}`;
-const LTR_PLAIN_NOTATION = new RegExp(`${REPEATING_DECIMAL}|${LTR_COMPARISON}|${LTR_SIGNED_NUMBER}|${slashFractionPattern(String.raw`\d`)}|${LATIN_ARROW_SEQUENCE}`, 'gu');
-const RTL_PLAIN_NOTATION = new RegExp(`${REPEATING_DECIMAL}|${slashFractionPattern(RTL_DIGIT)}|${BARE_RADICAL}|${LATIN_ARROW_SEQUENCE}`, 'gu');
+// A keyboard power is inferred for display only when its base and integer
+// exponent are isolated. No arithmetic expression or stored TeX is rewritten.
+const POWER_INTEGER = String.raw`[-−+]?${RTL_DIGIT}{1,12}`;
+const BARE_POWER = String.raw`${PLAIN_START}(?<![.,٫])(?<powerBase>${RTL_DIGIT}{1,12}|[A-Za-z]|[\u0621-\u063A\u0641-\u064A])[ \t]*\^[ \t]*(?<powerExponent>${POWER_INTEGER}|\(${POWER_INTEGER}\)|\{${POWER_INTEGER}\})${PLAIN_END}`;
+const LTR_PLAIN_NOTATION = new RegExp(`${BARE_POWER}|${REPEATING_DECIMAL}|${LTR_COMPARISON}|${LTR_SIGNED_NUMBER}|${slashFractionPattern(String.raw`\d`)}|${LATIN_ARROW_SEQUENCE}`, 'gu');
+const RTL_PLAIN_NOTATION = new RegExp(`${BARE_POWER}|${REPEATING_DECIMAL}|${slashFractionPattern(RTL_DIGIT)}|${BARE_RADICAL}|${LATIN_ARROW_SEQUENCE}`, 'gu');
 const SEQUENCE_END = new RegExp(String.raw`^(?:[${WORD_CHARACTER}]|[ \t]*→)`, 'u');
 const SINGLE_DIGIT_FAMILY = /^(?:[0-9]+|[\u0660-\u0669]+|[\u06F0-\u06F9]+)$/;
 const MATH_PATTERN = /(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|(?<!\\)\\\[([\s\S]+?)\\\]|(?<!\\)\\\(([\s\S]+?)\\\)|(?<!\\)\$((?:\\\$|[^$\n])+?)(?<!\\)\$/g;
@@ -60,13 +64,13 @@ export function splitMathSegments(text: string): QuestionTextSegment[] {
   return segments;
 }
 
-function followsBareRadical(text: string, offset: number): boolean {
+function followsIncompleteAttachment(text: string, offset: number): boolean {
   let index = offset - 1;
   while (index >= 0 && HORIZONTAL_SPACE.test(text[index])) index -= 1;
-  return text[index] === '√';
+  return text[index] === '√' || text[index] === '^' || text[index] === '_';
 }
 
-const ADJACENT_MATH_OPERATOR = /[+−*/√^<>≤≥=-]/u;
+const ADJACENT_MATH_OPERATOR = /[\p{Sm}^_*\/−%°-]/u;
 
 function hasAdjacentMathOperator(text: string, offset: number, step: -1 | 1): boolean {
   for (let i = offset; i >= 0 && i < text.length; i += step) {
@@ -75,15 +79,26 @@ function hasAdjacentMathOperator(text: string, offset: number, step: -1 | 1): bo
   return false;
 }
 
+// Inspect only the adjacent whitespace and first token, never rescan an
+// entire prefix per match. A single nearby Latin variable can be a unit.
+function hasAdjacentNumericFactor(text:string,offset:number,step:-1|1):boolean {
+  if(!HORIZONTAL_SPACE.test(text[offset]??''))return false;
+  let index=offset;
+  while(HORIZONTAL_SPACE.test(text[index]??''))index+=step;
+  if(/\p{Nd}/u.test(text[index]??''))return true;
+  return step===1 && /[A-Za-z]/.test(text[index]??'') && !/[\p{L}\p{M}\p{N}_]/u.test(text[index+1]??'');
+}
+
 function withPlainNotation(text: string, direction: QuestionMathDirection): QuestionTextSegment[] {
   // A single comparison choice names a glyph; there are no operands to reorder.
   const lone = /^([ \t]*)([<>≤≥])([ \t]*)$/u.exec(text);
   if (lone) return [{ kind: 'text', value: lone[1] }, { kind: 'ltr-notation', value: lone[2] }, { kind: 'text', value: lone[3] }].filter(segment => segment.value) as QuestionTextSegment[];
   const pattern = direction === 'rtl' ? RTL_PLAIN_NOTATION : LTR_PLAIN_NOTATION;
+  const hasRawCommand=text.includes('\\');
   const segments: QuestionTextSegment[] = [];
   let last = 0;
   for (const match of text.matchAll(pattern)) {
-    const { numerator, denominator, radicand, sequence, comparison, signed, repeating } = match.groups ?? {};
+    const { numerator, denominator, radicand, sequence, comparison, signed, repeating, powerBase, powerExponent } = match.groups ?? {};
     const raw = match[0];
     const end = match.index + raw.length;
     // Consume a candidate once, even if it ends inside a word or incomplete
@@ -92,14 +107,25 @@ function withPlainNotation(text: string, direction: QuestionMathDirection): Ques
     // Do not render part of a slash expression when a bare radical makes the
     // scope unclear, or infer a fraction from mixed digit families.
     if (numerator && denominator && (
-      followsBareRadical(text, match.index) || !SINGLE_DIGIT_FAMILY.test(numerator + denominator)
+      followsIncompleteAttachment(text, match.index) || !SINGLE_DIGIT_FAMILY.test(numerator + denominator)
     )) continue;
     if (radicand && STARTS_WITH_DIGIT.test(radicand) && !SINGLE_DIGIT_FAMILY.test(radicand)) continue;
     // Avoid formatting a fragment of a larger arithmetic expression.
-    if ((comparison || signed || repeating) &&
+    if ((comparison || signed || repeating || powerBase) &&
         (hasAdjacentMathOperator(text, match.index - 1, -1) || hasAdjacentMathOperator(text, end, 1))) continue;
+    if (powerBase && powerExponent) {
+      const exponentDigits=powerExponent.replace(/^[({]|[)}]$/g,'').replace(/^[-−+]/,'');
+      if ((STARTS_WITH_DIGIT.test(powerBase)&&!SINGLE_DIGIT_FAMILY.test(powerBase))||!SINGLE_DIGIT_FAMILY.test(exponentDigits)) continue;
+      // Do not infer a power in undelimited raw commands, measured units,
+      // adjacent numeric factors, or an implicit product with a lone variable.
+      if (hasRawCommand || (!STARTS_WITH_DIGIT.test(powerBase)&&hasAdjacentNumericFactor(text,match.index-1,-1)) ||
+          hasAdjacentNumericFactor(text,end,1)) continue;
+    }
     if (match.index > last) segments.push({ kind: 'text', value: text.slice(last, match.index) });
-    if (comparison || signed || repeating) {
+    if (powerBase && powerExponent) {
+      const exponent=powerExponent.replace(/^[({]|[)}]$/g,'');
+      segments.push({kind:'math',value:`${powerBase}^{${exponent}}`,display:false,raw});
+    } else if (comparison || signed || repeating) {
       segments.push({ kind: repeating ? 'repeating-decimal' : 'ltr-notation', value: raw });
     } else if (sequence) {
       segments.push({ kind: 'ltr-sequence', value: sequence });
@@ -132,6 +158,93 @@ export function splitQuestionText(text: string, direction: QuestionMathDirection
     else segments.push(segment);
   }
   return segments;
+}
+
+// TeX consumes one token after
+// bare ^, _ or \sqrt; a following adjacent digit can be a separate atom.
+// Braces can express either intended meaning without changing valid notation.
+// This is deliberately not a TeX parser: do not infer adjacent letters,
+// expand macros, inspect literal text/mhchem arguments or require braces for
+// valid single-digit scripts, radicals or the two-argument \frac shorthand.
+const LITERAL_ARGUMENT_COMMANDS = new Set([
+  'ce', 'pu', 'text', 'textnormal', 'textup', 'textmd', 'textsf', 'textit',
+  'textsl', 'textbf', 'texttt', 'textsc', 'textrm', 'textsuperscript',
+  'textsubscript', 'mbox', 'hbox', 'fbox', 'operatorname',
+]);
+
+function afterComment(source: string, index: number): number {
+  const end = source.indexOf('\n', index + 1);
+  return end === -1 ? source.length : end + 1;
+}
+
+function afterTrivia(source: string, index: number): number {
+  while (index < source.length) {
+    if (/\s/.test(source[index])) index++;
+    else if (source[index] === '%') index = afterComment(source, index);
+    else break;
+  }
+  return index;
+}
+
+/** Skip an optional root index or a literal braced argument. Braces inside
+ * the optional index do not end it. The caller retains renderer syntax checks. */
+function afterGroup(source: string, start: number, close: '}' | ']'): number {
+  let braces = close === '}' ? 1 : 0;
+  for (let i = start + 1; i < source.length; i++) {
+    if (source[i] === '\\') { i++; continue; }
+    if (source[i] === '%') { i = afterComment(source, i) - 1; continue; }
+    if (source[i] === '{') braces++;
+    else if (source[i] === '}') {
+      if (--braces === 0 && close === '}') return i + 1;
+    } else if (source[i] === ']' && close === ']' && braces === 0) return i + 1;
+  }
+  return source.length;
+}
+
+export function inspectUnbracedArguments(source: string): { signedScript:boolean; numericArgument:boolean } {
+  const result={signedScript:false,numericArgument:false};
+  const multipleNumeric=/\p{Nd}(?:\p{Nd}|[.٫]\p{Nd})/uy;
+  const sign=/[+\-−±∓]|\\(?:pm|mp)(?![A-Za-z])/uy;
+  const magnitude=/[\p{N}\p{L}]/uy;
+  const control=/\\([A-Za-z]+|[\s\S])/y;
+  const startsWithMultipleNumericTokens=(index:number)=>{multipleNumeric.lastIndex=index;return multipleNumeric.test(source);};
+  const hasSignedMagnitude=(index:number)=>{
+    sign.lastIndex=index;
+    if(!sign.test(source))return false;
+    magnitude.lastIndex=afterTrivia(source,sign.lastIndex);
+    return magnitude.test(source);
+  };
+  for (let i = 0; i < source.length;) {
+    if (source[i] === '%') { i = afterComment(source, i); continue; }
+    if (source[i] === '^' || source[i] === '_') {
+      const operand=afterTrivia(source,i+1);
+      if(startsWithMultipleNumericTokens(operand))result.numericArgument=true;
+      if(hasSignedMagnitude(operand))result.signedScript=true;
+      i++;
+      continue;
+    }
+    if (source[i] !== '\\') { i++; continue; }
+    control.lastIndex=i;
+    const command=control.exec(source);
+    if (!command) break;
+    i += command[0].length;
+    const name = command[1];
+    if (name === 'verb') {
+      if (source[i] === '*') i++;
+      const delimiter = source[i++];
+      const end = delimiter ? source.indexOf(delimiter, i) : -1;
+      i = end < 0 ? source.length : end + 1;
+    } else if (LITERAL_ARGUMENT_COMMANDS.has(name)) {
+      if (name === 'operatorname' && source[i] === '*') i++;
+      const start = afterTrivia(source, i);
+      if (source[start] === '{') i = afterGroup(source, start, '}');
+    } else if (name === 'sqrt') {
+      let operand = afterTrivia(source, i);
+      if (source[operand] === '[') operand = afterTrivia(source, afterGroup(source, operand, ']'));
+      if(startsWithMultipleNumericTokens(operand))result.numericArgument=true;
+    }
+  }
+  return result;
 }
 
 function escapeMathChar(char: string): string {

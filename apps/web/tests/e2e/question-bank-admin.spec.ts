@@ -2012,3 +2012,49 @@ test('new Tahsili image import generates Latin option placeholders without chang
   expect(parsed[0].version.correctOptionIndex).toBe(2);
   await expect(page.getByLabel('إجابة السؤال 1').locator('option')).toHaveText(['غير محدد','A (0)','B (1)','C (2)','D (3)']);
 });
+
+test('failed local draft persistence remains visible alongside successful import image upload and clears only after save',async({page})=>{
+  await page.addInitScript(()=>{
+    const original=Storage.prototype.setItem;
+    const state=window as typeof window & { rejectImportDraftWrites?:boolean };
+    state.rejectImportDraftWrites=true;
+    Storage.prototype.setItem=function(key,value){
+      if(state.rejectImportDraftWrites && key.startsWith('qbank_import_draft_v1:')) throw new DOMException('synthetic storage quota','QuotaExceededError');
+      return original.call(this,key,value);
+    };
+  });
+  await auth(page,admin);
+  await mockBase(page);
+  let presignCalls=0;
+  await page.route('**/api/v1/media/uploads/presign',r=>{
+    presignCalls++;
+    return json(r,{asset:{id:'asset-webp-draft',publicUrl:'',mimeType:'image/webp',sizeBytes:16,sha256:'a'.repeat(64),version:1,status:'active'},uploadRequired:false});
+  });
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
+  await page.getByRole('button',{name:'الاستيراد الجماعي'}).click();
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  const factory=page.getByTestId('question-import-media-factory');
+  await factory.getByLabel('رمز المستند').fill('BANK01');
+  await factory.getByLabel('الإجابة الصحيحة').selectOption('1');
+  await factory.getByLabel('المهارة الرئيسية للاستيراد').selectOption('skill-main');
+  await factory.locator('input[type="file"]').setInputFiles({
+    name:'q1.webp',mimeType:'image/webp',
+    buffer:Buffer.from('RIFF\x18\x00\x00\x00WEBPVP8 \x0c\x00\x00\x00\x30\x01\x00\x9d\x01\x2a\x01\x00\x01\x00\x00\x00'),
+  });
+  await expect(page.getByText('تم تحويل ورفع 1 صورة بصيغة WebP إلى R2 وبناء الدفعة بنجاح.')).toBeVisible();
+  const warning=page.getByTestId('import-draft-persistence-warning');
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText('انسخ JSON');
+  const text=page.getByLabel('عناصر الدفعة بصيغة JSON');
+  const before=JSON.parse(await text.inputValue());
+  expect(before[0].version.imageAssetId).toBe('asset-webp-draft');
+  expect(presignCalls).toBe(1);
+  await page.evaluate(()=>{(window as typeof window & {rejectImportDraftWrites?:boolean}).rejectImportDraftWrites=false;});
+  before[0].version.explanation='تعديل محفوظ محليًا';
+  await text.fill(JSON.stringify(before));
+  await expect(warning).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('qbank_import_draft_v1:')).some(k=>JSON.parse(localStorage.getItem(k)!).text.includes('تعديل محفوظ محليًا')))).toBe(true);
+  expect(presignCalls).toBe(1);
+});

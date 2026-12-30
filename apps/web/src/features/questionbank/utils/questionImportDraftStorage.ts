@@ -1,3 +1,5 @@
+import { isImportDraftWithinBytes } from './questionImportDraftLimits.ts';
+
 export interface SavedImportDraft {
   docCode: string;
   batchId: string;
@@ -54,7 +56,7 @@ export function writeSavedImportDraft(
   payload: SavedImportDraft,
   storage: StorageLike | null = getDefaultStorage(),
 ): boolean {
-  if (!storage) return false;
+  if (!storage || !isImportDraftWithinBytes(payload.text)) return false;
   try {
     storage.setItem(draftStorageKey, JSON.stringify(payload));
     return true;

@@ -225,7 +225,10 @@ class LatexParser {
     }
     // In TeX a non-braced argument is a single token. Numeric/identifier
     // runs and parenthesized expressions could otherwise be reinterpreted.
-    if ((['num','ident'].includes(tok.type) && Array.from(tok.value).length > 1)
+    const sign=(tok.type==='op' && /^[+−\-±∓]$/u.test(tok.value)) || (tok.type==='cmd' && ['pm','mp'].includes(tok.value));
+    const magnitude=this.tokens[this.pos+1]?.type;
+    if ((sign&&(magnitude==='num'||magnitude==='ident'))
+      || (['num','ident'].includes(tok.type) && Array.from(tok.value).length > 1)
       || ['lparen','lbrack'].includes(tok.type)) throw new Error('Use braces for a multi-token argument');
     return this.parseAtom() ?? { kind: 'text', value: '' };
   }
