@@ -1,36 +1,18 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Bell, X, Check, CheckCheck, Loader2 } from 'lucide-react';
 import { useAuth } from '../../../auth/state/AuthProvider';
-import { notificationClient } from '../../../notifications/api/notification-client';
-import { createNotificationSession, emptyNotificationSnapshot } from './notification-session';
+import { useNotificationSession } from '../../../notifications/state/NotificationProvider';
 
 /** Source presentation; authenticated Go transport is isolated per user and role lifetime. */
 export const NotificationBell: React.FC = () => {
-  const { user, loading: authLoading, getCsrfToken } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
-  const [snapshot, setSnapshot] = useState(emptyNotificationSnapshot);
+  const session = useNotificationSession(20);
+  const snapshot = session.snapshot;
   const panelRef = useRef<HTMLDivElement>(null);
-  const sessionRef = useRef<ReturnType<typeof createNotificationSession> | null>(null);
-  const tokenRef = useRef(getCsrfToken);
-  tokenRef.current = getCsrfToken;
-  const identity = user ? `${user.id}:${user.role}:${[...user.roles].sort().join(',')}` : '';
-  const [snapshotIdentity, setSnapshotIdentity] = useState(identity);
-
-  useEffect(() => {
-    setIsOpen(false);
-    setSnapshot(emptyNotificationSnapshot());
-    setSnapshotIdentity(identity);
-    if (authLoading || !identity) return;
-    const session = createNotificationSession({
-      client: notificationClient,
-      getCsrfToken: () => tokenRef.current(),
-      createEventSource: typeof EventSource === 'undefined' ? undefined : (url, options) => new EventSource(url, options),
-    });
-    sessionRef.current = session;
-    const unsubscribe = session.subscribe(() => setSnapshot(session.snapshot()));
-    void session.refresh();
-    return () => { unsubscribe(); session.dispose(); sessionRef.current = null; };
-  }, [authLoading, identity]);
+  const identity = user ? JSON.stringify([user.id,user.role,user.status,[...user.roles].sort()]) : '';
+  const [openIdentity,setOpenIdentity] = useState('');
+  useEffect(() => { setIsOpen(false); setOpenIdentity(identity); }, [identity]);
 
   useEffect(() => {
     const handler = (event: MouseEvent) => {
@@ -42,12 +24,13 @@ export const NotificationBell: React.FC = () => {
 
   const handleOpen = () => {
     setIsOpen(value => !value);
-    if (!isOpen) void sessionRef.current?.refresh();
+    if (!isOpen) void session.refresh();
   };
   // Avoid rendering another account's state before effect cleanup after logout/role changes.
-  if (authLoading || !user || snapshotIdentity !== identity) return null;
-  const { notifications, unreadCount, loading, isConnected, error, saving } = snapshot;
-  const unread = notifications.filter((n) => !n.readAt);
+  if (authLoading || !user || openIdentity !== identity) return null;
+  const { unreadCount, loading, isConnected, error, saving, loadedLimit } = snapshot;
+  const notifications = snapshot.notifications.slice(0,20);
+  const busy = loading || (!loadedLimit && !error);
 
   return (
     <div className="relative" ref={panelRef}>
@@ -55,6 +38,7 @@ export const NotificationBell: React.FC = () => {
       <button
         onClick={handleOpen}
         aria-label="الإشعارات"
+        title={unreadCount===null ? 'عدد غير المقروء غير متاح' : `${unreadCount} غير مقروء`}
         className="relative flex items-center justify-center w-10 h-10 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
       >
         <Bell
@@ -81,16 +65,16 @@ export const NotificationBell: React.FC = () => {
             <h3 className="font-black text-gray-900 dark:text-white text-sm flex items-center gap-2">
               <Bell size={16} className="text-indigo-600" />
               الإشعارات
-              {unread.length > 0 && (
+              {unreadCount !== null && unreadCount > 0 && (
                 <span className="bg-red-100 text-red-700 text-[11px] font-black px-2 py-0.5 rounded-full">
-                  {unread.length} جديد
+                  {unreadCount} جديد
                 </span>
               )}
             </h3>
             <div className="flex items-center gap-2">
-              {unread.length > 0 && (
+              {unreadCount !== null && unreadCount > 0 && (
                 <button
-                  onClick={() => void sessionRef.current?.markAllRead()}
+                  onClick={() => void session.markAllRead()}
                   disabled={saving}
                   className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
                   title="تعليم الكل كمقروء"
@@ -108,10 +92,12 @@ export const NotificationBell: React.FC = () => {
           {error && <div role="alert" className="px-4 py-2 text-xs text-red-600">{error}</div>}
           {/* القائمة */}
           <div className="max-h-80 overflow-y-auto">
-            {loading ? (
+            {busy ? (
               <div className="flex items-center justify-center py-10">
                 <Loader2 size={24} className="text-indigo-600 animate-spin" />
               </div>
+            ) : !loadedLimit && error ? (
+              <p className="px-4 py-5 text-sm text-gray-500">تعذر قراءة القائمة؛ أعد المحاولة من خلال فتح الجرس.</p>
             ) : notifications.length === 0 ? (
               <div className="py-10 text-center text-gray-400 text-sm">
                 <Bell size={32} className="mx-auto mb-2 opacity-30" />
@@ -125,7 +111,7 @@ export const NotificationBell: React.FC = () => {
                     className={`px-4 py-3 flex items-start gap-3 cursor-pointer transition-colors ${
                       !notif.readAt ? 'bg-indigo-50/60 dark:bg-indigo-900/20 hover:bg-indigo-50 dark:hover:bg-indigo-900/30' : 'hover:bg-gray-50 dark:hover:bg-white/5'
                     }`}
-                    onClick={() => !notif.readAt && sessionRef.current?.markRead(notif.id)}
+                    onClick={() => !notif.readAt && session.markRead(notif.id)}
                   >
                     {/* نقطة غير مقروء */}
                     <div className="mt-1.5 shrink-0">

@@ -607,3 +607,38 @@ test('desktop syllabus never becomes an unintended tablet overlay over a require
   await expect.poll(() => submissions).toBe(1);
   await expect(page.getByText('تم إجابة 1 من 1')).toBeVisible();
 });
+
+test('course invalid checkpoint collection cannot enable completion or play an incomplete definition',async({page})=>{
+  await setup(page);
+  let writes=0, mediaReads=0;
+  await page.route('**/api/v1/learning-spaces/courses/course-1/lessons/lesson-a',route=>json(route,{lesson:{...detail('lesson-a'),type:'video',videoUrl:'/media/invalid-checkpoint.mp4',videoSource:'upload',checkpointRevision:3,contentText:JSON.stringify({text:'شرح محفوظ',interactiveQuestions:[{id:'same',mustPass:true,inlineQuestion:{text:'سؤال',options:['أ','ب']}},{id:'same'}]})}}));
+  await page.route('**/api/v1/learning-progress/lessons/lesson-a/{complete,video}',route=>{writes++;return json(route,{},500);});
+  await page.route('**/interactive-answers/submit',route=>{writes++;return json(route,{},500);});
+  await page.route('**/media/invalid-checkpoint.mp4',route=>{mediaReads++;return route.abort();});
+  await page.goto('/learning/courses/course-1');
+  await expect(page.getByRole('alert').filter({hasText:'تعذر قراءة الأسئلة التفاعلية لهذا الدرس'})).toBeVisible();
+  await expect(page.getByText('شرح محفوظ',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'تحديد كمكتمل'})).toBeDisabled();
+  await expect(page.getByTestId('lesson-video')).toHaveCount(0);
+  expect(writes).toBe(0);expect(mediaReads).toBe(0);
+});
+
+test('optional id-only course checkpoint keeps time zero and dismissal uses the server',async({page})=>{
+  await setup(page);
+  await page.route('**/api/v1/learning-spaces/courses/course-1/lessons/lesson-a',route=>json(route,{lesson:{...detail('lesson-a'),type:'video',videoUrl:'/media/optional-checkpoint.mp4',videoSource:'upload',checkpointRevision:3,contentText:JSON.stringify({interactiveQuestions:[{id:'optional-legacy'}]})}}));
+  await page.route('**/media/optional-checkpoint.mp4',route=>route.fulfill({status:200,contentType:'video/mp4',body:''}));
+  await page.route('**/interactive-answers',route=>json(route,{accountId:'student-1',answeredQuestionIds:[]}));
+  let submitted:unknown;
+  await page.route('**/interactive-answers/submit',route=>{submitted=route.request().postDataJSON();return json(route,{accountId:'student-1',correct:false,completed:true});});
+  await page.goto('/learning/courses/course-1');
+  await expect(page.getByText('تم إجابة 0 من 1')).toBeVisible();
+  const video=page.getByTestId('lesson-video');
+  await expect(video).toBeVisible();
+  await video.evaluate(node=>{Object.defineProperty(node,'currentTime',{configurable:true,writable:true,value:2});node.dispatchEvent(new Event('timeupdate'));});
+  const checkpoint=page.getByRole('dialog',{name:'سؤال تفاعلي أثناء الدرس'});
+  await expect(checkpoint).toBeVisible();
+  await checkpoint.getByRole('button',{name:'متابعة بدون إجابة الآن'}).click();
+  await expect.poll(()=>submitted).toEqual({accountId:'student-1',questionId:'optional-legacy',checkpointRevision:3,dismiss:true});
+  await expect(page.getByText('تم إجابة 1 من 1')).toBeVisible();
+  await expect(checkpoint).toHaveCount(0);
+});

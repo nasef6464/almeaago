@@ -64,3 +64,23 @@ test('non-owner teacher preview is denied without preview content', async ({ pag
   await expect(page.getByTestId('course-owner-preview-banner')).toHaveCount(0);
   await expect(page.getByTestId('course-owner-demo-stats')).toHaveCount(0);
 });
+
+test('owner preview keeps zero-time optional and projected required checkpoints read-only and reports malformed collection',async({page})=>{
+  await setup(page);
+  const mutations:string[]=[];
+  page.on('request',request=>{if(new URL(request.url()).origin===new URL(page.url()).origin&&['POST','PUT','PATCH','DELETE'].includes(request.method()))mutations.push(request.url());});
+  let malformed=false;
+  await page.route(url=>url.pathname==='/api/v1/lessons/lesson-video',route=>json(route,{lesson:{...videoLesson,videoUrl:'',contentText:JSON.stringify({text:'شرح آمن',interactiveQuestions:malformed?[{id:'duplicate'},{id:'duplicate'}]:[{id:'optional'},{id:'required',timestamp:5,mustPass:true,inlineQuestion:{text:'معادلة $x^2$',options:['1','2'],pathCode:'TAH'}}]})}}));
+  await page.goto('/course-preview/course-1');
+  await expect(page.getByText('سؤال 1 — عند 0 ثانية (معاينة قراءة فقط)',{exact:true})).toBeVisible();
+  await expect(page.getByText('سؤال 2 — عند 5 ثانية (معاينة قراءة فقط)',{exact:true})).toBeVisible();
+  await expect(page.getByRole('radio',{name:'A'})).toBeDisabled();
+  await expect(page.getByRole('radio',{name:'B'})).toBeDisabled();
+  expect(mutations).toEqual([]);
+  malformed=true;
+  await page.reload();
+  await expect(page.getByRole('alert').filter({hasText:'تعذر قراءة الأسئلة التفاعلية لهذا الدرس'})).toBeVisible();
+  await expect(page.getByText('شرح آمن',{exact:true})).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  expect(mutations).toEqual([]);
+});
