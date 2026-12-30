@@ -22,8 +22,8 @@ import {
   getTodayDateKey,
 } from './dailySpeedDrillData';
 import { ShareScorecard } from './ShareScorecard';
-import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
-import { optionLabel } from '../../../shared/questionPresentation';
+import { QuestionDisplayContent } from '../../../shared/components/QuestionDisplayContent';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 
 interface DailySpeedDrillModalProps {
   isOpen: boolean;
@@ -216,33 +216,28 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
               />
             </div>
 
-            {/* Question Text */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40">
-              <p className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-relaxed">
-                {currentQ.question}
-              </p>
-            </div>
-
-            {/* Options */}
-            <AutomaticChoiceGrid stemText={currentQ.question} presentation={speedDrillPresentation(currentQ)} className="gap-2.5" count={currentQ.options.length}
-              changeKey={JSON.stringify([currentQ.id, currentQ.options])}>
-              {currentQ.options.map((opt, idx) => (
+            {/* Authored question display; the local drill still owns timing and scoring. */}
+            <QuestionDisplayContent
+              question={{
+                id: currentQ.id,
+                text: currentQ.question,
+                options: currentQ.options.map((text, index) => ({ index, text })),
+                learnerPresentation: speedDrillPresentation(currentQ),
+              }}
+              stemClassName="p-4 sm:p-5 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 text-base sm:text-lg font-black text-slate-900 dark:text-white leading-relaxed"
+              choiceTextClassName="min-w-0 text-slate-800 dark:text-slate-100 group-hover:text-amber-900 dark:group-hover:text-amber-200"
+              renderChoice={({ index, label, labelsVisible, text }) => (
                 <button
-                  key={idx}
                   type="button"
-                  data-testid={`drill-opt-${idx}`}
-                  onClick={() => handleSelectOption(idx)}
+                  data-testid={`drill-opt-${index}`}
+                  onClick={() => handleSelectOption(index)}
                   className="w-full text-right p-3.5 sm:p-4 rounded-xl font-bold text-sm sm:text-base border transition-all duration-150 bg-white dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:bg-amber-50/70 dark:hover:bg-amber-950/30 active:scale-[0.99] flex items-center justify-between gap-2 group"
                 >
-                  <span className="choice-fit-text min-w-0 text-slate-800 dark:text-slate-100 group-hover:text-amber-900 dark:group-hover:text-amber-200">
-                    {opt}
-                  </span>
-                  <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 text-xs font-black flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors">
-                    {optionLabel(idx, speedDrillPresentation(currentQ))}
-                  </span>
+                  {text}
+                  {labelsVisible ? <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 text-xs font-black flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors">{label}</span> : null}
                 </button>
-              ))}
-            </AutomaticChoiceGrid>
+              )}
+            />
           </div>
         ) : (
           /* Completion Screen */
@@ -308,6 +303,7 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
                   {questions.map((q, idx) => {
                     const studentAns = selectedAnswers[idx];
                     const isCorrect = studentAns === q.correctAnswerIndex;
+                    const presentation = speedDrillPresentation(q);
                     return (
                       <div key={q.id} className={idx > 0 ? 'pt-3' : ''}>
                         <div className="flex items-start gap-2">
@@ -316,18 +312,18 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
                           ) : (
                             <XCircle size={16} className="text-rose-500 shrink-0 mt-0.5" />
                           )}
-                          <div className="flex-1">
-                            <p className="font-black text-slate-800 dark:text-slate-200">{q.question}</p>
-                            <div className="mt-1 flex items-center gap-3 text-xs">
+                          <div className="flex-1 min-w-0">
+                            <QuestionRichContent as="p" className="font-black text-slate-800 dark:text-slate-200" value={q.question} presentation={presentation}/>
+                            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs">
                               <span className="font-bold text-slate-500">
-                                إجابتك: {studentAns >= 0 ? q.options[studentAns] : 'انتهى الوقت'}
+                                إجابتك: {studentAns >= 0 ? <QuestionRichContent value={q.options[studentAns]} presentation={presentation}/> : 'انتهى الوقت'}
                               </span>
                               <span className="font-black text-emerald-600">
-                                الصحيحة: {q.options[q.correctAnswerIndex]}
+                                الصحيحة: <QuestionRichContent value={q.options[q.correctAnswerIndex]} presentation={presentation}/>
                               </span>
                             </div>
                             <div className="mt-1.5 p-2 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 font-bold text-[11px] sm:text-xs">
-                              💡 {q.speedTrick}
+                              💡 <QuestionRichContent value={q.speedTrick} presentation={presentation}/>
                             </div>
                           </div>
                         </div>

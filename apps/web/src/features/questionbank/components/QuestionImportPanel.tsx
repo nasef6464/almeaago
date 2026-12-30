@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { useQuestionImportPresentation } from '../hooks/useQuestionImportPresentation';
 import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import { useAuth } from '../../auth/state/AuthProvider';
 import type { TaxonomyFull } from '../../content/api/content-types';
@@ -114,9 +115,8 @@ function QuestionImportPanelInner({
     return {scope,bank};
   }
   const matchSubmitting=useRef(false);
-  const [batchPresentation, setBatchPresentation] = useState<QuestionPresentationPreset>(() => ({
-    numericStyle: 'context', ...defaultPresentation,
-  }));
+  const {batchPresentation,setBatchPresentation,pathCodes,effectiveBatchPresentation,hasFixedPathPresentation} =
+    useQuestionImportPresentation(defaultPresentation,taxonomy?.paths,defaultPathId);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -154,7 +154,7 @@ function QuestionImportPanelInner({
     getCsrfToken,
     discardSavedDraft: draft.discardSavedDraft,
     onImported,
-    defaultPresentation: batchPresentation,
+    defaultPresentation: effectiveBatchPresentation,
     taxonomySnapshot,
     taxonomySkills,
   });
@@ -199,6 +199,7 @@ function QuestionImportPanelInner({
     questionCodePrefix: defaultCodePrefix,
     defaultDifficulty: draft.defaultDifficulty,
     defaultCorrectIndex: draft.defaultCorrectIndex,
+    batchPresentation: effectiveBatchPresentation,
     batchId: draft.batchId,
     setBatchId: draft.setBatchId,
     expandedEditorIdx: batch.expandedEditorIdx,
@@ -330,9 +331,10 @@ function QuestionImportPanelInner({
         onDefaultDifficultyChange={draft.setDefaultDifficulty}
         defaultCorrectIndex={draft.defaultCorrectIndex}
         onDefaultCorrectIndexChange={draft.setDefaultCorrectIndex}
-        optionLabelStyle={batchPresentation.optionLabelStyle}
+        optionLabelStyle={effectiveBatchPresentation.optionLabelStyle}
+        fixedPathPresentation={hasFixedPathPresentation}
         onOptionLabelStyleChange={(optionLabelStyle) => updateBatchPresentation({ optionLabelStyle })}
-        mathDirection={batchPresentation.mathDirection}
+        mathDirection={effectiveBatchPresentation.mathDirection}
         onMathDirectionChange={(mathDirection) => updateBatchPresentation({ mathDirection })}
         numericStyle={batchPresentation.numericStyle??'context'}
         onNumericStyleChange={(numericStyle)=>updateBatchPresentation({numericStyle})}
@@ -430,7 +432,8 @@ function QuestionImportPanelInner({
       {batch.parsedItems.length > 0 ? (
         <QuestionImportItemReview
           parsedItems={batch.parsedItems}
-          presentationFallback={batchPresentation}
+          presentationFallback={effectiveBatchPresentation}
+          pathCodes={pathCodes}
           defaultPathId={defaultPathId}
           defaultSubjectId={defaultSubjectId}
           pending={pending}

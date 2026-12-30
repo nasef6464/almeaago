@@ -1923,3 +1923,79 @@ test('admin assistant remains available outside review and never overlays its mo
   await launcher.click();
   await expect(chat).toBeVisible();
 });
+
+test('import review uses each question label policy and actual option count without inventing a key', async ({page}) => {
+  await auth(page,admin); await mockBase(page);
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full',r=>json(r,{...taxonomy,paths:[...taxonomy.paths,{id:'path-tah',code:'TAH',name:'التحصيلي',description:'',sortOrder:2}]}));
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
+  await page.getByRole('button',{name:'الاستيراد الجماعي'}).click();
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  const source = [
+    {questionCode:'TEST-LATIN-2',version:{pathId:'path-tah',type:'mcq',options:[{text:'Yes'},{text:'No'}],sourceMeta:{learnerPresentation:{optionLabelStyle:'arabic',mathDirection:'rtl'}}}},
+    {questionCode:'TEST-ARABIC-5',version:{type:'mcq',correctOptionIndex:4,options:Array.from({length:5},(_,i)=>({text:String(i+1)})),sourceMeta:{learnerPresentation:{optionLabelStyle:'arabic',mathDirection:'rtl'}}}},
+    {questionCode:'TEST-INVALID',version:{type:'mcq',aiContext:{optionTexts:['أ','ب']}}},
+    {questionCode:'TEST-ESSAY',version:{type:'essay',options:[]}},
+    {questionCode:'TEST-LEGACY-IMAGE',version:{type:'mcq',imageAssetId:'asset-legacy',optionsEmbeddedInImage:true,aiContext:{optionTexts:['أ','ب']},correctOptionIndex:1}},
+  ];
+  const manifest=page.getByLabel('عناصر الدفعة بصيغة JSON');
+  await manifest.fill(JSON.stringify(source));
+  const latin=page.getByLabel('إجابة السؤال 1');
+  const arabic=page.getByLabel('إجابة السؤال 2');
+  await expect(latin.locator('option')).toHaveCount(3);
+  await expect(latin.locator('option')).toHaveText(['غير محدد','A (0)','B (1)']);
+  await expect(latin).toHaveValue('');
+  await expect(arabic.locator('option')).toHaveCount(6);
+  await expect(arabic).toHaveValue('4');
+  await expect(page.getByLabel('إجابة السؤال 3')).toBeDisabled();
+  await expect(page.getByLabel('إجابة السؤال 4')).toHaveText('سؤال مقالي دون مفتاح اختيارات');
+  await expect(page.getByLabel('إجابة السؤال 4')).toBeDisabled();
+  await expect(page.getByLabel('إجابة السؤال 5').locator('option')).toHaveCount(3);
+  await expect(page.getByLabel('إجابة السؤال 5')).toHaveValue('1');
+  await latin.selectOption('1');
+  let parsed=JSON.parse(await manifest.inputValue());
+  expect(parsed[0].version.correctOptionIndex).toBe(1);
+  expect(parsed[1].version.correctOptionIndex).toBe(4);
+  await latin.selectOption('');
+  parsed=JSON.parse(await manifest.inputValue());
+  expect(parsed[0].version).not.toHaveProperty('correctOptionIndex');
+  expect(parsed[1].version.options).toEqual(source[1].version.options);
+  const checked=page.getByTestId('import-item-row-1').getByRole('checkbox',{name:'جاهز للمراجعة'});
+  await checked.check();
+  parsed[1].version.text='نص جديد للمراجعة';
+  parsed[1].version.sourceMeta.passage='قطعة جديدة';
+  await manifest.fill(JSON.stringify(parsed));
+  await expect(checked).not.toBeChecked();
+});
+
+test('new Tahsili image import generates Latin option placeholders without changing the stored answer index', async ({page}) => {
+  await auth(page,admin); await mockBase(page);
+  const tahsili = { ...taxonomy,
+    paths:[...taxonomy.paths,{id:'path-tah',code:'TAH',name:'التحصيلي',description:'',sortOrder:2}],
+    subjects:[...taxonomy.subjects,{id:'subject-tah',pathId:'path-tah',code:'MTH',name:'رياضيات',sortOrder:1}],
+    skills:[...taxonomy.skills,{id:'skill-tah',subjectId:'subject-tah',code:'ALG',name:'الجبر',description:'',kind:'main',sortOrder:1}],
+  };
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full',r=>json(r,tahsili));
+  await page.route('**/api/v1/media/uploads/presign',r=>json(r,{asset:{id:'asset-tah',publicUrl:'https://cdn.example.test/tah.webp',mimeType:'image/webp',sizeBytes:16,sha256:'b'.repeat(64),version:1,status:'active'},uploadRequired:false}));
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
+  await page.getByRole('button',{name:'الاستيراد الجماعي'}).click();
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-tah');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-tah');
+  const factory=page.getByTestId('question-import-media-factory');
+  await expect(factory.getByLabel('حروف اختيارات الدفعة')).toHaveValue('latin');
+  await expect(factory.getByLabel('حروف اختيارات الدفعة')).toBeDisabled();
+  await expect(factory.getByLabel('الإجابة الصحيحة').locator('option')).toHaveText(['اختر الإجابة...','A (0)','B (1)','C (2)','D (3)']);
+  await factory.getByLabel('رمز المستند').fill('TAHDOC');
+  await factory.getByLabel('صفحة PDF').fill('1');
+  await factory.getByLabel('الصفحة المطبوعة').fill('1');
+  await factory.getByLabel('الإجابة الصحيحة').selectOption('2');
+  await factory.getByLabel('المهارة الرئيسية للاستيراد').selectOption('skill-tah');
+  await factory.locator('input[type="file"]').setInputFiles({name:'q1.webp',mimeType:'image/webp',buffer:Buffer.from('RIFF\x18\x00\x00\x00WEBPVP8 \x0c\x00\x00\x00\x30\x01\x00\x9d\x01\x2a\x01\x00\x01\x00\x00\x00')});
+  await expect(page.getByTestId('question-import-item-review')).toBeVisible();
+  const parsed=JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
+  expect(parsed[0].version.options.map((option:{text:string})=>option.text)).toEqual(['A','B','C','D']);
+  expect(parsed[0].version.correctOptionIndex).toBe(2);
+  await expect(page.getByLabel('إجابة السؤال 1').locator('option')).toHaveText(['غير محدد','A (0)','B (1)','C (2)','D (3)']);
+});

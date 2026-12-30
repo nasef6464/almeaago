@@ -386,16 +386,17 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   const defaultBody = importBodies.at(-1)!;
   expect(defaultBody.items?.[0]?.version?.sourceMeta?.learnerPresentation).toMatchObject({ optionLabelStyle: 'arabic', mathDirection: 'rtl' });
 
-  // Subject default can be overridden for this batch; a changed manifest invalidates the prior dry run.
-  await factory.getByLabel('حروف اختيارات الدفعة').selectOption('latin');
-  await factory.getByLabel('اتجاه رياضيات الدفعة').selectOption('ltr');
+  // The owner-defined Qudurat path convention is fixed, but a numeric-style batch change invalidates the prior dry run.
+  await expect(factory.getByLabel('حروف اختيارات الدفعة')).toBeDisabled();
+  await expect(factory.getByLabel('اتجاه رياضيات الدفعة')).toBeDisabled();
+  await factory.getByLabel('شكل أرقام الدفعة').selectOption('preserve');
   await expect(page.getByRole('button', { name: 'استيراد الدفعة للمراجعة' })).toBeDisabled();
   await page.getByRole('button', { name: 'فحص الدفعة قبل الاستيراد' }).click();
   await expect(page.getByRole('button', { name: 'استيراد الدفعة للمراجعة' })).toBeEnabled();
   const overriddenBody = importBodies.at(-1)!;
   expect(overriddenBody.items).toHaveLength(2);
   for (const item of overriddenBody.items ?? []) {
-    expect(item.version?.sourceMeta?.learnerPresentation).toMatchObject({ optionLabelStyle: 'latin', mathDirection: 'ltr' });
+    expect(item.version?.sourceMeta?.learnerPresentation).toMatchObject({ optionLabelStyle: 'arabic', mathDirection: 'rtl', numericStyle:'preserve' });
   }
   await page.getByRole('button', { name: 'استيراد الدفعة للمراجعة' }).click();
 

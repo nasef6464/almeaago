@@ -2,7 +2,7 @@ import { normalizeQuestionDifficulty } from '../questionLabels';
 import type { Dispatch, SetStateAction } from 'react';
 import { Trash2 } from 'lucide-react';
 import { classifyVisualSimilarity, hammingDistance, suggestSkillForText } from '../utils/smartQuestionFactory';
-import { optionLabel, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+import { optionLabel, pathPresentation, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 
 export type EditableImportItem = {
   questionCode?: string;
@@ -35,22 +35,10 @@ export type EditableImportItem = {
   [key: string]: unknown;
 };
 
-export function itemReviewKey(item: EditableImportItem): string {
-  const v = item.version || {};
-  const skillsKey = Array.isArray(v.skillLinks)
-    ? v.skillLinks.map((l) => `${l?.relationType || ''}:${l?.skillId || ''}`).join(',')
-    : '';
-  return [
-    item.questionCode || '',
-    v.imageAssetId || '',
-    String(v.correctOptionIndex ?? ''),
-    v.difficulty || '',
-    skillsKey,
-    v.explanation || '',
-    v.hint || '',
-    v.solvingStrategy || '',
-    JSON.stringify(v.aiContext || {}),
-  ].join('|');
+export function itemReviewKey(item: EditableImportItem, presentation?: LearnerQuestionPresentation, scope?: readonly string[]): string {
+  // A review applies only to the exact current content and effective presentation.
+  // An edit to any field invalidates the previous local ready-for-review marker.
+  return JSON.stringify([item, presentation ?? null, scope ?? []]);
 }
 
 export interface QuestionImportItemReviewProps {
@@ -59,6 +47,7 @@ export interface QuestionImportItemReviewProps {
   // sourceMeta.learnerPresentation always wins over this fallback.
   presentationFallback?: LearnerQuestionPresentation;
   defaultPathId: string;
+  pathCodes?: Record<string, string>;
   defaultSubjectId: string;
   pending: string | null;
   skills: Array<{ id: string; name: string }>;
@@ -86,6 +75,7 @@ export function QuestionImportItemReview({
   parsedItems,
   presentationFallback,
   defaultPathId,
+  pathCodes = {},
   defaultSubjectId,
   pending,
   skills,
@@ -108,6 +98,10 @@ export function QuestionImportItemReview({
   updateItem,
   removeItem,
 }: QuestionImportItemReviewProps) {
+  const itemPath = (item: EditableImportItem) => typeof item.version?.pathId === 'string' ? item.version.pathId : defaultPathId;
+  const presentationFor = (item: EditableImportItem) => pathPresentation(item.version?.sourceMeta?.learnerPresentation ?? presentationFallback, pathCodes[itemPath(item)]);
+  const reviewKeyFor = (item: EditableImportItem) => itemReviewKey(item, presentationFor(item), [itemPath(item), defaultSubjectId]);
+
   return (
     <div data-testid="question-import-item-review" className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-slate-800">
@@ -128,7 +122,7 @@ export function QuestionImportItemReview({
             </button>
           ) : null}
           <span className="text-emerald-800">
-                جاهز للمراجعة {parsedItems.filter((it) => Boolean(reviewedKeys[itemReviewKey(it)])).length} من {parsedItems.length} (لا يُعد اعتمادًا أكاديميًا)
+                جاهز للمراجعة {parsedItems.filter((it) => Boolean(reviewedKeys[reviewKeyFor(it)])).length} من {parsedItems.length} (لا يُعد اعتمادًا أكاديميًا)
           </span>
         </div>
       </div>
@@ -171,7 +165,7 @@ export function QuestionImportItemReview({
       <div className="space-y-2">
         {parsedItems.map((item, idx) => {
           const v = item.version || {};
-          const reviewKey = itemReviewKey(item);
+          const reviewKey = reviewKeyFor(item);
           const mainLink = Array.isArray(v.skillLinks) ? v.skillLinks.find((l) => l?.relationType === 'main') : undefined;
           const secondaryLink = Array.isArray(v.skillLinks) ? v.skillLinks.find((l) => l?.relationType === 'secondary') : undefined;
           const currentSkillId = mainLink?.skillId || '';
@@ -203,8 +197,18 @@ export function QuestionImportItemReview({
               ? suggestSkillForText(v.sourceMeta.detectedText, skills)
               : null;
           const aiCtx = v.aiContext || {};
-          const itemPresentation = v.sourceMeta?.learnerPresentation ?? presentationFallback;
-          const optionTexts = Array.isArray(aiCtx.optionTexts) ? aiCtx.optionTexts : ['', '', '', ''];
+          const itemPresentation = presentationFor(item);
+          const optionTexts = Array.isArray(aiCtx.optionTexts) ? aiCtx.optionTexts : [];
+          // The server materializes legacy embedded positions only when every
+          // supplied AI Context answer is nonblank and the image is present.
+          const authoredCount = Array.isArray(v.options) ? v.options.length : 0;
+          const legacyEmbeddedCount = v.optionsEmbeddedInImage === true && Boolean(v.imageAssetId) &&
+            optionTexts.every(value => typeof value === 'string' && value.trim()) ? optionTexts.length : 0;
+          const count = authoredCount || legacyEmbeddedCount;
+          const isEssay = v.type === 'essay';
+          const optionCount = !isEssay && count >= 2 && count <= 12 ? count : 0;
+          const optionIndices = Array.from({ length: optionCount }, (_, index) => index);
+          const correctIndex = Number.isInteger(v.correctOptionIndex) && v.correctOptionIndex! >= 0 && v.correctOptionIndex! < optionCount ? String(v.correctOptionIndex) : '';
 
           return (
             <div key={`${item.questionCode || 'item'}-${idx}`} data-testid={`import-item-row-${idx}`} className="space-y-2 rounded-xl border bg-white p-2.5 text-xs">
@@ -268,15 +272,13 @@ export function QuestionImportItemReview({
                   </button>
                   <select
                     aria-label={`إجابة السؤال ${idx + 1}`}
-                    value={v.correctOptionIndex ?? ''}
-                    disabled={pending !== null}
-                    onChange={(e) => updateItem(idx, (cur) => ({ ...cur, version: { ...(cur.version || {}), correctOptionIndex: Number(e.target.value) } }))}
+                    value={correctIndex}
+                    disabled={pending !== null || isEssay || optionCount === 0}
+                    onChange={(e) => updateItem(idx, (cur) => ({ ...cur, version: { ...(cur.version || {}), correctOptionIndex: e.target.value === '' ? undefined : Number(e.target.value) } }))}
                     className="rounded-lg border bg-white px-2 py-1 font-bold"
                   >
-                    <option value="0">أ (0)</option>
-                    <option value="1">ب (1)</option>
-                    <option value="2">ج (2)</option>
-                    <option value="3">د (3)</option>
+                    <option value="">{isEssay ? 'سؤال مقالي دون مفتاح اختيارات' : optionCount ? 'غير محدد' : 'خيارات غير صالحة أو ناقصة'}</option>
+                    {optionIndices.map(index => <option key={index} value={index}>{optionLabel(index, itemPresentation)} ({index})</option>)}
                   </select>
                   <select
                     aria-label={`صعوبة السؤال ${idx + 1}`}
@@ -362,7 +364,7 @@ export function QuestionImportItemReview({
                       className="block w-full rounded-lg border bg-white p-2 font-normal"
                     />
                   </label>
-                  {[0, 1, 2, 3].map((optIdx) => (
+                  {optionIndices.map((optIdx) => (
                     <label key={optIdx} className="space-y-1 font-bold">
                       <span>نص الخيار ({optionLabel(optIdx, itemPresentation)}) في AI Context</span>
                       <input
@@ -372,8 +374,8 @@ export function QuestionImportItemReview({
                           updateItem(idx, (cur) => {
                             const prevOpts = Array.isArray(cur.version?.aiContext?.optionTexts)
                               ? [...cur.version!.aiContext!.optionTexts!]
-                              : ['', '', '', ''];
-                            while (prevOpts.length < 4) prevOpts.push('');
+                              : [];
+                            while (prevOpts.length < optionCount) prevOpts.push('');
                             prevOpts[optIdx] = e.target.value;
                             return {
                               ...cur,

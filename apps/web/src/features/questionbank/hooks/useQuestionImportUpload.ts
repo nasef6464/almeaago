@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { apiFetch } from '../../../shared/api/http';
 import { questionBankClient } from '../api/questionbank-client';
 import type { EditableImportItem } from '../components/QuestionImportItemReview';
@@ -29,6 +30,7 @@ interface UseQuestionImportUploadOptions {
   defaultSubjectId: string;
   defaultDifficulty: 'easy' | 'medium' | 'hard';
   defaultCorrectIndex: string;
+  batchPresentation?: LearnerQuestionPresentation;
   questionCodePrefix?: string;
   batchId: string;
   setBatchId: (next: string) => void;
@@ -105,6 +107,7 @@ export function useQuestionImportUpload(opts: UseQuestionImportUploadOptions) {
       defaultSubjectId: opts.defaultSubjectId,
       defaultDifficulty: opts.defaultDifficulty,
       defaultCorrectIndex: opts.defaultCorrectIndex,
+      batchPresentation: opts.batchPresentation,
       questionCodePrefix: opts.questionCodePrefix,
       batchId: opts.batchId,
       getCsrfToken: opts.getCsrfToken,
