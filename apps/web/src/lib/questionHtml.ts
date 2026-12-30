@@ -2,7 +2,7 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import DOMPurify from 'dompurify';
 import { protectLatexForHtmlSanitizer, splitQuestionText, type QuestionMathDirection } from './questionMath';
-import { renderRtlLatexExpression } from './rtlMath/arabicRtlMath';
+import { renderRtlLatexExpression, resolveRtlMathRenderMode } from './rtlMath/arabicRtlMath';
 
 export type { QuestionMathDirection } from './questionMath';
 
@@ -59,13 +59,22 @@ function appendMath(parent: Node, value: string, display: boolean, raw: string):
 }
 
 function appendRtlMath(parent: Node, value: string, display: boolean, raw: string): void {
+  // Anything the RTL renderer does not cover is still ordinary LaTeX that the
+  // student must read as a formula, so it renders through KaTeX in an isolated
+  // LTR run. The renderer's review notice is for authoring tools, never for a
+  // question a learner sees.
+  if (resolveRtlMathRenderMode(value) === 'ltr') {
+    appendMath(parent, value, display, raw);
+    return;
+  }
   try {
     const recipe = document.createElement('template');
     recipe.innerHTML = renderRtlLatexExpression(value, { displayMode: display });
     parent.appendChild(recipe.content);
   } catch {
-    // Unsupported RTL LaTeX stays inert text; never fall back to raw HTML.
-    parent.appendChild(document.createTextNode(raw));
+    // A renderer that rejects an expression it reported as supported still
+    // degrades to KaTeX, never to the raw HTML of the expression.
+    appendMath(parent, value, display, raw);
   }
 }
 

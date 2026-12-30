@@ -10,7 +10,7 @@ import {QuestionStemLayout} from '../../../shared/components/QuestionStemLayout'
 import {ChoiceArtwork} from '../../learning/components/ChoiceArtwork';
 import {QuestionImageZoomModal} from '../components/QuestionImageZoomModal';
 import {QuestionRichContent} from '../../../shared/components/QuestionRichContent';
-import {assessmentOptionLabel,showOptionLabels,showOptionText,stripDuplicateOptionLabel} from '../questionPresentation';
+import {assessmentOptionLabel,pathPresentation,showOptionLabels,showOptionText,stripDuplicateOptionLabel} from '../questionPresentation';
 
 function stableKey(storage:Storage,key:string){let v=storage.getItem(key);if(!v){v=crypto.randomUUID()+crypto.randomUUID();storage.setItem(key,v)}return v}
 const pendingStarts = new Map<string, ReturnType<typeof assessmentSessionClient.publicStart>>();
@@ -30,12 +30,15 @@ function PublicQuestion({title,question,number,selected,onSelect}:{title:string;
  const imageURL=question.imageUrl || (/^image:/i.test(text) ? text.replace(/^image:/i,'').trim() : /^https?:\/\/.+\.(png|jpg|jpeg|gif|webp|svg)(\?.*)?$/i.test(text) ? text : text.match(/<img\s+[^>]*src=["']([^"']+)["']/i)?.[1] || text.match(/!\[.*?\]\((https?:\/\/[^\s)]+)\)/i)?.[1] || '');
  const image=Boolean(imageURL||question.imageAssetId);
   const imageEmbeddedOptions=question.optionsEmbeddedInImage;
+  // The barcode payload carries the path code: apply the same convention the
+  // signed-in attempt screen uses instead of the stored legacy values.
+  const presentation=pathPresentation(question.learnerPresentation,question.pathCode);
   const showNumber=question.learnerPresentation?.showQuestionNumber!==false;
   const choicesShowText=!imageEmbeddedOptions && showOptionText(question.learnerPresentation,false);
   const hasChoiceImages=!imageEmbeddedOptions && question.options.some(option=>Boolean(option.imageUrl||option.assetId));
   return <article className="rounded-3xl border bg-white p-5 shadow-sm">
-   <QuestionStemLayout text={showNumber || !imageEmbeddedOptions ? <h2 className="font-black leading-8">{showNumber ? `${question.learnerPresentation?.questionNumber || number}. ` : ''}{!imageEmbeddedOptions ? <QuestionRichContent value={question.text||'سؤال نصي'} mathDirection={question.learnerPresentation?.mathDirection}/> : ''}</h2> : null} figure={image ? <QuestionAssetImage assetId={imageURL||question.imageAssetId} alt={question.imageAlt||'صورة السؤال'} onZoom={setZoomImage}/> : null}/>
-   {!imageEmbeddedOptions && question.passage ? <QuestionRichContent as="div" className="mt-3 whitespace-pre-wrap" value={question.passage} mathDirection={question.learnerPresentation?.mathDirection}/> : null}
+   <QuestionStemLayout text={showNumber || !imageEmbeddedOptions ? <h2 className="font-black leading-8">{showNumber ? `${question.learnerPresentation?.questionNumber || number}. ` : ''}{!imageEmbeddedOptions ? <QuestionRichContent value={question.text||'سؤال نصي'} mathDirection={presentation?.mathDirection}/> : ''}</h2> : null} figure={image ? <QuestionAssetImage assetId={imageURL||question.imageAssetId} alt={question.imageAlt||'صورة السؤال'} onZoom={setZoomImage}/> : null}/>
+   {!imageEmbeddedOptions && question.passage ? <QuestionRichContent as="div" className="mt-3 whitespace-pre-wrap" value={question.passage} mathDirection={presentation?.mathDirection}/> : null}
    <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null} className="mt-4 gap-3 text-sm" count={question.options.length}
      changeKey={JSON.stringify([question.id,question.version,choicesShowText,question.options])}
      hasImages={hasChoiceImages} separatesStemArtwork={image && hasChoiceImages}>
@@ -45,7 +48,7 @@ function PublicQuestion({title,question,number,selected,onSelect}:{title:string;
       return <div key={option.index} className={`relative rounded-xl border ${hasChoiceImages?'choice-artwork-tile p-2':'flex'} ${isSelected?'border-indigo-500 bg-indigo-50':''}`}>
         <button type="button" aria-pressed={isSelected} aria-label={option.imageUrl||option.assetId ? `${label} ${option.text || ''} صورة الخيار ${label}` : undefined} onClick={()=>onSelect(option.index)} className={`min-w-0 flex-1 rounded-xl text-right font-bold ${hasChoiceImages?'choice-stretched-select p-1.5':'p-3'}`}>
           {showOptionLabels(question.learnerPresentation,imageEmbeddedOptions) ? <span>{label}</span> : null}
-          {choicesShowText&&option.text ? <QuestionRichContent className="choice-fit-text mr-1" value={stripDuplicateOptionLabel(option.text,label,Boolean(option.imageUrl||option.assetId), showOptionLabels(question.learnerPresentation, imageEmbeddedOptions))} mathDirection={question.learnerPresentation?.mathDirection}/> : null}
+          {choicesShowText&&option.text ? <QuestionRichContent className="choice-fit-text mr-1" value={stripDuplicateOptionLabel(option.text,label,Boolean(option.imageUrl||option.assetId), showOptionLabels(question.learnerPresentation, imageEmbeddedOptions))} mathDirection={presentation?.mathDirection}/> : null}
         </button>
         {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl||option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage}/> : null}
       </div>;

@@ -13,7 +13,8 @@ import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayou
 import { ChoiceArtwork } from '../components/ChoiceArtwork';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
+import { optionLabel, pathPresentation, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
+import { usePathDescriptor } from '../../content/usePathDescriptor';
 import { useAuth } from '../../auth/state/AuthProvider';
 import {
   learningClient,
@@ -95,6 +96,10 @@ function ScopedReviewPractice() {
   }, [authLoading, pathId, subjectId, tab, user, retryCount]);
 
   const current = items[index] || null;
+  // The review payload carries the card's path id, not its code: resolve the
+  // path convention here so the same question keeps its exam letters and math
+  // direction instead of falling back to the stored (possibly legacy) values.
+  const pathDescriptor = usePathDescriptor(current?.card?.pathId);
   const complete = !busy && items.length > 0 && index >= items.length;
   async function submit() {
     if (!current || selected === null || result) return;
@@ -175,7 +180,7 @@ function ScopedReviewPractice() {
 
   if (!current) return null;
   const { question } = current;
-  const presentation = question.learnerPresentation;
+  const presentation = pathPresentation(question.learnerPresentation, pathDescriptor);
   const embedded = question.optionsEmbeddedInImage;
   const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
   const dualArtwork = hasImages && Boolean(question.imageAssetId);

@@ -12,6 +12,8 @@ import { ReviewReadinessPanel } from '../components/ReviewReadinessPanel';
 import type { ReviewTab, SkillProgress } from '../api/learning-client';
 
 import { useReviewLibrary, useReviewScope } from './useReviewLibrary';
+import { pathDescriptorFromTaxonomy } from '../../content/pathDescriptor';
+import { pathPresentation } from '../../../shared/questionPresentation';
 
 const legacyReviewTabs: Array<[ReviewTab, string]> = [
   ['saved', 'حفظتها للمراجعة'],
@@ -319,6 +321,10 @@ function ScopedReviewLibrary({ scope, embedded, getCsrfToken }: {
               const { question } = item;
               const embedded = question.optionsEmbeddedInImage;
               const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
+              // The card carries its own path id; the review scope already holds
+              // the taxonomy, so the path convention needs no extra request.
+              const pathDescriptor = pathDescriptorFromTaxonomy(scope.taxonomy.paths, item.card.pathId);
+              const presentation = pathPresentation(question.learnerPresentation, pathDescriptor);
               return (
               <article key={item.card.cardId} data-learner-figure-fit={hasImages || undefined} className="rounded-2xl border bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -350,7 +356,7 @@ function ScopedReviewLibrary({ scope, embedded, getCsrfToken }: {
                 <QuestionStemLayout
                   text={!item.question.optionsEmbeddedInImage ? (
                     <h2 className="mt-3 text-base font-black leading-7 text-gray-900">
-                      <QuestionRichContent value={item.question.text || item.question.imageAlt || 'سؤال بصري'} mathDirection={item.question.learnerPresentation?.mathDirection} />
+                      <QuestionRichContent value={item.question.text || item.question.imageAlt || 'سؤال بصري'} mathDirection={presentation?.mathDirection} />
                     </h2>
                   ) : null}
                   figure={item.question.imageAssetId ? (
@@ -359,15 +365,15 @@ function ScopedReviewLibrary({ scope, embedded, getCsrfToken }: {
                 />
                 {!item.question.optionsEmbeddedInImage && item.question.passage ? (
                   <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm font-medium leading-7 text-amber-950">
-                    <QuestionRichContent as="div" className="whitespace-pre-line" value={item.question.passage} mathDirection={item.question.learnerPresentation?.mathDirection} />
+                    <QuestionRichContent as="div" className="whitespace-pre-line" value={item.question.passage} mathDirection={presentation?.mathDirection} />
                   </div>
                 ) : null}
-                <ReviewLibraryChoices question={question} hasImages={hasImages} showAnswer={showAnswer} onZoom={setZoomImage} />
+                <ReviewLibraryChoices question={question} hasImages={hasImages} showAnswer={showAnswer} onZoom={setZoomImage} pathDescriptor={pathDescriptor} />
                 {showAnswer && (item.question.explanation || item.question.hint || item.question.solvingStrategy) ? (
                   <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-bold leading-7 text-emerald-950">
-                    {item.question.explanation ? <p><strong>الشرح:</strong> <QuestionRichContent value={item.question.explanation} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
-                    {item.question.hint ? <p><strong>تلميح:</strong> <QuestionRichContent value={item.question.hint} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
-                    {item.question.solvingStrategy ? <p><strong>طريقة الحل:</strong> <QuestionRichContent value={item.question.solvingStrategy} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
+                    {item.question.explanation ? <p><strong>الشرح:</strong> <QuestionRichContent value={item.question.explanation} mathDirection={presentation?.mathDirection} /></p> : null}
+                    {item.question.hint ? <p><strong>تلميح:</strong> <QuestionRichContent value={item.question.hint} mathDirection={presentation?.mathDirection} /></p> : null}
+                    {item.question.solvingStrategy ? <p><strong>طريقة الحل:</strong> <QuestionRichContent value={item.question.solvingStrategy} mathDirection={presentation?.mathDirection} /></p> : null}
                   </div>
                 ) : null}
                 <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">

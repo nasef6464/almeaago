@@ -361,7 +361,20 @@ export function isRtlLatexSupported(latex: string): boolean {
 }
 
 /**
+ * Display contract for one stored expression: the RTL renderer when it supports
+ * the syntax, otherwise the LTR KaTeX fallback. The fallback is a rendering
+ * path, never a message to the student; the review warning in
+ * renderRtlLatexExpression stays for authoring tools only.
+ */
+export function resolveRtlMathRenderMode(latex: string): 'rtl' | 'ltr' {
+  return isRtlLatexSupported(latex) ? 'rtl' : 'ltr';
+}
+
+/**
  * Renders a pure LaTeX Qudurat math expression into deterministic, XSS-safe RTL HTML+SVG.
+ * The unsupported-expression notice is a review aid: the question display path
+ * checks resolveRtlMathRenderMode first and renders unsupported syntax through
+ * the LTR KaTeX fallback instead.
  */
 export function renderRtlLatexExpression(latex: string, options: RtlMathRenderOptions = {}): string {
   const digits = options.digits ?? 'preserve';

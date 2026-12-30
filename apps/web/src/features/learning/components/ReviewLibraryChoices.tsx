@@ -1,7 +1,7 @@
 import { CheckCircle2 } from 'lucide-react';
 import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
+import { optionLabel, pathPresentation, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
 import type { ReviewQuestion } from '../api/review-mastery-client';
 import { ChoiceArtwork } from './ChoiceArtwork';
 
@@ -10,10 +10,11 @@ interface Props {
   hasImages: boolean;
   showAnswer: boolean;
   onZoom: (url: string) => void;
+  pathDescriptor?: string;
 }
 
-export function ReviewLibraryChoices({ question, hasImages, showAnswer, onZoom }: Props) {
-  const presentation = question.learnerPresentation;
+export function ReviewLibraryChoices({ question, hasImages, showAnswer, onZoom, pathDescriptor }: Props) {
+  const presentation = pathPresentation(question.learnerPresentation, pathDescriptor);
   const embedded = question.optionsEmbeddedInImage;
   const legacyLatin = embedded && question.options.some(option => /^[a-d]$/i.test(option.text.trim()));
   const showLabels = showOptionLabels(presentation, embedded);
