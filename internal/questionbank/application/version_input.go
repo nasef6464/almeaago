@@ -99,6 +99,10 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 		}
 	}
 
+	if hasDuplicateVisibleChoices(input.QuestionType, input.OptionsEmbeddedInImage, presentation, options) {
+		return question.VersionCommand{}, ErrInvalidInput
+	}
+
 	links := make([]question.SkillLink, 0, len(input.SkillLinks))
 	seen := make(map[string]struct{}, len(input.SkillLinks))
 	mainCount := 0
@@ -188,4 +192,29 @@ func normalizeJSON(raw json.RawMessage) json.RawMessage {
 		return json.RawMessage(`{}`)
 	}
 	return raw
+}
+
+// Compare visible text and asset identity, not the underlying image bytes.
+// Embedded options are part of the stem. Label-only choices have no content key.
+func hasDuplicateVisibleChoices(kind question.QuestionType, embedded bool, presentation *question.LearnerPresentation, options []question.Option) bool {
+	if (kind != question.QuestionMCQ && kind != question.QuestionTrueFalse) || embedded {
+		return false
+	}
+	showText := presentation == nil || presentation.ShowOptionText == nil || *presentation.ShowOptionText
+	type key struct{ text, asset string }
+	seen := make(map[key]struct{}, len(options))
+	for _, opt := range options {
+		k := key{asset: strings.ToLower(strings.TrimSpace(opt.AssetID))}
+		if showText {
+			k.text = strings.TrimSpace(opt.Text)
+		}
+		if k == (key{}) {
+			continue
+		}
+		if _, ok := seen[k]; ok {
+			return true
+		}
+		seen[k] = struct{}{}
+	}
+	return false
 }
