@@ -23,12 +23,19 @@ for(const width of [390,820,1440]){
     await page.setViewportSize({width,height:900});
     await setup(page);
     let questionReads=0;
+    const extraQuestionReads:string[]=[];
+    await page.route('**/api/v1/questions**',route=>{extraQuestionReads.push(route.request().url());return route.abort()});
+    await page.route('**/api/v1/media/assets/**',route=>{extraQuestionReads.push(route.request().url());return route.abort()});
+    const figure='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="white"/><path d="M5 55 L60 5 L115 55 Z" stroke="black" fill="none"/></svg>');
     const searches:string[]=[];
     await page.route('**/api/school-access/director/schools/school-1/academic/available-questions?*',route=>{
       questionReads++;
       searches.push(new URL(route.request().url()).searchParams.get('search')||'');
       if(questionReads===1)return json(route,{message:'temporarily unavailable'},503);
-      return json(route,{items:[{id:'question-1',questionCode:'MATH-014',text:'سؤال رياضيات معتمد',type:'mcq',imageUrl:'',imageAlt:'',currentVersion:1}],hasMore:false});
+      return json(route,{items:[
+        {id:'question-1',questionCode:'MATH-014',text:'سؤال رياضيات معتمد $2+3$',type:'mcq',imageUrl:figure,imageAlt:'رسم منفصل',imageAssetId:'asset-1',currentVersion:1,pathCode:'NAFES',optionsEmbeddedInImage:false,learnerPresentation:{mathDirection:'ltr',numericStyle:'western'}},
+        {id:'question-2',questionCode:'MATH-015',text:'DUPLICATE-STEM',type:'mcq',imageUrl:figure,imageAlt:'صورة السؤال المركبة',imageAssetId:'asset-2',currentVersion:1,pathCode:'NAFES',optionsEmbeddedInImage:true}
+      ],hasMore:false});
     });
     const keys:string[]=[];
     let saveCalls=0;
@@ -54,6 +61,14 @@ for(const width of [390,820,1440]){
     await page.getByRole('button',{name:'إعادة المحاولة'}).click();
     await expect(page.getByText('سؤال رياضيات معتمد')).toBeVisible();
     expect(questionReads).toBe(2);
+    const separate=page.locator('label').filter({hasText:'MATH-014'});
+    // The pinned response path and explicit presentation are authoritative,
+    // rather than the possibly stale Arabic path label in bootstrap metadata.
+    await expect(separate.locator('.question-rich-content')).toHaveAttribute('data-math-direction','ltr');
+    await expect(separate.getByRole('img',{name:'رسم منفصل'})).toBeVisible();
+    const embedded=page.locator('label').filter({hasText:'MATH-015'});
+    await expect(embedded.getByRole('img',{name:'صورة السؤال المركبة'})).toBeVisible();
+    await expect(embedded.getByText('DUPLICATE-STEM')).toHaveCount(0);
     const search=page.getByLabel('البحث في الأسئلة');
     await search.fill('المعادلات');
     await page.waitForTimeout(450);
@@ -71,6 +86,7 @@ for(const width of [390,820,1440]){
     await page.getByRole('button',{name:'إنشاء ونشر للطلاب المستهدفين'}).click();
     await expect(page.getByRole('button',{name:'إنشاء اختبار',exact:true})).toBeVisible();
     expect(saveCalls).toBe(2);
+    expect(extraQuestionReads).toEqual([]);
     expect(keys[0]).toBeTruthy();
     expect(keys[1]).toBe(keys[0]);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);

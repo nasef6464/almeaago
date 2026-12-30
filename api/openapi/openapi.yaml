@@ -10132,7 +10132,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, questionCode, text, type, imageUrl, imageAlt, currentVersion]
+                      required: [id, questionCode, text, type, imageUrl, imageAlt, currentVersion, pathCode, imageAssetId, optionsEmbeddedInImage]
                       properties:
                         id: { type: string, format: uuid }
                         questionCode: { type: string }
@@ -10141,6 +10141,21 @@ paths:
                         imageUrl: { type: string }
                         imageAlt: { type: string }
                         currentVersion: { type: integer, minimum: 1, description: Published revision number }
+                        pathCode: { type: string, description: Path code from the released question scope }
+                        imageAssetId: { type: string, description: Released stem asset identifier or empty string }
+                        optionsEmbeddedInImage: { type: boolean }
+                        learnerPresentation:
+                          type: object
+                          description: Validated public presentation of the released version only
+                          properties:
+                            questionNumber: { type: string }
+                            showQuestionNumber: { type: boolean }
+                            showOptionLabels: { type: boolean }
+                            showOptionText: { type: boolean }
+                            optionLabelStyle: { type: string, enum: [arabic, latin] }
+                            optionLabels: { type: array, items: { type: string } }
+                            mathDirection: { type: string, enum: [ltr, rtl] }
+                            numericStyle: { type: string, enum: [context, preserve, arabic-indic, western] }
         "400": { description: "Invalid path, subject or pagination" }
         "401": { description: Authentication required }
         "403": { description: School assessment management permission or module denied }
