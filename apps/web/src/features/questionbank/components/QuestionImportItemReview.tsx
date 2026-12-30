@@ -1,64 +1,16 @@
 import { normalizeQuestionDifficulty } from '../questionLabels';
-import type { Dispatch, SetStateAction } from 'react';
+import { useMemo, type Dispatch, type SetStateAction } from 'react';
 import { Trash2 } from 'lucide-react';
-import { classifyVisualSimilarity, hammingDistance, suggestSkillForText } from '../utils/smartQuestionFactory';
-import { optionLabel, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
-
-export type EditableImportItem = {
-  questionCode?: string;
-  version?: {
-    difficulty?: 'easy' | 'medium' | 'hard';
-    correctOptionIndex?: number;
-    imageAssetId?: string;
-    explanation?: string;
-    hint?: string;
-    solvingStrategy?: string;
-    aiContext?: {
-      readableText?: string;
-      speechText?: string;
-      visualDescription?: string;
-      optionTexts?: string[];
-    };
-    skillLinks?: Array<{ skillId?: string; relationType?: string }>;
-    sourceMeta?: {
-      learnerPresentation?: LearnerQuestionPresentation;
-      sourceItemId?: string;
-      printedPageNumber?: number;
-      printedQuestionNumber?: number;
-      dhash?: string;
-      detectedText?: string;
-      sourcePageAssetId?: string;
-      cropRect?: { x: number; y: number; w: number; h: number };
-    };
-    [key: string]: unknown;
-  };
-  [key: string]: unknown;
-};
-
-export function itemReviewKey(item: EditableImportItem): string {
-  const v = item.version || {};
-  const skillsKey = Array.isArray(v.skillLinks)
-    ? v.skillLinks.map((l) => `${l?.relationType || ''}:${l?.skillId || ''}`).join(',')
-    : '';
-  return [
-    item.questionCode || '',
-    v.imageAssetId || '',
-    String(v.correctOptionIndex ?? ''),
-    v.difficulty || '',
-    skillsKey,
-    v.explanation || '',
-    v.hint || '',
-    v.solvingStrategy || '',
-    JSON.stringify(v.aiContext || {}),
-  ].join('|');
-}
-
+import { suggestSkillForText } from '../utils/smartQuestionFactory';
+import { findImportVisualMatches, itemReviewKey, type EditableImportItem } from '../utils/questionImportItemReview';
+import { optionLabel, pathPresentation, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 export interface QuestionImportItemReviewProps {
   parsedItems: EditableImportItem[];
   // Batch presentation chosen by the author; an item's own
   // sourceMeta.learnerPresentation always wins over this fallback.
   presentationFallback?: LearnerQuestionPresentation;
   defaultPathId: string;
+  pathCodes?: Record<string, string>;
   defaultSubjectId: string;
   pending: string | null;
   skills: Array<{ id: string; name: string }>;
@@ -74,8 +26,9 @@ export interface QuestionImportItemReviewProps {
   applyBulkMainSkill: () => void;
   bankCandidates: Array<{ questionId: string; questionCode: string; dhash?: string }>;
   bankSimilarityChecked: boolean;
+  bankSimilarityLoading: boolean;
   bankSimilarityError: string;
-  bankSimilarityMeta: { totalQuestions: number; withDHashCount: number; scannedCount: number; missingDHashCount: number } | null;
+  bankSimilarityMeta: { totalQuestions: number; withDHashCount: number; scannedCount: number; missingDHashCount: number; hasMore: boolean } | null;
   checkBankSimilarity: () => Promise<void>;
   previewUrls: Record<string, string>;
   updateItem: (index: number, updater: (item: EditableImportItem) => EditableImportItem) => void;
@@ -86,6 +39,7 @@ export function QuestionImportItemReview({
   parsedItems,
   presentationFallback,
   defaultPathId,
+  pathCodes = {},
   defaultSubjectId,
   pending,
   skills,
@@ -101,6 +55,7 @@ export function QuestionImportItemReview({
   applyBulkMainSkill,
   bankCandidates,
   bankSimilarityChecked,
+  bankSimilarityLoading,
   bankSimilarityError,
   bankSimilarityMeta,
   checkBankSimilarity,
@@ -108,8 +63,16 @@ export function QuestionImportItemReview({
   updateItem,
   removeItem,
 }: QuestionImportItemReviewProps) {
+  const reviewRows=useMemo(()=>parsedItems.map(item=>{
+    const itemPath=typeof item.version?.pathId==='string'?item.version.pathId:defaultPathId;
+    const presentation=pathPresentation(item.version?.sourceMeta?.learnerPresentation ?? presentationFallback,pathCodes[itemPath]);
+    return {presentation,reviewKey:itemReviewKey(item,presentation,[itemPath,defaultSubjectId])};
+  }),[parsedItems,presentationFallback,pathCodes,defaultPathId,defaultSubjectId]);
+  // Text revisions and bank responses, not unrelated control state, determine
+  // visual candidates. The parser bounds the draft to at most 100 rows.
+  const visualMatches = useMemo(() => findImportVisualMatches(parsedItems,bankCandidates),[parsedItems,bankCandidates]);
   return (
-    <div data-testid="question-import-item-review" className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+    <fieldset disabled={pending !== null} aria-label="مراجعة وتخصيص الأسئلة" data-testid="question-import-item-review" className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-slate-800">
         <span>مراجعة وتخصيص كل سؤال قبل الفحص ({parsedItems.length})</span>
         <div className="flex flex-wrap items-center gap-2">
@@ -117,22 +80,27 @@ export function QuestionImportItemReview({
             <button
               type="button"
               data-testid="check-bank-similarity-btn"
+              disabled={bankSimilarityLoading || pending !== null}
+              aria-busy={bankSimilarityLoading}
               onClick={() => void checkBankSimilarity()}
               className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-bold text-amber-950 hover:bg-amber-100"
             >
-              {bankSimilarityError
+              {bankSimilarityLoading ? 'جارٍ فحص التشابه…' : bankSimilarityError
                 ? 'إعادة فحص التشابه'
                 : bankSimilarityChecked && bankSimilarityMeta
-                  ? `تم فحص ${bankSimilarityMeta.scannedCount} من أصل ${bankSimilarityMeta.withDHashCount} ببصمة dHash${bankSimilarityMeta.missingDHashCount > 0 ? ` (${bankSimilarityMeta.missingDHashCount} بدون dHash)` : ''}`
+                  ? `${bankSimilarityMeta.hasMore || bankSimilarityMeta.missingDHashCount > 0 ? 'فحص جزئي: ' : ''}تم فحص ${bankSimilarityMeta.scannedCount} من أصل ${bankSimilarityMeta.withDHashCount} ببصمة dHash${bankSimilarityMeta.missingDHashCount > 0 ? ` (${bankSimilarityMeta.missingDHashCount} بدون dHash)` : ''}`
                   : 'فحص التشابه مع بنك المادة'}
             </button>
           ) : null}
           <span className="text-emerald-800">
-                جاهز للمراجعة {parsedItems.filter((it) => Boolean(reviewedKeys[itemReviewKey(it)])).length} من {parsedItems.length} (لا يُعد اعتمادًا أكاديميًا)
+                جاهز للمراجعة {reviewRows.filter(({reviewKey}) => Boolean(reviewedKeys[reviewKey])).length} من {parsedItems.length} (لا يُعد اعتمادًا أكاديميًا)
           </span>
         </div>
       </div>
 
+      {bankSimilarityChecked && bankSimilarityMeta ? (
+        <p className="text-xs font-normal text-amber-900" role="status">{bankSimilarityMeta.hasMore || bankSimilarityMeta.missingDHashCount > 0 ? 'هذه عينة مقارنة بصرية للمراجعة (حتى 500 مرشح)، ولا تثبت عدم وجود تشابه في بقية البنك.' : 'المقارنة البصرية للمراجعة فقط، وليست إثباتًا لغياب التكرار.'}</p>
+      ) : null}
       <div data-testid="question-import-bulk-bar" className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-xs">
         <span className="font-bold text-slate-700">تعديل جماعي (لا يغيّر مفتاح الإجابة):</span>
         <select
@@ -171,40 +139,27 @@ export function QuestionImportItemReview({
       <div className="space-y-2">
         {parsedItems.map((item, idx) => {
           const v = item.version || {};
-          const reviewKey = itemReviewKey(item);
+          const {reviewKey,presentation:itemPresentation} = reviewRows[idx];
           const mainLink = Array.isArray(v.skillLinks) ? v.skillLinks.find((l) => l?.relationType === 'main') : undefined;
           const secondaryLink = Array.isArray(v.skillLinks) ? v.skillLinks.find((l) => l?.relationType === 'secondary') : undefined;
           const currentSkillId = mainLink?.skillId || '';
-          const itemDHash = typeof v.sourceMeta?.dhash === 'string' ? v.sourceMeta.dhash : '';
-          let batchMatch: { idx: number; dist: number; tier: string } | null = null;
-          let bankMatch: { questionCode: string; dist: number; tier: string } | null = null;
-          if (itemDHash) {
-            for (let j = 0; j < parsedItems.length; j++) {
-              if (j === idx) continue;
-              const otherDHash = typeof parsedItems[j]?.version?.sourceMeta?.dhash === 'string' ? parsedItems[j]!.version!.sourceMeta!.dhash! : '';
-              if (!otherDHash) continue;
-              const dist = hammingDistance(itemDHash, otherDHash);
-              const tier = classifyVisualSimilarity(dist);
-              if (tier !== 'distinct' && (!batchMatch || dist < batchMatch.dist)) {
-                batchMatch = { idx: j, dist, tier };
-              }
-            }
-            for (const bc of bankCandidates) {
-              if (!bc.dhash || bc.questionCode === item.questionCode) continue;
-              const dist = hammingDistance(itemDHash, bc.dhash);
-              const tier = classifyVisualSimilarity(dist);
-              if (tier !== 'distinct' && (!bankMatch || dist < bankMatch.dist)) {
-                bankMatch = { questionCode: bc.questionCode, dist, tier };
-              }
-            }
-          }
+          const {batchMatch,bankMatch} = visualMatches[idx];
           const suggestedSkill =
             typeof v.sourceMeta?.detectedText === 'string' && v.sourceMeta.detectedText
               ? suggestSkillForText(v.sourceMeta.detectedText, skills)
               : null;
           const aiCtx = v.aiContext || {};
-          const itemPresentation = v.sourceMeta?.learnerPresentation ?? presentationFallback;
-          const optionTexts = Array.isArray(aiCtx.optionTexts) ? aiCtx.optionTexts : ['', '', '', ''];
+          const optionTexts = Array.isArray(aiCtx.optionTexts) ? aiCtx.optionTexts : [];
+          // The server materializes legacy embedded positions only when every
+          // supplied AI Context answer is nonblank and the image is present.
+          const authoredCount = Array.isArray(v.options) ? v.options.length : 0;
+          const legacyEmbeddedCount = v.optionsEmbeddedInImage === true && Boolean(v.imageAssetId) &&
+            optionTexts.every(value => typeof value === 'string' && value.trim()) ? optionTexts.length : 0;
+          const count = authoredCount || legacyEmbeddedCount;
+          const isEssay = v.type === 'essay';
+          const optionCount = !isEssay && count >= 2 && count <= 12 ? count : 0;
+          const optionIndices = Array.from({ length: optionCount }, (_, index) => index);
+          const correctIndex = Number.isInteger(v.correctOptionIndex) && v.correctOptionIndex! >= 0 && v.correctOptionIndex! < optionCount ? String(v.correctOptionIndex) : '';
 
           return (
             <div key={`${item.questionCode || 'item'}-${idx}`} data-testid={`import-item-row-${idx}`} className="space-y-2 rounded-xl border bg-white p-2.5 text-xs">
@@ -268,15 +223,13 @@ export function QuestionImportItemReview({
                   </button>
                   <select
                     aria-label={`إجابة السؤال ${idx + 1}`}
-                    value={v.correctOptionIndex ?? ''}
-                    disabled={pending !== null}
-                    onChange={(e) => updateItem(idx, (cur) => ({ ...cur, version: { ...(cur.version || {}), correctOptionIndex: Number(e.target.value) } }))}
+                    value={correctIndex}
+                    disabled={pending !== null || isEssay || optionCount === 0}
+                    onChange={(e) => updateItem(idx, (cur) => ({ ...cur, version: { ...(cur.version || {}), correctOptionIndex: e.target.value === '' ? undefined : Number(e.target.value) } }))}
                     className="rounded-lg border bg-white px-2 py-1 font-bold"
                   >
-                    <option value="0">أ (0)</option>
-                    <option value="1">ب (1)</option>
-                    <option value="2">ج (2)</option>
-                    <option value="3">د (3)</option>
+                    <option value="">{isEssay ? 'سؤال مقالي دون مفتاح اختيارات' : optionCount ? 'غير محدد' : 'خيارات غير صالحة أو ناقصة'}</option>
+                    {optionIndices.map(index => <option key={index} value={index}>{optionLabel(index, itemPresentation)} ({index})</option>)}
                   </select>
                   <select
                     aria-label={`صعوبة السؤال ${idx + 1}`}
@@ -362,7 +315,7 @@ export function QuestionImportItemReview({
                       className="block w-full rounded-lg border bg-white p-2 font-normal"
                     />
                   </label>
-                  {[0, 1, 2, 3].map((optIdx) => (
+                  {optionIndices.map((optIdx) => (
                     <label key={optIdx} className="space-y-1 font-bold">
                       <span>نص الخيار ({optionLabel(optIdx, itemPresentation)}) في AI Context</span>
                       <input
@@ -372,8 +325,8 @@ export function QuestionImportItemReview({
                           updateItem(idx, (cur) => {
                             const prevOpts = Array.isArray(cur.version?.aiContext?.optionTexts)
                               ? [...cur.version!.aiContext!.optionTexts!]
-                              : ['', '', '', ''];
-                            while (prevOpts.length < 4) prevOpts.push('');
+                              : [];
+                            while (prevOpts.length < optionCount) prevOpts.push('');
                             prevOpts[optIdx] = e.target.value;
                             return {
                               ...cur,
@@ -489,6 +442,6 @@ export function QuestionImportItemReview({
           );
         })}
       </div>
-    </div>
+    </fieldset>
   );
 }

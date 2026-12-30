@@ -1,8 +1,9 @@
+import { LegacyAIContextReview } from './LegacyAIContextReview';
 import { QuestionSkillClassificationFields } from './QuestionSkillClassificationFields';
 import { validQuestionSkillLinks } from '../utils/questionSkillClassification';
 import type { TaxonomySkill } from '../../content/api/content-types';
 import { QuestionFormulaButton, QuestionFormulaComposer } from './QuestionFormulaComposer';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { QuestionBankRequestError, questionBankClient, type QuestionDetail } from '../api/questionbank-client';
 import { QuestionAIContextFields, legacyQuestionAIContextText, readQuestionAIContext } from './QuestionAIContextFields';
 import { useRichQuestionFields } from '../hooks/useRichQuestionFields';
@@ -18,6 +19,7 @@ import { checkQuestionAuthoringSave } from '../utils/questionAuthoringSaveCheck'
 interface QuestionContentEditorProps {
   question: QuestionDetail;
   isAdmin: boolean;
+  canEditClassification?: boolean;
   presentation?: LearnerQuestionPresentation;
   skills: TaxonomySkill[];
   getCsrf: () => Promise<string>;
@@ -26,7 +28,7 @@ interface QuestionContentEditorProps {
 
 type EditField = 'text' | 'explanation' | 'hint' | 'solvingStrategy' | `option-${number}`;
 
-export function QuestionContentEditor({ question, isAdmin, presentation, skills, getCsrf, onUpdated }: QuestionContentEditorProps) {
+export function QuestionContentEditor({ question, isAdmin, canEditClassification = isAdmin && question.ownerType === 'platform', presentation, skills, getCsrf, onUpdated }: QuestionContentEditorProps) {
   const v = question.version;
   const [open, setOpen] = useState(false);
   const [skillLinks,setSkillLinks]=useState(question.skillLinks);
@@ -63,20 +65,21 @@ export function QuestionContentEditor({ question, isAdmin, presentation, skills,
   const converting = v.optionsEmbeddedInImage && (convertLegacy || Boolean(candidate));
   const embedded = v.optionsEmbeddedInImage && !converting;
   const nextSourceMeta = converting ? separateFigureSourceMeta(v.sourceMeta) : v.sourceMeta;
-  const previewPresentation = converting ? separateFigurePreview(presentation ?? question.learnerPresentation) : question.learnerPresentation;
+  const effectivePresentation = presentation ?? question.learnerPresentation;
+  const previewPresentation = converting ? separateFigurePreview(effectivePresentation) : effectivePresentation;
   const hasCurrentFigure = Boolean(v.imageAssetId || v.imageUrl) && !removeStem;
   const conversionReady = !converting || (Boolean(nextSourceMeta) && Boolean(text.trim()) && (v.type === 'essay' ||
     options.length >= 2 && options.every((option, index) => Boolean(option.trim() || optionAssetIds[index])) && correctIndex !== null && correctIndex >= 0 && correctIndex < options.length));
   const draftSignature = JSON.stringify([text, options, optionAssetIds, correctIndex, explanation, hint, solvingStrategy, aiEdits, acceptedLegacyText, removeStem,skillLinks,converting]);
   const latestDraft = useRef({ draftSignature, candidate, open });
   latestDraft.current = { draftSignature, candidate, open };
-  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  useLayoutEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const canReplaceStem = isAdmin && question.ownerType === 'platform' &&
     ['approved', 'pending_review', 'rejected', 'draft'].includes(question.workflowStatus);
   const saveBlocked = !initialAIContext || busy || preparing || optionUploading || failedOption !== null || versionConflict || Boolean(fileError) ||
     Boolean(candidate && (!previewConfirmed || !previewUrl || previewUrl !== loadedPreviewUrl)) ||
     (converting && (!conversionReady || !previewConfirmed || (!candidate && hasCurrentFigure && !existingFigureLoaded))) ||
-    (isAdmin&&question.ownerType==='platform'&&!validQuestionSkillLinks(question.subjectId,skillLinks,skills));
+    (canEditClassification&&!validQuestionSkillLinks(question.subjectId,skillLinks,skills));
 
   useEffect(() => {
     if (!candidate) return;
@@ -129,7 +132,7 @@ export function QuestionContentEditor({ question, isAdmin, presentation, skills,
 
   const { registerFocus, insertAtCursor, handleRichPaste, formula, formulaTarget, formulaError, confirmFormula, cancelFormula } = useRichQuestionFields<EditField>({
     defaultField: 'text',
-    contextKey: JSON.stringify([question.id,question.currentVersion,question.learnerPresentation?.mathDirection]),
+    contextKey: JSON.stringify([question.id,question.currentVersion,effectivePresentation?.mathDirection]),
     disabled: !open || busy || preparing || optionUploading || versionConflict || saving.current,
     getValue: (field) => {
       if (field === 'text') return text;
@@ -186,6 +189,7 @@ export function QuestionContentEditor({ question, isAdmin, presentation, skills,
       const csrf = await getCsrf();
       const isCurrent = () => active.current && latestDraft.current.open && latestDraft.current.draftSignature === draftSignature && latestDraft.current.candidate === candidate;
       const check = await checkQuestionAuthoringSave({
+        presentation: previewPresentation,
         version: {pathId:question.pathId, subjectId:question.subjectId, text, explanation, hint, solvingStrategy, sourceMeta:nextSourceMeta, options:nextOptions},
         csrf, excludeQuestionId:question.id, checkStem:text.trim() !== originalText.trim(), isCurrent,
         lookup:(items,token,signal)=>questionBankClient.duplicateStemPreflight(items,token,signal), confirm:message=>window.confirm(message),
@@ -224,6 +228,7 @@ export function QuestionContentEditor({ question, isAdmin, presentation, skills,
         },
         csrf,
       );
+      if (!active.current) return;
       onUpdated(response.question,check.notice);
       setOpen(false);
     } catch (error) {
@@ -355,7 +360,7 @@ export function QuestionContentEditor({ question, isAdmin, presentation, skills,
           />
 
           <fieldset disabled={busy || preparing || optionUploading} className="min-w-0 space-y-3" onChangeCapture={() => setPreviewConfirmed(false)}>
-            {isAdmin&&question.ownerType==='platform'?<QuestionSkillClassificationFields subjectId={question.subjectId} skills={skills} value={skillLinks} original={question.skillLinks} onChange={setSkillLinks}/>:null}
+            {canEditClassification?<QuestionSkillClassificationFields subjectId={question.subjectId} skills={skills} value={skillLinks} original={question.skillLinks} onChange={setSkillLinks}/>:null}
             <QuestionFormulaButton field="text" formula={formula}/>
             <textarea ref={formula.registerField('text')}
               aria-label="تعديل نص السؤال"
@@ -453,19 +458,8 @@ export function QuestionContentEditor({ question, isAdmin, presentation, skills,
             placeholder="استراتيجية الحل السريع..."
           />
 
-          {legacyAIText !== undefined ? (
-            <div className="space-y-2 rounded-xl border border-amber-300 bg-white p-3 text-xs text-amber-900">
-              <p role="status">وجدنا سياق نصي قديم غير مصنّف. لا يُرسل إلى المساعد. راجع النص بالكامل، ولا توافق إذا تضمن إجابات أو مفاتيح أو بيانات خاصة.</p>
-              <pre data-testid="legacy-ai-context-preview" dir="auto" className="max-h-44 overflow-auto whitespace-pre-wrap break-words rounded bg-slate-50 p-2">{legacyAIText}</pre>
-              <label className="flex items-start gap-2 font-semibold">
-                <input type="checkbox" checked={acceptedLegacyText === legacyAIText} onChange={(event) => {
-                  setAcceptedLegacyText(event.target.checked ? legacyAIText : undefined);
-                  setAIEdits({});
-                }} />
-                أوافق على تحويل النص بعد مراجعته إلى النص المقروء الذي يمكن للمساعد استخدامه في الإصدار الجديد.
-              </label>
-            </div>
-          ) : null}
+          {legacyAIText !== undefined?<LegacyAIContextReview text={legacyAIText} accepted={acceptedLegacyText===legacyAIText}
+            onAccept={accepted=>{setAcceptedLegacyText(accepted?legacyAIText:undefined);setAIEdits({});}}/>:null}
           {initialAIContext ? (
             <QuestionAIContextFields initial={{ ...initialAIContext, ...aiEdits }}
               onChange={(key, value) => setAIEdits((previous) => ({ ...previous, [key]: value }))} />
@@ -492,7 +486,7 @@ export function QuestionContentEditor({ question, isAdmin, presentation, skills,
           </button>
         </div>
       ) : null}
-      {formulaTarget?<QuestionFormulaComposer field={formulaTarget.field} range={formulaTarget.range} mathDirection={question.learnerPresentation?.mathDirection} error={formulaError} onConfirm={confirmFormula} onCancel={cancelFormula}/>:formulaError?<p role="alert">{formulaError}</p>:null}
+      {formulaTarget?<QuestionFormulaComposer field={formulaTarget.field} range={formulaTarget.range} mathDirection={effectivePresentation?.mathDirection} presentation={effectivePresentation} error={formulaError} onConfirm={confirmFormula} onCancel={cancelFormula}/>:formulaError?<p role="alert">{formulaError}</p>:null}
     </section>
   );
 }

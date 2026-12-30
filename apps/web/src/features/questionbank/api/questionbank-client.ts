@@ -11,6 +11,7 @@ export interface QuestionSummary{
   ownerType:'platform'|'teacher'|'school';
   ownerId:string;
   pathId:string;
+  pathCode?:string;
   subjectId:string;
   assignedTeacherId:string;
   assignedReviewerId?:string;
@@ -59,8 +60,10 @@ export interface ClassroomPreparedTemplate {
   updatedAt: string;
 }
 
-export type ApprovedQuestionPreview = Pick<QuestionDetail, 'id' | 'questionCode' | 'text' | 'imageUrl' | 'difficulty' | 'options' | 'learnerPresentation'> & {
+export type ApprovedQuestionPreview = Pick<QuestionDetail, 'id' | 'questionCode' | 'text' | 'imageUrl' | 'difficulty' | 'options' | 'learnerPresentation'> & Partial<Pick<QuestionSummary,'pathId'|'pathCode'|'subjectId'|'imageAssetId'|'optionsEmbeddedInImage'|'type'>> & {
   version: number;
+  imageAlt?:string;
+  passage?:string;
   embeddedOptionTexts?: string[];
 };
 export interface QuestionSkillLink{skillId:string;relationType:'main'|'sub'|'secondary'}
@@ -401,7 +404,16 @@ export const questionBankClient={
   appendVersion(id:string,expectedCurrentVersion:number,version:QuestionVersionWrite<unknown>,csrf:string){
     return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/versions`,{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,version})});
   },
-  workflow(id:string,expectedCurrentVersion:number,status:QuestionWorkflowStatus,reviewerNotes:string,csrf:string){
+  async workflow(id:string,expectedCurrentVersion:number,status:QuestionWorkflowStatus,reviewerNotes:string,csrf:string,isCurrent:()=>boolean=()=>true){
+    if (!isCurrent()) throw Error('تغير نطاق المراجعة؛ أعد المحاولة.');
+    if (status === 'approved') {
+      const [{question}, {assertQuestionMathApprovalReady}] = await Promise.all([
+        questionBankClient.get(id, AbortSignal.timeout(10000)),
+        import('../utils/questionAuthoringMathWarnings'),
+      ]);
+      assertQuestionMathApprovalReady(question,id,expectedCurrentVersion);
+    }
+    if (!isCurrent()) throw Error('تغير نطاق المراجعة؛ أعد المحاولة.');
     return request<{question:QuestionDetail;authorNotified?:boolean}>(`/api/v1/questions/${encodeURIComponent(id)}/workflow`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,status,reviewerNotes})});
   },
   assignQuestion(id:string,input:{assignedTeacherId:string;assignedReviewerId:string},csrf:string){

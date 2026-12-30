@@ -14,6 +14,7 @@ async function auth(page:Page,user:typeof admin|typeof teacher){
   await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf-qf6a'}));
 }
 async function mockBase(page:Page, questionRequests:string[]=[]){
+  await page.route('**/api/v1/auth/admin/users?**',r=>json(r,{users:[],pagination:{page:1,limit:20,total:0,totalPages:0}}));
   await page.route('**/api/v1/taxonomy/bootstrap?phase=full',r=>json(r,taxonomy));
   await page.route('**/api/v1/taxonomy/admin/bootstrap',r=>json(r,{...taxonomy,snapshot:'TAX-SNAPSHOT-NAV',levels:[]}));
   await page.route('**/api/v1/questions/coverage?**',r=>json(r,{questionsTotal:1,approved:0,pendingReview:1,unlinked:0,mainSkillCoverage:1,subSkillCoverage:0,skills:[{skillId:'skill-main',relationType:'main',questionCount:1}],skillPage:1,skillLimit:50,skillsHasMore:false}));

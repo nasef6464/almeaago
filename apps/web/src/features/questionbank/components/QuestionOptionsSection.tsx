@@ -4,6 +4,7 @@ import type { QuestionFormulaField } from '../utils/questionFormulaComposer';
 import type { ClipboardEvent, Dispatch, FocusEvent, SetStateAction } from 'react';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import type { QuestionCreateState } from '../questionCreate';
+import { hasTrueFalseExtraOptions } from '../utils/questionCreateBuilder';
 
 type TargetField = QuestionFormulaField;
 type RichFocus = (field: TargetField) => (event: FocusEvent<HTMLTextAreaElement | HTMLInputElement>) => void;
@@ -17,9 +18,20 @@ export function QuestionOptionsSection({ create, setCreate, formula, updateOptio
     <>
           <h3 id="qf-editor-options" className="mt-4 scroll-mt-24 text-sm font-black text-amber-900">الاختيارات والإجابة</h3>
           {!allowArtwork ? <p className="text-xs text-slate-600">رفع صورة مستقلة لكل خيار متاح حاليًا لمدير المنصة فقط.</p> : null}
+          {create.type === 'true_false' && (
+            <p className="mt-2 text-xs font-bold text-slate-700">الصح والخطأ: خياران فقط، وإجابة صحيحة واحدة.</p>
+          )}
+          {hasTrueFalseExtraOptions(create) && (
+            <p role="alert" className="mt-2 text-xs font-bold text-rose-700">احذف نصوص وصور ورموز الخيارات الزائدة أو اختر نوع اختيار من متعدد. لن تُحذف البيانات تلقائيًا.</p>
+          )}
           {create.type !== 'essay' ? (
             <div className="grid gap-2 sm:grid-cols-2">
-              {create.options.map((v, i) => (
+              {create.options.map((v, i) => {
+                // Keep authored extras visible for deliberate removal rather than
+                // destroying them when switching from a multiple-choice item.
+                if (create.type === 'true_false' && i >= 2 && !v.trim() &&
+                    !create.optionAssetIds[i]?.trim() && !create.optionLabels[i]?.trim()) return null;
+                return (
                 <div key={i} className="text-xs font-bold">
                   الخيار {['أ', 'ب', 'ج', 'د'][i] || i + 1}
                   <div className="mt-1 flex gap-2">
@@ -61,6 +73,7 @@ export function QuestionOptionsSection({ create, setCreate, formula, updateOptio
                       type="radio"
                       name="correct-option"
                       checked={create.correctOptionIndex === i}
+                      disabled={create.type === 'true_false' && i >= 2}
                       onChange={() => setCreate({ ...create, correctOptionIndex: i })}
                       className="accent-emerald-600"
                     />
@@ -79,7 +92,7 @@ export function QuestionOptionsSection({ create, setCreate, formula, updateOptio
                     </div>
                   ) : null}
                 </div>
-              ))}
+              ); })}
             </div>
           ) : null}
     </>

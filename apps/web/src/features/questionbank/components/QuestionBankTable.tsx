@@ -4,12 +4,9 @@ import {isClassificationTarget,validClassificationSelection} from '../utils/ques
 import { AlertCircle, ChevronLeft, ChevronRight, Copy, Edit2, Eye, FilePlus2, Loader2, Trash2, Video } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { TaxonomyFull } from '../../content/api/content-types';
-import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import type { QuestionFilters, QuestionSummary, QuestionWorkflowStatus } from '../api/questionbank-client';
 import { questionStatusLabel as statusLabel,normalizeQuestionDifficulty,questionDifficultyLabel } from '../questionLabels';
-import { resolveQuestionMedia } from '../utils/questionMedia';
-import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, pathPresentation, showOptionText } from '../../../shared/questionPresentation';
+import { QuestionReviewContent } from './QuestionReviewContent';
 
 type QuestionBankTableProps = {
   rows: QuestionSummary[];
@@ -88,7 +85,7 @@ export function QuestionBankTable({
                   }
                 />
               </th>
-              <th className="px-4 py-4 text-sm font-black text-gray-700 min-w-[280px]">نص السؤال</th>
+              <th className="px-4 py-4 text-sm font-black text-gray-700 min-w-[360px] w-[45%]">نص السؤال</th>
               <th className="px-4 py-4 text-sm font-black text-gray-700 min-w-[150px]">المهارات الفرعية</th>
               <th className="px-4 py-4 text-sm font-black text-gray-700">الصعوبة</th>
               <th className="px-4 py-4 text-sm font-black text-gray-700 min-w-[140px]">الاستخدام والأداء</th>
@@ -120,9 +117,7 @@ export function QuestionBankTable({
                 const isSelected = selectedQuestionIds.has(row.id);
                 const mainSkill = taxonomy.skills.find((s) => s.id === row.mainSkillId);
                 const subSkills = taxonomy.skills.filter((s) => (row.skillIds || []).includes(s.id));
-                const { displayText, resolvedImage } = resolveQuestionMedia(row.text, row.imageUrl);
                 const rowPath = taxonomy.paths.find((path) => path.id === row.pathId);
-                const presentation = pathPresentation(row.learnerPresentation, `${rowPath?.code ?? ''} ${rowPath?.name ?? ''}`);
                 return (
                   <tr
                     key={row.id}
@@ -140,74 +135,11 @@ export function QuestionBankTable({
                     </td>
 
                     {/* 1. نص وصورة السؤال المباشرة (مع الشارات) */}
-                    <td className="px-6 py-4 align-top">
-                      <div className="space-y-2.5">
-                        {displayText ? (
-                          <QuestionRichContent
-                            as="div"
-                            className="text-sm font-semibold text-gray-800 leading-relaxed max-w-[560px]"
-                            value={displayText}
-                            mathDirection={presentation?.mathDirection}
-                          />
-                        ) : null}
-
-                        {/* بطاقة صورة السؤال المباشرة الكبيرة */}
-                        {resolvedImage ? (
-                          <div
-                            className="w-full max-w-[420px] overflow-hidden rounded-xl border border-indigo-100/90 bg-slate-50 p-2 shadow-xs group cursor-pointer hover:border-indigo-300 transition-all"
-                            onClick={() => setZoomImageUrl(resolvedImage || null)}
-                            title="اضغط لتكبير صورة السؤال"
-                          >
-                            <img
-                              src={resolvedImage}
-                              alt={row.questionCode}
-                              className="mx-auto max-h-40 sm:max-h-48 w-auto max-w-full object-contain cursor-pointer hover:scale-[1.02] transition-transform duration-200"
-                              loading="lazy"
-                            />
-                            <div className="line-clamp-1 text-[11px] font-bold text-gray-600 mt-1 flex items-center justify-between">
-                              <span>اضغط معاينة لرؤية السؤال كاملاً.</span>
-                              <Eye size={13} className="text-indigo-500" />
-                            </div>
-                          </div>
-                        ) : row.imageAssetId ? (
-                          <div
-                            className="w-full max-w-[420px] overflow-hidden rounded-xl border border-indigo-100/90 bg-slate-50 p-2 shadow-xs cursor-pointer hover:border-indigo-300 transition-all"
-                            onClick={() => void openQuestion(row.id)}
-                          >
-                            <QuestionAssetImage
-                              assetId={row.imageAssetId}
-                              alt={row.questionCode}
-                              className="mx-auto max-h-40 sm:max-h-48 w-auto max-w-full object-contain cursor-pointer hover:scale-[1.02] transition-transform duration-200"
-                            />
-                            <div className="line-clamp-1 text-[11px] font-bold text-gray-600 mt-1">
-                              اضغط معاينة لرؤية السؤال كاملاً.
-                            </div>
-                          </div>
-                        ) : !displayText ? (
-                          <div className="text-sm text-gray-600">سؤال بدون نص أو صورة</div>
-                        ) : null}
-
-                        {/* خيارات السؤال أ، ب، ج، د المطابقة للشكل القديم */}
-                        {row.options && row.options.length > 0 && !row.optionsEmbeddedInImage && (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 max-w-[560px]">
-                            {row.options.map((opt) => {
-                              const letter = optionLabel(opt.index, presentation);
-                              const showLabels = presentation?.showOptionLabels !== false;
-                              return (
-                                <div
-                                  key={opt.index}
-                                  className="flex flex-col items-start gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 text-xs font-semibold text-gray-700"
-                                >
-                                  {showLabels ? <span className="w-5 h-5 flex items-center justify-center rounded-md bg-indigo-100 text-indigo-700 font-bold text-[11px] shrink-0">
-                                    {letter}
-                                  </span> : null}
-                                  {showOptionText(presentation, false) && opt.text.trim() ? <QuestionRichContent className="truncate font-medium" value={opt.text} mathDirection={presentation?.mathDirection} /> : null}
-                                  {opt.assetId ? <QuestionAssetImage assetId={opt.assetId} alt={`صورة الخيار ${letter}`} onZoom={setZoomImageUrl} className="mx-auto max-h-20 max-w-full object-contain" /> : null}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                    <td className="min-w-[360px] px-3 py-4 align-top">
+                      <div className="min-w-0 space-y-2.5">
+                        <QuestionReviewContent row={row}
+                          pathDescriptor={row.pathCode || rowPath?.code || rowPath?.name || ''}
+                          onZoom={setZoomImageUrl} />
 
                         {/* شارات السؤال المرجعية */}
                         <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-gray-100">

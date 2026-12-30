@@ -20,9 +20,11 @@
     "e2e:lessons-real-stack": "node tests/e2e/lessons-real-stack.mjs"
   },
   "dependencies": {
+    "@fontsource/noto-sans-math": "6.0.0",
     "@fontsource/tajawal": "5.3.1",
     "@types/katex": "^0.16.8",
     "dompurify": "3.5.1",
+    "html-to-image": "1.11.13",
     "katex": "^0.19.1",
     "lucide-react": "0.554.0",
     "pdfjs-dist": "^6.5.438",

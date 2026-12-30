@@ -1,19 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { X, Sparkles, Plus, Copy } from 'lucide-react';
-import katex from 'katex';
+import React, { useMemo, useRef, useState } from 'react';
+import { X, Sparkles, Plus } from 'lucide-react';
+import { MAX_WHITEBOARD_FORMULA_LENGTH, renderWhiteboardFormula } from './whiteboardFormula';
 import 'katex/dist/katex.min.css';
 
 interface MathFormulaModalProps {
   isOpen: boolean;
   onClose: () => void;
   onInsert: (latex: string) => void;
-}
-
-function readErrorMessage(error: unknown): string {
-  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
-    return error.message;
-  }
-  return '';
 }
 
 const COMMON_SYMBOLS = [
@@ -36,22 +29,24 @@ const COMMON_SYMBOLS = [
 ];
 
 export const MathFormulaModal: React.FC<MathFormulaModalProps> = ({ isOpen, onClose, onInsert }) => {
+  const formulaField = useRef<HTMLTextAreaElement>(null);
   const [latex, setLatex] = useState('\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}');
-  const [renderedHtml, setRenderedHtml] = useState<string>('');
-  const [renderError, setRenderError] = useState<string>('');
+  const renderedHtml = useMemo(() => isOpen ? renderWhiteboardFormula(latex) : null, [isOpen, latex]);
+  const renderError = renderedHtml !== null ? ''
+    : [...latex].length > MAX_WHITEBOARD_FORMULA_LENGTH ? `الحد الأقصى ${MAX_WHITEBOARD_FORMULA_LENGTH} حرف للمعادلة.`
+    : latex.trim() ? 'تعذر عرض المعادلة بهذه الصيغة؛ راجع رموز LaTeX.' : 'أدخل صيغة المعادلة.';
 
-  useEffect(() => {
-    try {
-      const html = katex.renderToString(latex, {
-        displayMode: true,
-        throwOnError: true,
-      });
-      setRenderedHtml(html);
-      setRenderError('');
-    } catch (err) {
-      setRenderError(readErrorMessage(err) || 'خطأ في صياغة المعادلة الرياضية');
-    }
-  }, [latex]);
+  function insertTemplate(template: string) {
+    const field = formulaField.current;
+    const start = field?.selectionStart ?? latex.length;
+    const end = field?.selectionEnd ?? start;
+    setLatex(value => value.slice(0, start) + template + value.slice(end));
+    requestAnimationFrame(() => {
+      if (formulaField.current !== field || !field) return;
+      field.focus();
+      field.setSelectionRange(start + template.length, start + template.length);
+    });
+  }
 
   if (!isOpen) return null;
 
@@ -80,8 +75,8 @@ export const MathFormulaModal: React.FC<MathFormulaModalProps> = ({ isOpen, onCl
         {/* Live KaTeX Preview Box */}
         <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center dark:border-slate-800 dark:bg-slate-950/60">
           <div className="text-xs font-bold text-slate-400 mb-2">معاينة المعادلة المباشرة</div>
-          {renderError ? (
-            <div className="text-xs font-bold text-rose-500">{renderError}</div>
+          {renderedHtml === null ? (
+            <div role="status" className="space-y-2 text-xs font-bold text-rose-600"><p>{renderError}</p><p dir="auto" className="max-h-28 overflow-auto whitespace-pre-wrap break-words text-slate-700 dark:text-slate-200">{latex}</p></div>
           ) : (
             <div
               dir="ltr"
@@ -93,13 +88,13 @@ export const MathFormulaModal: React.FC<MathFormulaModalProps> = ({ isOpen, onCl
 
         {/* Quick Insert Buttons */}
         <div className="mt-4">
-          <div className="text-xs font-bold text-slate-500 mb-2">قوالب ورموز شائعة:</div>
+          <div className="text-xs font-bold text-slate-500 mb-2">قوالب ورموز شائعة (إدراج عند المؤشر):</div>
           <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1">
             {COMMON_SYMBOLS.map((item) => (
               <button
                 key={item.label}
                 type="button"
-                onClick={() => setLatex((prev) => (prev ? `${prev} + ${item.latex}` : item.latex))}
+                onClick={() => insertTemplate(item.latex)}
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 {item.label}
@@ -114,6 +109,7 @@ export const MathFormulaModal: React.FC<MathFormulaModalProps> = ({ isOpen, onCl
             صيغة LaTeX:
           </label>
           <textarea
+            ref={formulaField}
             id="latex-code"
             rows={3}
             dir="ltr"
@@ -135,7 +131,7 @@ export const MathFormulaModal: React.FC<MathFormulaModalProps> = ({ isOpen, onCl
           </button>
           <button
             type="button"
-            disabled={!latex.trim() || Boolean(renderError)}
+            disabled={renderedHtml === null}
             onClick={() => {
               onInsert(latex);
               onClose();

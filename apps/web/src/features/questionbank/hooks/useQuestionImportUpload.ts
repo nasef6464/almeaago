@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { apiFetch } from '../../../shared/api/http';
 import { questionBankClient } from '../api/questionbank-client';
-import type { EditableImportItem } from '../components/QuestionImportItemReview';
+import { inspectImportPreview } from '../utils/questionImportBatchHelpers';
 import type { CroppedQuestionPayload } from '../components/QuestionPageCropper';
 import {
   executeBatchImageUpload,
@@ -29,6 +30,7 @@ interface UseQuestionImportUploadOptions {
   defaultSubjectId: string;
   defaultDifficulty: 'easy' | 'medium' | 'hard';
   defaultCorrectIndex: string;
+  batchPresentation?: LearnerQuestionPresentation;
   questionCodePrefix?: string;
   batchId: string;
   setBatchId: (next: string) => void;
@@ -55,14 +57,9 @@ export function useQuestionImportUpload(opts: UseQuestionImportUploadOptions) {
 
   useEffect(() => {
     if (expandedEditorIdx === null) return;
-    let items: EditableImportItem[] = [];
-    try {
-      const parsed: unknown = JSON.parse(text);
-      if (Array.isArray(parsed)) items = parsed as EditableImportItem[];
-    } catch {
-      return;
-    }
-    const assetId = items[expandedEditorIdx]?.version?.imageAssetId;
+    const preview=inspectImportPreview(text);
+    if(preview.error)return;
+    const assetId = preview.items[expandedEditorIdx]?.version?.imageAssetId;
     if (!assetId || previewUrls[assetId]) return;
     const controller = new AbortController();
     apiFetch(`/api/v1/media/assets/${encodeURIComponent(assetId)}`, {
@@ -105,6 +102,7 @@ export function useQuestionImportUpload(opts: UseQuestionImportUploadOptions) {
       defaultSubjectId: opts.defaultSubjectId,
       defaultDifficulty: opts.defaultDifficulty,
       defaultCorrectIndex: opts.defaultCorrectIndex,
+      batchPresentation: opts.batchPresentation,
       questionCodePrefix: opts.questionCodePrefix,
       batchId: opts.batchId,
       getCsrfToken: opts.getCsrfToken,

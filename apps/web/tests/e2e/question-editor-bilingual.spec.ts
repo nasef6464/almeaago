@@ -140,3 +140,79 @@ test('mixed language rich clipboard preserves explicit paragraph directions in p
   await expect(preview.locator('p[lang="ar"]')).toHaveCSS('direction','rtl');
   await expect(preview.locator('.almeaa-rtl-frac-num')).toHaveText('٢');
 });
+
+test('binary authoring preserves populated extras until deliberately removed and saves the original two positions', async ({page}) => {
+  await openDraft(page);
+  let posts:any[]=[];
+  await page.route('**/api/v1/questions/duplicate-stem-preflight',r=>json(r,{warnings:[]}));
+  await page.route('**/api/v1/questions',r=>{
+    if(r.request().method()!=='POST')return r.fallback();
+    const payload=r.request().postDataJSON();posts.push(payload);
+    return json(r,{question:{...summary,version:{...payload.version,version:1},options:payload.version.options.map((o:unknown,index:number)=>({...o as object,index})),skillLinks:payload.version.skillLinks}},201);
+  });
+  await page.getByLabel('كود السؤال الجديد').fill('TF-BINARY-SYNTHETIC');
+  await page.getByLabel('الإجابة الصحيحة 3').check();
+  await page.getByLabel('نوع السؤال الجديد').selectOption('true_false');
+  await expect(page.getByLabel('نص الخيار 3')).toHaveValue('٨');
+  await expect(page.getByLabel('نص الخيار 4')).toHaveValue('٩');
+  await expect(page.getByLabel('الإجابة الصحيحة 3')).toBeDisabled();
+  await expect(page.getByRole('alert').filter({hasText:'لن تُحذف البيانات تلقائيًا'})).toBeVisible();
+  const save=page.getByRole('button',{name:'حفظ السؤال كمسودة',exact:true});
+  if(await save.isEnabled())await save.click();
+  expect(posts).toHaveLength(0);
+  await page.getByLabel('نص الخيار 3').fill('');
+  await page.getByLabel('نص الخيار 4').fill('');
+  await expect(page.getByLabel('نص الخيار 3')).toHaveCount(0);
+  await expect(page.getByLabel('نص الخيار 4')).toHaveCount(0);
+  await page.getByLabel('نص السؤال الجديد').fill('٣ + ٤ = ٧');
+  await page.getByLabel('نص الخيار 1').fill('صح');
+  await page.getByLabel('نص الخيار 2').fill('خطأ');
+  await page.getByLabel('الإجابة الصحيحة 1').check();
+  const preview=page.getByTestId('question-draft-preview');
+  await expect(preview.getByRole('list',{name:'خيارات السؤال'}).getByRole('listitem')).toHaveCount(2);
+  await save.click();
+  await expect.poll(()=>posts.length).toBe(1);
+  expect(posts[0].version).toMatchObject({type:'true_false',correctOptionIndex:0,options:[{text:'صح',assetId:''},{text:'خطأ',assetId:''}]});
+});
+
+test('ambiguous LTR numeric argument warns before authoring but a confirmed draft retains exact source', async ({page}) => {
+  await openDraft(page);
+  const stem=page.getByLabel('نص السؤال الجديد');
+  await stem.fill('');
+  await page.getByRole('button',{name:'إدراج معادلة في نص السؤال',exact:true}).click();
+  const composer=page.getByRole('dialog',{name:'محرر المعادلات البصري'});
+  await composer.getByLabel('اتجاه هذه المعادلة').selectOption('ltr');
+  await composer.getByRole('button',{name:'صيغة LaTeX',exact:true}).click();
+  await composer.getByLabel('صيغة LaTeX').fill('\\sqrt[3]12');
+  await expect(composer.getByRole('status')).toContainText('ضع الأقواس المعقوفة لتحديد المقصود');
+  const insert=composer.getByRole('button',{name:'إدراج المعادلة',exact:true});
+  await expect(insert).toBeDisabled();
+  await composer.getByLabel('صيغة LaTeX').fill('\\sqrt[3]{12}');
+  await expect(insert).toBeEnabled();
+  await insert.click();
+  await expect(stem).toHaveValue('$\\almeaaLTR{\\sqrt[3]{12}}$');
+
+  const original='قارن $\\almeaaLTR{x^12}$';
+  await stem.fill(original);
+  await page.getByLabel('كود السؤال الجديد').fill('AMBIGUOUS-LTR-SYNTHETIC');
+  let posts:any[]=[];
+  await page.route('**/api/v1/questions/duplicate-stem-preflight',r=>json(r,{warnings:[]}));
+  await page.route('**/api/v1/questions',r=>{
+    if(r.request().method()!=='POST')return r.fallback();
+    const payload=r.request().postDataJSON();posts.push(payload);
+    return json(r,{question:{...summary,version:{...payload.version,version:1},options:payload.version.options.map((o:unknown,index:number)=>({...o as object,index})),skillLinks:payload.version.skillLinks}},201);
+  });
+  const save=page.getByRole('button',{name:'حفظ السؤال كمسودة',exact:true});
+  let warning='';
+  page.once('dialog',async dialog=>{warning=dialog.message();await dialog.dismiss();});
+  await save.click();
+  await expect.poll(()=>warning).toContain('ضع الأقواس المعقوفة لتحديد المقصود');
+  await expect(save).toBeEnabled();
+  expect(posts).toHaveLength(0);
+  await expect(stem).toHaveValue(original);
+  page.once('dialog',async dialog=>{warning=dialog.message();await dialog.accept();});
+  await save.click();
+  await expect.poll(()=>posts.length).toBe(1);
+  expect(posts[0].version.text).toBe(original);
+  expect(posts[0].version.correctOptionIndex).toBe(1);
+});

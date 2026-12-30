@@ -67,6 +67,8 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 	const foreignSchoolQuestion = "00000000-0000-0000-0000-000000001305"
 	const foreignTeacherQuestion = "00000000-0000-0000-0000-000000001306"
 	const foreignTeacher = "00000000-0000-0000-0000-000000001009"
+	const releasedFigure = "00000000-0000-0000-0000-000000001501"
+	const pendingFigure = "00000000-0000-0000-0000-000000001502"
 	const key = "00000000-0000-0000-0000-000000001401"
 
 	fixtures := []struct {
@@ -87,6 +89,16 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 		{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES
 		 ($1,1,'mcq','سؤال معتمد',0),($2,1,'mcq','سؤال غير معتمد',0),($3,1,'mcq','سؤال من مسار آخر',0),($4,1,'mcq','سؤال مدرستنا',0),($5,1,'mcq','سؤال مدرسة أجنبية',0),($6,1,'mcq','سؤال معلم خاص',0)`, []any{goodQuestion, draftQuestion, wrongQuestion, ownSchoolQuestion, foreignSchoolQuestion, foreignTeacherQuestion}},
 		{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES ($1,2,'mcq','unpublished replacement marker',1)`, []any{goodQuestion}},
+		{`INSERT INTO assets(id,object_key,public_url,mime_type,size_bytes,status) VALUES
+		    ($1,'assessment-test/released.png','https://example.invalid/released.png','image/png',25,'active'),
+		    ($2,'assessment-test/pending.png','https://example.invalid/pending.png','image/png',25,'active')`, []any{releasedFigure, pendingFigure}},
+		{`UPDATE question_versions SET image_asset_id=$2, image_alt='الرسم المعتمد', options_embedded_in_image=false,
+		    explanation='PRIVATE-EXPLANATION-SENTINEL', source_meta='{"private":"PRIVATE-SOURCE-SENTINEL","learnerPresentation":{"mathDirection":"rtl","numericStyle":"arabic-indic","showOptionText":false,"unknown":"PRIVATE-NESTED-SENTINEL"}}'
+		    WHERE question_id=$1 AND version=1`, []any{goodQuestion, releasedFigure}},
+		{`UPDATE question_versions SET image_asset_id=$2, image_alt='الرسم الجديد', options_embedded_in_image=true,
+		    source_meta='{"learnerPresentation":{"mathDirection":"ltr","numericStyle":"western"}}' WHERE question_id=$1 AND version=2`, []any{goodQuestion, pendingFigure}},
+		{`UPDATE question_versions SET source_meta='{"learnerPresentation":{"mathDirection":"invalid"}}',options_embedded_in_image=true
+		    WHERE question_id=$1 AND version=1`, []any{ownSchoolQuestion}},
 		{`INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id) VALUES ($1,1,$2,$3)`, []any{goodQuestion, path, subject}},
 		{`UPDATE questions SET current_version=2,published_version=1,workflow_status='pending_review',path_id=$2,subject_id=$3 WHERE id=$1`, []any{goodQuestion, otherPath, otherSubject}},
 	}
@@ -115,6 +127,41 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 		}
 		if item.ID == goodQuestion {
 			foundReleased = item.CurrentVersion == 1 && item.Text == "سؤال معتمد"
+			encoded, err := json.Marshal(item)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var projected map[string]any
+			if err = json.Unmarshal(encoded, &projected); err != nil {
+				t.Fatal(err)
+			}
+			presentation, ok := projected["learnerPresentation"].(map[string]any)
+			if !ok || presentation["mathDirection"] != "rtl" || presentation["numericStyle"] != "arabic-indic" || presentation["showOptionText"] != false ||
+				projected["pathCode"] != "ASSESS-P1" || projected["optionsEmbeddedInImage"] != false ||
+				projected["imageAssetId"] != releasedFigure || projected["imageUrl"] != "https://example.invalid/released.png" || projected["imageAlt"] != "الرسم المعتمد" {
+				t.Fatalf("released picker presentation differs from pinned version: %s", encoded)
+			}
+			for _, key := range []string{"sourceMeta", "aiContext", "correctOptionIndex", "explanation", "hint", "solvingStrategy", "options"} {
+				if _, leaked := projected[key]; leaked {
+					t.Fatalf("picker leaked %s: %s", key, encoded)
+				}
+			}
+			if _, leaked := presentation["unknown"]; leaked {
+				t.Fatalf("untyped nested metadata leaked: %s", encoded)
+			}
+		}
+		if item.ID == ownSchoolQuestion {
+			encoded, err := json.Marshal(item)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var projected map[string]any
+			if err = json.Unmarshal(encoded, &projected); err != nil {
+				t.Fatal(err)
+			}
+			if projected["learnerPresentation"] != nil || projected["optionsEmbeddedInImage"] != true {
+				t.Fatalf("invalid legacy presentation should be omitted, not guessed: %s", encoded)
+			}
 		}
 	}
 	if !foundReleased {

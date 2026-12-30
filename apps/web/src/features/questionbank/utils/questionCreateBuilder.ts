@@ -1,6 +1,12 @@
 import type { QuestionCreateWrite } from '../api/questionbank-client';
 import type { QuestionCreateState } from '../questionCreate';
 
+/** Binary items may not silently discard populated MCQ positions after switching type. */
+export function hasTrueFalseExtraOptions(create: QuestionCreateState): boolean {
+  return create.type === 'true_false' && [create.options, create.optionAssetIds, create.optionLabels]
+    .some(values => values.slice(2).some(value => value?.trim()));
+}
+
 export function createEmptyQuestionState(): QuestionCreateState {
   return {
     questionCode: '',
@@ -64,6 +70,13 @@ export function buildQuestionCreatePayload(params: {
 
   if (create.optionsEmbeddedInImage) return { ok: false, error: 'أنشئ السؤال بصورة رأس منفصلة وخيارات مستقلة؛ الصور المجمعة القديمة تظل قابلة للعرض.' };
 
+  if (hasTrueFalseExtraOptions(create)) {
+    return { ok: false, error: 'سؤال الصح والخطأ يقبل خيارين فقط. احذف نصوص وصور ورموز الخيارات الزائدة أو اختر نوع اختيار من متعدد.' };
+  }
+  if (create.type === 'true_false' && create.correctOptionIndex !== 0 && create.correctOptionIndex !== 1) {
+    return { ok: false, error: 'اختر الإجابة الصحيحة من الخيار الأول أو الثاني.' };
+  }
+
   const optionRows = create.options
     .map((text, index) => ({ text: text.trim(), index, assetId: create.optionAssetIds?.[index] ?? '' }))
     .filter((row) => row.text || row.assetId);
@@ -80,6 +93,9 @@ export function buildQuestionCreatePayload(params: {
         ? imageOptionTexts.map((text, index) => ({ text, assetId: create.optionAssetIds?.[index] ?? '' }))
         : optionRows.map(({ text, assetId }) => ({ text, assetId }));
 
+  if (create.type === 'true_false' && options.length !== 2) {
+    return { ok: false, error: 'سؤال الصح والخطأ يتطلب خيارين فقط.' };
+  }
   if (create.type !== 'essay' && options.length < 2) {
     return { ok: false, error: 'يلزم خياران على الأقل.' };
   }
@@ -119,7 +135,7 @@ export function buildQuestionCreatePayload(params: {
     ...(create.subSkillId ? [{ skillId: create.subSkillId, relationType: 'sub' as const }] : []),
   ];
 
-  const sourceMeta: Record<string, unknown> = {};
+  const sourceMeta: Record<string, unknown> = create.generatedProvenance ? { generatedBy:create.generatedProvenance.provider, model:create.generatedProvenance.model } : {};
   const selectedLabels = retainOptionPositions
     ? create.optionLabels.slice(0, imageOptionTexts.length)
     : optionRows.map((row) => create.optionLabels[row.index]);
@@ -129,7 +145,8 @@ export function buildQuestionCreatePayload(params: {
     showOptionLabels: create.showOptionLabels,
     showOptionText: create.showOptionText,
     optionLabelStyle: create.optionLabelStyle,
-    ...(create.mathDirection === 'rtl' ? { mathDirection: 'rtl' } : {}),
+    ...(create.mathDirection ? { mathDirection: create.mathDirection } : {}),
+    numericStyle: create.numericStyle ?? 'context',
     ...(selectedLabels.some((label) => label.trim())
       ? { optionLabels: selectedLabels.map((label) => label.trim()) }
       : {}),
@@ -138,7 +155,7 @@ export function buildQuestionCreatePayload(params: {
     sourceMeta.passage = create.passage.trim();
   }
 
-  const aiContext: Record<string, unknown> = {};
+  const aiContext: Record<string, unknown> = create.generatedProvenance ? { skills:create.generatedProvenance.skills } : {};
   if (create.aiReadableText.trim()) aiContext.readableText = create.aiReadableText.trim();
   if (create.aiSpeechText.trim()) aiContext.speechText = create.aiSpeechText.trim();
   if (create.aiVisualDescription.trim()) aiContext.visualDescription = create.aiVisualDescription.trim();
@@ -216,6 +233,7 @@ export function buildNextQuestionCreateState(
     showOptionText: keepOpen ? prev.showOptionText : true,
     optionLabelStyle: keepOpen ? prev.optionLabelStyle : 'arabic',
     ...(keepOpen && prev.mathDirection ? { mathDirection: prev.mathDirection } : {}),
+    ...(keepOpen && prev.numericStyle ? { numericStyle: prev.numericStyle } : {}),
     optionLabels: ['', '', '', ''],
     passage: retainMedia ? prev.passage : '',
     showPassage: retainMedia ? prev.showPassage : false,

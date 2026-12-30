@@ -46,6 +46,11 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, qu
 	if err != nil {
 		return WorkflowResult{}, err
 	}
+	// Validate exactly the editorial revision requested by this authorized actor.
+	// The repository repeats the check under lock to reject concurrent edits.
+	if current.CurrentVersion != input.ExpectedCurrentVersion {
+		return WorkflowResult{}, ErrVersionConflict
+	}
 	var row question.Question
 	switch {
 	case isManager:
@@ -57,6 +62,11 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, qu
 				return WorkflowResult{}, err
 			}
 		}
+		if input.Status == question.WorkflowApproved {
+			if err := s.validateApprovalMath(ctx, current); err != nil {
+				return WorkflowResult{}, err
+			}
+		}
 		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, current.WorkflowStatus, input.Status, input.ReviewerNotes)
 	case current.AssignedReviewerID == actor.ID && !canEdit(actor, current):
 		if current.WorkflowStatus != question.WorkflowPendingReview || (input.Status != question.WorkflowApproved && input.Status != question.WorkflowRejected) {
@@ -64,6 +74,9 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, qu
 		}
 		if input.Status == question.WorkflowApproved {
 			if err := validatePublishable(current); err != nil {
+				return WorkflowResult{}, err
+			}
+			if err := s.validateApprovalMath(ctx, current); err != nil {
 				return WorkflowResult{}, err
 			}
 		}
@@ -97,6 +110,20 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, qu
 	return s.notifyRejectionAuthor(ctx, row, input.ReviewerNotes)
 }
 
+func (s *Service) validateApprovalMath(ctx context.Context, row question.Question) error {
+	if s.mathValidator == nil {
+		return nil
+	}
+	// An unavailable or unexpected validator result is never approval.
+	if err := s.mathValidator.ValidateApprovalMath(ctx, row); err != nil {
+		if errors.Is(err, ErrMathReviewRequired) {
+			return err
+		}
+		return ErrMathCheckUnavailable
+	}
+	return nil
+}
+
 func validAdminTransition(from, to question.WorkflowStatus) bool {
 	switch from {
 	case question.WorkflowDraft, question.WorkflowRejected:
@@ -114,6 +141,16 @@ func validatePublishable(row question.Question) error {
 	v := row.Version
 	if v.QuestionType != question.QuestionEssay && v.CorrectOptionIndex == nil {
 		return ErrInvalidInput
+	}
+	// Existing approved revisions remain readable and pinned attempts are not
+	// changed. Newly reviewed binary items need exact persisted positions.
+	if v.QuestionType == question.QuestionTrueFalse {
+		if len(row.Options) != 2 || v.CorrectOptionIndex == nil || *v.CorrectOptionIndex < 0 || *v.CorrectOptionIndex > 1 ||
+			row.Options[0].Index == row.Options[1].Index ||
+			row.Options[0].Index < 0 || row.Options[0].Index > 1 || row.Options[1].Index < 0 || row.Options[1].Index > 1 ||
+			(v.OptionsEmbeddedInImage && embeddedOptionTextCount(v.AIContext) > 2) {
+			return ErrInvalidInput
+		}
 	}
 	if v.ImageAssetID != "" && strings.TrimSpace(v.Explanation) == "" {
 		return ErrInvalidInput

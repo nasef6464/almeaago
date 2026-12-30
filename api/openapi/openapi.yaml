@@ -549,6 +549,7 @@ paths:
         in review. A question with no published revision is unavailable. When present,
         learnerPresentation is the typed public projection of the pinned published
         revision's authored labels, visibility flags and math direction, not raw sourceMeta.
+        The public reading passage and pinned pathCode are projected as dedicated fields.
         Does not expose correctOptionIndex, explanation, hint, solvingStrategy,
         sourceMeta, full aiContext, voiceExplanation, reviewer notes, or approval internals.
       responses:
@@ -1678,7 +1679,7 @@ paths:
         Student-only path-scoped review library. Combines saved and mistake reasons on one
         canonical learner/question ReviewCard, defaults to 20 rows, caps at 50, and uses
         hasMore without an exact-count scan. Exact Question versions are composed in one
-        bounded Question Bank batch.
+        bounded Question Bank batch. Cards carry the path code from their stored scope for consistent presentation.
       parameters:
         - { in: query, name: tab, schema: { type: string, enum: [saved, mistakes, all], default: all } }
         - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
@@ -1700,7 +1701,7 @@ paths:
       description: >
         Student-only bounded due ReviewCard discovery. Requires pathId, optionally narrows by
         subject/tab, defaults to 20 and caps at 50. Exact Question versions are composed in one
-        bounded Question Bank batch. The response deliberately omits correctOptionIndex,
+        bounded Question Bank batch. Cards carry the path code from their stored scope. The response deliberately omits correctOptionIndex,
         explanation, hint and solvingStrategy before the learner submits an answer.
       parameters:
         - { in: query, name: tab, schema: { type: string, enum: [saved, mistakes, all], default: all } }
@@ -4036,7 +4037,7 @@ paths:
       description: >
         Self-scoped student resume snapshot containing only the currently published question/batch,
         the student's latest selected option, and answer/explanation only after reveal. The snapshot
-        includes serverNow and a challengeEndsAt deadline on each timed question.
+        includes serverNow and a challengeEndsAt deadline on each timed question. Each question may include pathCode from the pinned version's taxonomy.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: stateToken, schema: { type: string }, description: "Prior opaque actor/session token. After fresh authorization an unchanged version returns only unchanged, stateToken and serverNow." }
@@ -10131,7 +10132,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, questionCode, text, type, imageUrl, imageAlt, currentVersion]
+                      required: [id, questionCode, text, type, imageUrl, imageAlt, currentVersion, pathCode, imageAssetId, optionsEmbeddedInImage]
                       properties:
                         id: { type: string, format: uuid }
                         questionCode: { type: string }
@@ -10140,6 +10141,21 @@ paths:
                         imageUrl: { type: string }
                         imageAlt: { type: string }
                         currentVersion: { type: integer, minimum: 1, description: Published revision number }
+                        pathCode: { type: string, description: Path code from the released question scope }
+                        imageAssetId: { type: string, description: Released stem asset identifier or empty string }
+                        optionsEmbeddedInImage: { type: boolean }
+                        learnerPresentation:
+                          type: object
+                          description: Validated public presentation of the released version only
+                          properties:
+                            questionNumber: { type: string }
+                            showQuestionNumber: { type: boolean }
+                            showOptionLabels: { type: boolean }
+                            showOptionText: { type: boolean }
+                            optionLabelStyle: { type: string, enum: [arabic, latin] }
+                            optionLabels: { type: array, items: { type: string } }
+                            mathDirection: { type: string, enum: [ltr, rtl] }
+                            numericStyle: { type: string, enum: [context, preserve, arabic-indic, western] }
         "400": { description: "Invalid path, subject or pagination" }
         "401": { description: Authentication required }
         "403": { description: School assessment management permission or module denied }
@@ -11286,6 +11302,7 @@ components:
                   optionLabelStyle: { type: string, enum: [arabic, latin] }
                   optionLabels: { type: array, items: { type: string } }
                   mathDirection: { type: string, enum: [ltr, rtl] }
+                  numericStyle: { type: string, enum: [context, preserve, arabic-indic, western] }
               videoUrl: { type: string, const: "" }
               passage: { type: string }
               difficulty: { type: string }

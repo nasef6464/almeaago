@@ -88,6 +88,17 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 		}
 	}
 
+	// Validate binary arity after materializing legacy image-option positions.
+	// Drafts may still omit the answer key, but cannot contain extra choices.
+	if input.QuestionType == question.QuestionTrueFalse {
+		if len(options) != 2 {
+			return question.VersionCommand{}, ErrInvalidInput
+		}
+		if input.OptionsEmbeddedInImage && embeddedOptionTextCount(input.AIContext) > 2 {
+			return question.VersionCommand{}, ErrInvalidInput
+		}
+	}
+
 	links := make([]question.SkillLink, 0, len(input.SkillLinks))
 	seen := make(map[string]struct{}, len(input.SkillLinks))
 	mainCount := 0

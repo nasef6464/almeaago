@@ -1,5 +1,7 @@
 package domain
 
+import "github.com/nasef6464/almeaago/internal/shared/questionpresentation"
+
 // SchoolDirectorAssessment follows the read-only Node director cards contract.
 // The optional due date remains absent: PostgreSQL assignments can have
 // multiple different close windows, which cannot be collapsed faithfully.
@@ -118,13 +120,17 @@ type DirectorAssessmentDefinition struct {
 
 // School question picker never discloses answer keys or explanations.
 type DirectorAssessmentQuestion struct {
-	ID             string `json:"id"`
-	QuestionCode   string `json:"questionCode"`
-	Text           string `json:"text"`
-	Type           string `json:"type"`
-	ImageURL       string `json:"imageUrl"`
-	ImageAlt       string `json:"imageAlt"`
-	CurrentVersion int    `json:"currentVersion"`
+	ID                     string                                    `json:"id"`
+	QuestionCode           string                                    `json:"questionCode"`
+	Text                   string                                    `json:"text"`
+	Type                   string                                    `json:"type"`
+	ImageURL               string                                    `json:"imageUrl"`
+	ImageAlt               string                                    `json:"imageAlt"`
+	CurrentVersion         int                                       `json:"currentVersion"`
+	PathCode               string                                    `json:"pathCode"`
+	ImageAssetID           string                                    `json:"imageAssetId"`
+	OptionsEmbeddedInImage bool                                      `json:"optionsEmbeddedInImage"`
+	LearnerPresentation    *questionpresentation.LearnerPresentation `json:"learnerPresentation,omitempty"`
 }
 
 type DirectorAssessmentQuestionPage struct {

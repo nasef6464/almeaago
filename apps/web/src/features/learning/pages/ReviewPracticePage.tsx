@@ -13,7 +13,7 @@ import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayou
 import { ChoiceArtwork } from '../components/ChoiceArtwork';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
+import { assessmentOptionLabel, pathPresentation, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
 import { useAuth } from '../../auth/state/AuthProvider';
 import {
   learningClient,
@@ -175,11 +175,10 @@ function ScopedReviewPractice() {
 
   if (!current) return null;
   const { question } = current;
-  const presentation = question.learnerPresentation;
+  const presentation = pathPresentation(question.learnerPresentation, current.card.pathCode);
   const embedded = question.optionsEmbeddedInImage;
   const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
   const dualArtwork = hasImages && Boolean(question.imageAssetId);
-  const legacyLatin = embedded && question.options.some(option => /^[a-d]$/i.test(option.text.trim()));
   const showLabels = showOptionLabels(presentation, embedded);
   const showText = !embedded && showOptionText(presentation, false);
 
@@ -200,7 +199,7 @@ function ScopedReviewPractice() {
         <QuestionStemLayout
           text={!current.question.optionsEmbeddedInImage ? (
             <h1 className="text-base font-black text-gray-900 sm:text-xl">
-              <QuestionRichContent value={current.question.text || current.question.imageAlt || 'سؤال مراجعة'} mathDirection={presentation?.mathDirection} />
+              <QuestionRichContent value={current.question.text || current.question.imageAlt || 'سؤال مراجعة'} presentation={presentation} />
             </h1>
           ) : null}
           figure={current.question.imageAssetId ? (
@@ -209,14 +208,14 @@ function ScopedReviewPractice() {
         />
         {!current.question.optionsEmbeddedInImage && current.question.passage ? (
           <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm font-medium leading-7 text-amber-950">
-            <QuestionRichContent as="div" className="whitespace-pre-line" value={current.question.passage} mathDirection={presentation?.mathDirection} />
+            <QuestionRichContent as="div" className="whitespace-pre-line" value={current.question.passage} presentation={presentation} />
           </div>
         ) : null}
-        <AutomaticChoiceGrid stemText={!current.question.optionsEmbeddedInImage ? current.question.text || current.question.imageAlt : null} className="mt-3 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
+        <AutomaticChoiceGrid stemText={!current.question.optionsEmbeddedInImage ? current.question.text || current.question.imageAlt : null} presentation={presentation} className="mt-3 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
           changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
-          {question.options.map((option) => {
+          {question.options.map((option, displayIndex) => {
             const chosen = selected === option.index;
-            const label = optionLabel(option.index, presentation, embedded ? option.text : undefined, legacyLatin);
+            const label = assessmentOptionLabel(undefined, { ...question, pathCode: current.card.pathCode, learnerPresentation: presentation }, option, displayIndex);
             const isCorrect = result?.correctOptionIndex === option.index;
             const chosenWrong = Boolean(result && chosen && !result.correct);
             return (
@@ -231,7 +230,7 @@ function ScopedReviewPractice() {
                   onClick={() => setSelected(option.index)}
                   className={`min-w-0 flex-1 rounded-xl px-2 py-2 disabled:cursor-default ${hasImages ? 'choice-stretched-select' : ''} ${embedded ? 'text-center text-lg font-black' : 'text-right text-sm'}`}>
                   {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
-                  {showText ? <QuestionRichContent className="choice-fit-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.assetId), showLabels)} mathDirection={presentation?.mathDirection} /> : null}
+                  {showText ? <QuestionRichContent className="choice-fit-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.assetId), showLabels)} presentation={presentation} /> : null}
                   {result && isCorrect ? <span className="mr-2 text-xs font-black">الإجابة الصحيحة</span> : null}
                 </button>
                 {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage} /> : null}
@@ -265,9 +264,9 @@ function ScopedReviewPractice() {
                 {result.correct ? <CheckCircle2 className="text-emerald-700" size={20} /> : <CircleX className="text-rose-700" size={20} />}
                 <span>{result.correct ? 'إجابة صحيحة' : 'إجابة غير صحيحة'}</span>
               </div>
-              {result.explanation ? <p className="mt-2 text-sm font-bold leading-7"><QuestionRichContent value={result.explanation} mathDirection={presentation?.mathDirection} /></p> : null}
-              {result.hint ? <p className="mt-2 text-sm leading-7"><strong>تلميح:</strong> <QuestionRichContent value={result.hint} mathDirection={presentation?.mathDirection} /></p> : null}
-              {result.solvingStrategy ? <p className="mt-2 text-sm leading-7"><strong>طريقة الحل:</strong> <QuestionRichContent value={result.solvingStrategy} mathDirection={presentation?.mathDirection} /></p> : null}
+              {result.explanation ? <p className="mt-2 text-sm font-bold leading-7"><QuestionRichContent value={result.explanation} presentation={presentation} /></p> : null}
+              {result.hint ? <p className="mt-2 text-sm leading-7"><strong>تلميح:</strong> <QuestionRichContent value={result.hint} presentation={presentation} /></p> : null}
+              {result.solvingStrategy ? <p className="mt-2 text-sm leading-7"><strong>طريقة الحل:</strong> <QuestionRichContent value={result.solvingStrategy} presentation={presentation} /></p> : null}
               <p className="mt-2 text-xs font-black text-gray-600">المراجعة التالية: {new Date(result.nextReviewAt).toLocaleString('ar-SA')}</p>
             </div>
             <button type="button" onClick={next} className="mt-3 w-full rounded-xl bg-indigo-600 px-3 py-2 text-sm font-black text-white transition-colors hover:bg-indigo-700">

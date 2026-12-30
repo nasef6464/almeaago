@@ -1,3 +1,4 @@
+import type { SmartTeacherCardQuestion } from './SmartTeacherQuestionCard';
 import type { TeachingStoryboard } from './teachingStoryboard';
 
 export type AssistantContext =
@@ -35,6 +36,8 @@ export interface InteractiveSmartTeacherProps {
   resultId?: string;
   context?: AssistantContext;
   tutorSessionId?: string;
+  /** Display only; the tutor's storyboard and service inputs are unchanged. */
+  displayQuestion?: SmartTeacherCardQuestion;
 }
 
 /**

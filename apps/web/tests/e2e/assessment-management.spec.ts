@@ -5,8 +5,8 @@ const taxonomy={paths:[{id:'path-1',code:'QDR',name:'القدرات',description
 const summary={id:'assessment-1',code:'QNT-MOCK-1',title:'محاكي القدرات الكمي',pathId:'path-1',subjectId:'subject-1',kind:'normal',workflowStatus:'draft',ownerType:'platform',revision:2,currentVersion:1,isPublished:false,updatedAt:'2026-09-26T10:00:00Z'};
 const detail={...summary,ownerUserId:'',ownerSchoolId:'',assignedTeacherId:'',reviewerNotes:'',isVisible:true,version:{version:1,accessType:'free',title:summary.title,description:'اختبار تجريبي',pathId:'path-1',subjectId:'subject-1',kind:'normal',normalMode:'practice',showExplanations:true,showAnswers:true,showResultsReport:true,returnToSourceOnFinish:false,maxAttempts:2,passingScore:60,timeLimitSeconds:null,randomizeQuestions:false,randomizeOptions:false,showProgressBar:true,requireAnswerBeforeNext:false,allowQuestionReview:true,optionLayout:'vertical',mockCategory:'',mockTargetScore:null,mockStrictSectionLock:null,mockPresentationMode:'',presentation:{},revisionNote:''},sections:[],questions:[{questionId:'q-1',questionVersion:3,sectionId:'',sortOrder:1,points:1}]};
 function json(r:Route,b:unknown,s=200){return r.fulfill({status:s,contentType:'application/json',body:JSON.stringify(b)})}
-async function mock(page:Page,user=admin){await page.route('**/api/v1/auth/me',r=>json(r,{user}));await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf'}));await page.route('**/api/v1/taxonomy/bootstrap**',r=>json(r,taxonomy));await page.route('**/api/v1/assessments**',r=>{const u=new URL(r.request().url());if(r.request().method()==='GET'&&u.pathname==='/api/v1/assessments')return json(r,{items:[summary],page:1,limit:50,hasMore:false});if(r.request().method()==='GET')return json(r,{assessment:detail});return json(r,{assessment:detail})});await page.route('**/api/v1/questions**',r=>json(r,{items:[{id:'q-2',questionCode:'QDR-002',currentVersion:4,pathId:'path-1',subjectId:'subject-1',workflowStatus:'approved',type:'text',text:'إذا كان س + 2 = 5 فما قيمة س؟',imageAssetId:'',difficulty:'easy'}],page:1,limit:50,hasMore:false}))}
-test('assessment center desktop and builder use bounded version-pinned questions',async({page})=>{await mock(page);await page.setViewportSize({width:1440,height:1000});await page.goto('/admin-dashboard/assessments');await expect(page.getByRole('heading',{name:'مركز الاختبارات'})).toBeVisible();await expect(page.getByText('محاكي القدرات الكمي')).toBeVisible();await page.getByRole('button',{name:'فتح / تعديل'}).click();await expect(page.getByRole('heading',{name:'تعديل الاختبار'})).toBeVisible();await page.getByRole('navigation',{name:'أقسام منشئ الاختبارات'}).getByRole('button',{name:'الصلاحيات والنشر'}).click();await expect(page.getByLabel('سياسة وصول الاختبار')).toHaveValue('free');await page.getByRole('navigation',{name:'أقسام منشئ الاختبارات'}).getByRole('button',{name:'الأسئلة',exact:true}).click();await expect(page.getByText('QDR-002')).toBeVisible();await page.getByRole('button',{name:'إضافة السؤال QDR-002'}).click();await expect(page.getByText('v4')).toBeVisible();await page.screenshot({path:'test-results/assessment-desktop.png',fullPage:true})});
+async function mock(page:Page,user=admin){await page.route('**/api/v1/auth/me',r=>json(r,{user}));await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf'}));await page.route('**/api/v1/taxonomy/bootstrap**',r=>json(r,taxonomy));await page.route('**/api/v1/assessments**',r=>{const u=new URL(r.request().url());if(r.request().method()==='GET'&&u.pathname==='/api/v1/assessments')return json(r,{items:[summary],page:1,limit:50,hasMore:false});if(r.request().method()==='GET')return json(r,{assessment:detail});return json(r,{assessment:detail})});await page.route('**/api/v1/questions**',r=>json(r,{items:[{id:'q-2',questionCode:'QDR-002',currentVersion:4,pathId:'path-1',subjectId:'subject-1',workflowStatus:'approved',type:'text',text:'إذا كان $2+3$ فما قيمة س؟',imageAssetId:'',difficulty:'easy'}],page:1,limit:50,hasMore:false}))}
+test('assessment center desktop and builder use bounded version-pinned questions',async({page})=>{await mock(page);await page.setViewportSize({width:1440,height:1000});await page.goto('/admin-dashboard/assessments');await expect(page.getByRole('heading',{name:'مركز الاختبارات'})).toBeVisible();await expect(page.getByText('محاكي القدرات الكمي')).toBeVisible();await page.getByRole('button',{name:'فتح / تعديل'}).click();await expect(page.getByRole('heading',{name:'تعديل الاختبار'})).toBeVisible();await page.getByRole('navigation',{name:'أقسام منشئ الاختبارات'}).getByRole('button',{name:'الصلاحيات والنشر'}).click();await expect(page.getByLabel('سياسة وصول الاختبار')).toHaveValue('free');await page.getByRole('navigation',{name:'أقسام منشئ الاختبارات'}).getByRole('button',{name:'الأسئلة',exact:true}).click();await expect(page.getByText('QDR-002')).toBeVisible();await expect(page.locator('article').filter({hasText:'QDR-002'}).locator('.question-rich-content')).toHaveAttribute('data-math-direction','rtl');await page.getByRole('button',{name:'إضافة السؤال QDR-002'}).click();await expect(page.getByText('v4')).toBeVisible();await page.screenshot({path:'test-results/assessment-desktop.png',fullPage:true})});
 test('assessment center mobile keeps create and search reachable',async({page})=>{await mock(page);await page.setViewportSize({width:390,height:844});await page.goto('/admin-dashboard/assessments');await page.getByRole('button',{name:'اختبار جديد'}).click();await expect(page.getByRole('heading',{name:'إنشاء اختبار جديد'})).toBeVisible();await page.getByRole('navigation',{name:'أقسام منشئ الاختبارات'}).getByRole('button',{name:'الأسئلة',exact:true}).click();await expect(page.getByLabel('بحث بنك الأسئلة')).toBeVisible();await page.screenshot({path:'test-results/assessment-mobile.png',fullPage:true})});
 test('mobile assistant leaves the question bank count visible',async({page})=>{
   await mock(page);
@@ -98,4 +98,49 @@ test('diagnostic draft templates use exact scope and do not overwrite authored f
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({path: `test-results/diagnostic-template-${width}.png`, fullPage: true});
   }
+});
+
+test('bank stem summaries retain separate diagrams, hide duplicated embedded stems and never fetch details', async ({page}) => {
+  await mock(page);
+  await page.setViewportSize({width:390,height:844});
+  const bankPath={id:'path-1',code:'NAFES',name:'نافس',description:'',sortOrder:1};
+  await page.route('**/api/v1/taxonomy/bootstrap**',r=>json(r,{...taxonomy,paths:[bankPath]}));
+  const pixel='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+  const detailRequests:string[]=[];
+  const base={currentVersion:4,pathId:'path-1',subjectId:'subject-1',workflowStatus:'approved',type:'mcq',imageAssetId:'asset-1',difficulty:'easy',imageUrl:pixel,learnerPresentation:{mathDirection:'rtl'},correctOptionIndex:1,explanation:'PRIVATE-KEY-MARKER'};
+  await page.route('**/api/v1/questions**',r=>{
+    if (new URL(r.request().url()).pathname==='/api/v1/questions/collections') return json(r,{items:[]});
+    if (new URL(r.request().url()).pathname!=='/api/v1/questions') { detailRequests.push(new URL(r.request().url()).pathname); return json(r,{},404); }
+    return json(r,{items:[{...base,id:'q-2',questionCode:'STEM-001',text:'سؤال الرسم $2+3$',optionsEmbeddedInImage:false},
+      {...base,id:'q-3',questionCode:'STEM-002',text:'DUPLICATE-STEM-MARKER',optionsEmbeddedInImage:true},
+      {...base,id:'q-4',questionCode:'STEM-003',text:'STEM-WITHOUT-RESOLVED-ART',imageUrl:'',optionsEmbeddedInImage:true}],page:1,limit:50,hasMore:false});
+  });
+  let mediaLookups=0;
+  await page.route('**/api/v1/media/assets/**',r=>{mediaLookups++;return json(r,{},404)});
+  await page.goto('/admin-dashboard/assessments');
+  await page.getByRole('button',{name:'فتح / تعديل'}).click();
+  await page.getByRole('navigation',{name:'أقسام منشئ الاختبارات'}).getByRole('button',{name:'الأسئلة',exact:true}).click();
+  const separate=page.locator('article').filter({hasText:'STEM-001'});
+  await expect(separate.locator('.question-rich-content')).toHaveAttribute('data-math-direction','rtl');
+  await expect(separate.getByRole('img')).toHaveCount(1);
+  const embedded=page.locator('article').filter({hasText:'STEM-002'});
+  await expect(embedded.getByRole('img')).toHaveCount(1);
+  await expect(embedded.getByText('DUPLICATE-STEM-MARKER')).toHaveCount(0);
+  // Do not hide the only available text when a list row does not provide an image URL.
+  await expect(page.getByText('STEM-WITHOUT-RESOLVED-ART')).toBeVisible();
+  await expect(page.getByText('PRIVATE-KEY-MARKER')).toHaveCount(0);
+  await page.getByRole('button',{name:'إضافة السؤال STEM-001'}).click();
+  await expect(page.getByText('v4')).toBeVisible();
+  expect(detailRequests).toEqual([]);
+  expect(mediaLookups).toBe(0);
+});
+
+test('picker preserves explicit English presentation for an unknown coded path with an Arabic display name',async({page})=>{
+  await mock(page);
+  await page.route('**/api/v1/taxonomy/bootstrap**',r=>json(r,{...taxonomy,paths:[{...taxonomy.paths[0],code:'GAT',name:'القدرات'}]}));
+  await page.route('**/api/v1/questions**',r=>new URL(r.request().url()).pathname==='/api/v1/questions/collections'?json(r,{items:[]}):json(r,{items:[{id:'q-2',questionCode:'GAT-EN-001',currentVersion:4,pathId:'path-1',pathCode:'GAT',subjectId:'subject-1',workflowStatus:'approved',type:'mcq',text:'$\\frac{1}{2}$',imageAssetId:'',difficulty:'easy',learnerPresentation:{optionLabelStyle:'latin',mathDirection:'ltr'}}],page:1,limit:50,hasMore:false}));
+  await page.goto('/admin-dashboard/assessments');
+  await page.getByRole('button',{name:'فتح / تعديل'}).click();
+  await page.getByRole('navigation',{name:'أقسام منشئ الاختبارات'}).getByRole('button',{name:'الأسئلة',exact:true}).click();
+  await expect(page.locator('article').filter({hasText:'GAT-EN-001'}).locator('.question-rich-content')).toHaveAttribute('data-math-direction','ltr');
 });

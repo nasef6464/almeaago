@@ -199,3 +199,16 @@ test('ambiguous formulas, dates and words stay literal rather than changing part
 test('literal comparator choices are not mirrored', () => {
   for (const direction of ['rtl','ltr'] as const) for (const value of ['<','>','≤','≥']) assert.deepEqual(splitQuestionText(value,direction),[{kind:'ltr-notation',value}]);
 });
+
+test('plain isolated keyboard powers display grouped exponents without editing authored source', () => {
+  for(const direction of ['rtl','ltr'] as const){
+    for(const [raw,tex] of [['٥^-٥','٥^{-٥}'],['س^(−١)','س^{−١}'],['3^12','3^{12}'],['x^+2','x^{+2}'],['٣^٢','٣^{٢}'],['۵^{−۲}','۵^{−۲}'],['5^-2','5^{-2}']]){
+      assert.deepEqual(splitQuestionText(raw,direction),[{kind:'math',value:tex,display:false,raw}],raw);
+    }
+    const sentence='في المثال ٥^-٥ فقط';
+    assert.deepEqual(splitQuestionText(sentence,direction),[{kind:'text',value:'في المثال '},{kind:'math',value:'٥^{-٥}',display:false,raw:'٥^-٥'},{kind:'text',value:' فقط'}]);
+    for(const raw of ['٥^-٥^٢','√س^2','5^2/3','1/2^3','1/2 ^3','1/2 _3','5^2x','ـس^1','1,5^2','x^2 × 3','x^2÷3','5^2≠25','5^2 _3','١2^3','1/2/2026^2','2026-12-29','10 m^2','12 cm^2','5^2 m','5^2°C','\\sqrt{٥^-٥}','\\x^2','x^2 3','3 x^2','٥^٢٫٣']) {
+      assert.deepEqual(splitQuestionText(raw,direction),[{kind:'text',value:raw}],raw);
+    }
+  }
+});

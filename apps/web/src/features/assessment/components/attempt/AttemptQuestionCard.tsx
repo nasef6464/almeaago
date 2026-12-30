@@ -96,7 +96,7 @@ export function AttemptQuestionCard({
             as="div"
             className="whitespace-pre-line text-sm font-medium leading-relaxed"
             value={question.passage}
-            mathDirection={presentation?.mathDirection}
+            presentation={presentation}
           />
         </div>
       ) : null}
@@ -104,13 +104,13 @@ export function AttemptQuestionCard({
       <QuestionStemLayout
         text={!imageEmbeddedOptions && question.text ? (
           <h2 className="text-base sm:text-lg font-black leading-relaxed">
-            <QuestionRichContent value={question.text} mathDirection={presentation?.mathDirection} />
+            <QuestionRichContent value={question.text} presentation={presentation} />
           </h2>
         ) : !hasImage ? (
           <h2 className="text-base font-black">
             <QuestionRichContent
               value={question.text || 'سؤال بصري'}
-              mathDirection={presentation?.mathDirection}
+              presentation={presentation}
             />
           </h2>
         ) : null}
@@ -151,7 +151,7 @@ export function AttemptQuestionCard({
         ) : null}
       />
 
-      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null}
+      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null} presentation={presentation}
         className={`attempt-choice-fit ${dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-6 gap-3'} ${hasChoiceImages ? 'attempt-choice-with-art' : ''}`}
         changeKey={JSON.stringify([question.id, question.version, showsText, question.options])}
         count={question.options.length}
@@ -214,7 +214,7 @@ export function AttemptQuestionCard({
                       </span>
                     ) : null}
                     {showsText ? (
-                      <QuestionRichContent className="choice-fit-text attempt-choice-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.imageUrl || option.assetId), showOptionLabels(presentation, imageEmbeddedOptions))} mathDirection={presentation?.mathDirection} />
+                      <QuestionRichContent className="choice-fit-text attempt-choice-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.imageUrl || option.assetId), showOptionLabels(presentation, imageEmbeddedOptions))} presentation={presentation} />
                     ) : null}
                   </span>
 

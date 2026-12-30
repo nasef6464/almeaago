@@ -44,7 +44,13 @@
       "integration/factory-closure-20261227": false,
       "integration/factory-feedback-20261227": false,
       "integration/assessment-journey-20261227": false,
-      "fix/qf-editor-review-20261227": false
+      "fix/qf-editor-review-20261227": false,
+      "fix/question-factory-unified-math-20261230": false,
+      "fix/question-factory-consumers-20261230": false,
+      "fix/question-factory-review-types-20261230": false,
+      "fix/question-factory-tutor-board-20261230": false,
+      "fix/question-factory-school-picker-20261230": false,
+      "integration/qf-release-20261230": false
     }
   },
   "headers": [

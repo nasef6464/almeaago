@@ -163,3 +163,12 @@ test('proven no-dispatch error permits a new deliberate intent but never auto-re
   await aiClient!.generateAssessment(input,'csrf');
   assert.notEqual(keys[0],keys[1]);
 });
+
+test('generation rechecks the caller navigation intent after asynchronous digest and before dispatch', { skip }, async t=>{
+  const calls=stubJsonFetch(t);
+  let allowedChecks=0;
+  const current=()=>++allowedChecks===1;
+  await assert.rejects(aiClient!.generateAssessment({actorId:'actor-late-fence',promptText:'mock intent only'},'csrf',undefined,current), {name:'AbortError'});
+  assert.equal(calls.length,0);
+  assert.equal(allowedChecks,2);
+});

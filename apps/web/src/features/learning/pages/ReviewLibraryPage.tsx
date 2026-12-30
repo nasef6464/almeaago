@@ -5,6 +5,7 @@ import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPan
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import { ReviewLibraryChoices } from '../components/ReviewLibraryChoices';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
+import { pathPresentation } from '../../../shared/questionPresentation';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayout';
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -317,6 +318,7 @@ function ScopedReviewLibrary({ scope, embedded, getCsrfToken }: {
           <section className="order-5 space-y-3">
             {items.slice(currentIndex, currentIndex + 1).map((item) => {
               const { question } = item;
+              const presentation = pathPresentation(question.learnerPresentation, item.card.pathCode);
               const embedded = question.optionsEmbeddedInImage;
               const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
               return (
@@ -350,7 +352,7 @@ function ScopedReviewLibrary({ scope, embedded, getCsrfToken }: {
                 <QuestionStemLayout
                   text={!item.question.optionsEmbeddedInImage ? (
                     <h2 className="mt-3 text-base font-black leading-7 text-gray-900">
-                      <QuestionRichContent value={item.question.text || item.question.imageAlt || 'سؤال بصري'} mathDirection={item.question.learnerPresentation?.mathDirection} />
+                      <QuestionRichContent value={item.question.text || item.question.imageAlt || 'سؤال بصري'} presentation={presentation} />
                     </h2>
                   ) : null}
                   figure={item.question.imageAssetId ? (
@@ -359,15 +361,15 @@ function ScopedReviewLibrary({ scope, embedded, getCsrfToken }: {
                 />
                 {!item.question.optionsEmbeddedInImage && item.question.passage ? (
                   <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm font-medium leading-7 text-amber-950">
-                    <QuestionRichContent as="div" className="whitespace-pre-line" value={item.question.passage} mathDirection={item.question.learnerPresentation?.mathDirection} />
+                    <QuestionRichContent as="div" className="whitespace-pre-line" value={item.question.passage} presentation={presentation} />
                   </div>
                 ) : null}
-                <ReviewLibraryChoices question={question} hasImages={hasImages} showAnswer={showAnswer} onZoom={setZoomImage} />
+                <ReviewLibraryChoices question={question} pathCode={item.card.pathCode} hasImages={hasImages} showAnswer={showAnswer} onZoom={setZoomImage} />
                 {showAnswer && (item.question.explanation || item.question.hint || item.question.solvingStrategy) ? (
                   <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-bold leading-7 text-emerald-950">
-                    {item.question.explanation ? <p><strong>الشرح:</strong> <QuestionRichContent value={item.question.explanation} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
-                    {item.question.hint ? <p><strong>تلميح:</strong> <QuestionRichContent value={item.question.hint} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
-                    {item.question.solvingStrategy ? <p><strong>طريقة الحل:</strong> <QuestionRichContent value={item.question.solvingStrategy} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
+                    {item.question.explanation ? <p><strong>الشرح:</strong> <QuestionRichContent value={item.question.explanation} presentation={presentation} /></p> : null}
+                    {item.question.hint ? <p><strong>تلميح:</strong> <QuestionRichContent value={item.question.hint} presentation={presentation} /></p> : null}
+                    {item.question.solvingStrategy ? <p><strong>طريقة الحل:</strong> <QuestionRichContent value={item.question.solvingStrategy} presentation={presentation} /></p> : null}
                   </div>
                 ) : null}
                 <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">

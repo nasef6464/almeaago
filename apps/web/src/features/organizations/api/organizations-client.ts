@@ -1,3 +1,4 @@
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { apiFetch, csrfHeaders } from '../../../shared/api/http';
 export interface SchoolContext {
   schoolId: string;
@@ -115,6 +116,7 @@ export interface DirectorAssessmentLearnerResult {
 }
 export interface DirectorAssessmentQuestion {
   id: string; questionCode: string; text: string; type: string; imageUrl: string; imageAlt: string; currentVersion: number;
+  pathCode?: string; imageAssetId?: string; optionsEmbeddedInImage?: boolean; learnerPresentation?: LearnerQuestionPresentation | null;
 }
 export interface DirectorAssessmentQuestionPage { items: DirectorAssessmentQuestion[]; hasMore: boolean }
 export interface DirectorAssessmentCandidate { studentId: string; name: string; className: string }

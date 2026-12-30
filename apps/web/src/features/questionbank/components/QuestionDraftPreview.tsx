@@ -1,3 +1,4 @@
+import { hasTrueFalseExtraOptions } from '../utils/questionCreateBuilder';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { useState } from 'react';
 import { Eye, ShieldCheck } from 'lucide-react';
@@ -29,11 +30,14 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
     optionLabelStyle: create.optionLabelStyle,
     optionLabels: create.optionLabels,
     mathDirection: create.mathDirection,
+    numericStyle: create.numericStyle ?? 'context',
   };
   const displayLabels = showOptionLabels(presentation, create.optionsEmbeddedInImage);
   const displayText = showOptionText(presentation, create.optionsEmbeddedInImage);
   const hasQuestion = create.text.trim().length > 0 || Boolean(imagePreviewUrl);
-  const hasOptions = create.options.some((option, index) => option.trim().length > 0 || Boolean(create.optionAssetIds[index]));
+  const previewOptions = create.type === 'true_false' ? create.options.slice(0, 2) : create.options;
+  const hasOptions = previewOptions.some((option, index) => option.trim().length > 0 || Boolean(create.optionAssetIds[index])) ||
+    (create.type === 'true_false' && !displayText && displayLabels && previewOptions.length === 2);
 
   return (
     <aside
@@ -86,7 +90,7 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
 
         {create.showPassage && create.passage.trim() ? (
           <div className="rounded-2xl border border-sky-100 bg-white p-3 text-sm leading-8">
-            <QuestionRichContent value={create.passage} mathDirection={create.mathDirection} as="div" />
+            <QuestionRichContent value={create.passage} presentation={presentation} mathDirection={create.mathDirection} as="div" />
           </div>
         ) : null}
 
@@ -95,7 +99,7 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
         {create.text.trim() ? (
           <QuestionRichContent
             value={create.text}
-            mathDirection={create.mathDirection}
+            presentation={presentation} mathDirection={create.mathDirection}
             className="block text-base font-bold leading-8 text-slate-900"
             as="div"
           />
@@ -115,9 +119,12 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
         ) : null}
         </div>
 
+        {hasTrueFalseExtraOptions(create) && (
+          <p role="status" className="rounded-xl bg-amber-50 p-2 text-xs font-bold text-amber-800">المعاينة تعرض موضعي الخيارين لنوع الصح والخطأ؛ احذف الخيارات الزائدة قبل الحفظ.</p>
+        )}
         {hasOptions ? (
           <ul aria-label="خيارات السؤال" className="space-y-2">
-            {create.options.map((option, index) => {
+            {previewOptions.map((option, index) => {
               const correct = showAnswers && index === create.correctOptionIndex;
               return (
                 <li
@@ -137,7 +144,7 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
                   ) : null}
                   {displayText ? (
                     option.trim() ? (
-                      <QuestionRichContent value={option} mathDirection={create.mathDirection} className="min-w-0 flex-1" />
+                      <QuestionRichContent value={option} presentation={presentation} mathDirection={create.mathDirection} className="min-w-0 flex-1" />
                     ) : (
                       !create.optionAssetIds[index] ? <span className="text-slate-400">خيار فارغ</span> : null
                     )
@@ -163,26 +170,26 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
         {showAnswers ? (
           <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3">
             <p className="text-xs font-black text-emerald-900">
-              الإجابة الصحيحة: {hasOptions && create.correctOptionIndex >= 0 && create.correctOptionIndex < create.options.length
+              الإجابة الصحيحة: {hasOptions && create.correctOptionIndex >= 0 && create.correctOptionIndex < previewOptions.length
                 ? optionLabel(create.correctOptionIndex, presentation)
                 : 'لم يُحدد خيار بعد'}
             </p>
             {create.hint.trim() ? (
               <div>
                 <h4 className="text-xs font-black text-slate-700">تلميح</h4>
-                <QuestionRichContent value={create.hint} mathDirection={create.mathDirection} className="block text-sm leading-7" />
+                <QuestionRichContent value={create.hint} presentation={presentation} mathDirection={create.mathDirection} className="block text-sm leading-7" />
               </div>
             ) : null}
             {create.explanation.trim() ? (
               <div>
                 <h4 className="text-xs font-black text-slate-700">الشرح</h4>
-                <QuestionRichContent value={create.explanation} mathDirection={create.mathDirection} className="block text-sm leading-7" />
+                <QuestionRichContent value={create.explanation} presentation={presentation} mathDirection={create.mathDirection} className="block text-sm leading-7" />
               </div>
             ) : null}
             {create.solvingStrategy.trim() ? (
               <div>
                 <h4 className="text-xs font-black text-slate-700">استراتيجية الحل السريع</h4>
-                <QuestionRichContent value={create.solvingStrategy} mathDirection={create.mathDirection} className="block text-sm leading-7" />
+                <QuestionRichContent value={create.solvingStrategy} presentation={presentation} mathDirection={create.mathDirection} className="block text-sm leading-7" />
               </div>
             ) : null}
           </div>

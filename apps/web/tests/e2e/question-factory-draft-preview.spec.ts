@@ -304,3 +304,79 @@ for (const [width,height] of [[390,844],[820,1180],[1440,900]]) {
     } finally { await learner.close(); }
   });
 }
+
+test('generated question is editable in the canonical factory and invalid key is not silently set or saved',async({page})=>{
+  await mockBase(page);
+  await page.route('**/api/v1/ai/generate-assessment/access',r=>json(r,{allowed:true}));
+  await page.route('**/api/v1/ai/generate-assessment',r=>json(r,{provider:'local',model:'synthetic-fixture',latencyMs:1,questions:[{text:'ما ناتج ١+٢؟',options:['١','٣','٤','٥'],correctAnswer:-1,explanation:'نجمع العددين',difficulty:'medium',skills:['الأعداد']}]}));
+  const writes: Array<{version:{correctOptionIndex:number;sourceMeta:Record<string,unknown>;explanation:string;options:Array<{text:string;assetId:string}>;skillLinks:unknown[]}}>=[];
+  await page.route("**/api/v1/questions/duplicate-stem-preflight",r=>json(r,{warnings:[]}));
+  await page.route('**/api/v1/questions',async r=>{
+    if(r.request().method()==='POST'){const body=r.request().postDataJSON();writes.push(body);return json(r,{question:{...summary,version:{...body.version,version:1},options:body.version.options.map((o:{text:string;assetId:string},index:number)=>({...o,index})),skillLinks:body.version.skillLinks}},201);}
+    return json(r,{items:[],page:1,limit:50,hasMore:false});
+  });
+  await page.goto('/admin/quiz-gen',{waitUntil:'domcontentloaded'});
+  await page.locator('#qgen-path').selectOption('path-1');
+  await page.locator('#qgen-subject').selectOption('subject-1');
+  await page.locator('#qgen-skill').selectOption('skill-main');
+  await page.locator('#qgen-prompt').fill('سؤال تركيبي لا يستدعي مزودًا حقيقيًا');
+  await page.getByRole('button',{name:'توليد الأسئلة'}).click();
+  await page.getByRole('button',{name:/حفظ في بنك الأسئلة|مراجعة في مصنع الأسئلة/}).click();
+  expect(writes).toHaveLength(0);
+  await expect(page.getByLabel('نص السؤال الجديد')).toHaveValue('ما ناتج ١+٢؟');
+  await expect(page.getByLabel('نص الخيار 2')).toHaveValue('٣');
+  await expect(page.getByLabel('المهارة الرئيسية للسؤال')).toHaveValue('skill-main');
+  for(let i=1;i<=4;i++)await expect(page.getByLabel('الإجابة الصحيحة '+i)).not.toBeChecked();
+  await expect(page.getByTestId('question-draft-preview')).toBeVisible();
+  await page.getByLabel('الإجابة الصحيحة 2').check();
+  await page.getByLabel('شرح السؤال الجديد').fill('١+٢=٣، إجابة تمت مراجعتها');
+  await page.getByRole('button',{name:'حفظ السؤال كمسودة'}).click();
+  await expect.poll(()=>writes.length).toBe(1);
+  expect(writes[0].version.correctOptionIndex).toBe(1);
+  expect(writes[0].version.sourceMeta.generatedBy).toBe('local');
+  expect(writes[0].version.sourceMeta.model).toBe('synthetic-fixture');
+  expect(writes[0].version.explanation).toContain('تمت مراجعتها');
+  await expect(page.getByText('تم إنشاء السؤال كمسودة بإصدار أول.',{exact:false})).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button',{name:'مراجعة في مصنع الأسئلة'})).toBeVisible();
+});
+
+test('leaving AI generator during pending CSRF never dispatches the stale generation request',async({page})=>{
+ await mockBase(page);
+ await page.route('**/api/v1/ai/generate-assessment/access',r=>json(r,{allowed:true}));
+ let releaseCsrf:()=>void=()=>{};
+ let csrfStarted=false, generationCalls=0, targetRequested=false;
+ let releaseTarget:()=>void=()=>{};
+ const targetGate=new Promise<void>(resolve=>{releaseTarget=resolve;});
+ await page.route('**/src/features/questionbank/pages/QuestionBankAdminPage.tsx*',async r=>{
+   targetRequested=true;
+   await targetGate;
+   await r.continue().catch(()=>{});
+ });
+ await page.route('**/api/v1/auth/csrf',async r=>{
+   csrfStarted=true;
+   await new Promise<void>(resolve=>{releaseCsrf=resolve;});
+   await json(r,{csrfToken:'synthetic-csrf'}).catch(()=>{});
+ });
+ await page.route('**/api/v1/ai/generate-assessment',r=>{generationCalls++;return json(r,{provider:'local',model:'synth',latencyMs:1,questions:[]});});
+ await page.goto('/admin/quiz-gen',{waitUntil:'domcontentloaded'});
+ await page.locator('#qgen-path').selectOption('path-1');
+ await page.locator('#qgen-subject').selectOption('subject-1');
+ await page.locator('#qgen-prompt').fill('مسودة تركيبية لم يتم إرسالها');
+ await page.getByRole('button',{name:'توليد الأسئلة'}).click();
+ await expect.poll(()=>csrfStarted).toBe(true);
+ try {
+   await page.getByRole('link',{name:'العودة لبنك الأسئلة'}).click();
+   await expect(page).toHaveURL(/\/admin-dashboard\/questions$/);
+   await expect.poll(()=>targetRequested).toBe(true);
+   releaseCsrf();
+   // Keep the lazy target pending while the CSRF promise resolves.
+   await page.waitForTimeout(500);
+   expect(generationCalls).toBe(0);
+ } finally {
+   releaseTarget();
+   releaseCsrf();
+ }
+ await expect(page.getByRole('button',{name:'سؤال جديد'})).toBeVisible();
+ expect(generationCalls).toBe(0);
+});

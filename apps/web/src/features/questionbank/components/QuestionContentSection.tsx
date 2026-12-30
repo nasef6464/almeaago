@@ -19,7 +19,7 @@ export function QuestionContentSection({ create, setCreate, formula, insertAtCur
     <>
           <h3 id="qf-editor-content" className="mt-5 scroll-mt-24 text-sm font-black text-amber-900">المحتوى العلمي</h3>
           <div className="mt-2">
-            <MathPhysicsToolbar onInsertSnippet={insertAtCursor} onOpenFormula={()=>formula.openFormula()} previewText={create.text} previewOptions={create.options} previewExplanation={create.explanation} previewPresentation={{...create}} />
+            <MathPhysicsToolbar onInsertSnippet={insertAtCursor} onOpenFormula={()=>formula.openFormula()} previewText={create.text} previewOptions={create.options} previewExplanation={create.explanation} previewPresentation={{...create,numericStyle:create.numericStyle??'context'}} />
           </div>
 
           <QuestionFormulaButton field="text" formula={formula}/>

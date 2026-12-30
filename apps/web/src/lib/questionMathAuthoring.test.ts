@@ -48,9 +48,61 @@ test('renderer-aware syntax gate distinguishes advanced RTL notation from valid 
  for(const source of ['$٢٣\\frac{٣}{٤}$','$٣^{٥}$','$س < −٦$','$\\overleftarrow{\\text{س ص}}$','$\\text{جا}(س)$','$\\angle أ ب ج = ٦٠^{\\circ}$']){
    assert.deepEqual(lintQuestionMathText(source,'rtl'),[],source);
  }
- for(const source of ['$\\int_0^1 x^2\\,dx$','$\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}$']){
+ for(const source of ['$\\int_0^1 x^2\\,dx$']){
    assert.deepEqual(lintQuestionMathText(source,'rtl'),['unsupported_rtl'],source);
    assert.deepEqual(lintQuestionMathText(source,'ltr'),[],source);
  }
  assert.deepEqual(lintQuestionMathText('$\\frac{١}{$','rtl'),['invalid_tex']);
+});
+
+test('trust-denied KaTeX commands are not valid publishable formulas even when KaTeX returns markup',()=>{
+ for(const formula of ['\\href{https://example.invalid}{x}','\\url{https://example.invalid}','\\includegraphics{a}','\\htmlClass{foo}{x}']){
+   assert.deepEqual(lintQuestionMathText('$'+formula+'$','ltr'),['invalid_tex'],formula);
+ }
+ assert.deepEqual(lintQuestionMathText('$\\textcolor{red}{x}$','ltr'),[]);
+});
+
+test('scientific notation and explicit mixed direction share the lint boundary',()=>{
+  const examples=[
+    '$\\ce{2 H2 + O2 -> 2 H2O}$',
+    '$\\ce{Na+ + Cl- <=> NaCl}$',
+    '$\\pu{9.81 m/s2}$',
+    '$\\almeaaLTR{\\int_0^1 x^2\\,dx}$',
+    '$\\almeaaLTR{\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}}$',
+    '$\\almeaaRTL{\\frac{س^{٢}}{\\sqrt{١٧}}}$',
+  ];
+  for(const example of examples)assert.deepEqual(lintQuestionMathText(example,'rtl'),[],example);
+  assert.deepEqual(lintQuestionMathText('$\\almeaaLTR{\\frac{2}}$','rtl'),['invalid_tex']);
+  assert.deepEqual(lintQuestionMathText('$\\almeaaLTR{1} + 2$','rtl'),['invalid_tex']);
+});
+
+test('ambiguous consecutive unbraced numeric LTR arguments require explicit grouping', () => {
+  for (const formula of ['x^12','x_12','x^1.2','x^١٢','\\sqrt12','\\sqrt[3]12','\\sqrt[{3}]12','\\frac{x^12}{2}']) {
+    assert.deepEqual(lintQuestionMathText(`$${formula}$`,'ltr'), ['ambiguous_tex_argument'], formula);
+  }
+  assert.deepEqual(lintQuestionMathText('$\\almeaaLTR{x^12}$','rtl'), ['ambiguous_tex_argument']);
+  assert.deepEqual(lintQuestionMathText('$\\almeaaLTR{\\sqrt[3]12}$','rtl'), ['ambiguous_tex_argument']);
+});
+
+test('unambiguous TeX, literal prose, text groups and chemical or unit notation remain accepted', () => {
+  for (const formula of ['x^{12}','x^{1}2','x_{12}','x_2+3','x^2+1','x^2 3','x^ab','\\sqrt{12}','\\sqrt[3]{12}','\\sqrt2+3','\\frac12','\\mathrm{H_2O}','\\text{value 12}','\\texttt{x\\_12}','\\verb|x^12|','\\operatorname{foo^12}','\\ce{C^12}','\\pu{m/s^12}','x^2 + \\ce{C^12}']) {
+    assert.deepEqual(lintQuestionMathText(`$${formula}$`,'ltr'), [], formula);
+  }
+  assert.deepEqual(lintQuestionMathText('$$x^2 % ignore x^12\n+3$$','ltr'), []);
+  assert.deepEqual(lintQuestionMathText('Literal examples x^12 and \\sqrt12 without math delimiters','ltr'), []);
+  assert.deepEqual(lintQuestionMathText('$\\almeaaLTR{x^{12}}$','rtl'), []);
+  assert.deepEqual(lintQuestionMathText('$\\almeaaRTL{س^١٢}$','ltr'), ['unsupported_rtl']);
+  assert.deepEqual(lintQuestionMathText('$x^12+\\badCommand$','ltr'), ['invalid_tex']);
+});
+
+test('signed unbraced explicit scripts require grouping while plain powers and literal chemistry stay unchanged',()=>{
+  for(const direction of ['rtl','ltr'] as const){
+    for(const source of ['$٥^-٥$','$x_+2$','$x^\\pm 2$','$x^\\mp2$','$٥^−٥$']) assert.deepEqual(lintQuestionMathText(source,direction),['ambiguous_tex_argument'],source);
+    for(const source of ['٥^-٥','$٥^{-٥}$','$x_{+2}$','$Cl^-$','$Na^+$','$\\ce{C^12}$','$\\pu{m/s^12}$']) assert.deepEqual(lintQuestionMathText(source,direction),[],source);
+  }
+  assert.deepEqual(lintQuestionMathText('$\\almeaaLTR{x^-2}$','rtl'),['ambiguous_tex_argument']);
+  assert.deepEqual(lintQuestionMathText('$\\almeaaRTL{x^-2}$','ltr'),['ambiguous_tex_argument']);
+  assert.deepEqual(lintQuestionMathText('$\\verb|x^-2|$','ltr'),[]);
+  assert.deepEqual(lintQuestionMathText('$\\text{x^-2}$','rtl'),[]);
+  assert.deepEqual(lintQuestionMathText('$x^{1}2$','ltr'),[]);
 });

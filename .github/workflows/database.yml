@@ -1,10 +1,10 @@
 name: Database CI
 on:
   pull_request:
-    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","cmd/api/learning_reminder_browser_test.go","cmd/api/learning_reminder_http_test.go","apps/web/tests/e2e/learning-reminder-real-stack.mjs","apps/web/src/features/notifications/**","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/communication/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
+    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/lib/questionMath*.ts","apps/web/src/lib/rtlMath/**","apps/web/src/shared/questionPresentation.ts","apps/web/src/features/questionbank/utils/questionAuthoringMathWarnings.ts","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","cmd/api/learning_reminder_browser_test.go","cmd/api/learning_reminder_http_test.go","apps/web/tests/e2e/learning-reminder-real-stack.mjs","apps/web/src/features/notifications/**","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/communication/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/questionbank/validation/**","cmd/formula-worker/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
   push:
     branches: [main]
-    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","cmd/api/learning_reminder_browser_test.go","cmd/api/learning_reminder_http_test.go","apps/web/tests/e2e/learning-reminder-real-stack.mjs","apps/web/src/features/notifications/**","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/communication/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
+    paths: ["go.mod","go.sum","apps/web/package.json","apps/web/package-lock.json","apps/web/src/lib/questionMath*.ts","apps/web/src/lib/rtlMath/**","apps/web/src/shared/questionPresentation.ts","apps/web/src/features/questionbank/utils/questionAuthoringMathWarnings.ts","apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","cmd/api/parent_membership_test.go","cmd/api/intervention_authority_test.go","cmd/api/learning_reminder_browser_test.go","cmd/api/learning_reminder_http_test.go","apps/web/tests/e2e/learning-reminder-real-stack.mjs","apps/web/src/features/notifications/**","migrations/**",".github/workflows/database.yml","internal/identity/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/communication/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/questionbank/validation/**","cmd/formula-worker/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
   workflow_dispatch:
 concurrency:
   group: database-ci-${{ github.ref }}
@@ -137,6 +137,16 @@ jobs:
           grep -q '^--- PASS: TestSingleShotSubmitPostgres ' /tmp/single-shot-submit.log
           grep -q -- '--- PASS: TestSingleShotSubmitPostgres/expired_direct_replay_recovers_failed_learning_handoff ' /tmp/single-shot-submit.log
 
+      - name: Verify weighted public assessment submission including zero scores
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPublicAttemptWeightedSubmissionPostgres$' -count=1 -v | tee /tmp/public-weighted-submit.log
+          grep -q '^--- PASS: TestPublicAttemptWeightedSubmissionPostgres ' /tmp/public-weighted-submit.log
+          grep -q -- '--- PASS: TestPublicAttemptWeightedSubmissionPostgres/all_wrong ' /tmp/public-weighted-submit.log
+          grep -q -- '--- PASS: TestPublicAttemptWeightedSubmissionPostgres/all_unanswered_empty ' /tmp/public-weighted-submit.log
+
       - name: Verify enrollment pricing authority and preserved grants against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -264,7 +274,8 @@ jobs:
       - name: Install browser integration dependencies
         working-directory: apps/web
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
+          git diff --exit-code -- "$GITHUB_WORKSPACE/apps/web/package-lock.json"
           bash "$GITHUB_WORKSPACE/.github/scripts/drop-broken-microsoft-apt.sh" && npx playwright install --with-deps chromium
       - name: Verify book factory handoff and source resume in real browser
         env:
@@ -304,6 +315,12 @@ jobs:
           export QF7_PASSWORD=$(sed -n 's/^[[:space:]]*defaultPassword := "\([^"]*\)"$/\1/p' cmd/seed/main.go)
           test -n "$QF7_PASSWORD"
           echo "::add-mask::$QF7_PASSWORD"
+          node internal/questionbank/validation/formula/generate.cjs "$GITHUB_WORKSPACE"
+          git diff --exit-code -- apps/web/package-lock.json internal/questionbank/validation/formula/{bundle.js,vendor-bundle.js,provenance.json,LICENSE-katex.txt}
+          go build -o "$RUNNER_TEMP/formula-worker" ./cmd/formula-worker
+          export FORMULA_WORKER="$RUNNER_TEMP/formula-worker" FORMULA_NODE="$(command -v node)"
+          export FORMULA_APPROVAL_WORKER_PATH="$FORMULA_WORKER"
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL="$DATABASE_URL" go test ./internal/questionbank/validation/formula ./cmd/formula-worker ./internal/questionbank/transport/http -run 'TestEvaluateAndNodeParity|TestWorkerAndStrictProtocol|TestAdapterFailClosed|TestPublishedLearnerPresentationHTTPPostgres|TestMemoryGuard' -count=1 -v
           go build -o "$RUNNER_TEMP/qf-factory-api" ./cmd/api
           api_pid=0
           node apps/web/tests/e2e/question-book-media-stub.mjs > "$RUNNER_TEMP/qf-factory-media.log" 2>&1 &
@@ -322,6 +339,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:18092/health/ready >/dev/null
           cd apps/web
+          npx playwright test tests/e2e/drawing-labels.spec.ts tests/e2e/scientific-symbols.spec.ts --project=chromium --workers=1 --reporter=line
           npx playwright test tests/e2e/question-book-factory-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-book-browser.log
           grep -q '3 passed' /tmp/factory-book-browser.log
           npx playwright test tests/e2e/question-book-crop-media-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-book-media.log
@@ -329,6 +347,11 @@ jobs:
           npx playwright test tests/e2e/question-rich-authoring-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-authoring.log
           grep -q '4 passed' /tmp/factory-rich-authoring.log
           npx playwright test tests/e2e/question-rich-package-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_PREVIEW_BOUNDARY' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_CURRENT_BATCH_AND_CANONICAL_CHECK' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_VISUAL_READ_BOUND' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_STAFF_BOUNDED_SEARCH' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_ROW_ASSIGNMENT_CANONICAL' /tmp/factory-rich-package.log
           grep -q 'ACTUAL_FACTORY_SUBSKILL_IMPORT' /tmp/factory-rich-package.log
           grep -q 'ACTUAL_NAFES_MATH_IMPORT_PREVIEW_LEARNER' /tmp/factory-rich-package.log
           grep -q 'ACTUAL_NAFES_CANONICAL_RTL_IMPORT_LEARNER' /tmp/factory-rich-package.log
@@ -339,6 +362,23 @@ jobs:
           npx playwright test tests/e2e/question-classification-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-classification-browser.log
           grep -q 'ACTUAL_WRITTEN_CLASSIFICATION' /tmp/factory-classification-browser.log
           grep -q '1 passed' /tmp/factory-classification-browser.log
+          npx playwright test tests/e2e/trainer-question-editor-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-trainer-editor.log
+          grep -q 'REAL_TRAINER_EDITOR_SCOPE' /tmp/factory-trainer-editor.log
+          grep -q 'REAL_TRAINER_UNIFIED_CREATE' /tmp/factory-trainer-editor.log
+          grep -q '2 passed' /tmp/factory-trainer-editor.log
+          # A separate disposable object store proves the generated drawing reaches learner media intact.
+          kill "$media_pid" 2>/dev/null || true
+          wait "$media_pid" || true
+          node tests/e2e/question-book-media-stub.mjs > "$RUNNER_TEMP/qf-factory-drawing-media.log" 2>&1 &
+          media_pid=$!
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null
+          npx playwright test tests/e2e/question-drawing-authoring-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-drawing-browser.log
+          grep -q 'REAL_DRAWING_RELEASED' /tmp/factory-drawing-browser.log
+          grep -q '1 passed' /tmp/factory-drawing-browser.log
           # Restart disposable object boundary; the manual private-media test verifies held PUTs and needs an empty store.
           kill "$media_pid" 2>/dev/null || true
           wait "$media_pid" || true

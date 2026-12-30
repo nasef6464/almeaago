@@ -291,3 +291,47 @@ func TestReviewSavedConcurrentEvidencePostgres(t *testing.T) {
 		t.Fatalf("skill link lost during concurrent unsave: %d", links)
 	}
 }
+
+// The stored review card scope, not a current question or browser-selected
+// path, determines the presentation convention for every review projection.
+func TestReviewCardPinnedPathCodePostgres(t *testing.T) {
+	f := newEvidenceFixture(t)
+	_, err := f.db.Exec(f.ctx, "CREATE TABLE "+f.app+".paths(id uuid PRIMARY KEY, code text NOT NULL)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.db.Exec(f.ctx, "INSERT INTO "+f.app+".paths(id,code) VALUES($1,'TAH-MATH')", reviewSavedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.db.Exec(f.ctx, `INSERT INTO review_cards(id,student_id,question_id,question_version,path_id,subject_id,review_type,saved_for_review,has_mistake,next_review_at,updated_at)
+ VALUES($1,$2,$3,1,$4,$5,'saved_review',true,false,$6,$6)`, reviewSavedCard, reviewSavedStudent, reviewSavedQuestion, reviewSavedPath, reviewSavedSubject, f.now.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	library, _, err := f.repo.ListReviewCards(f.ctx, reviewSavedStudent, learning.ReviewSaved, reviewSavedPath, reviewSavedSubject, 1, 20)
+	if err != nil || len(library) != 1 {
+		t.Fatalf("library=%+v err=%v", library, err)
+	}
+	due, _, err := f.repo.ListDueReviewCards(f.ctx, reviewSavedStudent, learning.ReviewSaved, reviewSavedPath, reviewSavedSubject, 1, 20, f.now)
+	if err != nil || len(due) != 1 {
+		t.Fatalf("due=%+v err=%v", due, err)
+	}
+	one, err := f.repo.GetReviewCard(f.ctx, reviewSavedStudent, reviewSavedCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []learning.ReviewCard{library[0], due[0], one} {
+		body, err := json.Marshal(row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wire map[string]any
+		if err = json.Unmarshal(body, &wire); err != nil {
+			t.Fatal(err)
+		}
+		if wire["pathCode"] != "TAH-MATH" {
+			t.Fatalf("missing pinned path code: %s", body)
+		}
+	}
+}

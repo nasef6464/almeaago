@@ -65,6 +65,7 @@ type Question struct {
 	OwnerType              OwnerType
 	OwnerID                string
 	PathID                 string
+	PathCode               string
 	SubjectID              string
 	CreatedBy              string
 	AssignedTeacherID      string

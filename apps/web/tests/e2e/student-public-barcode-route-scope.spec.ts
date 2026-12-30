@@ -167,3 +167,22 @@ for (const width of widths) {
     await page.screenshot({ path: testInfo.outputPath('barcode-figures.png'), fullPage: true });
   });
 }
+
+for (const width of widths) {
+  test(`public barcode uses pinned TAH-MATH convention despite Arabic stem and stale presentation at ${width}px`, async ({page}) => {
+    await setup(page,width);
+    await page.route('**/api/v1/public-assessments/code-a/start', route => {
+      const data=attempt('code-a');
+      const q={...question,pathCode:'TAH-MATH',text:'أوجد القيمة: $5+3=8$',learnerPresentation:{optionLabelStyle:'arabic',mathDirection:'rtl'},options:[0,1,2,3].map(index=>({index,text:'$'+(index+1)+'$',assetId:''}))};
+      return json(route,{attempt:{...data.attempt,questions:[q]}},201);
+    });
+    await page.goto('/barcode-test/code-a');
+    const grid=page.locator('.automatic-choice-grid');
+    await expect(grid).toHaveAttribute('data-choice-direction','ltr');
+    const labels=await grid.locator('button > span:first-child').allTextContents();
+    expect(labels).toEqual(['A','B','C','D']);
+    const stem=page.locator('article .question-rich-content').first();
+    await expect(stem).toHaveAttribute('dir','rtl');
+    await expect(stem).toHaveAttribute('data-math-direction','ltr');
+  });
+}

@@ -78,7 +78,7 @@ func presentStudentState(item realtime.StudentState) map[string]any {
 		row := map[string]any{
 			"ordinal": item.Ordinal, "questionId": item.QuestionID,
 			"questionVersion": item.QuestionVersion, "text": item.Text,
-			"passage": item.Passage, "learnerPresentation": item.LearnerPresentation,
+			"passage": item.Passage, "learnerPresentation": item.LearnerPresentation, "pathCode": item.PathCode,
 			"imageAssetId": item.ImageAssetID, "imageAlt": item.ImageAlt,
 			"optionsEmbeddedInImage": item.OptionsEmbeddedInImage,
 			"options":                options, "difficulty": item.Difficulty, "revealed": item.Revealed,
@@ -111,7 +111,7 @@ func presentPresentation(item realtime.Presentation) map[string]any {
 		questionRow := map[string]any{
 			"ordinal": row.Ordinal, "questionId": row.QuestionID, "questionVersion": row.QuestionVersion,
 			"text": row.Text, "imageAssetId": row.ImageAssetID, "imageAlt": row.ImageAlt,
-			"passage": row.Passage, "learnerPresentation": row.LearnerPresentation,
+			"passage": row.Passage, "learnerPresentation": row.LearnerPresentation, "pathCode": row.PathCode,
 			"optionsEmbeddedInImage": row.OptionsEmbeddedInImage, "options": options,
 			"difficulty": row.Difficulty, "revealed": row.Revealed,
 			"selectedOptionIndex": row.SelectedOptionIndex,
@@ -235,6 +235,7 @@ func presentStaffQuestion(item question.ClassroomQuestion) map[string]any {
 	}
 	return map[string]any{
 		"id": item.ID, "version": item.Version, "type": item.QuestionType, "text": item.TextContent,
+		"pathCode": item.PathCode, "passage": item.Passage, "learnerPresentation": item.LearnerPresentation,
 		"imageAssetId": item.ImageAssetID, "imageAlt": item.ImageAlt,
 		"optionsEmbeddedInImage": item.OptionsEmbeddedInImage,
 		"correctOptionIndex":     item.CorrectOptionIndex, "explanation": item.Explanation,

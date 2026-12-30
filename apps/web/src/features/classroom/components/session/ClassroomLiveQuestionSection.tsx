@@ -1,4 +1,6 @@
+import { pathPresentation } from '../../../../shared/questionPresentation';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
+import { ClassroomQuestionDisplay } from '../ClassroomQuestionDisplay';
 import type { ClassroomPresentation, ClassroomQuestionAggregate } from '../../api/classroom-types';
 
 interface ClassroomLiveQuestionSectionProps {
@@ -12,6 +14,7 @@ export function ClassroomLiveQuestionSection({
   activeAggregate,
   joinedCount,
 }: ClassroomLiveQuestionSectionProps) {
+  const presentation=pathPresentation(activeQuestion.learnerPresentation,activeQuestion.pathCode);
   return (
     <section className="rounded-3xl border bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -19,9 +22,6 @@ export function ClassroomLiveQuestionSection({
           <div className="text-xs font-black text-indigo-600">
             السؤال المباشر #{activeQuestion.ordinal + 1}
           </div>
-          <h2 className="mt-2 text-xl font-black">
-            <QuestionRichContent as="div" value={activeQuestion.text || 'سؤال بصري'} mathDirection={activeQuestion.learnerPresentation?.mathDirection} />
-          </h2>
         </div>
         <div className="rounded-2xl bg-slate-50 px-4 py-3 text-center">
           <div className="text-2xl font-black">
@@ -32,29 +32,11 @@ export function ClassroomLiveQuestionSection({
           </div>
         </div>
       </div>
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        {activeQuestion.options.map((o) => (
-          <div
-            key={o.index}
-            className={
-              'rounded-2xl border p-3 font-bold ' +
-              (activeQuestion.revealed && activeQuestion.correctOptionIndex === o.index
-                ? 'border-emerald-500 bg-emerald-50'
-                : 'bg-white')
-            }
-          >
-            <div className="flex items-center justify-between gap-3">
-              <span className="min-w-0"><QuestionRichContent value={o.text || 'الخيار ' + (o.index + 1)} mathDirection={activeQuestion.learnerPresentation?.mathDirection} /></span>
-              <span className="rounded-full bg-gray-100 px-2 py-1 text-xs">
-                {activeAggregate?.distribution[String(o.index)] || 0}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
+      <ClassroomQuestionDisplay question={activeQuestion} className="mt-4" stemClassName="text-xl font-black" gridClassName="gap-2" renderChoice={({index,label,labelsVisible,text,artwork,hasImages})=><div className={`min-w-0 rounded-2xl border p-3 font-bold ${hasImages?'choice-artwork-tile':''} ${activeQuestion.revealed&&activeQuestion.correctOptionIndex===index?'border-emerald-500 bg-emerald-50':'bg-white'}`}>
+        <div className="flex min-w-0 items-center justify-between gap-3"><div className="min-w-0">{labelsVisible?<span className="me-2">{label}</span>:null}{text}</div><span className="shrink-0 rounded-full bg-gray-100 px-2 py-1 text-xs">{activeAggregate?.distribution[String(index)]||0}</span></div>{artwork}</div>}/>
       {activeQuestion.revealed && activeQuestion.explanation ? (
         <div className="mt-4 rounded-2xl bg-emerald-50 p-4 text-sm font-bold leading-7 text-emerald-800">
-          <QuestionRichContent as="div" value={activeQuestion.explanation} mathDirection={activeQuestion.learnerPresentation?.mathDirection} />
+          <QuestionRichContent as="div" value={activeQuestion.explanation} presentation={presentation} />
         </div>
       ) : null}
     </section>

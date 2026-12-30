@@ -25,7 +25,7 @@ func (s *checkpointBankStub) ResolvePlatformCheckpointQuestion(_ context.Context
 		return question.ClassroomQuestion{}, errors.New("not accessible")
 	}
 	correct := 1
-	return question.ClassroomQuestion{ID: id, Version: s.version, QuestionType: question.QuestionMCQ, TextContent: "canonical", CorrectOptionIndex: &correct, Options: []question.Option{{Index: 0, Text: "A"}, {Index: 1, Text: "B"}}}, nil
+	return question.ClassroomQuestion{ID: id, Version: s.version, PathCode: "TAH-MATH", Passage: "canonical-passage", QuestionType: question.QuestionMCQ, TextContent: "canonical", CorrectOptionIndex: &correct, Options: []question.Option{{Index: 0, Text: "A"}, {Index: 1, Text: "B"}}}, nil
 }
 
 func TestCheckpointBankPinCanonicalAndImmutable(t *testing.T) {
@@ -43,7 +43,7 @@ func TestCheckpointBankPinCanonicalAndImmutable(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("canonical definition: %v %v", rows, err)
 	}
-	if rows[0].SourceQuestionVersion != 2 || rows[0].InlineQuestion.Text != "canonical" || !rows[0].Correct(1) {
+	if rows[0].SourceQuestionVersion != 2 || rows[0].InlineQuestion.Text != "canonical" || rows[0].InlineQuestion.PathCode != "TAH-MATH" || rows[0].InlineQuestion.Passage != "canonical-passage" || !rows[0].Correct(1) {
 		t.Fatalf("tampered client won: %+v", rows[0])
 	}
 	first := rows[0].Fingerprint

@@ -86,7 +86,7 @@ export function useRichQuestionFields<TField extends string>({
   const insertAtCursor = (snippet: string) => {
     const el = activeElementRef.current;
     const current = getValue(activeField);
-    if (el && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
+    if (el?.isConnected && el.value===current && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
       const start = el.selectionStart;
       const end = el.selectionEnd;
       const next = `${current.slice(0, start)}${snippet}${current.slice(end)}`;

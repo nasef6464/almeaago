@@ -48,6 +48,8 @@ function load(relative, initialStates = [], cache = new Map()) {
     useState: (initial) => React.useState(state < initialStates.length ? initialStates[state++] : (state++, initial)),
   };
   const resolve = (id) => {
+    // CSS side-effect imports affect browser layout, not this isolated SSR renderer.
+    if (id.endsWith('.css')) return {};
     if (id === 'react') return seededReact;
     if (id.endsWith('/AuthProvider')) return { useAuth: () => ({ user: { roles: ['admin'], name: 'مدير المنصة' }, loading: false, getCsrfToken: async () => 'test' }) };
     if (id.endsWith('/useTaxonomyAdminState')) return load('features/taxonomy/pages/useTaxonomyAdminState.ts', initialStates, cache);
@@ -260,13 +262,13 @@ test('canonical lesson editor pins the initiating subskill only for the skills w
     getCsrfToken: async () => 'token', onCancel: () => {}, onSaved: () => {} };
   const seed = [null, fixture, false, false];
   const { LessonEditorPanel } = load('features/content/components/LessonEditorPanel.tsx', seed);
-  const anchored = renderToStaticMarkup(React.createElement(LessonEditorPanel, {
+  const anchored = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(LessonEditorPanel, {
     ...props, initialSkillIds: ['sub'], requiredSkillIds: ['sub'], scopeContext: 'skill',
-  }));
+  })));
   assert.match(anchored, /مهارة المعادلات/);
   assert.match(anchored, /<input(?=[^>]*type="checkbox")(?=[^>]*checked="")(?=[^>]*disabled="")[^>]*\/?><span[^>]*>المعادلات/s);
   const { LessonEditorPanel: PlainEditor } = load('features/content/components/LessonEditorPanel.tsx', seed);
-  const plain = renderToStaticMarkup(React.createElement(PlainEditor, { ...props, lockScope: false }));
+  const plain = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(PlainEditor, { ...props, lockScope: false })));
   assert.doesNotMatch(plain, /مهارة المعادلات/);
   assert.match(plain, /المعادلات/);
 });

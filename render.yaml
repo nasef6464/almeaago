@@ -10,7 +10,12 @@ services:
     repo: https://github.com/nasef6464/almeaago
     branch: main
     autoDeployTrigger: off
-    buildCommand: go build -trimpath -o bin/almeaago-api ./cmd/api
+    # Package the optional formula validator with the existing web service.
+    # It is not started and remains disabled unless an absolute worker path
+    # is explicitly configured after a resource/pilot review.
+    buildCommand: >-
+      go build -trimpath -o bin/almeaago-api ./cmd/api &&
+      go build -trimpath -o bin/almeaago-formula-worker ./cmd/formula-worker
     startCommand: ./bin/almeaago-api
     healthCheckPath: /health/ready
     envVars:

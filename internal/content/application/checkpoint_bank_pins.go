@@ -116,7 +116,7 @@ func (s *Service) resolveCheckpointBankPins(ctx context.Context, actor identity.
 		if row.SourceQuestionVersion != resolved.Version {
 			return write, content.ErrVersionConflict
 		}
-		canonical := checkpoints.Question{Text: resolved.TextContent, Passage: resolved.Passage, ImageAssetID: resolved.ImageAssetID, ImageAlt: resolved.ImageAlt, OptionsEmbeddedInImage: resolved.OptionsEmbeddedInImage, CorrectOptionIndex: resolved.CorrectOptionIndex}
+		canonical := checkpoints.Question{PathCode: resolved.PathCode, Text: resolved.TextContent, Passage: resolved.Passage, ImageAssetID: resolved.ImageAssetID, ImageAlt: resolved.ImageAlt, OptionsEmbeddedInImage: resolved.OptionsEmbeddedInImage, CorrectOptionIndex: resolved.CorrectOptionIndex}
 		if resolved.LearnerPresentation != nil {
 			p := checkpoints.Presentation(*resolved.LearnerPresentation)
 			canonical.LearnerPresentation = &p

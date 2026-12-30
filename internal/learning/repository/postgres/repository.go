@@ -410,7 +410,7 @@ func (r *Repository) ListReviewCards(ctx context.Context, student string, tab le
 	}
 	rows, err := r.db.Query(ctx, `
 		SELECT id::text,question_id::text,question_version,path_id::text,subject_id::text,
-		       review_type,saved_for_review,saved_at,has_mistake,next_review_at,updated_at
+		       COALESCE((SELECT code FROM paths WHERE id=review_cards.path_id),''),review_type,saved_for_review,saved_at,has_mistake,next_review_at,updated_at
 		FROM review_cards
 		WHERE student_id=$1::uuid AND path_id=$2::uuid`+filter+`
 		ORDER BY updated_at DESC,id DESC
@@ -425,7 +425,7 @@ func (r *Repository) ListReviewCards(ctx context.Context, student string, tab le
 	for rows.Next() {
 		var card learning.ReviewCard
 		if err = rows.Scan(
-			&card.ID, &card.QuestionID, &card.QuestionVersion, &card.PathID, &card.SubjectID,
+			&card.ID, &card.QuestionID, &card.QuestionVersion, &card.PathID, &card.SubjectID, &card.PathCode,
 			&card.ReviewType, &card.SavedForReview, &card.SavedAt, &card.HasMistake,
 			&card.NextReviewAt, &card.UpdatedAt,
 		); err != nil {

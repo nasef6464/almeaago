@@ -6,7 +6,8 @@ import {
   type QuestionSummary,
 } from '../../questionbank/api/questionbank-client';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel } from '../../../shared/questionPresentation';
+import { CheckpointQuestionContent, type CheckpointDisplayQuestion } from '../../learning/components/CheckpointQuestionContent';
+import { pathPresentation } from '../../../shared/questionPresentation';
 
 export interface VideoQuestionPickerContext {
   pathId?: string;
@@ -20,6 +21,8 @@ export interface SelectedPickerQuestion {
   version: number;
   text: string;
   passage?: string;
+  pathCode?: string;
+  imageAlt?: string;
   options: string[];
   imageAssetId?: string;
   optionsEmbeddedInImage?: boolean;
@@ -34,6 +37,15 @@ interface VideoQuestionPickerProps {
   selectionMode?: 'single' | 'multiple';
   onConfirm: (questions: SelectedPickerQuestion[]) => void;
   onClose: () => void;
+}
+
+function displayQuestion(detail:ApprovedQuestionPreview,item?:QuestionSummary):CheckpointDisplayQuestion {
+  const pathCode=detail.pathCode??item?.pathCode;
+  return {id:detail.id,text:detail.text||'',pathCode,passage:detail.passage,
+    options:detail.options?.length?detail.options.map(o=>o.text):detail.embeddedOptionTexts??[],
+    imageAssetId:detail.imageAssetId??item?.imageAssetId,imageUrl:detail.imageUrl,imageAlt:detail.imageAlt,
+    optionsEmbeddedInImage:detail.optionsEmbeddedInImage??item?.optionsEmbeddedInImage,
+    optionAssetIds:detail.options?.map(o=>o.assetId),learnerPresentation:pathPresentation(detail.learnerPresentation,pathCode)};
 }
 
 const PAGE_SIZE = 15;
@@ -140,19 +152,7 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
         if (!Number.isInteger(detail.version) || detail.version < 1 || detail.version !== item.currentVersion) {
           throw new Error('تغير إصدار السؤال المعتمد. أغلق المنتقي وافتحه مجددًا لمراجعة الإصدار قبل الإدراج.');
         }
-        const options = detail.options?.map(o => o.text) ?? detail.embeddedOptionTexts ?? [];
-        resolvedQuestions.push({
-          id: item.id,
-          questionCode: item.questionCode,
-          version: detail.version,
-          text: detail.text || '',
-          options,
-          imageAssetId: item.imageAssetId,
-          imageUrl: detail.imageUrl,
-          optionsEmbeddedInImage: item.optionsEmbeddedInImage,
-          optionAssetIds: detail.options?.map(o => o.assetId),
-          learnerPresentation: detail.learnerPresentation,
-        });
+        resolvedQuestions.push({...displayQuestion(detail,item),questionCode:item.questionCode,version:detail.version});
       }
       onConfirm(resolvedQuestions);
     } catch (err) {
@@ -258,7 +258,7 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
                           as="div"
                           className="mt-1 line-clamp-2 text-sm font-medium text-gray-800"
                           value={q.text || q.source || q.questionCode}
-                          mathDirection={q.learnerPresentation?.mathDirection}
+                          presentation={pathPresentation(q.learnerPresentation,q.pathCode)}
                         />
                       </div>
                     </div>
@@ -345,41 +345,7 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
               </button>
             </div>
             <div className="mt-4">
-              {previewingQuestion.imageUrl ? (
-                <div className="mb-3 overflow-hidden rounded-xl border border-gray-100 bg-gray-50 p-2 text-center">
-                  <img loading="lazy" decoding="async"
-                    src={previewingQuestion.imageUrl}
-                    alt="صورة السؤال"
-                    className="max-h-52 w-full object-contain mx-auto"
-                  />
-                </div>
-              ) : null}
-              <QuestionRichContent
-                as="div"
-                className="text-base font-bold leading-relaxed text-gray-900"
-                value={previewingQuestion.text}
-                mathDirection={previewingQuestion.learnerPresentation?.mathDirection}
-              />
-              <div className="mt-4 space-y-2">
-                {previewingQuestion.options?.map((opt, i) => {
-                  return (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm font-medium text-gray-700"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-black text-slate-700">
-                          {optionLabel(i, previewingQuestion.learnerPresentation)}
-                        </span>
-                        <QuestionRichContent
-                          value={typeof opt === 'string' ? opt : opt.text}
-                          mathDirection={previewingQuestion.learnerPresentation?.mathDirection}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <CheckpointQuestionContent question={displayQuestion(previewingQuestion,questions.find(q=>q.id===previewingQuestion.id))}/>
             </div>
           </div>
         </div>

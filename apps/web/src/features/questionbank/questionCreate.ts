@@ -1,3 +1,4 @@
+import type { NumericStyle } from '../../shared/questionPresentation';
 import type { QuestionType } from './api/questionbank-client';
 
 export type QuestionCreateState = {
@@ -11,6 +12,7 @@ export type QuestionCreateState = {
   difficulty: string;
   examType: string;
   source: string;
+  generatedProvenance?: { provider:string; model:string; skills:string[] };
   explanation: string;
   hint: string;
   solvingStrategy: string;
@@ -25,6 +27,7 @@ export type QuestionCreateState = {
   optionLabelStyle: 'arabic' | 'latin';
   optionLabels: string[];
   mathDirection?: 'ltr' | 'rtl';
+  numericStyle?: NumericStyle;
   passage: string;
   showPassage: boolean;
   showAiContext: boolean;

@@ -607,7 +607,7 @@ test('school central assessment directs one exam to multiple checked classes on 
     return json(route,{assessments:created?[{id:'central-1',title:'اختبار موحد بين الفصول',isPublished:true,targetGroupIds:['class-1','class-2']}]:[],classes:[{classId:'class-1',className:'الأول أ'},{classId:'class-2',className:'الأول ب'},{classId:'class-3',className:'الثاني أ'}]});
   });
   await page.route('**/api/school-access/director/schools/school-1/academic/available-questions?*',route=>json(route,{items:[
-    {id:'q-1',questionCode:'MATH-001',text:'سؤال مركزي معتمد',type:'mcq',imageUrl:'',imageAlt:'',currentVersion:1},
+    {id:'q-1',questionCode:'MATH-001',text:'سؤال مركزي معتمد $2+3$',type:'mcq',imageUrl:'',imageAlt:'',currentVersion:1},
   ],hasMore:false}));
   await page.setViewportSize({width:390,height:844});
   await page.goto('/school-director-dashboard');
@@ -621,6 +621,7 @@ test('school central assessment directs one exam to multiple checked classes on 
   await page.getByLabel('اختيار الفصل الأول ب').check();
   await page.getByLabel('مسار الاختبار المدرسي').selectOption('path-1');
   await page.getByLabel('مادة الاختبار المدرسي').selectOption('subject-1');
+  await expect(page.locator('label').filter({hasText:'MATH-001'}).locator('.question-rich-content')).toHaveAttribute('data-math-direction','rtl');
   await page.getByLabel('اختيار السؤال MATH-001').check();
   await expect(page.getByRole('button',{name:'إنشاء ونشر للطلاب المستهدفين'})).toBeEnabled();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth)).toBe(false);

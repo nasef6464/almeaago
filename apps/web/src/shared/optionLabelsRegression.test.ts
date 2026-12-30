@@ -9,10 +9,8 @@ import { speedDrillPresentation } from '../features/learning/components/dailySpe
 // Tahsili math data carries optionLabelStyle 'latin' (A B C D); Qudurat
 // stays Arabic RTL. A hardcoded array silently overrides the data.
 const screensWithPresentation = [
-  '../features/content/components/LessonInteractiveQuestionsSection.tsx',
-  '../features/learning/components/DailySpeedDrillModal.tsx',
-  '../features/classroom/pages/ClassroomProjectorPage.tsx',
-  '../features/organizations/components/TeacherPreparedQuestionsManager.tsx',
+  './components/QuestionDisplayContent.tsx',
+
   '../features/organizations/components/supervisor-tests/SupervisorTestsModals.tsx',
   '../features/questionbank/components/QuestionContentEditor.tsx',
   '../features/questionbank/components/QuestionImportItemReview.tsx',
@@ -24,6 +22,26 @@ const screensWithPresentation = [
 // so there is no presentation to pass and the subject must not be guessed.
 // It still goes through optionLabel() so adding presentation to the report
 // payload later is a one-line change.
+const checkpointConsumers = [
+  '../features/content/components/LessonInteractiveQuestionsSection.tsx',
+  '../features/content/components/VideoQuestionPicker.tsx',
+  '../features/learning/pages/CourseOwnerPreviewPage.tsx',
+  '../features/learning/components/VideoQuestionOverlay.tsx',
+];
+
+const sharedQuestionAdapters = [
+  '../features/organizations/components/PreparedQuestionPreview.tsx',
+  '../features/learning/components/DailySpeedDrillModal.tsx',
+  '../features/learning/components/CheckpointQuestionContent.tsx',
+  '../features/classroom/components/ClassroomQuestionDisplay.tsx',
+  '../features/questionbank/pages/QuizGeneratorPage.tsx',
+];
+const classroomConsumers = [
+  '../features/classroom/components/ClassroomQuestionContent.tsx',
+  '../features/classroom/components/session/ClassroomLiveQuestionSection.tsx',
+  '../features/classroom/pages/ClassroomProjectorPage.tsx',
+];
+
 const screensWithoutPresentationData = [
   '../features/classroom/components/analytics/ClassroomPostSessionReport.tsx',
 ];
@@ -36,7 +54,7 @@ function readScreen(relativePath: string): string {
 }
 
 test('option screens never hardcode Arabic option letters', () => {
-  for (const screen of [...screensWithPresentation, ...screensWithoutPresentationData]) {
+  for (const screen of [...screensWithPresentation, ...screensWithoutPresentationData, ...checkpointConsumers,...sharedQuestionAdapters,...classroomConsumers]) {
     assert.doesNotMatch(readScreen(screen), hardcodedArabicLabels, screen);
   }
 });
@@ -44,8 +62,29 @@ test('option screens never hardcode Arabic option letters', () => {
 test('option screens pass the question presentation to optionLabel', () => {
   for (const screen of screensWithPresentation) {
     const source = readScreen(screen);
-    assert.match(source, /optionLabel\(/, screen);
+    assert.match(source, /(?:optionLabel|assessmentOptionLabel)\(/, screen);
     assert.doesNotMatch(source, labelWithoutPresentation, screen);
+  }
+});
+
+test('all checkpoint surfaces delegate choice rendering to one shared presentation',()=>{
+  for(const screen of checkpointConsumers){
+    const source=readScreen(screen);
+    assert.match(source,/<CheckpointQuestionContent\b/,screen);
+    assert.doesNotMatch(source,/(?:optionLabel|assessmentOptionLabel)\(/,screen);
+  }
+});
+
+test('classroom and generation consumers use the single content renderer rather than independent labels',()=>{
+  for(const screen of sharedQuestionAdapters){
+    const source=readScreen(screen);
+    assert.match(source,/<QuestionDisplayContent\b/,screen);
+    assert.doesNotMatch(source,/(?:optionLabel|assessmentOptionLabel)\(/,screen);
+  }
+  for(const screen of classroomConsumers){
+    const source=readScreen(screen);
+    assert.match(source,/<ClassroomQuestionDisplay\b/,screen);
+    assert.doesNotMatch(source,/(?:optionLabel|assessmentOptionLabel)\(/,screen);
   }
 });
 

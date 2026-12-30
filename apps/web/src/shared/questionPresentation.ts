@@ -1,6 +1,8 @@
 import { splitMathSegments } from '../lib/questionMath.ts';
 
 export type QuestionMathDirection = 'ltr' | 'rtl';
+export type NumericStyle = 'context' | 'preserve' | 'arabic-indic' | 'western';
+export type ResolvedNumericStyle = Exclude<NumericStyle,'context'>;
 
 export interface LearnerQuestionPresentation {
   questionNumber?: string;
@@ -10,6 +12,8 @@ export interface LearnerQuestionPresentation {
   optionLabelStyle?: 'arabic' | 'latin';
   optionLabels?: string[];
   mathDirection?: QuestionMathDirection;
+  /** Derived display convention; never require rewriting authored question source. */
+  numericStyle?: NumericStyle;
 }
 
 export function optionLabel(
@@ -33,6 +37,21 @@ export function showOptionLabels(presentation: LearnerQuestionPresentation | und
   return embedded || presentation?.showOptionLabels !== false;
 }
 
+type PathFamily = 'tahsili' | 'qudurat' | 'nafes';
+
+function pathFamily(value?: string | null): PathFamily | undefined {
+  const path = (value ?? '').trim().toLowerCase().replace(/[\u064B-\u065F]/g, '');
+  if (/(^|[\s_-])(tahsili|tah)([\s_-]|$)/.test(path) || /تحصيلي/.test(path)) return 'tahsili';
+  if (/(^|[\s_-])(qudrat|qudurat|qdr)([\s_-]|$)/.test(path) || /قدرات/.test(path)) return 'qudurat';
+  if (/(^|[\s_-])(nafes|nafis)([\s_-]|$)/.test(path) || /نافس/.test(path)) return 'nafes';
+  return undefined;
+}
+
+/** A recognized taxonomy code is authoritative; a display name is only a fallback. */
+export function recognizePathFamily(code?: string | null, name?: string | null): PathFamily | undefined {
+  return pathFamily(code) ?? pathFamily(name);
+}
+
 /**
  * Owner rule: Tahsili always A B C D (LTR), Qudurat always Arabic labels
  * (RTL). A stored presentation from an older wrong default must not win
@@ -42,14 +61,29 @@ export function pathPresentation(
   presentation: LearnerQuestionPresentation | null | undefined,
   pathText?: string | null,
 ): LearnerQuestionPresentation | undefined {
-  const path = (pathText ?? '').trim().toLowerCase().replace(/[\u064B-\u065F]/g, '');
-  const tahsili = /(^|[\s_-])(tahsili|tah)([\s_-]|$)/.test(path) || /تحصيلي/.test(path);
-  const qudurat = /(^|[\s_-])(qudrat|qudurat|qdr)([\s_-]|$)/.test(path) || /قدرات/.test(path);
-  if (!tahsili && !qudurat) return presentation ?? undefined;
-  const { optionLabels: _labels, ...rest } = presentation ?? {};
-  return tahsili
-    ? { ...rest, optionLabelStyle: 'latin', mathDirection: 'ltr' }
-    : { ...rest, optionLabelStyle: 'arabic', mathDirection: 'rtl' };
+  const family = recognizePathFamily(pathText);
+  if (family !== 'tahsili' && family !== 'qudurat') return family === 'nafes' && presentation?.mathDirection === 'rtl'
+    ? { ...presentation, numericStyle: presentation.numericStyle ?? 'context' }
+    : presentation ?? undefined;
+  const { optionLabels, ...rest } = presentation ?? {};
+  // Label-only questions depend on the stored symbolic identifiers.
+  const labels = presentation?.showOptionText === false && optionLabels?.some(Boolean) ? {optionLabels} : {};
+  return family === 'tahsili'
+    ? { ...rest, ...labels, optionLabelStyle: 'latin', mathDirection: 'ltr', numericStyle: rest.numericStyle ?? 'context' }
+    : { ...rest, ...labels, optionLabelStyle: 'arabic', mathDirection: 'rtl', numericStyle: rest.numericStyle ?? 'context' };
+}
+
+/** Word-like display only: prose script and mathematical direction are
+ * separate. Explicit settings override context without rewriting the source. */
+export function resolveNumericStyles(
+  presentation: Pick<LearnerQuestionPresentation,'numericStyle'> | undefined | null,
+  proseDirection: QuestionMathDirection | undefined,
+  mathDirection: QuestionMathDirection,
+): {text:ResolvedNumericStyle;math:ResolvedNumericStyle} {
+  const mode=presentation?.numericStyle ?? 'preserve';
+  if (mode !== 'context') return {text:mode,math:mode};
+  const modeFor=(direction:QuestionMathDirection):ResolvedNumericStyle=>direction==='rtl'?'arabic-indic':'western';
+  return {text:modeFor(proseDirection??mathDirection),math:modeFor(mathDirection)};
 }
 
 export function resolveMathDirection(presentation?: LearnerQuestionPresentation | null): QuestionMathDirection {
@@ -82,6 +116,51 @@ export function resolveContentDirection(value?: string | null): QuestionMathDire
 }
 
 /**
+ * The question's own language, as its author or path states it. Latin option
+ * labels mark an English question, Arabic labels an Arabic one; a stored math
+ * direction stands in when no label style is set. This is only a fallback for
+ * text that has no letters of its own, never an override of them.
+ */
+export function resolveDeclaredDirection(
+  presentation?: LearnerQuestionPresentation | null,
+): QuestionMathDirection | undefined {
+  if (presentation?.optionLabelStyle === 'latin') return 'ltr';
+  if (presentation?.optionLabelStyle === 'arabic') return 'rtl';
+  if (presentation?.mathDirection === 'ltr' || presentation?.mathDirection === 'rtl') {
+    return presentation.mathDirection;
+  }
+  return undefined;
+}
+
+/**
+ * Direction of one authored value: its own script decides, and a value with no
+ * letters at all (a bare number, symbol or formula) takes the question's own
+ * language instead of the Arabic page around it. Undefined means the page
+ * decides, as before.
+ */
+export function resolveQuestionDirection(
+  value?: string | null,
+  presentation?: LearnerQuestionPresentation | null,
+): QuestionMathDirection | undefined {
+  return resolveContentDirection(value) ?? resolveDeclaredDirection(presentation);
+}
+
+/**
+ * Choice labels and prose are separate axes. A declared Latin/Arabic label
+ * convention controls the tile reading order, not the stem language or the
+ * direction used to typeset formulas. Unlabelled legacy rows keep their
+ * prose-first fallback.
+ */
+export function resolveChoiceDirection(
+  stem?: string | null,
+  presentation?: LearnerQuestionPresentation | null,
+): QuestionMathDirection {
+  if (presentation?.optionLabelStyle === 'latin') return 'ltr';
+  if (presentation?.optionLabelStyle === 'arabic') return 'rtl';
+  return resolveQuestionDirection(stem, presentation) ?? 'rtl';
+}
+
+/**
  * Default labels follow the shuffled display order (A, B, C...). Authored
  * custom labels are stored against the persisted option index instead, so they
  * must keep following their original option identity after shuffling.
@@ -109,9 +188,7 @@ export function assessmentOptionLabel(
   displayIndex: number,
 ): string {
   const path = question.pathCode?.trim().toLowerCase();
-  const tahsili = path
-    ? /(^|[\s_-])(tahsili|tah)([\s_-]|$)/.test(path)
-    : /تحصيلي|\btahsili\b/i.test(title?.replace(/[\u064B-\u065F]/g, '') ?? '');
+  const tahsili = recognizePathFamily(path || title) === 'tahsili';
   const embedded = question.optionsEmbeddedInImage;
   const presentation = pathPresentation(question.learnerPresentation, path ?? (tahsili ? 'tahsili' : undefined));
   // Numbering or math direction alone does not pin a label convention.

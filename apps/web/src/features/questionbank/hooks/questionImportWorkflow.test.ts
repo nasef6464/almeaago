@@ -126,6 +126,7 @@ test('executeBatchImageUpload freezes input fields and prevents concurrent uploa
     defaultDifficulty: 'hard',
     defaultCorrectIndex: '1',
     questionCodePrefix: 'TAH-MTH',
+    batchPresentation: {optionLabelStyle:'latin', mathDirection:'ltr', numericStyle:'context'},
     batchId: batchIdState,
     getCsrfToken: async () => 'csrf-1',
     clearReport: () => {},
@@ -199,7 +200,7 @@ test('executeBatchImageUpload freezes input fields and prevents concurrent uploa
 
   const items = JSON.parse(textState) as Array<{
     questionCode: string;
-    version: { pathId: string; subjectId: string; difficulty: string; correctOptionIndex: number };
+    version: { pathId: string; subjectId: string; difficulty: string; correctOptionIndex: number; options: Array<{text: string}>; sourceMeta: {learnerPresentation?: unknown} };
   }>;
   assert.equal(items.length, 1);
   assert.equal(items[0].questionCode, 'TAH-MTH-DOC07-P015-Q04');
@@ -208,6 +209,9 @@ test('executeBatchImageUpload freezes input fields and prevents concurrent uploa
   assert.equal(items[0].version.subjectId, 'subj-1');
   assert.equal(items[0].version.difficulty, 'hard');
   assert.equal(items[0].version.correctOptionIndex, 1);
+  assert.deepEqual(items[0].version.options.map(o => o.text), ['A','B','C','D']);
+  // Keep the item inheriting the chosen batch defaults until explicit review/import.
+  assert.equal(items[0].version.sourceMeta.learnerPresentation, undefined);
 });
 
 test('revokeTrackedBlobUrls revokes only blob URLs and clears the tracked set', () => {
@@ -225,4 +229,33 @@ test('revokeTrackedBlobUrls revokes only blob URLs and clears the tracked set', 
     'blob:https://example.test/2',
   ]);
   assert.equal(tracked.size, 0);
+});
+
+test('unmounted batch during delayed CSRF or storage response starts no further storage or state writes',async()=>{
+  for(const unmountAt of ['csrf','first-upload'] as const){
+    const mountedRef={current:true},uploadLockRef={current:false};
+    const stateWrites:string[]=[];
+    let storageCalls=0, release!:()=>void, started!:()=>void;
+    const gate=new Promise<void>(r=>release=r),begun=new Promise<void>(r=>started=r);
+    const job=executeBatchImageUpload({
+      files:[{name:'q1.webp'} as File,{name:'q2.webp'} as File],questionNumStart:1,pending:null,
+      uploadLockRef,mountedRef,sourceArchiveCacheRef:{current:new Map()},
+      text:'[]',docCode:'DOC01',pdfPage:1,printedPage:1,skillId:'skill-1',defaultPathId:'path-1',defaultSubjectId:'subject-1',
+      defaultDifficulty:'medium',defaultCorrectIndex:'1',batchId:'',
+      getCsrfToken:async()=>{if(unmountAt==='csrf'){started();await gate;}return 'csrf';},
+      clearReport:()=>stateWrites.push('clear'),setPending:()=>stateWrites.push('pending'),setError:()=>stateWrites.push('error'),
+      setUploadStatus:()=>stateWrites.push('status'),setPreviewUrls:()=>stateWrites.push('preview'),setText:()=>stateWrites.push('text'),
+      setStartQuestionNum:()=>stateWrites.push('start'),setBatchId:()=>stateWrites.push('batch'),
+      client:{async uploadAsset(){storageCalls++;if(storageCalls===1&&unmountAt==='first-upload'){started();await gate;}return {id:'asset-'+storageCalls,sha256:'hash'};}},
+      createObjectUrl:()=> 'blob:synthetic',
+    });
+    await begun;
+    mountedRef.current=false;
+    const before=stateWrites.length;
+    release();
+    await job;
+    assert.equal(storageCalls,unmountAt==='csrf'?0:1);
+    assert.equal(stateWrites.length,before);
+    assert.equal(uploadLockRef.current,false);
+  }
 });

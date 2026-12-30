@@ -38,6 +38,7 @@ interface CourseLessonViewportProps {
     imageAlt?: string;
     optionsEmbeddedInImage?: boolean;
     optionAssetIds?: string[];
+    pathCode?: string;
     learnerPresentation?: import('../../../../shared/questionPresentation').LearnerQuestionPresentation;
     mustPass: boolean;
     actionOnFail: 'continue' | 'rewatch';
