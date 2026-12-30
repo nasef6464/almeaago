@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	org "github.com/nasef6464/almeaago/internal/organizations/domain"
+	"github.com/nasef6464/almeaago/internal/shared/questionpresentation"
 )
 
 // DirectorCreateAssessment never invokes the platform-wide assessment creator:
@@ -49,10 +50,13 @@ func listDirectorAssessmentQuestions(ctx context.Context, q directorAssessmentQu
 	rows, err := q.Query(ctx, `
 		WITH RECURSIVE `+SchoolPathLicenseCTE("$3::uuid")+`
 		SELECT p.id::text,p.question_code,qv.text_content,qv.question_type,
-		       COALESCE(a.public_url,''),qv.image_alt,p.version
+		       COALESCE(a.public_url,''),qv.image_alt,p.version,
+		       COALESCE(path.code,''),COALESCE(qv.image_asset_id::text,''),qv.options_embedded_in_image,
+		       jsonb_build_object('learnerPresentation',qv.source_meta->'learnerPresentation')
 		FROM published_question_revisions p
 		JOIN question_versions qv ON qv.question_id=p.id AND qv.version=p.version
 		LEFT JOIN assets a ON a.id=qv.image_asset_id AND a.status='active'
+		LEFT JOIN paths path ON path.id=p.path_id
 		WHERE p.path_id=$3::uuid AND p.subject_id=$4::uuid
 		  AND (p.owner_type='platform' OR (p.owner_type='school' AND p.owner_id=$1::uuid))
 		  AND qv.question_type IN ('mcq','true_false') AND qv.correct_option_index IS NOT NULL
@@ -82,13 +86,18 @@ func listDirectorAssessmentQuestions(ctx context.Context, q directorAssessmentQu
 	result := org.DirectorAssessmentQuestionPage{Items: make([]org.DirectorAssessmentQuestion, 0, limit)}
 	for rows.Next() {
 		var row org.DirectorAssessmentQuestion
-		if err := rows.Scan(&row.ID, &row.QuestionCode, &row.Text, &row.Type, &row.ImageURL, &row.ImageAlt, &row.CurrentVersion); err != nil {
+		var presentationJSON json.RawMessage
+		if err := rows.Scan(&row.ID, &row.QuestionCode, &row.Text, &row.Type, &row.ImageURL, &row.ImageAlt, &row.CurrentVersion,
+			&row.PathCode, &row.ImageAssetID, &row.OptionsEmbeddedInImage, &presentationJSON); err != nil {
 			return org.DirectorAssessmentQuestionPage{}, err
 		}
 		if len(result.Items) == limit {
 			result.HasMore = true
 			break
 		}
+		// Reuse the same public, validated projection as QuestionBank.
+		// Invalid historical metadata is omitted; never return raw source_meta.
+		row.LearnerPresentation, _ = questionpresentation.ParseLearnerPresentation(presentationJSON)
 		result.Items = append(result.Items, row)
 	}
 	return result, rows.Err()

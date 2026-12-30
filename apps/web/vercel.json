@@ -48,7 +48,8 @@
       "fix/question-factory-unified-math-20261230": false,
       "fix/question-factory-consumers-20261230": false,
       "fix/question-factory-review-types-20261230": false,
-      "fix/question-factory-tutor-board-20261230": false
+      "fix/question-factory-tutor-board-20261230": false,
+      "fix/question-factory-school-picker-20261230": false
     }
   },
   "headers": [
