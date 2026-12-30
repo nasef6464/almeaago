@@ -138,7 +138,7 @@ export function QuestionBankTable({
                     <td className="min-w-[360px] px-3 py-4 align-top">
                       <div className="min-w-0 space-y-2.5">
                         <QuestionReviewContent row={row}
-                          pathDescriptor={rowPath?.code || rowPath?.name || ''}
+                          pathDescriptor={row.pathCode || rowPath?.code || rowPath?.name || ''}
                           onZoom={setZoomImageUrl} />
 
                         {/* شارات السؤال المرجعية */}

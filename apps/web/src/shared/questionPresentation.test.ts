@@ -105,3 +105,16 @@ test('Word-style numeric context is separate for prose and formulas, with explic
  assert.deepEqual(resolveNumericStyles({numericStyle:'preserve'},'rtl','ltr'),{text:'preserve',math:'preserve'});
  assert.equal(pathPresentation({numericStyle:'preserve'},'QDR-QNT')?.numericStyle,'preserve');
 });
+
+test('recognized path aliases agree with authoring defaults while unknown metadata is preserved', async () => {
+  const { recognizePathFamily, pathPresentation } = await import('./questionPresentation.ts');
+  const stored = { optionLabelStyle: 'latin' as const, mathDirection: 'ltr' as const, numericStyle: 'preserve' as const };
+  assert.equal(recognizePathFamily('QUDURAT', 'التحصيلي'), 'qudurat');
+  assert.equal(recognizePathFamily('TAH', 'قدرات'), 'tahsili');
+  assert.equal(recognizePathFamily('NAFIS', 'التحصيلي'), 'nafes');
+  assert.equal(recognizePathFamily('CUSTOM', 'نافس'), 'nafes');
+  assert.equal(recognizePathFamily('GAT'), undefined);
+  assert.equal(pathPresentation(stored, 'GAT'), stored);
+  assert.equal(pathPresentation(stored, 'NAFIS'), stored);
+  assert.deepEqual(pathPresentation(stored, 'QDR'), { ...stored, optionLabelStyle: 'arabic', mathDirection: 'rtl' });
+});

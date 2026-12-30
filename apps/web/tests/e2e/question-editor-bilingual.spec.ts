@@ -140,3 +140,37 @@ test('mixed language rich clipboard preserves explicit paragraph directions in p
   await expect(preview.locator('p[lang="ar"]')).toHaveCSS('direction','rtl');
   await expect(preview.locator('.almeaa-rtl-frac-num')).toHaveText('٢');
 });
+
+test('binary authoring preserves populated extras until deliberately removed and saves the original two positions', async ({page}) => {
+  await openDraft(page);
+  let posts:any[]=[];
+  await page.route('**/api/v1/questions/duplicate-stem-preflight',r=>json(r,{warnings:[]}));
+  await page.route('**/api/v1/questions',r=>{
+    if(r.request().method()!=='POST')return r.fallback();
+    const payload=r.request().postDataJSON();posts.push(payload);
+    return json(r,{question:{...summary,version:{...payload.version,version:1},options:payload.version.options.map((o:unknown,index:number)=>({...o as object,index})),skillLinks:payload.version.skillLinks}},201);
+  });
+  await page.getByLabel('كود السؤال الجديد').fill('TF-BINARY-SYNTHETIC');
+  await page.getByLabel('الإجابة الصحيحة 3').check();
+  await page.getByLabel('نوع السؤال الجديد').selectOption('true_false');
+  await expect(page.getByLabel('نص الخيار 3')).toHaveValue('٨');
+  await expect(page.getByLabel('نص الخيار 4')).toHaveValue('٩');
+  await expect(page.getByLabel('الإجابة الصحيحة 3')).toBeDisabled();
+  await expect(page.getByRole('alert').filter({hasText:'لن تُحذف البيانات تلقائيًا'})).toBeVisible();
+  const save=page.getByRole('button',{name:'حفظ السؤال كمسودة',exact:true});
+  if(await save.isEnabled())await save.click();
+  expect(posts).toHaveLength(0);
+  await page.getByLabel('نص الخيار 3').fill('');
+  await page.getByLabel('نص الخيار 4').fill('');
+  await expect(page.getByLabel('نص الخيار 3')).toHaveCount(0);
+  await expect(page.getByLabel('نص الخيار 4')).toHaveCount(0);
+  await page.getByLabel('نص السؤال الجديد').fill('٣ + ٤ = ٧');
+  await page.getByLabel('نص الخيار 1').fill('صح');
+  await page.getByLabel('نص الخيار 2').fill('خطأ');
+  await page.getByLabel('الإجابة الصحيحة 1').check();
+  const preview=page.getByTestId('question-draft-preview');
+  await expect(preview.getByRole('list',{name:'خيارات السؤال'}).getByRole('listitem')).toHaveCount(2);
+  await save.click();
+  await expect.poll(()=>posts.length).toBe(1);
+  expect(posts[0].version).toMatchObject({type:'true_false',correctOptionIndex:0,options:[{text:'صح',assetId:''},{text:'خطأ',assetId:''}]});
+});

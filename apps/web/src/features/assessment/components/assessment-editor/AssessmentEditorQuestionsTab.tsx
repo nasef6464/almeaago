@@ -1,8 +1,8 @@
-import { ArrowRight, Search, Trash2, Sparkles, ZoomIn } from 'lucide-react';
+import { ArrowRight, Search, Trash2, Sparkles } from 'lucide-react';
 import { useAssessmentEditorModel } from './AssessmentEditorContext';
 import { presentationObject, sourceIDs } from './assessmentEditorUtils';
 import { AssessmentATAPreviewPanel } from './AssessmentATAPreviewPanel';
-import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
+import { QuestionPickerStem } from '../QuestionPickerStem';
 
 export function AssessmentEditorQuestionsTab() {
   const { p, activeTab, setActiveTab, version, setVersion, sections, questions, setQuestions, setZoomedImageUrl, subjects, qRows, qKnown, setQPagination, qHasMore, qLoading, qError, setQReload, qSearch, setQSearch, questionSubjectId, setQuestionSubjectId, qDifficulty, setQDifficulty, sourceSubject, sourceBanks, setBankFilter, selectedSource, qScope, qPage, showAutoGenerate, setShowAutoGenerate, autoGenerating, autoGenCount, setAutoGenCount, autoGenDifficulty, setAutoGenDifficulty, autoGenSectionId, setAutoGenSectionId, mixScope, setMixInput, mixValues, savedMix, savedMixQuotas, addQuestion, removeQuestion, cancelAutoGeneration, handleAutoGenerate } = useAssessmentEditorModel();
@@ -224,16 +224,6 @@ export function AssessmentEditorQuestionsTab() {
                           </div>
 
                           <div className="flex items-center gap-2">
-                            {q.imageUrl ? (
-                              <button
-                                type="button"
-                                onClick={() => setZoomedImageUrl(q.imageUrl || null)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
-                              >
-                                <ZoomIn size={13} /> تكبير
-                              </button>
-                            ) : null}
-
                             <button
                               type="button"
                               aria-label={`إضافة السؤال ${q.questionCode}`}
@@ -250,21 +240,7 @@ export function AssessmentEditorQuestionsTab() {
                           </div>
                         </div>
 
-                        {/* Image preview thumbnail */}
-                        {q.imageUrl ? (
-                          <div className="mt-2 w-full max-w-[280px] overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-1">
-                            <img loading="lazy" decoding="async"
-                              src={q.imageUrl}
-                              alt={q.questionCode}
-                              className="max-h-24 w-full object-contain rounded cursor-pointer hover:scale-[1.02] transition-transform"
-                              onClick={() => setZoomedImageUrl(q.imageUrl || null)}
-                            />
-                          </div>
-                        ) : null}
-
-                        {q.text ? (
-                          <QuestionRichContent as="div" className="mt-1.5 text-xs text-gray-600 line-clamp-2 leading-relaxed" value={q.text} />
-                        ) : null}
+                        <QuestionPickerStem row={q} pathDescriptor={q.pathCode || p.taxonomy.paths.find(path => path.id === q.pathId)?.code || p.taxonomy.paths.find(path => path.id === q.pathId)?.name || ''} onZoom={setZoomedImageUrl} />
                       </article>
                     );
                   })

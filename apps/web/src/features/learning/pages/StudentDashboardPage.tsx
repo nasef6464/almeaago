@@ -191,7 +191,7 @@ export function StudentDashboardPage() {
           </div>
         ) : tab === 'flashcards' ? (
           <div className="max-w-7xl mx-auto w-full min-w-0">
-            <FlashcardsTab />
+            <FlashcardsTab key={studentUser.id} />
           </div>
         ) : tab === 'qa' ? (
           <div className="max-w-7xl mx-auto w-full min-w-0">

@@ -155,7 +155,7 @@ export function TrainerQuestionReview() {
                 aria-label={`تحديد السؤال ${row.questionCode}`} onChange={()=>setSelected(prev=>{ const next=new Set(prev); if(next.has(row.id)) next.delete(row.id); else next.add(row.id); return next; })}/>{row.questionCode}</label>
               <span className="text-xs font-bold">{questionStatusLabel[row.workflowStatus]} · النسخة {row.currentVersion}</span>
             </header>
-            <QuestionReviewContent row={row} pathDescriptor={`${path?.code||''} ${path?.name||''}`} onZoom={setZoom}/>
+            <QuestionReviewContent row={row} pathDescriptor={row.pathCode || path?.code || path?.name || ''} onZoom={setZoom}/>
             <button type="button" disabled={busy} className="mt-3 rounded-lg border px-3 py-2 text-xs font-bold" onClick={()=>void handleOpenQuestionPreview(row)}>فتح وتفاصيل</button>
           </article>)}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white p-3 text-sm font-bold">

@@ -1,6 +1,12 @@
 import type { QuestionCreateWrite } from '../api/questionbank-client';
 import type { QuestionCreateState } from '../questionCreate';
 
+/** Binary items may not silently discard populated MCQ positions after switching type. */
+export function hasTrueFalseExtraOptions(create: QuestionCreateState): boolean {
+  return create.type === 'true_false' && [create.options, create.optionAssetIds, create.optionLabels]
+    .some(values => values.slice(2).some(value => value?.trim()));
+}
+
 export function createEmptyQuestionState(): QuestionCreateState {
   return {
     questionCode: '',
@@ -64,6 +70,13 @@ export function buildQuestionCreatePayload(params: {
 
   if (create.optionsEmbeddedInImage) return { ok: false, error: 'أنشئ السؤال بصورة رأس منفصلة وخيارات مستقلة؛ الصور المجمعة القديمة تظل قابلة للعرض.' };
 
+  if (hasTrueFalseExtraOptions(create)) {
+    return { ok: false, error: 'سؤال الصح والخطأ يقبل خيارين فقط. احذف نصوص وصور ورموز الخيارات الزائدة أو اختر نوع اختيار من متعدد.' };
+  }
+  if (create.type === 'true_false' && create.correctOptionIndex !== 0 && create.correctOptionIndex !== 1) {
+    return { ok: false, error: 'اختر الإجابة الصحيحة من الخيار الأول أو الثاني.' };
+  }
+
   const optionRows = create.options
     .map((text, index) => ({ text: text.trim(), index, assetId: create.optionAssetIds?.[index] ?? '' }))
     .filter((row) => row.text || row.assetId);
@@ -80,6 +93,9 @@ export function buildQuestionCreatePayload(params: {
         ? imageOptionTexts.map((text, index) => ({ text, assetId: create.optionAssetIds?.[index] ?? '' }))
         : optionRows.map(({ text, assetId }) => ({ text, assetId }));
 
+  if (create.type === 'true_false' && options.length !== 2) {
+    return { ok: false, error: 'سؤال الصح والخطأ يتطلب خيارين فقط.' };
+  }
   if (create.type !== 'essay' && options.length < 2) {
     return { ok: false, error: 'يلزم خياران على الأقل.' };
   }

@@ -1,3 +1,4 @@
+import { hasTrueFalseExtraOptions } from '../utils/questionCreateBuilder';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { useState } from 'react';
 import { Eye, ShieldCheck } from 'lucide-react';
@@ -34,7 +35,9 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
   const displayLabels = showOptionLabels(presentation, create.optionsEmbeddedInImage);
   const displayText = showOptionText(presentation, create.optionsEmbeddedInImage);
   const hasQuestion = create.text.trim().length > 0 || Boolean(imagePreviewUrl);
-  const hasOptions = create.options.some((option, index) => option.trim().length > 0 || Boolean(create.optionAssetIds[index]));
+  const previewOptions = create.type === 'true_false' ? create.options.slice(0, 2) : create.options;
+  const hasOptions = previewOptions.some((option, index) => option.trim().length > 0 || Boolean(create.optionAssetIds[index])) ||
+    (create.type === 'true_false' && !displayText && displayLabels && previewOptions.length === 2);
 
   return (
     <aside
@@ -116,9 +119,12 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
         ) : null}
         </div>
 
+        {hasTrueFalseExtraOptions(create) && (
+          <p role="status" className="rounded-xl bg-amber-50 p-2 text-xs font-bold text-amber-800">المعاينة تعرض موضعي الخيارين لنوع الصح والخطأ؛ احذف الخيارات الزائدة قبل الحفظ.</p>
+        )}
         {hasOptions ? (
           <ul aria-label="خيارات السؤال" className="space-y-2">
-            {create.options.map((option, index) => {
+            {previewOptions.map((option, index) => {
               const correct = showAnswers && index === create.correctOptionIndex;
               return (
                 <li
@@ -164,7 +170,7 @@ export function QuestionDraftPreview({ create, imagePreviewUrl }: QuestionDraftP
         {showAnswers ? (
           <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3">
             <p className="text-xs font-black text-emerald-900">
-              الإجابة الصحيحة: {hasOptions && create.correctOptionIndex >= 0 && create.correctOptionIndex < create.options.length
+              الإجابة الصحيحة: {hasOptions && create.correctOptionIndex >= 0 && create.correctOptionIndex < previewOptions.length
                 ? optionLabel(create.correctOptionIndex, presentation)
                 : 'لم يُحدد خيار بعد'}
             </p>
