@@ -183,6 +183,10 @@ func TestHelperProcess(t *testing.T) {
 	os.Exit(10)
 }
 func TestAdapterFailClosed(t *testing.T) {
+	if _, err := NewAdapter("formula-worker", time.Second); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("relative worker executable must be rejected, got %v", err)
+	}
+
 	exe, e := os.Executable()
 	if e != nil {
 		t.Fatal(e)

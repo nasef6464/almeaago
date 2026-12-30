@@ -59,7 +59,7 @@ func (a *Adapter) Check(ctx context.Context, q Question, revision int64) (Respon
 	}
 	ctx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, a.path, a.args...)
+	cmd := exec.CommandContext(ctx, a.path, a.args...) // #nosec G204 -- Absolute deployment-configured executable; request JSON is passed only through bounded stdin. Private args are set only by tests.
 	cmd.Env = []string{"GOMAXPROCS=1", "GOMEMLIMIT=32MiB", "GOTRACEBACK=none"}
 	cmd.Stdin = bytes.NewReader(data)
 	cmd.Stderr = io.Discard
