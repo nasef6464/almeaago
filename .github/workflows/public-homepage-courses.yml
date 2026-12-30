@@ -29,7 +29,7 @@ jobs:
       ALMEAA_ISOLATED_POSTGRES: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
       - run: bash "$GITHUB_WORKSPACE/.github/scripts/drop-broken-microsoft-apt.sh" && sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
       - name: Apply complete schema to isolated CI database

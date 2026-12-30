@@ -50,7 +50,7 @@ jobs:
       QF8D_EVIDENCE: r2-media-api-smoke.json
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
