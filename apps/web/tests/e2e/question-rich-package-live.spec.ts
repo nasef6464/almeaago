@@ -113,8 +113,8 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
         text: '<p dir="rtl" lang="ar"><strong>احسب</strong> ٢٥ و25: $\\frac{25}{5}$</p><p dir="ltr" lang="en">Compute $\\sqrt{25}$.</p><table><tr><td>٢٥</td><td>25</td></tr></table>',
         options: ['$\\sqrt{16}$', '٥', '$2^{2}$'],
         correctOptionIndex: 1,
-        explanation: 'الناتج ٥: $\\frac{25}{5}=5$',
-        presentation: { optionLabelStyle: 'latin', mathDirection: 'rtl' },
+        explanation: 'الناتج ٥: $\\frac{25}{5}=5$ ومثال علمي $\\almeaaLTR{\\ce{H2O}}$',
+        presentation: { optionLabelStyle: 'latin', mathDirection: 'rtl', numericStyle:'context' },
         source: { documentCode, sourceItemId: documentCode + '-TEXT-1', printedPageNumber: 1, printedQuestionNumber: 1 },
       }],
     };
@@ -133,7 +133,7 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
     expect(adapted[0].version.sourceMeta).toMatchObject({ externalClientKey: 'live-1', documentCode, sourceItemId: documentCode + '-TEXT-1' });
     expect(adapted[0].version.sourceMeta).not.toHaveProperty('imageHash');
     expect(adapted[0].version.sourceMeta).not.toHaveProperty('pdfPageIndex');
-    expect(adapted[0].version.sourceMeta.learnerPresentation).toMatchObject({optionLabelStyle:'latin',mathDirection:'rtl'});
+    expect(adapted[0].version.sourceMeta.learnerPresentation).toMatchObject({optionLabelStyle:'latin',mathDirection:'rtl',numericStyle:'context'});
 
     const csrfResponse = await page.request.get('/api/v1/auth/csrf');
     expect(csrfResponse.status()).toBe(200);
@@ -230,9 +230,9 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
     expect(reviewerResponse.status()).toBe(200);
     const reviewerBody = await reviewerResponse.json() as { question: { workflowStatus: string; version: { correctOptionIndex: number; explanation: string } } };
     expect(reviewerBody.question.workflowStatus).toBe('approved');
-    expect((reviewerBody.question as unknown as {learnerPresentation:unknown}).learnerPresentation).toMatchObject({optionLabelStyle:'latin',mathDirection:'rtl'});
+    expect((reviewerBody.question as unknown as {learnerPresentation:unknown}).learnerPresentation).toMatchObject({optionLabelStyle:'latin',mathDirection:'rtl',numericStyle:'context'});
     expect(reviewerBody.question.version.correctOptionIndex).toBe(1);
-    expect(reviewerBody.question.version.explanation).toBe('الناتج ٥: $\\frac{25}{5}=5$');
+    expect(reviewerBody.question.version.explanation).toBe('الناتج ٥: $\\frac{25}{5}=5$ ومثال علمي $\\almeaaLTR{\\ce{H2O}}$');
     await expect(page.getByText('تم تحديث حالة السؤال إلى «معتمد».', { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('qf7-live-approved.png'), fullPage: true });
 
@@ -265,9 +265,9 @@ test.describe('Real bilingual math JSON package journey (zero API mocks)', () =>
     const learnerBody = await learnerResponse.json() as { question: Record<string, unknown> & { options: Array<{ text: string }> } };
     expect(learnerBody.question).toMatchObject({ id: pendingItem.id, questionCode, type: 'mcq', text: expect.stringContaining('<table') });
     expect(learnerBody.question.options.map((option) => option.text)).toEqual(['$\\sqrt{16}$', '٥', '$2^{2}$']);
-    expect(learnerBody.question.learnerPresentation).toMatchObject({ optionLabelStyle: 'latin', mathDirection: 'rtl' });
+    expect(learnerBody.question.learnerPresentation).toMatchObject({ optionLabelStyle: 'latin', mathDirection: 'rtl', numericStyle:'context' });
     expect(Object.keys(learnerBody.question.learnerPresentation as object).every((key) =>
-      ['questionNumber','showQuestionNumber','showOptionLabels','showOptionText','optionLabelStyle','optionLabels','mathDirection'].includes(key))).toBe(true);
+      ['questionNumber','showQuestionNumber','showOptionLabels','showOptionText','optionLabelStyle','optionLabels','mathDirection','numericStyle'].includes(key))).toBe(true);
     expect(learnerBody.question.text).toContain('٢٥ و25');
     expect(learnerBody.question.text).toContain('<strong>احسب</strong>');
     expect(learnerBody.question.text).toContain('dir="ltr" lang="en"');

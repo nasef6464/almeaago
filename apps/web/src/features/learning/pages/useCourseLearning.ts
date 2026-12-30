@@ -26,7 +26,7 @@ export interface InteractiveVideoQuestion {
     text: string;
     options: string[];
     correctOptionIndex?: number;
-    passage?: string; imageUrl?: string; imageAssetId?: string; imageAlt?: string; optionsEmbeddedInImage?: boolean; optionAssetIds?: string[]; learnerPresentation?: import('../../../shared/questionPresentation').LearnerQuestionPresentation;
+    pathCode?: string; passage?: string; imageUrl?: string; imageAssetId?: string; imageAlt?: string; optionsEmbeddedInImage?: boolean; optionAssetIds?: string[]; learnerPresentation?: import('../../../shared/questionPresentation').LearnerQuestionPresentation;
   };
 }
 
@@ -181,6 +181,7 @@ export function useCourseLearning() {
     return interactiveQuestions.map((q) => ({
       id: q.id,
       timestamp: q.timestamp,
+      pathCode: q.inlineQuestion.pathCode,
       text: q.inlineQuestion.text,
       options: q.inlineQuestion.options,
       correctOptionIndex: q.inlineQuestion.correctOptionIndex,

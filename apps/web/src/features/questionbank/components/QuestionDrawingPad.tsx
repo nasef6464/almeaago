@@ -1,5 +1,9 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, drawArrowHead, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point } from './questionCanvas';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, drawCanvasGeometry, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point, type DrawingMode } from './questionCanvas';
 import React, { useEffect, useRef, useState } from 'react';
+import { DrawingLabelLayer } from './DrawingLabelLayer';
+import { QuestionFormulaComposer } from './QuestionFormulaComposer';
+import { validateFigureLabel, serializeFigureScene, parseFigureScene, MAX_LABELS, type FigureLabel } from '../utils/figureAuthoring/figureScene';
+import type { NumericStyle, QuestionMathDirection } from '../../../shared/questionPresentation';
 import {
     Activity,
     Circle,
@@ -19,18 +23,7 @@ import {
     X,
 } from 'lucide-react';
 
-export type DrawingMode =
-  | 'freehand'
-  | 'line'
-  | 'arrow'
-  | 'rectangle'
-  | 'circle'
-  | 'angle'
-  | 'triangle'
-  | 'axes'
-  | 'resistor'
-  | 'hexagon'
-  | 'text';
+
 
 export interface QuestionDrawingPadProps {
   onInsertImage: (dataUrl: string) => void;
@@ -58,7 +51,20 @@ const modes: Array<{ id: DrawingMode; label: string; Icon: React.ComponentType<{
 export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsertImage, onClose }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const snapshotRef = useRef<ImageData | null>(null);
-  const undoStackRef = useRef<ImageData[]>([]);
+  const undoStackRef = useRef<{ pixels:ImageData; labels:FigureLabel[] }[]>([]);
+  const labelsRef=useRef<FigureLabel[]>([]);
+  const [labels,setLabelsState]=useState<FigureLabel[]>([]);
+  const setLabels=(next:FigureLabel[])=>{labelsRef.current=next;setLabelsState(next);};
+  const layerRef=useRef<HTMLDivElement>(null);
+  const [selected,setSelected]=useState<string|null>(null);
+  const [labelKind,setLabelKind]=useState<'text'|'math'>('text');
+  const [labelDirection,setLabelDirection]=useState<QuestionMathDirection>('rtl');
+  const [numericStyle,setNumericStyle]=useState<NumericStyle>('context');
+  const [labelSize,setLabelSize]=useState(28);
+  const [formulaOpen,setFormulaOpen]=useState(false);
+  const [exportBusy,setExportBusy]=useState(false);
+  const [sceneError,setSceneError]=useState('');
+  const sceneInput=useRef<HTMLInputElement>(null);
   const [undoCount, setUndoCount] = useState(0);
   const [mode, setMode] = useState<DrawingMode>('line');
   const [isDrawing, setIsDrawing] = useState(false);
@@ -77,7 +83,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
 
   const pushUndoSnapshot = (canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) => {
     const snap = context.getImageData(0, 0, canvas.width, canvas.height);
-    const next = [...undoStackRef.current, snap].slice(-MAX_UNDO_STEPS);
+    const next = [...undoStackRef.current, {pixels:snap,labels:labelsRef.current}].slice(-MAX_UNDO_STEPS);
     undoStackRef.current = next;
     setUndoCount(next.length);
   };
@@ -89,7 +95,8 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     const previous = undoStackRef.current[undoStackRef.current.length - 1];
     undoStackRef.current = undoStackRef.current.slice(0, -1);
     setUndoCount(undoStackRef.current.length);
-    context.putImageData(previous, 0, 0);
+    context.putImageData(previous.pixels, 0, 0);
+    setLabels(previous.labels);setSelected(null);
   };
 
   const handleToggleGrid = () => {
@@ -152,90 +159,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     context.lineWidth = strokeWidth;
     context.beginPath();
 
-    if (mode === 'line' || mode === 'arrow') {
-      context.moveTo(start.x, start.y);
-      context.lineTo(point.x, point.y);
-      if (mode === 'arrow') {
-        drawArrowHead(context, start, point);
-      }
-    }
-
-    if (mode === 'axes') {
-      const minX = Math.min(start.x, point.x);
-      const maxX = Math.max(start.x, point.x);
-      const minY = Math.min(start.y, point.y);
-      const maxY = Math.max(start.y, point.y);
-      const cx = (minX + maxX) / 2;
-      const cy = (minY + maxY) / 2;
-      context.moveTo(minX, cy);
-      context.lineTo(maxX, cy);
-      drawArrowHead(context, { x: minX, y: cy }, { x: maxX, y: cy });
-      context.moveTo(cx, maxY);
-      context.lineTo(cx, minY);
-      drawArrowHead(context, { x: cx, y: maxY }, { x: cx, y: minY });
-    }
-
-    if (mode === 'triangle') {
-      context.moveTo(start.x, start.y);
-      context.lineTo(start.x, point.y);
-      context.lineTo(point.x, point.y);
-      context.closePath();
-    }
-
-    if (mode === 'rectangle') {
-      context.rect(start.x, start.y, point.x - start.x, point.y - start.y);
-    }
-
-    if (mode === 'circle') {
-      const radius = Math.hypot(point.x - start.x, point.y - start.y);
-      context.arc(start.x, start.y, radius, 0, Math.PI * 2);
-    }
-
-    if (mode === 'angle') {
-      context.moveTo(start.x, start.y);
-      context.lineTo(point.x, point.y);
-      context.moveTo(start.x, start.y);
-      context.lineTo(start.x + Math.abs(point.x - start.x), start.y);
-    }
-
-    if (mode === 'resistor') {
-      const dx = point.x - start.x;
-      const dy = point.y - start.y;
-      const len = Math.hypot(dx, dy);
-      if (len > 10) {
-        const ux = dx / len;
-        const uy = dy / len;
-        const px = -uy;
-        const py = ux;
-        const lead = len * 0.22;
-        const body = len * 0.56;
-        const teeth = 6;
-        const amp = Math.min(18, len * 0.14);
-        context.moveTo(start.x, start.y);
-        context.lineTo(start.x + ux * lead, start.y + uy * lead);
-        for (let i = 1; i <= teeth; i++) {
-          const dist = lead + (body * (i - 0.5)) / teeth;
-          const sign = i % 2 === 1 ? 1 : -1;
-          context.lineTo(start.x + ux * dist + px * amp * sign, start.y + uy * dist + py * amp * sign);
-        }
-        context.lineTo(start.x + ux * (lead + body), start.y + uy * (lead + body));
-        context.lineTo(point.x, point.y);
-      }
-    }
-
-    if (mode === 'hexagon') {
-      const radius = Math.hypot(point.x - start.x, point.y - start.y);
-      for (let i = 0; i < 6; i++) {
-        const angle = (Math.PI / 3) * i - Math.PI / 6;
-        const hx = start.x + radius * Math.cos(angle);
-        const hy = start.y + radius * Math.sin(angle);
-        if (i === 0) context.moveTo(hx, hy);
-        else context.lineTo(hx, hy);
-      }
-      context.closePath();
-    }
-
-    context.stroke();
+    drawCanvasGeometry(context,mode,start,point);
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -249,12 +173,11 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     context.lineWidth = strokeWidth;
 
     if (mode === 'text') {
+      if(labelsRef.current.length>=MAX_LABELS){setSceneError('بلغ الرسم الحد الأقصى للنصوص.');return;}
+      const label:FigureLabel={id:crypto.randomUUID(),kind:labelKind,source:textLabel.trim(),x:point.x,y:point.y,size:labelSize,color:strokeColor,direction:labelDirection,numericStyle};
+      if(!validateFigureLabel(label)){setSceneError('أدخل نصًا أو معادلة صالحة أولًا.');return;}
       pushUndoSnapshot(canvas, context);
-      const label = textLabel.trim() || 'س';
-      context.font = '700 28px Arial, Tahoma, sans-serif';
-      context.textAlign = 'center';
-      context.textBaseline = 'middle';
-      context.fillText(label, point.x, point.y);
+      setLabels([...labelsRef.current,label]);setSelected(label.id);setSceneError('');
       return;
     }
 
@@ -299,15 +222,51 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
   const handleClear = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    undoStackRef.current = [];
-    setUndoCount(0);
+    const context=canvas.getContext('2d');if(!context)return;
+    pushUndoSnapshot(canvas,context);
+    setLabels([]);setSelected(null);
     prepareCanvas(canvas, showGrid);
   };
 
-  const handleInsert = () => {
+  const snapshot=()=>{const canvas=canvasRef.current,context=canvas?.getContext('2d');if(canvas&&context)pushUndoSnapshot(canvas,context);};
+  const selectLabel=(id:string)=>{
+    const label=labelsRef.current.find(l=>l.id===id);if(!label)return;
+    setSelected(id);setMode('text');setTextLabel(label.source);setLabelKind(label.kind);setLabelDirection(label.direction);
+    setLabelSize(label.size);setNumericStyle(label.numericStyle);setStrokeColor(label.color);
+  };
+  const applyLabel=(source=textLabel,kind=labelKind)=>{
+    const label=labelsRef.current.find(l=>l.id===selected);
+    if(!label)return;
+    const next={...label,source,kind,size:labelSize,direction:labelDirection,numericStyle,color:strokeColor};
+    if(!validateFigureLabel(next)){setSceneError('النص أو المعادلة غير صالحة.');return;}
+    snapshot();setLabels(labelsRef.current.map(l=>l.id===selected?next:l));setSceneError('');
+  };
+  const handleInsert = async () => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    onInsertImage(canvas.toDataURL('image/png'));
+    if (!canvas||exportBusy) return;
+    setExportBusy(true);setSceneError('');
+    try{
+      const {rasterizeFigure}=await import('../utils/figureAuthoring/figureRaster');
+      onInsertImage(await rasterizeFigure(canvas,layerRef.current,labelsRef.current.length));
+    }catch(e){setSceneError(e instanceof Error?e.message:'تعذر تصدير الرسم.');}finally{setExportBusy(false);}
+  };
+  const saveScene=()=>{
+    const canvas=canvasRef.current;if(!canvas)return;
+    try{
+      const json=serializeFigureScene(canvas.toDataURL('image/png'),labelsRef.current);
+      const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));const link=document.createElement('a');
+      link.href=url;link.download='almeaa-figure.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(e){setSceneError(e instanceof Error?e.message:'تعذر حفظ مصدر الرسم.');}
+  };
+  const loadScene=async (file:File)=>{
+    if(file.size>4_000_000){setSceneError('ملف الرسم أكبر من الحد المسموح.');return;}
+    try{
+      const scene=parseFigureScene(await file.text());
+      const image=new Image();image.src=scene.basePng;await image.decode();
+      if(image.naturalWidth!==CANVAS_WIDTH||image.naturalHeight!==CANVAS_HEIGHT)throw Error('أبعاد مصدر الرسم غير صحيحة.');
+      const canvas=canvasRef.current,context=canvas?.getContext('2d');if(!canvas||!context)return;
+      snapshot();context.clearRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0);setLabels(scene.labels);setSelected(null);setSceneError('');
+    }catch(e){setSceneError(e instanceof Error?e.message:'تعذر فتح مصدر الرسم.');}
   };
 
   return (
@@ -425,27 +384,33 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
 
           <button
             type="button"
-            onClick={handleInsert}
+            onClick={()=>void handleInsert()}
+            disabled={exportBusy}
             className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-black text-white shadow-sm hover:bg-emerald-700 active:scale-95 transition cursor-pointer"
             data-testid="question-editor-insert-drawing"
           >
             <ImagePlus className="h-4 w-4" />
-            إدراج كصورة للسؤال
+            {exportBusy?'جارٍ إعداد الصورة…':'إدراج كصورة للسؤال'}
           </button>
         </div>
       </div>
 
       {mode === 'text' && (
         <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-100 bg-white p-2">
-          <input
+          <label className="text-xs font-bold">نوع النص<select aria-label="نوع النص على الرسم" value={labelKind} onChange={e=>{setLabelKind(e.target.value as 'text'|'math');setTextLabel('');}}><option value="text">نص</option><option value="math">معادلة</option></select></label>
+          <label className="text-xs font-bold">اتجاه<select aria-label="اتجاه معادلة الرسم" value={labelDirection} onChange={e=>setLabelDirection(e.target.value as QuestionMathDirection)}><option value="rtl">عربي</option><option value="ltr">English</option></select></label>
+          <label className="text-xs font-bold">الأرقام<select aria-label="أرقام الرسم" value={numericStyle} onChange={e=>setNumericStyle(e.target.value as NumericStyle)}><option value="context">حسب السياق</option><option value="arabic-indic">١٢٣</option><option value="western">123</option><option value="preserve">كما كُتبت</option></select></label>
+          <label className="text-xs font-bold">الحجم<input type="number" aria-label="حجم نص الرسم" min={12} max={56} value={labelSize} onChange={e=>setLabelSize(Number(e.target.value))} className="w-14"/></label>
+          {labelKind==='math'&&<button type="button" onClick={()=>setFormulaOpen(true)} className="rounded-lg border px-2 py-1 font-bold text-indigo-800">محرر معادلة الرسم ∑</button>}
+          <input dir="auto"
             value={textLabel}
             onChange={(event) => setTextLabel(event.target.value)}
-            maxLength={16}
+            maxLength={512}
             className="h-8 w-28 rounded-lg border border-indigo-300 bg-indigo-50/40 px-2 text-center text-xs font-black text-indigo-900 outline-none focus:ring-2 focus:ring-indigo-400"
             placeholder="س، ص، 90°"
             aria-label="نص الرمز الرياضي"
           />
-          {QUICK_LABELS.map((lbl) => (
+          {labelKind==='text'&&QUICK_LABELS.map((lbl) => (
             <button
               key={lbl}
               type="button"
@@ -459,9 +424,16 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
               {lbl}
             </button>
           ))}
+          {selected&&<><button type="button" onClick={()=>applyLabel()} className="rounded-lg border px-2 py-1 text-xs font-bold">تطبيق على النص المحدد</button><button type="button" onClick={()=>{snapshot();setLabels(labelsRef.current.filter(l=>l.id!==selected));setSelected(null);}} className="rounded-lg border px-2 py-1 text-xs font-bold text-rose-700">حذف النص المحدد</button><button type="button" onClick={()=>setSelected(null)} className="rounded-lg border px-2 py-1 text-xs font-bold">نص جديد</button></>}
         </div>
       )}
-
+      {formulaOpen&&<QuestionFormulaComposer field="الرسم" range={{source:'',start:0,end:0,initialLatex:labelKind==='math'?textLabel:'',delimiters:['$','$']}} mathDirection={labelDirection} presentation={{mathDirection:labelDirection,numericStyle}} error="" onCancel={()=>setFormulaOpen(false)} onConfirm={latex=>{setTextLabel(latex);setLabelKind('math');if(selected)applyLabel(latex,'math');setFormulaOpen(false);}}/>}
+      <div className="mb-2 flex flex-wrap gap-2">
+        <button type="button" onClick={saveScene} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">تنزيل مصدر الرسم القابل للتعديل</button>
+        <button type="button" onClick={()=>sceneInput.current?.click()} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">فتح مصدر رسم سابق</button>
+        <input ref={sceneInput} type="file" accept=".json,application/json" hidden onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void loadScene(file);}}/>
+      </div>
+      {sceneError&&<p role="alert" className="mb-2 text-xs font-bold text-rose-700">{sceneError}</p>}
       {pasteNotice && (
         <p role="status" className="mb-2 text-xs font-bold text-emerald-700">
           {pasteNotice}
@@ -470,7 +442,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
 
       <div
         tabIndex={0}
-        className="overflow-hidden rounded-2xl border-2 border-slate-200 bg-white shadow-inner focus:border-indigo-400 focus:outline-none"
+        className="relative overflow-hidden rounded-2xl border-2 border-slate-200 bg-white shadow-inner focus:border-indigo-400 focus:outline-none"
       >
         <canvas
           ref={canvasRef}
@@ -483,6 +455,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
         />
+        <DrawingLabelLayer labels={labels} selected={selected} layerRef={layerRef} onSelect={selectLabel} onBeginMove={snapshot} onMove={(id,x,y)=>setLabels(labelsRef.current.map(l=>l.id===id?{...l,x,y}:l))}/>
       </div>
 
       <div className="mt-2.5 flex items-center gap-2 text-xs font-bold text-slate-500">

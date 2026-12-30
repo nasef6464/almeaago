@@ -12,6 +12,8 @@ var (
 	ErrForbidden              = errors.New("question operation forbidden")
 	ErrVersionConflict        = errors.New("question version conflict")
 	ErrWorkflow               = errors.New("invalid question workflow transition")
+	ErrMathReviewRequired     = errors.New("question math requires review")
+	ErrMathCheckUnavailable   = errors.New("question math validator unavailable")
 	ErrSeparateFigureRequired = errors.New("new figure revisions must use separate visible content")
 	// ErrReviewNotesRequired blocks rejecting a question without telling
 	// its author what to fix, for every reviewer role.
@@ -56,14 +58,28 @@ type AuthorNotifier interface {
 	NotifyAuthor(ctx context.Context, authorUserID, idempotencyKey, title, body string) (bool, error)
 }
 
+// ApprovalMathValidator is the trusted rendering verification port. It only
+// receives server-read revisions after authorization, never a client verdict.
+type ApprovalMathValidator interface {
+	ValidateApprovalMath(context.Context, question.Question) error
+}
+
 type Service struct {
 	repo          Repository
 	scope         AuthorScope
 	reviewerScope ReviewerScope
 	notifier      AuthorNotifier
+	mathValidator ApprovalMathValidator
 }
 
 func NewService(repo Repository) *Service { return &Service{repo: repo} }
+
+// WithApprovalMathValidator is opt-in until the isolated validator is
+// provisioned and verified. A nil validator is not a complete server TeX gate.
+func (s *Service) WithApprovalMathValidator(validator ApprovalMathValidator) *Service {
+	s.mathValidator = validator
+	return s
+}
 
 func NewServiceWithAuthorScope(repo Repository, scope AuthorScope) *Service {
 	return &Service{repo: repo, scope: scope}

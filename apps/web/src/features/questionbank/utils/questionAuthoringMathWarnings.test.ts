@@ -41,3 +41,14 @@ test('direction-aware import identifies unsupported Arabic math without blocking
  assert.match(authoringMathWarningLabel(warnings![0]),/العرض العربي/);
  assert.equal(versions[0].text,original);
 });
+
+test('approval checks exact effective path, all revision fields and never silently accepts warnings',async()=>{
+ const {assertQuestionMathApprovalReady}=await import('./questionAuthoringMathWarnings.ts');
+ const base={id:'sample',currentVersion:2,pathCode:'QUDRAT',learnerPresentation:{mathDirection:'ltr' as const},version:{version:2,text:'$\\sin(س)$'},options:[{text:'$1$'},{text:'$2$'}]};
+ assert.throws(()=>assertQuestionMathApprovalReady(base,'sample',2),/العرض العربي/);
+ assert.doesNotThrow(()=>assertQuestionMathApprovalReady({...base,pathCode:'TAH-MATH',learnerPresentation:{mathDirection:'rtl'}},'sample',2));
+ assert.throws(()=>assertQuestionMathApprovalReady(base,'sample',3),/الإصدار/);
+ assert.throws(()=>assertQuestionMathApprovalReady({...base,pathCode:undefined},'sample',2),/المسار/);
+ assert.throws(()=>assertQuestionMathApprovalReady({...base,pathCode:'TAH-MATH',version:{version:2,text:'$5$'},options:[{text:'$\\frac{1}{$'}]},'sample',2),/الخيار 1/);
+ assert.throws(()=>assertQuestionMathApprovalReady({...base,pathCode:'TAH-MATH',version:{version:2,text:'$'+'x'.repeat(2500)+'$'}},'sample',2),/لم يكتمل/);
+});

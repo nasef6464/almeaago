@@ -326,7 +326,7 @@ func (r *Repository) Get(ctx context.Context, questionID string) (question.Quest
 	err := r.db.QueryRow(ctx, `
 		SELECT
 			q.id::text, q.question_code, q.current_version, q.workflow_status, q.owner_type,
-			COALESCE(q.owner_id::text,''), q.path_id::text, q.subject_id::text,
+			COALESCE(q.owner_id::text,''), q.path_id::text, q.subject_id::text, COALESCE(path.code,''),
 			COALESCE(q.created_by::text,''), COALESCE(q.assigned_teacher_id::text,''), COALESCE(q.assigned_reviewer_id::text,''),
 			COALESCE(q.approved_by::text,''), q.approved_at, q.reviewer_notes,
 			COALESCE(q.revenue_share_percentage::float8,-1), q.created_at, q.updated_at,
@@ -341,10 +341,11 @@ func (r *Repository) Get(ctx context.Context, questionID string) (question.Quest
 		FROM questions q
 		JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.current_version
 		LEFT JOIN assets a ON a.id=qv.image_asset_id
+		LEFT JOIN paths path ON path.id=q.path_id
 		WHERE q.id=$1::uuid
 	`, questionID).Scan(
 		&row.ID, &row.QuestionCode, &row.CurrentVersion, &row.WorkflowStatus, &row.OwnerType,
-		&ownerID, &row.PathID, &row.SubjectID, &createdBy, &assignedTeacherID, &assignedReviewerID,
+		&ownerID, &row.PathID, &row.SubjectID, &row.PathCode, &createdBy, &assignedTeacherID, &assignedReviewerID,
 		&approvedBy, &approvedAt, &row.ReviewerNotes, &revenue, &row.CreatedAt, &row.UpdatedAt,
 		&row.Version.Version, &row.Version.QuestionType, &row.Version.TextContent, &row.Version.ImageAssetID,
 		&row.Version.ImageURL, &row.Version.ImageAlt, &row.Version.OptionsEmbeddedInImage, &correctOptionIndex,

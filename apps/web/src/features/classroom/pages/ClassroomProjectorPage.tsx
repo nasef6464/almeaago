@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { ClassroomJoinQR } from '../components/ClassroomJoinQR';
 import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhiteboardCanvas';
-import { optionLabel } from '../../../shared/questionPresentation';
+import { pathPresentation } from '../../../shared/questionPresentation';
+import { ClassroomQuestionDisplay } from '../components/ClassroomQuestionDisplay';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 
 
@@ -34,6 +35,8 @@ export function ClassroomProjectorPage() {
     remaining,
     toggleFullscreen,
   } = useClassroomProjector();
+
+  const activePresentation = pathPresentation(active?.learnerPresentation,active?.pathCode);
 
   if (terminal) return <main dir="rtl" className="min-h-screen bg-slate-950 p-8 text-white"><section role="status" className="mx-auto max-w-2xl rounded-3xl border border-white/10 bg-white/5 p-10 text-center"><h1 className="text-3xl font-black">انتهت الحصة الذكية</h1><p className="mt-4 text-slate-300">تم إغلاق العرض. يمكنك إغلاق هذه الشاشة الآن.</p></section></main>;
 
@@ -247,48 +250,17 @@ export function ClassroomProjectorPage() {
                   </div>
                 </div>
 
-                <h2 className="mt-6 text-3xl font-black leading-snug text-slate-950 sm:text-5xl">
-                  <QuestionRichContent as="div" value={active.text || 'سؤال بصري'} mathDirection={active.learnerPresentation?.mathDirection} />
-                </h2>
-
-                <div className="mt-10 grid gap-5 sm:grid-cols-2">
-                  {active.options.map((o) => {
-                    const isCorrect = active.revealed && active.correctOptionIndex === o.index;
-
-                    return (
-                      <div
-                        key={o.index}
-                        className={`relative overflow-hidden rounded-3xl border-3 p-6 text-2xl font-black transition ${
-                          isCorrect
-                            ? 'border-emerald-500 bg-emerald-50 text-emerald-950 shadow-lg'
-                            : 'border-slate-200 bg-slate-50/50 text-slate-900'
-                        }`}
-                      >
-                        <div className="relative flex items-center justify-between gap-4">
-                          <div className="flex items-center gap-4">
-                            <span
-                              className={`flex h-12 w-12 items-center justify-center rounded-2xl text-xl font-black ${
-                                isCorrect
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-white text-slate-800 shadow-sm'
-                              }`}
-                            >
-                              {optionLabel(o.index, active.learnerPresentation ?? undefined)}
-                            </span>
-                            <span className="min-w-0"><QuestionRichContent value={o.text || `خيار ${o.index + 1}`} mathDirection={active.learnerPresentation?.mathDirection} /></span>
-                          </div>
-
-
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <ClassroomQuestionDisplay question={active} className="mt-6" stemClassName="text-3xl font-black leading-snug text-slate-950 sm:text-5xl" gridClassName="mt-6 gap-3 sm:gap-5" choiceTextClassName="text-xl sm:text-2xl" renderChoice={({index,label,labelsVisible,text,artwork,hasImages})=>{
+                  const isCorrect=active.revealed&&active.correctOptionIndex===index;
+                  return <div className={`relative min-w-0 rounded-3xl border-3 p-3 sm:p-6 font-black transition ${hasImages?'choice-artwork-tile':''} ${isCorrect?'border-emerald-500 bg-emerald-50 text-emerald-950 shadow-lg':'border-slate-200 bg-slate-50/50 text-slate-900'}`}>
+                    <div className="flex min-w-0 items-center gap-3">{labelsVisible?<span className={`flex shrink-0 h-12 w-12 items-center justify-center rounded-2xl text-xl font-black ${isCorrect?'bg-emerald-600 text-white':'bg-white text-slate-800 shadow-sm'}`}>{label}</span>:null}{text}</div>{artwork}
+                  </div>;
+                }}/>
 
                 {active.revealed && active.explanation && (
                   <div className="mt-10 rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-6 text-xl font-bold leading-relaxed text-emerald-900 shadow-sm">
                     <div className="font-black text-emerald-800 mb-2">طريقة الحل والتوضيح:</div>
-                    <QuestionRichContent as="div" value={active.explanation} mathDirection={active.learnerPresentation?.mathDirection} />
+                    <QuestionRichContent as="div" value={active.explanation} presentation={activePresentation} />
                   </div>
                 )}
               </section>

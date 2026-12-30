@@ -553,3 +553,26 @@ test('M4 student tools: hand raise, live poll vote, whiteboard sync & revealed S
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
  expect(overflow).toBeLessThanOrEqual(2);
 });
+
+test('projector question mode renders complete pinned content while preserving private responses and reveal policy',async({page})=>{
+ await auth(page,teacher);
+ await page.routeWebSocket('**/api/v1/classroom/sessions/**/stream',()=>{});
+ const img='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="200" height="120" fill="gray"/></svg>');
+ const q={ordinal:0,questionId:'synth-1',questionVersion:7,pathCode:'QDR-QNT',text:'أوجد العدد 27',passage:'قطعة مستقلة',imageAssetId:img,imageAlt:'رسم الاختبار',learnerPresentation:{optionLabelStyle:'arabic',mathDirection:'rtl',numericStyle:'context',showOptionText:false},optionsEmbeddedInImage:false,options:[{index:3,text:'محتوى مخفي',assetId:img},{index:1,text:'محتوى مخفي آخر',assetId:''}],difficulty:'medium',revealed:false,correctOptionIndex:null,explanation:'شرح لا يظهر قبل الكشف',selectedOptionIndex:null};
+ const aggregate={sessionId:'session-1',status:'live',activeBatchId:'batch-1',activeQuestionOrdinal:0,joinedCount:9,questions:[{ordinal:0,questionId:q.questionId,responseCount:7,correctCount:4,distribution:{'3':3,'1':4}}]};
+ await page.route('**/api/v1/classroom/sessions/session-1/presentation',r=>json(r,{presentation:{...aggregate,publishedMode:'single',questions:[q],aggregate,challenge:null}}));
+ await page.route('**/api/v1/classroom/sessions/session-1/presentation?view=projector',r=>json(r,{status:'live',progress:[{studentId:'synth-student',studentName:'طالب محجوب',answered:1,expected:1}]}));
+ await page.goto('/classroom/session-1/projector');
+ await page.getByRole('button',{name:'السؤال',exact:true}).click();
+ for(const width of [390,820,1440]){
+   await page.setViewportSize({width,height:844});
+   await expect(page.getByText('قطعة مستقلة',{exact:true})).toBeVisible();
+   await expect(page.getByRole('img',{name:'رسم الاختبار'})).toBeVisible();
+   await expect(page.getByRole('img',{name:/صورة الخيار/})).toBeVisible();
+   await expect(page.getByText('محتوى مخفي',{exact:true})).toHaveCount(0);
+   await expect(page.getByText('طالب محجوب',{exact:true})).toHaveCount(0);
+   await expect(page.getByText('شرح لا يظهر قبل الكشف')).toHaveCount(0);
+   await expect(page.getByText(/إجابات مسجلة: 7/)).toBeVisible();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+ }
+});

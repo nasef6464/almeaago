@@ -6,7 +6,7 @@ import { learningClient, type ReviewItem } from '../../api/learning-client';
 import { contentClient } from '../../../content/api/content-client';
 import { QuestionAssetImage } from '../../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionLabels, showOptionText } from '../../../../shared/questionPresentation';
+import { optionLabel, pathPresentation, showOptionLabels, showOptionText } from '../../../../shared/questionPresentation';
 
 export const FlashcardsTab: React.FC = () => {
   const { getCsrfToken } = useAuth();
@@ -66,6 +66,7 @@ export const FlashcardsTab: React.FC = () => {
       const wrongOpt = options.find((o: { index: number; text: string }) => o.index !== q.correctOptionIndex);
       return {
         id: item.card.cardId,
+        pathCode: item.card.pathCode,
         updatedAt: item.card.updatedAt,
         correctOptionIndex: q?.correctOptionIndex ?? correctOpt?.index ?? 0,
         wrongOptionIndex: wrongOpt?.index ?? ((q?.correctOptionIndex ?? 0) === 0 ? 1 : 0),
@@ -78,8 +79,7 @@ export const FlashcardsTab: React.FC = () => {
   }, [items]);
 
   const current = flashcards[currentIndex];
-  const currentPresentation = current?.question?.learnerPresentation;
-  const mathDirection = currentPresentation?.mathDirection;
+  const currentPresentation = pathPresentation(current?.question?.learnerPresentation, current?.pathCode);
   const answerOption = current?.answerOption;
   const answerTextVisible = Boolean(
     answerOption?.text?.trim() && showOptionText(currentPresentation, current?.question?.optionsEmbeddedInImage ?? false),
@@ -233,7 +233,7 @@ export const FlashcardsTab: React.FC = () => {
                 <QuestionRichContent
                   as="div"
                   value={current.question.passage}
-                  mathDirection={mathDirection}
+                  presentation={currentPresentation}
                   className="rounded-2xl border border-slate-100 bg-slate-50 p-3 text-right text-xs font-bold leading-7 text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
                 />
               ) : null}
@@ -243,7 +243,7 @@ export const FlashcardsTab: React.FC = () => {
               <QuestionRichContent
                 as="div"
                 value={current.question.text || current.question.imageAlt || 'سؤال مراجعة'}
-                mathDirection={mathDirection}
+                presentation={currentPresentation}
                 className="text-lg sm:text-2xl font-black text-gray-900 dark:text-white leading-relaxed"
               />
             </div>
@@ -256,15 +256,15 @@ export const FlashcardsTab: React.FC = () => {
                   </span>
                 ) : null}
                 {answerTextVisible ? (
-                  <QuestionRichContent as="span" value={answerOption?.text} mathDirection={mathDirection} />
+                  <QuestionRichContent as="span" value={answerOption?.text} presentation={currentPresentation} />
                 ) : !answerLabelVisible ? (
-                  <QuestionRichContent as="span" value={current.answer} mathDirection={mathDirection} />
+                  <QuestionRichContent as="span" value={current.answer} presentation={currentPresentation} />
                 ) : null}
               </div>
               <QuestionRichContent
                 as="p"
                 value={current.explanation}
-                mathDirection={mathDirection}
+                presentation={currentPresentation}
                 className="text-xs sm:text-sm font-bold text-gray-500 dark:text-slate-300 leading-relaxed max-w-lg mx-auto"
               />
             </div>

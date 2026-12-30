@@ -1,43 +1,38 @@
-import React, { useEffect, useState } from 'react';
-import { questionBankClient, type QuestionDetail, type QuestionSummary } from '../../../questionbank/api/questionbank-client';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { questionBankClient, QuestionBankRequestError, type ApprovedQuestionPreview, type QuestionDetail, type QuestionSummary } from '../../../questionbank/api/questionbank-client';
 import type { TrainerScopeState } from './useTrainerScopeState';
 import type { TrainerUiState } from './useTrainerUi';
 import { useAuth } from '../../../auth/state/AuthProvider';
+
+export type TrainerQuestionPreview = {kind:"staff"; question:QuestionDetail}|{kind:"published";question:ApprovedQuestionPreview};
 
 export type TrainerQuestionsState = ReturnType<typeof useTrainerQuestionsState>;
 
 export function useTrainerQuestionsState(scope: TrainerScopeState, ui: TrainerUiState) {
   const { getCsrfToken, user } = useAuth();
-  const { taxonomy, selectedPathId, selectedSubjectId, subjectSkills } = scope;
-  const { setSubmitting, setPreviewLoading, showToast, showError } = ui;
+  const { selectedPathId, selectedSubjectId } = scope;
+  const { setPreviewLoading, showToast, showError } = ui;
 
   const [questions, setQuestions] = useState<QuestionSummary[]>([]);
 
   const [questionsLoading, setQuestionsLoading] = useState(false);
+  const [questionRefreshVersion,setQuestionRefreshVersion]=useState(0);
 
   const [reviewNotesById, setReviewNotesById] = useState<Record<string, string>>({});
 
-  const [previewQuestion, setPreviewQuestion] = useState<QuestionDetail | null>(null);
-
-  const [showCreateQuestionModal, setShowCreateQuestionModal] = useState(false);
-
-  const [newQuestionText, setNewQuestionText] = useState('');
-
-  const [newQuestionDifficulty, setNewQuestionDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
-
-  const [newQuestionSkillId, setNewQuestionSkillId] = useState('');
-
-  const [newQuestionOptions, setNewQuestionOptions] = useState(['', '', '', '']);
-
-  const [newQuestionCorrectIdx, setNewQuestionCorrectIdx] = useState(0);
-
-  const [newQuestionExplanation, setNewQuestionExplanation] = useState('');
-
-  useEffect(() => {
-      if (subjectSkills.length > 0 && !subjectSkills.some((sk) => sk.id === newQuestionSkillId)) {
-        setNewQuestionSkillId(subjectSkills[0].id);
-      }
-    }, [subjectSkills, newQuestionSkillId]);
+  const [previewQuestion, setPreviewQuestion] = useState<TrainerQuestionPreview | null>(null);
+  const previewRequest=useRef<AbortController|null>(null);
+  const previewKey=JSON.stringify([user?.id,user?.role,selectedPathId,selectedSubjectId,scope.trainerScope]);
+  useLayoutEffect(()=>{
+    previewRequest.current?.abort();previewRequest.current=null;setPreviewQuestion(null);setPreviewLoading(false);
+    return ()=>{previewRequest.current?.abort();previewRequest.current=null;};
+  },[previewKey]);
+  function updateQuestionPreview(updated:QuestionDetail){
+    setPreviewQuestion({kind:'staff',question:updated});
+    setQuestions(rows=>rows.map(row=>row.id===updated.id?{...row,...updated,text:updated.version.text,imageAssetId:updated.version.imageAssetId,imageUrl:updated.version.imageUrl}:row));
+    setQuestionRefreshVersion(v=>v+1);
+  }
+  function closeQuestionPreview(){previewRequest.current?.abort();previewRequest.current=null;setPreviewQuestion(null);setPreviewLoading(false);}
 
   const loadQuestions = (signal?: AbortSignal) => {
       setQuestionsLoading(true);
@@ -52,74 +47,6 @@ export function useTrainerQuestionsState(scope: TrainerScopeState, ui: TrainerUi
         .finally(() => {
           if (!signal?.aborted) setQuestionsLoading(false);
         });
-    };
-
-  const handleCreateQuestion = async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!newQuestionText.trim() || !selectedPathId || !selectedSubjectId || !newQuestionSkillId || !user?.id) {
-        return;
-      }
-      const filledOptions = newQuestionOptions.map((text) => ({ text: text.trim(), assetId: '' }));
-      if (filledOptions.some((opt) => !opt.text)) {
-        showError(null, 'يرجى تعبئة جميع الخيارات الأربعة.');
-        return;
-      }
-      const subSkill = (taxonomy?.skills ?? []).find(
-        (sk) => sk.kind === 'sub' && sk.parentSkillId === newQuestionSkillId,
-      );
-      const skillLinks: Array<{ skillId: string; relationType: 'main' | 'sub' }> = [
-        { skillId: newQuestionSkillId, relationType: 'main' },
-      ];
-      if (subSkill) {
-        skillLinks.push({ skillId: subSkill.id, relationType: 'sub' });
-      }
-      setSubmitting(true);
-      try {
-        const csrf = await getCsrfToken();
-        await questionBankClient.create(
-          {
-            questionCode: `TRN-Q-${Date.now().toString(36).toUpperCase()}`,
-            ownerType: 'teacher',
-            ownerId: user.id,
-            assignedTeacherId: user.id,
-            version: {
-              pathId: selectedPathId,
-              subjectId: selectedSubjectId,
-              type: 'mcq',
-              text: newQuestionText.trim(),
-              imageAssetId: '',
-              imageAlt: '',
-              optionsEmbeddedInImage: false,
-              correctOptionIndex: newQuestionCorrectIdx,
-              explanation: newQuestionExplanation.trim(),
-              hint: '',
-              solvingStrategy: '',
-              videoUrl: '',
-              sourceMeta: {},
-              aiContext: {},
-              voiceExplanation: {},
-              difficulty: newQuestionDifficulty,
-              examType: '',
-              source: 'trainer_dashboard',
-              year: null,
-              revisionNote: 'إنشاء من لوحة المدرب',
-              options: filledOptions,
-              skillLinks,
-            },
-          },
-          csrf,
-        );
-        setNewQuestionText('');
-        setNewQuestionOptions(['', '', '', '']);
-        setNewQuestionExplanation('');
-        setShowCreateQuestionModal(false);
-        loadQuestions();
-        showToast('✅ تم إضافة السؤال الجديد وحفظه في الخادم كمسودة.');
-      } catch (err) {
-        showError(err, 'تعذر حفظ السؤال.');
-      } finally {
-        setSubmitting(false);
-      }
     };
 
   const handleReviewerDecision = async (q: QuestionSummary, decision: 'approved' | 'rejected') => {
@@ -166,60 +93,26 @@ export function useTrainerQuestionsState(scope: TrainerScopeState, ui: TrainerUi
     };
 
   const handleOpenQuestionPreview = async (q: QuestionSummary) => {
-      setPreviewLoading(true);
+      previewRequest.current?.abort();
+      const request=new AbortController();previewRequest.current=request;
+      const isCurrent=()=>previewRequest.current===request&&!request.signal.aborted;
+      setPreviewQuestion(null);setPreviewLoading(true);
       try {
-        const { question } = await questionBankClient.get(q.id);
-        setPreviewQuestion(question);
-      } catch {
-        try {
-          const { question: preview } = await questionBankClient.getApprovedQuestionPreview(q.id);
-          const options = (preview.options || []).map((opt, idx) => ({
-            index: opt.index ?? idx,
-            text: opt.text || preview.embeddedOptionTexts?.[idx] || '',
-            assetId: opt.assetId || '',
-          }));
-          setPreviewQuestion({
-            ...q,
-            currentVersion: preview.version ?? q.currentVersion,
-            questionCode: preview.questionCode || q.questionCode,
-            text: preview.text || q.text,
-            imageUrl: preview.imageUrl || q.imageUrl,
-            difficulty: preview.difficulty || q.difficulty,
-            options,
-            approvedBy: '',
-            approvedAt: null,
-            reviewerNotes: '',
-            revenueSharePercentage: null,
-            version: {
-              version: preview.version ?? q.currentVersion,
-              type: q.type,
-              text: preview.text || q.text || '',
-              imageAssetId: q.imageAssetId || '',
-              imageUrl: preview.imageUrl || q.imageUrl || '',
-              imageAlt: '',
-              optionsEmbeddedInImage: Boolean(q.optionsEmbeddedInImage),
-              correctOptionIndex: null,
-              explanation: '',
-              hint: '',
-              solvingStrategy: '',
-              videoUrl: '',
-              sourceMeta: {},
-              aiContext: {},
-              voiceExplanation: {},
-              difficulty: preview.difficulty || q.difficulty,
-              examType: q.examType,
-              source: q.source,
-              year: q.year,
-              revisionNote: '',
-            },
-            skillLinks: [],
-          });
-        } catch (err) {
-          showError(err, 'تعذر تحميل تفاصيل السؤال للمعاينة.');
+        const {question}=await questionBankClient.get(q.id,request.signal);
+        if(isCurrent())setPreviewQuestion({kind:'staff',question});
+      } catch(error) {
+        if(!isCurrent())return;
+        // Only an explicitly forbidden editorial read may fall back to a
+        // published, read-only preview. Never fabricate a staff revision
+        // using the draft list's media, metadata, or assignments.
+        if(!(error instanceof QuestionBankRequestError)||error.status!==403){
+          showError(error,'تعذر تحميل تفاصيل السؤال للمعاينة.');return;
         }
-      } finally {
-        setPreviewLoading(false);
-      }
+        try {
+          const {question}=await questionBankClient.getApprovedQuestionPreview(q.id,request.signal);
+          if(isCurrent())setPreviewQuestion({kind:'published',question});
+        }catch(err){if(isCurrent())showError(err,'تعذر تحميل تفاصيل السؤال للمعاينة.');}
+      } finally {if(isCurrent())setPreviewLoading(false);}
     };
 
   const handleDeleteQuestion = async (q: QuestionSummary) => {
@@ -242,22 +135,10 @@ export function useTrainerQuestionsState(scope: TrainerScopeState, ui: TrainerUi
     setReviewNotesById,
     previewQuestion,
     setPreviewQuestion,
-    showCreateQuestionModal,
-    setShowCreateQuestionModal,
-    newQuestionText,
-    setNewQuestionText,
-    newQuestionDifficulty,
-    setNewQuestionDifficulty,
-    newQuestionSkillId,
-    setNewQuestionSkillId,
-    newQuestionOptions,
-    setNewQuestionOptions,
-    newQuestionCorrectIdx,
-    setNewQuestionCorrectIdx,
-    newQuestionExplanation,
-    setNewQuestionExplanation,
+    closeQuestionPreview,
+    updateQuestionPreview,
+    questionRefreshVersion,
     loadQuestions,
-    handleCreateQuestion,
     handleReviewerDecision,
     toggleQuestionStatus,
     handleOpenQuestionPreview,

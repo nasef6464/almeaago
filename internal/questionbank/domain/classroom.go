@@ -3,6 +3,7 @@ package domain
 type ClassroomQuestion struct {
 	ID                     string
 	Version                int
+	PathCode               string
 	QuestionType           QuestionType
 	TextContent            string
 	Passage                string

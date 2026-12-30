@@ -304,6 +304,12 @@ jobs:
           export QF7_PASSWORD=$(sed -n 's/^[[:space:]]*defaultPassword := "\([^"]*\)"$/\1/p' cmd/seed/main.go)
           test -n "$QF7_PASSWORD"
           echo "::add-mask::$QF7_PASSWORD"
+          node internal/questionbank/validation/formula/generate.cjs "$GITHUB_WORKSPACE"
+          git diff --exit-code -- internal/questionbank/validation/formula/{bundle.js,vendor-bundle.js,provenance.json,LICENSE-katex.txt}
+          go build -o "$RUNNER_TEMP/formula-worker" ./cmd/formula-worker
+          export FORMULA_WORKER="$RUNNER_TEMP/formula-worker" FORMULA_NODE="$(command -v node)"
+          export FORMULA_APPROVAL_WORKER_PATH="$FORMULA_WORKER"
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL="$DATABASE_URL" go test ./internal/questionbank/validation/formula ./cmd/formula-worker ./internal/questionbank/transport/http -run 'TestEvaluateAndNodeParity|TestWorkerAndStrictProtocol|TestAdapterFailClosed|TestPublishedLearnerPresentationHTTPPostgres|TestMemoryGuard' -count=1 -v
           go build -o "$RUNNER_TEMP/qf-factory-api" ./cmd/api
           api_pid=0
           node apps/web/tests/e2e/question-book-media-stub.mjs > "$RUNNER_TEMP/qf-factory-media.log" 2>&1 &
@@ -322,6 +328,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:18092/health/ready >/dev/null
           cd apps/web
+          npx playwright test tests/e2e/drawing-labels.spec.ts tests/e2e/scientific-symbols.spec.ts --project=chromium --workers=1 --reporter=line
           npx playwright test tests/e2e/question-book-factory-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-book-browser.log
           grep -q '3 passed' /tmp/factory-book-browser.log
           npx playwright test tests/e2e/question-book-crop-media-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-book-media.log
@@ -339,6 +346,22 @@ jobs:
           npx playwright test tests/e2e/question-classification-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-classification-browser.log
           grep -q 'ACTUAL_WRITTEN_CLASSIFICATION' /tmp/factory-classification-browser.log
           grep -q '1 passed' /tmp/factory-classification-browser.log
+          npx playwright test tests/e2e/trainer-question-editor-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-trainer-editor.log
+          grep -q 'REAL_TRAINER_EDITOR_SCOPE' /tmp/factory-trainer-editor.log
+          grep -q '1 passed' /tmp/factory-trainer-editor.log
+          # A separate disposable object store proves the generated drawing reaches learner media intact.
+          kill "$media_pid" 2>/dev/null || true
+          wait "$media_pid" || true
+          node tests/e2e/question-book-media-stub.mjs > "$RUNNER_TEMP/qf-factory-drawing-media.log" 2>&1 &
+          media_pid=$!
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:19092/__qf9_media_proof >/dev/null
+          npx playwright test tests/e2e/question-drawing-authoring-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-drawing-browser.log
+          grep -q 'REAL_DRAWING_RELEASED' /tmp/factory-drawing-browser.log
+          grep -q '1 passed' /tmp/factory-drawing-browser.log
           # Restart disposable object boundary; the manual private-media test verifies held PUTs and needs an empty store.
           kill "$media_pid" 2>/dev/null || true
           wait "$media_pid" || true

@@ -48,9 +48,30 @@ test('renderer-aware syntax gate distinguishes advanced RTL notation from valid 
  for(const source of ['$٢٣\\frac{٣}{٤}$','$٣^{٥}$','$س < −٦$','$\\overleftarrow{\\text{س ص}}$','$\\text{جا}(س)$','$\\angle أ ب ج = ٦٠^{\\circ}$']){
    assert.deepEqual(lintQuestionMathText(source,'rtl'),[],source);
  }
- for(const source of ['$\\int_0^1 x^2\\,dx$','$\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}$']){
+ for(const source of ['$\\int_0^1 x^2\\,dx$']){
    assert.deepEqual(lintQuestionMathText(source,'rtl'),['unsupported_rtl'],source);
    assert.deepEqual(lintQuestionMathText(source,'ltr'),[],source);
  }
  assert.deepEqual(lintQuestionMathText('$\\frac{١}{$','rtl'),['invalid_tex']);
+});
+
+test('trust-denied KaTeX commands are not valid publishable formulas even when KaTeX returns markup',()=>{
+ for(const formula of ['\\href{https://example.invalid}{x}','\\url{https://example.invalid}','\\includegraphics{a}','\\htmlClass{foo}{x}']){
+   assert.deepEqual(lintQuestionMathText('$'+formula+'$','ltr'),['invalid_tex'],formula);
+ }
+ assert.deepEqual(lintQuestionMathText('$\\textcolor{red}{x}$','ltr'),[]);
+});
+
+test('scientific notation and explicit mixed direction share the lint boundary',()=>{
+  const examples=[
+    '$\\ce{2 H2 + O2 -> 2 H2O}$',
+    '$\\ce{Na+ + Cl- <=> NaCl}$',
+    '$\\pu{9.81 m/s2}$',
+    '$\\almeaaLTR{\\int_0^1 x^2\\,dx}$',
+    '$\\almeaaLTR{\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}}$',
+    '$\\almeaaRTL{\\frac{س^{٢}}{\\sqrt{١٧}}}$',
+  ];
+  for(const example of examples)assert.deepEqual(lintQuestionMathText(example,'rtl'),[],example);
+  assert.deepEqual(lintQuestionMathText('$\\almeaaLTR{\\frac{2}}$','rtl'),['invalid_tex']);
+  assert.deepEqual(lintQuestionMathText('$\\almeaaLTR{1} + 2$','rtl'),['invalid_tex']);
 });

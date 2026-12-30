@@ -15,7 +15,7 @@ export interface ClassroomQuestionPage{items:ClassroomQuestionSummary[];page:num
 export interface ClassroomOption{index:number;text:string;assetId:string}
 export interface ClassroomLiveQuestion{
   ordinal:number;questionId:string;questionVersion:number;text:string;imageAssetId:string;imageAlt:string;
-  passage?:string;learnerPresentation?:LearnerQuestionPresentation|null;
+  pathCode?:string;passage?:string;learnerPresentation?:LearnerQuestionPresentation|null;
   optionsEmbeddedInImage:boolean;options:ClassroomOption[];difficulty:string;revealed:boolean;
  correctOptionIndex:number|null;explanation:string;selectedOptionIndex:number|null;
  challengeEndsAt?:string|null;

@@ -28,3 +28,15 @@ func TestLearnerPresentationMathDirectionDefaultsAndRejectsUnknown(t *testing.T)
 		t.Fatal("expected invalid mathDirection to be rejected")
 	}
 }
+
+func TestLearnerPresentationNumericStyleOnlyAcceptsSupportedModes(t *testing.T) {
+	for _, mode := range []string{"context", "arabic-indic", "western", "preserve"} {
+		p, err := ParseLearnerPresentation(json.RawMessage(`{"learnerPresentation":{"numericStyle":"` + mode + `"}}`))
+		if err != nil || p == nil || p.NumericStyle != mode {
+			t.Fatalf("mode %s: %+v %v", mode, p, err)
+		}
+	}
+	if _, err := ParseLearnerPresentation(json.RawMessage(`{"learnerPresentation":{"numericStyle":"unknown"}}`)); err == nil {
+		t.Fatal("invalid numeric style accepted")
+	}
+}

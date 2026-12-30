@@ -52,8 +52,7 @@ export function QuestionReviewDetailModal({
 }: QuestionReviewDetailModalProps) {
   const [authoringNotice, setAuthoringNotice] = useState('');
   const detailPath = taxonomy.paths.find((path) => path.id === detail.pathId);
-  const presentation = pathPresentation(detail.learnerPresentation, `${detailPath?.code ?? ''} ${detailPath?.name ?? ''}`);
-  const mathDirection = presentation?.mathDirection;
+  const presentation = pathPresentation(detail.learnerPresentation, detail.pathCode || detailPath?.code || detailPath?.name);
   const [previewWidth, setPreviewWidth] = useState<'phone' | 'tablet' | 'wide'>('wide');
   const embedded = detail.version.optionsEmbeddedInImage;
   const media = resolveQuestionPreviewMedia(detail.version.text, detail.version.imageUrl, detail.version.imageAssetId);
@@ -143,7 +142,7 @@ export function QuestionReviewDetailModal({
             <QuestionStemLayout
               text={!embedded && (media.displayText || !hasStemFigure) ? (
                 <h3 className="text-base font-black leading-relaxed">
-                  <QuestionRichContent value={media.displayText || 'سؤال بصري / صورة'} mathDirection={mathDirection} />
+                  <QuestionRichContent value={media.displayText || 'سؤال بصري / صورة'} presentation={presentation} />
                 </h3>
               ) : null}
               figure={hasStemFigure ? (
@@ -167,7 +166,7 @@ export function QuestionReviewDetailModal({
               ) : null}
             />
             {detail.options.length > 0 ? (
-              <AutomaticChoiceGrid stemText={!embedded ? media.displayText : null} className="mt-4 gap-2" count={detail.options.length} hasImages={hasChoiceImages}
+              <AutomaticChoiceGrid stemText={!embedded ? media.displayText : null} presentation={presentation} className="mt-4 gap-2" count={detail.options.length} hasImages={hasChoiceImages}
                 separatesStemArtwork={hasChoiceImages && hasStemFigure}
                 changeKey={JSON.stringify([detail.id, detail.currentVersion, previewWidth, detail.options])}>
                 {detail.options.map((opt, i) => {
@@ -180,7 +179,7 @@ export function QuestionReviewDetailModal({
                       <div className="min-w-0">
                         {showOptionLabels(presentation, embedded) ? <span className="me-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
                         {showsOptionText && visibleText ? (
-                          <QuestionRichContent className="choice-fit-text" value={visibleText} mathDirection={mathDirection} />
+                          <QuestionRichContent className="choice-fit-text" value={visibleText} presentation={presentation} />
                         ) : null}
                         {isCorrect ? <span className="mt-1 block text-[11px] font-black text-emerald-700">الإجابة الصحيحة ✓</span> : null}
                       </div>
@@ -226,14 +225,14 @@ export function QuestionReviewDetailModal({
         {detail.version.explanation ? (
           <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 text-xs leading-relaxed text-indigo-950">
             <b className="text-indigo-900">الشرح وتوضيح الإجابة:</b>{' '}
-            <QuestionRichContent value={detail.version.explanation} mathDirection={mathDirection} />
+            <QuestionRichContent value={detail.version.explanation} presentation={presentation} />
           </div>
         ) : null}
 
         {detail.version.solvingStrategy ? (
           <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-2.5 text-xs leading-relaxed text-emerald-950">
             <b className="text-emerald-900">استراتيجية الحل السريع في قياس:</b>{' '}
-            <QuestionRichContent value={detail.version.solvingStrategy} mathDirection={mathDirection} />
+            <QuestionRichContent value={detail.version.solvingStrategy} presentation={presentation} />
           </div>
         ) : null}
 

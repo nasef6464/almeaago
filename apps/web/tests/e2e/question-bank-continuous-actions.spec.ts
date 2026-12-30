@@ -17,6 +17,7 @@ test('changing the question scope while bulk approval awaits CSRF prevents stale
     const search=new URL(r.request().url()).searchParams.get('search');
     return json(r,{items:[search==='new'?{...question,id:'question-2',questionCode:'Q-002'}:question],page:1,limit:50,hasMore:false});
   });
+  await page.route('**/api/v1/questions/*/staff',r=>json(r,{question:{...question,pathCode:'QDR',version:{version:2,text:question.text}}}));
   const writes:string[]=[];
   await page.route('**/api/v1/questions/*/workflow',r=>{writes.push(r.request().url());return json(r,{question:{...question,workflowStatus:'approved'}});});
   await page.goto('/admin-dashboard/questions');
@@ -49,6 +50,7 @@ test('bulk approval never claims a stale already-approved row as a successful wr
   await page.route('**/api/v1/questions/coverage?**',r=>json(r,{questionsTotal:1,approved:0,pendingReview:1,unlinked:0,mainSkillCoverage:0,subSkillCoverage:0,skills:[],skillPage:1,skillLimit:50,skillsHasMore:false}));
   let externallyChanged=false;
   await page.route('**/api/v1/questions?**',r=>json(r,{items:[{...question,workflowStatus:externallyChanged?'pending_review':'approved',currentVersion:externallyChanged?3:2}],page:1,limit:50,hasMore:false}));
+  await page.route('**/api/v1/questions/*/staff',r=>json(r,{question:{...question,pathCode:'QDR',currentVersion:3,version:{version:3,text:question.text}}}));
   const writes:number[]=[];
   await page.route('**/api/v1/questions/*/workflow',r=>{writes.push(r.request().postDataJSON().expectedCurrentVersion);return json(r,{question:{...question,currentVersion:3,workflowStatus:'approved'}});});
   await page.goto('/admin-dashboard/questions');
@@ -147,4 +149,29 @@ test('legacy unscoped teacher table retains authorized options, continuous revie
   await expect(review.getByText('ثان',{exact:true})).toBeVisible();
   expect(projections).toBeGreaterThan(0);
   expect(detailReads).toHaveLength(1);
+});
+
+test('bulk approval blocks unsupported stored RTL math and preserves pending revision; accepts valid correction', async ({page})=>{
+  await page.route('**/api/v1/auth/me',r=>json(r,{user:admin}));
+  await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf-bulk'}));
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full',r=>json(r,taxonomy));
+  await page.route('**/api/v1/questions/coverage?**',r=>json(r,{questionsTotal:1,approved:0,pendingReview:1,unlinked:0,mainSkillCoverage:0,subSkillCoverage:0,skills:[],skillPage:1,skillLimit:50,skillsHasMore:false}));
+  let corrected=false; let writes=0;
+  await page.route('**/api/v1/questions?**',r=>json(r,{items:[{...question,currentVersion:corrected?3:2,workflowStatus:writes?'approved':'pending_review'}],page:1,limit:50,hasMore:false}));
+  await page.route('**/api/v1/questions/*/staff',r=>json(r,{question:{...question,pathCode:'QDR',currentVersion:corrected?3:2,learnerPresentation:{mathDirection:'ltr'},version:{version:corrected?3:2,text:corrected?'$\\frac{١}{٢}$':'$\\sin(س)$'}}}));
+  await page.route('**/api/v1/questions/*/workflow',r=>{writes++;return json(r,{question:{...question,workflowStatus:'approved'}});});
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('button',{name:'عرض المراجعة المتتابعة'}).click();
+  const review=page.getByRole('region',{name:'المراجعة المتتابعة للأسئلة'});
+  await review.getByLabel('تحديد السؤال Q-001',{exact:true}).check();
+  await page.getByRole('button',{name:'اعتماد جماعي (1)'}).click();
+  await expect(page.getByText(/تم اعتماد 0 سؤال، وتعذر تنفيذ الإجراء على 1/)).toBeVisible();
+  expect(writes).toBe(0);
+  corrected=true;
+  await page.reload();
+  await page.getByRole('button',{name:'عرض المراجعة المتتابعة'}).click();
+  await review.getByLabel('تحديد السؤال Q-001',{exact:true}).check();
+  await page.getByRole('button',{name:'اعتماد جماعي (1)'}).click();
+  await expect(page.getByText('تم اعتماد 1 سؤال، وتعذر تنفيذ الإجراء على 0.',{exact:true})).toBeVisible();
+  expect(writes).toBe(1);
 });

@@ -7,7 +7,7 @@ import (
 )
 
 func TestDefinitionPrivacyAndFingerprint(t *testing.T) {
-	raw := `{"text":"intro","interactiveQuestions":[{"id":"q","timestamp":10,"mustPass":true,"actionOnFail":"continue","inlineQuestion":{"text":"Q","options":["A","B"],"correctOptionIndex":1,"explanation":"key","learnerPresentation":{"mathDirection":"rtl","answer":"B"}}}]}`
+	raw := `{"text":"intro","interactiveQuestions":[{"id":"q","timestamp":10,"mustPass":true,"actionOnFail":"continue","inlineQuestion":{"text":"Q","pathCode":"TAH-MATH","options":["A","B"],"correctOptionIndex":1,"explanation":"key","learnerPresentation":{"mathDirection":"rtl","answer":"B"}}}]}`
 	rows, err := Parse(raw)
 	if err != nil || len(rows) != 1 || !rows[0].Required || !rows[0].Correct(1) || rows[0].Correct(0) {
 		t.Fatalf("invalid definition: %v %v", rows, err)
@@ -18,7 +18,7 @@ func TestDefinitionPrivacyAndFingerprint(t *testing.T) {
 			t.Fatalf("leaked %s: %s", secret, safe)
 		}
 	}
-	if !json.Valid([]byte(safe)) || !strings.Contains(safe, "mathDirection") {
+	if !json.Valid([]byte(safe)) || !strings.Contains(safe, "mathDirection") || !strings.Contains(safe, "TAH-MATH") {
 		t.Fatal(safe)
 	}
 	edited, _ := Parse(strings.Replace(raw, "intro", "new", 1))

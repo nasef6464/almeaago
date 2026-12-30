@@ -478,3 +478,12 @@ func TestTeacherPickerForcesApprovedExactScope(t *testing.T) {
 		t.Fatalf("picker without exact path/subject must be forbidden, got %v", err)
 	}
 }
+
+func TestApprovalMustValidateRequestedCurrentVersion(t *testing.T) {
+	current := question.Question{ID: "11111111-1111-4111-8111-111111111111", CurrentVersion: 1, WorkflowStatus: question.WorkflowPendingReview, OwnerType: question.OwnerPlatform, Version: question.QuestionVersion{QuestionType: question.QuestionMCQ, CorrectOptionIndex: intPtr(0)}}
+	repo := &repoStub{current: current}
+	_, err := NewService(repo).SetWorkflow(context.Background(), actor(identity.RoleAdmin), current.ID, WorkflowInput{ExpectedCurrentVersion: 2, Status: question.WorkflowApproved})
+	if !errors.Is(err, ErrVersionConflict) || repo.workflowCall {
+		t.Fatalf("must not validate version 1 then write version 2: err=%v write=%t", err, repo.workflowCall)
+	}
+}

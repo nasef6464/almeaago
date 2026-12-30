@@ -46,6 +46,11 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, qu
 	if err != nil {
 		return WorkflowResult{}, err
 	}
+	// Validate exactly the editorial revision requested by this authorized actor.
+	// The repository repeats the check under lock to reject concurrent edits.
+	if current.CurrentVersion != input.ExpectedCurrentVersion {
+		return WorkflowResult{}, ErrVersionConflict
+	}
 	var row question.Question
 	switch {
 	case isManager:
@@ -57,6 +62,11 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, qu
 				return WorkflowResult{}, err
 			}
 		}
+		if input.Status == question.WorkflowApproved {
+			if err := s.validateApprovalMath(ctx, current); err != nil {
+				return WorkflowResult{}, err
+			}
+		}
 		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, current.WorkflowStatus, input.Status, input.ReviewerNotes)
 	case current.AssignedReviewerID == actor.ID && !canEdit(actor, current):
 		if current.WorkflowStatus != question.WorkflowPendingReview || (input.Status != question.WorkflowApproved && input.Status != question.WorkflowRejected) {
@@ -64,6 +74,9 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, qu
 		}
 		if input.Status == question.WorkflowApproved {
 			if err := validatePublishable(current); err != nil {
+				return WorkflowResult{}, err
+			}
+			if err := s.validateApprovalMath(ctx, current); err != nil {
 				return WorkflowResult{}, err
 			}
 		}
@@ -95,6 +108,20 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, qu
 		return result, nil
 	}
 	return s.notifyRejectionAuthor(ctx, row, input.ReviewerNotes)
+}
+
+func (s *Service) validateApprovalMath(ctx context.Context, row question.Question) error {
+	if s.mathValidator == nil {
+		return nil
+	}
+	// An unavailable or unexpected validator result is never approval.
+	if err := s.mathValidator.ValidateApprovalMath(ctx, row); err != nil {
+		if errors.Is(err, ErrMathReviewRequired) {
+			return err
+		}
+		return ErrMathCheckUnavailable
+	}
+	return nil
 }
 
 func validAdminTransition(from, to question.WorkflowStatus) bool {

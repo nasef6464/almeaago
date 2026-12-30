@@ -1,15 +1,26 @@
 import { useQuizGeneration } from './useQuizGeneration';
-import { ArrowRight, CheckCircle2, FileUp, Loader2, Save, Sparkles } from 'lucide-react';
+import { useAuth } from '../../auth/state/AuthProvider';
+import { ArrowRight, FileUp, Loader2, Pencil, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import { QuestionDisplayContent } from '../../../shared/components/QuestionDisplayContent';
+import { resolveQuestionPresentationDefaults } from '../utils/questionPresentationDefaults';
 
 
 export default function QuizGeneratorPage() {
+  const {user,loading}=useAuth();
+  if(loading||!user)return <div dir="rtl" className="p-8 text-center font-bold">جاري التحقق من الحساب...</div>;
+  // Any actor/role/status transition removes the former actor's private draft
+  // and cancels its pending request before rendering a new workspace.
+  return <QuizGeneratorWorkspace key={JSON.stringify([user.id,user.role,[...(user.roles||[])].sort(),user.status])}/>;
+}
+
+function QuizGeneratorWorkspace() {
   const {
     taxonomy, pathId, setPathId, subjectId, setSubjectId,
     skillId, setSkillId, promptText, setPromptText, file,
-    setFile, generating, savingIndex, savedIndexes, setCardSkills,
-    error, statusMessage, batch, access, subjects,
+    setFile, generating, setCardSkills,
+    error, batch, access, subjects,
     skills, resultMainSkills, cardClassification, handleGenerate, handleSaveToBank,
   } = useQuizGeneration();
 
@@ -62,7 +73,7 @@ return (
             مولد الاختبارات والأسئلة الذكي
           </h1>
           <p className="mt-1 text-sm font-medium text-slate-600">
-            ولّد أسئلة اختيار من متعدد مربوطة بالمسار والمهارة، وراجعها ثم احفظها مباشرة في بنك الأسئلة.
+            ولّد أسئلة اختيار من متعدد مربوطة بالمسار والمهارة، وافتحها في مصنع الأسئلة الموحد لمراجعة النص والمفتاح ثم حفظ المسودة.
           </p>
 
           <form onSubmit={handleGenerate} className="mt-5 space-y-4">
@@ -71,11 +82,7 @@ return (
                 {error}
               </div>
             )}
-            {statusMessage && (
-              <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
-                {statusMessage}
-              </div>
-            )}
+
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
@@ -169,7 +176,7 @@ return (
 
               <button
                 type="submit"
-                disabled={generating || savingIndex !== null}
+                disabled={generating}
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-black text-white hover:bg-indigo-700 disabled:opacity-60"
               >
                 {generating ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
@@ -205,7 +212,9 @@ return (
             </div>
 
             {batch.questions.map((q, idx) => {
-              const saved = savedIndexes.includes(idx);
+              const subject=taxonomy?.subjects.find(s=>s.id===batch.scope.subjectId);
+              const path=taxonomy?.paths.find(p=>p.id===batch.scope.pathId);
+              const presentation={...resolveQuestionPresentationDefaults(subject,path),numericStyle:'context' as const};
               const classification = cardClassification(idx);
               const chooseMain = !batch.scope.skillId;
               const chooseSub = !batch.scope.capturedSub && classification.children.length > 0;
@@ -217,32 +226,21 @@ return (
                     </span>
                     <button
                       type="button"
-                      disabled={saved || generating || savingIndex !== null || classification.links.length === 0}
+                      disabled={generating || classification.links.length === 0}
                       onClick={() => handleSaveToBank(q, idx)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black ${
-                        saved
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-slate-900 text-white hover:bg-slate-800'
-                      }`}
+                      className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
                     >
-                      {saved ? <CheckCircle2 size={14} /> : <Save size={14} />}
-                      <span>
-                        {saved
-                          ? 'تم الحفظ في البنك'
-                          : savingIndex === idx
-                            ? 'جاري الحفظ...'
-                            : 'حفظ في بنك الأسئلة'}
-                      </span>
+                      <Pencil size={14}/><span>مراجعة في مصنع الأسئلة</span>
                     </button>
                   </div>
 
-                  <QuestionRichContent as="div" className="text-sm sm:text-base font-black text-slate-900 leading-relaxed" value={q.text} />
+                  {!Number.isInteger(q.correctAnswer)||q.correctAnswer<0||q.correctAnswer>=q.options.length?<p role="status" className="rounded-xl bg-amber-50 p-2 text-xs font-bold text-amber-900">مفتاح الإجابة غير محدد؛ اختره أثناء مراجعة المسودة.</p>:null}
                   {classification.invalid ? (
                     <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900">
                       لا يمكن حفظ هذا السؤال: المهارة المحددة عند التوليد أو مهارتها الرئيسية غير متاحة ضمن مادة النتائج.
                     </p>
                   ) : chooseMain || chooseSub ? (
-                    <fieldset className="rounded-xl border border-indigo-100 bg-indigo-50 px-3 pb-3 pt-1 text-indigo-950" disabled={saved || generating || savingIndex !== null}>
+                    <fieldset className="rounded-xl border border-indigo-100 bg-indigo-50 px-3 pb-3 pt-1 text-indigo-950" disabled={generating}>
                       <legend className="px-1 text-xs font-black">تصنيف السؤال {idx + 1} قبل الحفظ</legend>
                       {resultMainSkills.length ? (
                         <div className="grid gap-2 sm:grid-cols-2">
@@ -285,24 +283,11 @@ return (
                       )}
                     </fieldset>
                   ) : null}
-                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {q.options.map((opt, optIdx) => (
-                      <li
-                        key={optIdx}
-                        className={`rounded-xl border px-3 py-2 text-xs font-bold ${
-                          optIdx === q.correctAnswer
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                            : 'border-slate-200 bg-slate-50 text-slate-700'
-                        }`}
-                      >
-                        <QuestionRichContent value={opt} />
-                      </li>
-                    ))}
-                  </ul>
+                  <QuestionDisplayContent question={{id:`generated-${idx}`,text:q.text,options:q.options.map((text,index)=>({index,text})),learnerPresentation:presentation,pathCode:path?.code}} renderChoice={({index,label,labelsVisible,text})=><div className={`rounded-xl border px-3 py-2 text-xs font-bold ${index===q.correctAnswer?'border-emerald-300 bg-emerald-50 text-emerald-900':'border-slate-200 bg-slate-50 text-slate-700'}`}>{labelsVisible?<span className="me-2">{label}</span>:null}{text}</div>}/>
                   {q.explanation && (
                     <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-700">
                       <span className="font-black text-slate-900">الشرح: </span>
-                      <QuestionRichContent value={q.explanation} />
+                      <QuestionRichContent value={q.explanation} presentation={presentation} />
                     </div>
                   )}
                 </article>

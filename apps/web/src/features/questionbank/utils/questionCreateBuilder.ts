@@ -119,7 +119,7 @@ export function buildQuestionCreatePayload(params: {
     ...(create.subSkillId ? [{ skillId: create.subSkillId, relationType: 'sub' as const }] : []),
   ];
 
-  const sourceMeta: Record<string, unknown> = {};
+  const sourceMeta: Record<string, unknown> = create.generatedProvenance ? { generatedBy:create.generatedProvenance.provider, model:create.generatedProvenance.model } : {};
   const selectedLabels = retainOptionPositions
     ? create.optionLabels.slice(0, imageOptionTexts.length)
     : optionRows.map((row) => create.optionLabels[row.index]);
@@ -129,7 +129,8 @@ export function buildQuestionCreatePayload(params: {
     showOptionLabels: create.showOptionLabels,
     showOptionText: create.showOptionText,
     optionLabelStyle: create.optionLabelStyle,
-    ...(create.mathDirection === 'rtl' ? { mathDirection: 'rtl' } : {}),
+    ...(create.mathDirection ? { mathDirection: create.mathDirection } : {}),
+    numericStyle: create.numericStyle ?? 'context',
     ...(selectedLabels.some((label) => label.trim())
       ? { optionLabels: selectedLabels.map((label) => label.trim()) }
       : {}),
@@ -138,7 +139,7 @@ export function buildQuestionCreatePayload(params: {
     sourceMeta.passage = create.passage.trim();
   }
 
-  const aiContext: Record<string, unknown> = {};
+  const aiContext: Record<string, unknown> = create.generatedProvenance ? { skills:create.generatedProvenance.skills } : {};
   if (create.aiReadableText.trim()) aiContext.readableText = create.aiReadableText.trim();
   if (create.aiSpeechText.trim()) aiContext.speechText = create.aiSpeechText.trim();
   if (create.aiVisualDescription.trim()) aiContext.visualDescription = create.aiVisualDescription.trim();
@@ -216,6 +217,7 @@ export function buildNextQuestionCreateState(
     showOptionText: keepOpen ? prev.showOptionText : true,
     optionLabelStyle: keepOpen ? prev.optionLabelStyle : 'arabic',
     ...(keepOpen && prev.mathDirection ? { mathDirection: prev.mathDirection } : {}),
+    ...(keepOpen && prev.numericStyle ? { numericStyle: prev.numericStyle } : {}),
     optionLabels: ['', '', '', ''],
     passage: retainMedia ? prev.passage : '',
     showPassage: retainMedia ? prev.showPassage : false,

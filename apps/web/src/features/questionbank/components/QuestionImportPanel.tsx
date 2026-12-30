@@ -115,7 +115,7 @@ function QuestionImportPanelInner({
   }
   const matchSubmitting=useRef(false);
   const [batchPresentation, setBatchPresentation] = useState<QuestionPresentationPreset>(() => ({
-    ...defaultPresentation,
+    numericStyle: 'context', ...defaultPresentation,
   }));
   const mountedRef = useRef(true);
 
@@ -334,6 +334,8 @@ function QuestionImportPanelInner({
         onOptionLabelStyleChange={(optionLabelStyle) => updateBatchPresentation({ optionLabelStyle })}
         mathDirection={batchPresentation.mathDirection}
         onMathDirectionChange={(mathDirection) => updateBatchPresentation({ mathDirection })}
+        numericStyle={batchPresentation.numericStyle??'context'}
+        onNumericStyleChange={(numericStyle)=>updateBatchPresentation({numericStyle})}
         skillId={draft.skillId}
         onSkillIdChange={draft.setSkillId}
         skills={skills}
