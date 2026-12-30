@@ -185,6 +185,27 @@ func TestParentSchoolMembershipHTTPPostgres(t *testing.T) {
 	if len(history.Items) != 3 || history.Items[0].Score != 80 || history.Items[1].Score != 60 || history.Items[2].Score != 20 {
 		t.Fatalf("results: %+v", history)
 	}
+	type historyPage struct {
+		Items []struct {
+			AttemptID string
+			Score     float64
+		}
+		Page, Limit int
+		HasMore     bool
+	}
+	var first, next historyPage
+	read("children/"+child+"/results?page=1&limit=2", &first)
+	read("children/"+child+"/results?page=2&limit=2", &next)
+	if first.Page != 1 || first.Limit != 2 || !first.HasMore || len(first.Items) != 2 ||
+		next.Page != 2 || next.Limit != 2 || next.HasMore || len(next.Items) != 1 {
+		t.Fatalf("parent history page boundaries: first=%+v next=%+v", first, next)
+	}
+	if first.Items[0].Score != 80 || first.Items[1].Score != 60 || next.Items[0].Score != 20 ||
+		first.Items[0].AttemptID == next.Items[0].AttemptID || first.Items[1].AttemptID == next.Items[0].AttemptID {
+		t.Fatalf("page order/overlap incorrect: first=%+v next=%+v", first, next)
+	}
+	get(token, "children/"+other+"/results?page=2&limit=2", http.StatusForbidden)
+	t.Log("ACTUAL_PARENT_RESULT_PAGINATION_SCOPE")
 }
 
 func seedParentLearningHistory(child string, exec func(string, ...any), id func(string, ...any) string) string {

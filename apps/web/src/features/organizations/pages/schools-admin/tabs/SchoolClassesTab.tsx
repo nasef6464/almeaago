@@ -10,7 +10,7 @@ const PAGE_SIZE = 50;
 const control = 'min-h-10 rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold hover:bg-gray-50 disabled:opacity-50';
 
 export function SchoolClassesTab() {
-  const { selectedSchool, activeSchoolIdRef, classes, selectedClassId, setSelectedClassId, students, setIsAddClassOpen, setIsAddStudentOpen, setStudentActiveCount, loadSchoolWorkspace } = useSchoolsAdmin();
+  const { selectedSchool, activeSchoolIdRef, classes, selectedClassId, setSelectedClassId, students, setIsAddClassOpen, setIsAddStudentOpen, setStudentActiveCount, refreshSchoolFacts, loadSchoolWorkspace } = useSchoolsAdmin();
   const schoolId = selectedSchool?.id || '';
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -60,6 +60,7 @@ export function SchoolClassesTab() {
   }
   function selectClass(id: string) { setPage(1); setSelectedClassId(id); }
   function saved() {
+    if(activeSchoolIdRef.current===schoolId)refreshSchoolFacts();
     setSelection(null);
     setRevision(value=>value+1);
     void organizationsClient.roster(schoolId,{role:'student',isActive:true,limit:1}).then(result=>{

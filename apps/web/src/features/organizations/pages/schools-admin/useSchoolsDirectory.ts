@@ -1,110 +1,64 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { organizationsClient, type SchoolSummary } from '../../api/organizations-client';
-import { getSchoolStats } from './schoolsAdminUtils';
+import { useEffect, useState } from 'react';
+import { schoolPortfolioClient, type PortfolioReadiness, type SchoolPortfolioPage, type SchoolPortfolioSummary } from '../../api/school-portfolio-client';
+import {validatePortfolioPage,validatePortfolioSummary} from './schoolPortfolioValidation';
 
 export type SchoolsDirectoryState = ReturnType<typeof useSchoolsDirectory>;
+type Read<T>={revision:number;data:T|null;error:boolean};
 
 export function useSchoolsDirectory() {
-  const [schools, setSchools] = useState<SchoolSummary[]>([]);
-  const version=useRef(0);
+  const [query,setQuery]=useState({search:'',readiness:'all' as PortfolioReadiness,page:1,revision:0,delay:0});
+  const [showArchived,setShowArchivedState]=useState(false);
+  const [pageResult,setPageResult]=useState<Read<SchoolPortfolioPage>|null>(null);
+  const [summaryRevision,setSummaryRevision]=useState(0);
+  const [summaryResult,setSummaryResult]=useState<Read<SchoolPortfolioSummary>|null>(null);
+  const [error,setError]=useState<string|null>(null);
+  const [notice,setNotice]=useState<string|null>(null);
 
-  const [loading, setLoading] = useState(true);
+  const searchTooLong=new TextEncoder().encode(query.search.trim()).length>120;
+  useEffect(()=>{
+    if(showArchived||searchTooLong)return;
+    const ctrl=new AbortController();
+    const timer=setTimeout(()=>{
+      if(ctrl.signal.aborted)return;
+      void schoolPortfolioClient.schoolPortfolio(query.search,query.readiness,query.page,ctrl.signal).then(value=>{
+        if(!ctrl.signal.aborted)setPageResult({revision:query.revision,data:validatePortfolioPage(value,query.page,query.readiness),error:false});
+      }).catch(()=>{if(!ctrl.signal.aborted)setPageResult({revision:query.revision,data:null,error:true})});
+    },query.delay);
+    return()=>{clearTimeout(timer);ctrl.abort()};
+  },[query,showArchived,searchTooLong]);
 
-  const [error, setError] = useState<string | null>(null);
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    queueMicrotask(()=>{
+      if(ctrl.signal.aborted)return;
+      void schoolPortfolioClient.schoolPortfolioSummary(ctrl.signal).then(value=>{
+        if(!ctrl.signal.aborted)setSummaryResult({revision:summaryRevision,data:validatePortfolioSummary(value),error:false});
+      }).catch(()=>{if(!ctrl.signal.aborted)setSummaryResult({revision:summaryRevision,data:null,error:true})});
+    });
+    return()=>ctrl.abort();
+  },[summaryRevision]);
 
-  const [notice, setNotice] = useState<string | null>(null);
+  // Request-generation keys prevent A→B→A from displaying an older A response.
+  const currentPage=pageResult?.revision===query.revision?pageResult:null;
+  const currentSummary=summaryResult?.revision===summaryRevision?summaryResult:null;
+  const loading=!showArchived&&!searchTooLong&&!currentPage;
+  const summaryLoading=!currentSummary;
+  const pageError=searchTooLong||Boolean(currentPage?.error);
+  const summaryError=Boolean(currentSummary?.error);
+  const filteredSchools=currentPage?.data?.schools??[];
+  const portfolioSummary=currentSummary?.data??null;
 
-  const [search, setSearch] = useState('');
+  function setSearch(search:string){setQuery(prev=>({...prev,search,page:1,revision:prev.revision+1,delay:300}))}
+  function setStatusFilter(readiness:PortfolioReadiness){setQuery(prev=>({...prev,readiness,page:1,revision:prev.revision+1,delay:0}))}
+  function setShowArchived(value:boolean){setShowArchivedState(value);setQuery(prev=>({...prev,page:1,revision:prev.revision+1,delay:0}))}
+  function retryPage(){setQuery(prev=>({...prev,revision:prev.revision+1,delay:0}))}
+  function retrySummary(){setSummaryRevision(prev=>prev+1)}
+  function refreshPortfolio(){retryPage();retrySummary()}
+  function loadSchools(){setQuery(prev=>({...prev,page:1,revision:prev.revision+1,delay:0}));retrySummary()}
+  function nextPage(){if(currentPage?.data?.hasMore)setQuery(prev=>prev.revision===query.revision?({...prev,page:prev.page+1,revision:prev.revision+1,delay:0}):prev)}
+  function previousPage(){if(query.page>1)setQuery(prev=>prev.revision===query.revision?({...prev,page:Math.max(1,prev.page-1),revision:prev.revision+1,delay:0}):prev)}
 
-  const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'near_ready' | 'needs_setup'>('all');
-
-  const loadSchools = async () => {
-      const requestVersion=++version.current;
-      try {
-        setLoading(true);
-        setError(null);
-        const all:SchoolSummary[]=[];
-        const ids=new Set<string>();
-        let total:number|undefined;
-        for(let page=1;;page++){
-          const res=await organizationsClient.schools(undefined,page);
-          if(version.current!==requestVersion)return;
-          total??=res.pagination?.total??res.schools.length;
-          if((res.pagination&&res.pagination.total!==total)||res.schools.some(s=>ids.has(s.id)))throw new Error('تغيّرت قائمة المدارس أثناء التحميل. أعد المحاولة.');
-          for(const school of res.schools){ids.add(school.id);all.push(school);}
-          if(all.length===total)break;
-          if(!res.schools.length||all.length>total)throw new Error('تعذّر تحميل جميع المدارس.');
-        }
-        setSchools(all);
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'تعذر تحميل قائمة المدارس';
-        if(version.current===requestVersion)setError(msg);
-      } finally {
-        if(version.current===requestVersion)setLoading(false);
-      }
-    };
-
-  useEffect(() => {
-      void loadSchools();
-    }, []);
-
-  const filteredSchools = useMemo(() => {
-      return schools.filter((s) => {
-        const matchesSearch =
-          search.trim() === '' ||
-          s.name.toLowerCase().includes(search.toLowerCase()) ||
-          s.code.toLowerCase().includes(search.toLowerCase());
-
-        if (!matchesSearch) return false;
-
-        if (statusFilter === 'all') return true;
-        const stats = getSchoolStats(s);
-        return stats.readinessStatus === statusFilter;
-      });
-    }, [schools, search, statusFilter]);
-
-  const portfolioSummary = useMemo(() => {
-      let ready = 0;
-      let nearReady = 0;
-      let needsSetup = 0;
-      let totalStudents = 0;
-      let totalClasses = 0;
-
-      schools.forEach((s) => {
-        const stats = getSchoolStats(s);
-        if (stats.readinessStatus === 'ready') ready++;
-        else if (stats.readinessStatus === 'near_ready') nearReady++;
-        else needsSetup++;
-
-        totalStudents += stats.studentsCount;
-        totalClasses += stats.classesCount;
-      });
-
-      return {
-        total: schools.length,
-        ready,
-        nearReady,
-        needsSetup,
-        totalStudents,
-        totalClasses,
-      };
-    }, [schools]);
-
-  return {
-    schools,
-    setSchools,
-    loading,
-    setLoading,
-    error,
-    setError,
-    notice,
-    setNotice,
-    search,
-    setSearch,
-    statusFilter,
-    setStatusFilter,
-    loadSchools,
-    filteredSchools,
-    portfolioSummary,
-  };
+  return {loading,error,setError,notice,setNotice,search:query.search,setSearch,statusFilter:query.readiness,setStatusFilter,
+    loadSchools,refreshPortfolio,filteredSchools,portfolioSummary,summaryLoading,summaryError,retrySummary,pageError,searchTooLong,retryPage,
+    page:query.page,hasMore:currentPage?.data?.hasMore??false,nextPage,previousPage,showArchived,setShowArchived};
 }

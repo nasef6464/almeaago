@@ -51,6 +51,19 @@ export interface ClassroomRefreshExecutorOptions {
   setCompetition: Dispatch<SetStateAction<ClassroomCompetition | null>>;
 }
 
+/** Require one complete, internally consistent attendance snapshot for this session. */
+export function validAttendanceSnapshot(value:ClassroomAttendance|undefined,sessionId:string):value is ClassroomAttendance{
+ if(!value||value.sessionId!==sessionId||!Array.isArray(value.rows)||!Number.isSafeInteger(value.expected)||value.expected!==value.rows.length)return false;
+ const counts={present:0,late:0,absent:0,excused:0};let joined=0;
+ const ids=new Set<string>();
+ for(const row of value.rows){
+  if(!row||typeof row.studentId!=='string'||!row.studentId||ids.has(row.studentId)||!Object.hasOwn(counts,row.attendanceStatus)||row.studentName!==undefined&&typeof row.studentName!=='string')return false;
+  ids.add(row.studentId);counts[row.attendanceStatus]++;
+  if(row.joinedAt)joined++;
+ }
+ return value.joined===joined&&value.present===counts.present&&value.late===counts.late&&value.absent===counts.absent&&value.excused===counts.excused;
+}
+
 /**
  * Builds the executor for one refresh path. It is injected with the classroom
  * API and state setters so behaviour can be tested without React, and so every
@@ -159,8 +172,13 @@ export function createClassroomRefreshExecutor(
         return;
       }
       case 'attendance': {
-        const out = await api.attendanceSnapshot(sessionId, signal);
-        if (isStale()) return;
+        let out: Awaited<ReturnType<ClassroomRefreshApi['attendanceSnapshot']>>;
+        try{out=await api.attendanceSnapshot(sessionId,signal)}catch(error){
+          if(!isStale())setAttendance(null);
+          throw error;
+        }
+        if(isStale())return;
+        if(!validAttendanceSnapshot(out?.attendance,sessionId)){setAttendance(null);return}
         setAttendance(out.attendance);
         // The header reads presentation.aggregate.joinedCount first; keep that
         // count fresh from the attendance snapshot without a presentation fetch.

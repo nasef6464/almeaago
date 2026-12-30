@@ -1,3 +1,4 @@
+import {mockSchoolPortfolio} from './fixtures/mockSchoolPortfolio';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { installBaselineMocks } from './fixtures/mockBaseline';
 
@@ -192,6 +193,7 @@ test.describe('School Complete Creation & Lifecycle User Journey', () => {
 
     // Schools list & creation
     let savedSchool = { ...createdSchool, metadata: {} };
+    await mockSchoolPortfolio(page,()=>createdSchool?[createdSchool]:[]);
     await page.route(url => url.pathname === '/api/v1/schools', async (route) => {
       const req = route.request();
       if (req.method() === 'POST') {

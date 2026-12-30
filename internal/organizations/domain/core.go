@@ -35,6 +35,8 @@ type SchoolStats struct {
 	ActivePackagesCount    int    `json:"activePackagesCount"`
 	ActiveAccessCodesCount int    `json:"activeAccessCodesCount"`
 	ContractStatus         string `json:"contractStatus"`
+	ContractEffective      bool   `json:"contractEffective"`
+	FactsKnown             bool   `json:"factsKnown"`
 }
 
 type School struct {

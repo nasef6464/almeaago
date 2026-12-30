@@ -42,6 +42,7 @@ func (h *AssignmentHandler) authn(w http.ResponseWriter, r *http.Request, csrf b
 	return a, true
 }
 func (h *AssignmentHandler) mine(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authn(w, r, false)
 	if !ok {
 		return

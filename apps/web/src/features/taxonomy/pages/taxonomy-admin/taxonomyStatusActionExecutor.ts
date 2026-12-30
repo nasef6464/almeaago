@@ -5,6 +5,7 @@ import type { TaxonomyStatus } from '../../api/taxonomy-admin-client';
 export type TaxonomyEntityType = 'path' | 'level' | 'subject' | 'skill';
 export type TaxonomyVisibilityEntityType = 'path' | 'level' | 'subject';
 export type TaxonomyPathSettingKey =
+  | 'showInHome'
   | 'showInNavbar'
   | 'showSubjectCards'
   | 'showMockExamCard'
@@ -18,10 +19,16 @@ export interface TaxonomyDeleteConfirm {
   action?: 'delete';
 }
 
+export interface TaxonomyRunOptions {
+  refresh?: boolean;
+  onConfirmed?: () => void;
+}
+
 export type TaxonomyRunFn = (
   key: string,
   action: (csrf: string) => Promise<void>,
   success: string,
+  options?: TaxonomyRunOptions,
 ) => Promise<boolean>;
 
 export interface TaxonomyStatusActionClient {
@@ -98,16 +105,32 @@ export function executeToggleVisibility(
 }
 
 export function executeTogglePathSetting(
-  deps: Pick<TaxonomyStatusActionDeps, 'client' | 'run'>,
+  deps: Pick<TaxonomyStatusActionDeps, 'client' | 'run'> & {
+    isCurrentPath?: () => boolean;
+    applyConfirmed?: (pathId: string, key: TaxonomyPathSettingKey, value: boolean) => void;
+  },
   pathId: string,
   key: TaxonomyPathSettingKey,
   currentVal?: boolean,
 ): Promise<boolean> {
   const nextVal = currentVal === false;
   return deps.run(
-    `toggle-${key}`,
-    (csrf) => deps.client.updatePath(pathId, { [key]: nextVal }, csrf).then(() => undefined),
-    'تم تحديث إعدادات المسار.',
+    `toggle-${pathId}-${key}`,
+    async (csrf) => {
+      if (deps.isCurrentPath && !deps.isCurrentPath()) throw new Error('تغير المسار قبل الحفظ؛ لم يُرسل التعديل.');
+      const response = await deps.client.updatePath(pathId, { [key]: nextVal }, csrf);
+      // The existing PATCH returns a committed path identity, not its full
+      // presentation. Confirm the target before applying only our saved flag.
+      if (deps.applyConfirmed) {
+        const result = response as { path?: { id?: unknown } } | null;
+        if (result?.path?.id !== pathId) throw new Error('تعذر تأكيد هوية المسار بعد الحفظ. حدّث البيانات.');
+      }
+    },
+    'تم تحديث إعدادات عرض المسار.',
+    deps.applyConfirmed ? {
+      refresh: false,
+      onConfirmed: () => deps.applyConfirmed?.(pathId, key, nextVal),
+    } : undefined,
   );
 }
 

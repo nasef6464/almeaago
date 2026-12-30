@@ -10,7 +10,7 @@ async function request<T>(path:string,init:RequestInit={}):Promise<T>{
   }
   return r.json() as Promise<T>;
 }
-export interface LearnerAssessmentAssignment{assignmentId:string;assessmentId:string;assessmentVersion:number;title:string;schoolId:string;opensAt:string|null;closesAt:string|null;supervisorMessage:string;attemptCount:number;maxAttempts:number;canStart:boolean;canResume?:boolean;latestResult?:{attemptId:string;score?:number;finalizedAt:string;showResultsReport:boolean}|null}
+export interface LearnerAssessmentAssignment{assignmentId:string;assessmentId:string;assessmentVersion:number;title:string;schoolId:string;opensAt:string|null;closesAt:string|null;supervisorMessage:string;instructions?:string;attemptCount:number;maxAttempts:number;canStart:boolean;canResume?:boolean;latestResult?:{attemptId:string;score?:number;finalizedAt:string;showResultsReport:boolean}|null}
 export interface LearnerAssignmentPage{items:LearnerAssessmentAssignment[];page:number;limit:number;hasMore:boolean}
 export const assessmentAssignmentClient={
  mine:(page=1,limit=30,signal?:AbortSignal)=>request<LearnerAssignmentPage>(`/api/v1/assessment-assignments/mine?page=${page}&limit=${limit}`,{signal}),

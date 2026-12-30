@@ -54,6 +54,7 @@ func NewWithProviderSecrets(service *commerceapp.Service, checkout *commerceapp.
 	r.Put("/products/{id}", h.updateProduct)
 	r.Put("/admin/courses/{courseId}/offer", h.upsertCourseOffer)
 	r.Get("/entitlements", h.listEntitlements)
+	r.Get("/admin/school-grant-record", h.schoolGrantRecord)
 	r.Post("/entitlements", h.grantEntitlement)
 	r.Post("/entitlements/{id}/revoke", h.revokeEntitlement)
 	r.Get("/access/courses/{id}", h.courseAccess)
@@ -61,6 +62,7 @@ func NewWithProviderSecrets(service *commerceapp.Service, checkout *commerceapp.
 	if access != nil {
 		r.Post("/access-codes/redeem", h.redeemAccessCode)
 		r.Get("/admin/access-codes", h.listAccessCodes)
+		r.Get("/admin/school-access-codes-summary", h.schoolAccessCodesSummary)
 		r.Post("/admin/access-codes", h.createAccessCode)
 		r.Patch("/admin/access-codes/{id}/status", h.updateAccessCodeStatus)
 		r.Get("/admin/school-entitlements/{id}/seats", h.listSchoolSeats)
@@ -232,6 +234,7 @@ func (h *Handler) upsertCourseOffer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"product": out})
 }
 func (h *Handler) listEntitlements(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authn(w, r, false)
 	if !ok {
 		return

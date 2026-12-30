@@ -12,6 +12,7 @@ export interface SchoolIntervention{
   schoolId:string;
   classId:string;
   studentId:string;
+  studentName?:string;
   pathId:string;
   subjectId:string;
   skillId:string;

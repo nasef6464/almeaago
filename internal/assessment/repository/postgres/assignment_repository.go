@@ -10,6 +10,7 @@ import (
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	orgpg "github.com/nasef6464/almeaago/internal/organizations/repository/postgres"
 )
 
 func has(r []identity.Role, x identity.Role) bool {
@@ -303,9 +304,20 @@ func listLearnerAssignmentsFrom(ctx context.Context, q learnerAssignmentQueryer,
 		 (SELECT count(*)::int FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid),
 		 COALESCE(a.max_attempts_override,v.max_attempts),
 		 c.eligible AND EXISTS(SELECT 1 FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid AND ` + liveAssignedAttempt + `),
-		 c.eligible,l.attempt_id::text,l.score::float8,l.finalized_at,v.show_results_report
+		 c.eligible,l.attempt_id::text,l.score::float8,l.finalized_at,v.show_results_report,
+		 CASE WHEN c.eligible AND a.school_id IS NOT NULL AND d.owner_type='teacher'
+		 AND d.school_draft_school_id=a.school_id AND v.access_type='private' AND v.assessment_kind='normal'
+		 AND v.version_status IN ('published','superseded') AND v.published_at IS NOT NULL
+		 AND v.description<>'' AND octet_length(v.description)<=8000
+		 AND EXISTS (WITH RECURSIVE ` + orgpg.SchoolPathLicenseCTE("v.path_id") + `
+		   SELECT 1 FROM school_contracts sc JOIN school_contract_modules scm ON scm.contract_id=sc.id
+		   WHERE sc.school_id=a.school_id AND sc.status='active' AND scm.module_code='SCHOOL_ASSESSMENTS' AND scm.enabled
+		     AND (sc.valid_from IS NULL OR sc.valid_from<=now()) AND (sc.valid_until IS NULL OR sc.valid_until>=now())
+		     AND EXISTS(SELECT 1 FROM lineage) AND ` + orgpg.SchoolPathLicenseMetadataSQL("sc.metadata") + `)
+		 THEN v.description ELSE '' END
 		 FROM candidates c JOIN assessment_assignments a ON a.id=c.id
 		 JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version
+		 JOIN assessments d ON d.id=a.assessment_id
 		 LEFT JOIN latest l ON l.assignment_id=a.id
 		 ORDER BY c.eligible DESC,a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3`
 	rows, e := q.Query(ctx, statement, student, limit+1, (page-1)*limit)
@@ -320,10 +332,13 @@ func listLearnerAssignmentsFrom(ctx context.Context, q learnerAssignmentQueryer,
 		var resultID *string
 		var resultScore *float64
 		var resultAt *time.Time
-		if e = rows.Scan(&x.AssignmentID, &x.AssessmentID, &x.AssessmentVersion, &x.Title, &x.SchoolID, &x.OpensAt, &x.ClosesAt, &x.SupervisorMessage, &x.AttemptCount, &x.MaxAttempts, &x.CanResume, &eligible, &resultID, &resultScore, &resultAt, &showReport); e != nil {
+		if e = rows.Scan(&x.AssignmentID, &x.AssessmentID, &x.AssessmentVersion, &x.Title, &x.SchoolID, &x.OpensAt, &x.ClosesAt, &x.SupervisorMessage, &x.AttemptCount, &x.MaxAttempts, &x.CanResume, &eligible, &resultID, &resultScore, &resultAt, &showReport, &x.Instructions); e != nil {
 			return nil, false, e
 		}
 		x.CanStart = eligible && x.AttemptCount < x.MaxAttempts
+		if !x.CanStart || x.CanResume {
+			x.Instructions = ""
+		}
 		if resultID != nil && resultAt != nil {
 			x.LatestResult = &assessment.LearnerAssignmentResult{AttemptID: *resultID, FinalizedAt: *resultAt, ShowResultsReport: showReport}
 			if showReport {

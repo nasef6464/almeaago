@@ -68,7 +68,7 @@ export interface ClassroomReport{
 }
 
 export interface ClassroomAttendanceRow{
- studentId:string;joinedAt:string|null;joinedMethod:string;attendanceStatus:ClassroomAttendanceStatus;
+ studentId:string;studentName?:string;joinedAt:string|null;joinedMethod:string;attendanceStatus:ClassroomAttendanceStatus;
  attendanceOverriddenBy:string;attendanceOverriddenAt:string|null;
 }
 export interface ClassroomAttendance{

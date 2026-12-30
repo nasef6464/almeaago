@@ -22,8 +22,9 @@ export const classroomClient={
  periodReport(input:{schoolId:string;classId?:string;subjectId?:string;studentId?:string;reportDays:30|60;page:number},signal?:AbortSignal){
   return request<{period:import('./classroom-types').ClassroomPeriod}>('/api/v1/classroom/teacher/sessions?'+query(input),{},signal);
  },
- history(input:{schoolId:string;classId?:string;subjectId?:string;historyDays?:1|7|30|60;page:number},signal?:AbortSignal){
-  return request<{sessions:ClassroomSession[];page:number;hasMore:boolean}>('/api/v1/classroom/teacher/sessions?'+query({...input,history:'true'}),{},signal);
+ history(input:{schoolId:string;classId?:string;subjectId?:string;historyDays?:1|7|30|60;page:number;evidenceOnly?:boolean},signal?:AbortSignal){
+  const {evidenceOnly,...filters}=input;
+  return request<{sessions:ClassroomSession[];page:number;hasMore:boolean}>('/api/v1/classroom/teacher/sessions?'+query({...filters,history:'true',evidenceOnly:evidenceOnly?'true':undefined}),{},signal);
  },
  teacherSessions(schoolIdOrSignal?:string|AbortSignal,signal?:AbortSignal){
   let schoolId:string|undefined;

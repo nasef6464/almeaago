@@ -1,4 +1,5 @@
 import { Loader2 } from 'lucide-react';
+import { useAuth } from '../../auth/state/AuthProvider';
 import { ClassroomPostSessionReport } from '../components/analytics/ClassroomPostSessionReport';
 import { ClassroomAttendanceSection } from '../components/session/ClassroomAttendanceSection';
 import { ClassroomChallengeController } from '../components/session/ClassroomChallengeController';
@@ -15,6 +16,13 @@ import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhi
 import { useClassroomTeacherSession } from '../hooks/useClassroomTeacherSession';
 
 export function ClassroomTeacherPage() {
+  const {user,loading}=useAuth();
+  if(loading)return <main dir="rtl" className="p-10 text-center font-black"><Loader2 className="mx-auto mb-2 animate-spin"/>جاري تحميل الفصل الذكي...</main>;
+  if(!user?.id||(!user.roles.includes('teacher')&&!user.roles.includes('admin')))return <main dir="rtl" className="p-10 text-center font-black text-rose-700">الفصل الذكي متاح للمعلم المخول.</main>;
+  return <ScopedClassroomTeacherPage key={JSON.stringify([user.id,[...user.roles].sort()])}/>;
+}
+
+function ScopedClassroomTeacherPage() {
   const vm = useClassroomTeacherSession();
 
   if (vm.authLoading || vm.busy === 'load') {
@@ -53,8 +61,8 @@ export function ClassroomTeacherPage() {
               ? vm.subjectNames[vm.scope.assignment.subjectId] || vm.scope.assignment.subjectId
               : undefined
           }
-          joinedCount={vm.presentation?.aggregate.joinedCount ?? vm.attendance?.joined ?? 0}
-          expectedCount={vm.scope?.assignment.studentCount ?? vm.attendance?.expected ?? 0}
+          joinedCount={vm.session?.status==='live'?vm.attendance?.joined??null:vm.report?.roster.joined??null}
+          expectedCount={vm.session?.status==='live'?vm.attendance?.expected??null:vm.report?.roster.expected??vm.scope?.assignment.studentCount??null}
           onRefresh={() => void vm.loadWorkspace()}
           busy={vm.busy === 'load'}
         />
@@ -100,8 +108,8 @@ export function ClassroomTeacherPage() {
 
             {vm.session?.status === 'live' && vm.attendance ? (
               <ClassroomAttendanceSection
+                key={vm.session.id}
                 attendance={vm.attendance}
-                rosterById={vm.rosterById}
                 raisedHands={vm.raisedHands}
                 busy={vm.busy}
                 onOpenRosterDrawer={() => vm.setShowRosterDrawer(true)}
@@ -110,7 +118,7 @@ export function ClassroomTeacherPage() {
                   void vm.changeAttendance(studentId, status)
                 }
               />
-            ) : null}
+            ) : vm.session?.status==='live'? <p role="status" className="rounded-xl border p-4 font-bold">بيانات الحضور غير متاحة الآن؛ يجري تحديثها من الحصة.</p>:null}
 
             {vm.session?.status === 'live' && vm.session.activeBatchId ? (
               <ClassroomChallengeController
@@ -169,7 +177,6 @@ export function ClassroomTeacherPage() {
                       vm.scope.assignment.subjectId
                     : undefined
                 }
-                roster={vm.roster}
                 skillNames={vm.skillNames}
                 onBackToDashboard={vm.backToDashboard}
               />
@@ -204,10 +211,10 @@ export function ClassroomTeacherPage() {
         />
 
         <ClassroomRosterDrawer
+          key={vm.session?.id||'none'}
           isOpen={vm.showRosterDrawer}
           onClose={() => vm.setShowRosterDrawer(false)}
           attendance={vm.attendance}
-          roster={vm.roster}
           onChangeStatus={(studentId, status) => void vm.changeAttendance(studentId, status)}
           raisedHands={vm.raisedHands}
           onLowerHand={(studentId) => void vm.lowerStudentHand(studentId)}

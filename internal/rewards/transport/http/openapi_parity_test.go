@@ -73,8 +73,8 @@ func TestOpenAPIRewardsContractParity(t *testing.T) {
 			t.Fatalf("documented but unmounted operation %s", key)
 		}
 	}
-	if len(mounted) != 22 {
-		t.Fatalf("expected 22 mounted operations, got %d", len(mounted))
+	if len(mounted) != 23 {
+		t.Fatalf("expected 23 mounted operations, got %d", len(mounted))
 	}
 	adjust := documented["POST /api/v1/rewards/admin/adjust"]
 	fields := adjust["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)

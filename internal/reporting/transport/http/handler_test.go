@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -228,5 +229,41 @@ func TestReportingSupervisorHTTPScopeAllowAndDeny(t *testing.T) {
 		if w.Code != http.StatusForbidden {
 			t.Fatalf("%s expected 403, got %d: %s", target, w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestXLSXReportHTTPUsesExistingScopeAndNoPartialDownload(t *testing.T) {
+	admin := identitydomain.User{ID: "00000000-0000-0000-0000-000000000001", Roles: []identitydomain.Role{identitydomain.RoleAdmin}}
+	auth := &stubAuthenticator{authenticated: identityapp.Authenticated{User: admin}}
+	repo := &stubReportRepo{scope: reporting.ResolvedScope{Kind: reporting.ScopeSchool, CanExport: true}, exportTot: 1, exportRows: []reporting.ResultItem{{StudentName: "=اسم آمن"}}}
+	h := New(reportingapp.NewService(repo), auth)
+	req := httptest.NewRequest(http.MethodGet, "/results.xlsx?schoolId=0199aabb-ccdd-7eee-8fff-001122334455", nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != 200 || w.Header().Get("Content-Type") != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" || w.Header().Get("Cache-Control") != "private, no-store" || w.Header().Get("Content-Disposition") != "attachment; filename=\"school-assessment-results.xlsx\"" || !strings.HasPrefix(w.Body.String(), "PK") {
+		t.Fatalf("invalid XLSX HTTP response: %d %v", w.Code, w.Header())
+	}
+	if repo.lastQuery.SchoolID != "0199aabb-ccdd-7eee-8fff-001122334455" {
+		t.Fatal("school scope lost")
+	}
+	repo.scope.CanExport = false
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != 403 || strings.HasPrefix(w.Body.String(), "PK") || w.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatal("forbidden scope returned export")
+	}
+	repo.scope.CanExport = true
+	repo.exportTot = reportingapp.MaxExportRows + 1
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != 413 || strings.HasPrefix(w.Body.String(), "PK") {
+		t.Fatal("oversize returned partial file")
+	}
+	repo.exportTot = 1
+	repo.exportRows[0].StudentName = "unsupported\x00text"
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != 422 || strings.HasPrefix(w.Body.String(), "PK") {
+		t.Fatal("invalid text returned partial file")
 	}
 }

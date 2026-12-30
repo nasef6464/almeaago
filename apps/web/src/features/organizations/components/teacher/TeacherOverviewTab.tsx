@@ -2,13 +2,17 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpenCheck, Presentation, School, Trophy, UsersRound } from 'lucide-react';
 import type { TeacherWorkspaceSchool } from '../../api/organizations-client';
+import {useScopedStudentPage,type TeacherRosterClass} from '../../hooks/useScopedStudentPage';
+import {ScopedRosterControls} from '../ScopedRosterControls';
 
 interface TeacherOverviewTabProps {
   userName?: string;
   selectedSchool: TeacherWorkspaceSchool | undefined;
   studentsCount: number;
+  actorId:string;
+  teacherClasses:TeacherRosterClass[];
   assessmentsCount: string;
-  onOpenScheduler: (classId?: string) => void;
+  onOpenScheduler: (assignmentId?: string) => void;
   onOpenCertificateModal: () => void;
   onOpenReports: (classId?:string) => void;
 }
@@ -19,12 +23,13 @@ interface TeacherOverviewTabProps {
 export function TeacherOverviewTab({
   userName,
   selectedSchool,
-  studentsCount,
+  studentsCount, actorId, teacherClasses,
   assessmentsCount,
   onOpenScheduler,
   onOpenCertificateModal,
   onOpenReports,
 }: TeacherOverviewTabProps) {
+  const roster=useScopedStudentPage({actorId,schoolId:selectedSchool?.schoolId||'',classes:teacherClasses});
   const classroomEnabled = selectedSchool?.modules === undefined || selectedSchool.modules.includes("SMART_CLASSROOM");
   return (
     <div className="space-y-6 animate-fade-in">
@@ -55,7 +60,7 @@ export function TeacherOverviewTab({
               onClick={onOpenCertificateModal}
               className="flex items-center gap-1.5 rounded-2xl bg-amber-500 hover:bg-amber-600 px-4 py-3 text-xs font-black text-white shadow-md active:scale-95 transition-all"
             >
-              <Trophy size={16} /> إصدار شهادة تقدير
+              <Trophy size={16} /> قالب شهادة تقدير
             </button>
           </div>
         </div>
@@ -96,7 +101,7 @@ export function TeacherOverviewTab({
             <UsersRound size={20} className="text-emerald-600" />
           </div>
           <div className="mt-3 text-2xl font-black text-slate-900">{studentsCount}</div>
-          <p className="mt-1 text-[11px] text-slate-400">مسجلون فعلياً في فصولك</p>
+          <p className="mt-1 text-[11px] text-slate-400">مجموع تسجيلات الفصول دون تكرار المادة</p>
         </div>
 
         <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-xs">
@@ -123,7 +128,7 @@ export function TeacherOverviewTab({
             <School size={20} className="text-purple-600" />
           </div>
           <div className="mt-3 text-sm font-black text-slate-900 truncate">
-            {selectedSchool?.schoolName || 'مدارس المئة'}
+            {selectedSchool?.schoolName || 'غير متاحة'}
           </div>
           <p className="mt-1 text-[11px] text-slate-400">كود الإسناد الرسمي</p>
         </div>
@@ -145,9 +150,7 @@ export function TeacherOverviewTab({
               <div>
                 <div className="flex items-center justify-between">
                   <span className="font-black text-slate-900 text-base">{assignment.className}</span>
-                  <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-800">
-                    القدرات العامة
-                  </span>
+
                 </div>
                 <p className="mt-2 text-xs text-slate-500">
                   المادة: {assignment.subjectName || "غير محددة"}
@@ -184,28 +187,35 @@ export function TeacherOverviewTab({
       <div className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
         <div className="mb-4">
           <h2 className="text-base font-black text-slate-900">قائمة طلاب فصولي المسندة</h2>
-          <p className="mt-1 text-xs text-slate-500">تقرأ من إسنادك المدرسي فقط؛ لا تظهر طلاب أي مدرسة أو فصل آخر.</p>
+          <p className="mt-1 text-xs text-slate-500">اختر فصلًا من إسنادك المدرسي وابحث في قائمته النشطة، دون درجات.</p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            { id: 'st-1', name: 'فيصل بن سعد', class: 'الصف الثالث الثانوي (أ)', status: 'نشط 🟢', lastScore: '94%' },
-            { id: 'st-2', name: 'سارة خالد المنصور', class: 'الصف الثالث الثانوي (أ)', status: 'نشط 🟢', lastScore: '88%' },
-            { id: 'st-3', name: 'محمد الدوسري', class: 'الصف الثالث الثانوي (ب)', status: 'بحاجة لدعم 🟡', lastScore: '52%' },
-            { id: 'st-4', name: 'ريان الغامدي', class: 'الصف الثالث الثانوي (ب)', status: 'نشط 🟢', lastScore: '76%' },
-          ].map((st) => (
-            <div key={st.id} className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3.5 flex items-center justify-between">
-              <div>
-                <h4 className="font-black text-xs text-slate-900">{st.name}</h4>
-                <p className="text-[10px] text-slate-500 mt-0.5">{st.class}</p>
-              </div>
-              <div className="text-left">
-                <span className="text-xs font-black text-indigo-700 block">{st.lastScore}</span>
-                <span className="text-[10px] text-emerald-600 font-bold">{st.status}</span>
-              </div>
+        <ScopedRosterControls roster={roster} classLabel="الفصل في قائمة الطلاب" searchLabel="بحث عن طالب في الفصل"/>
+        {roster.loading ? (
+          <p role="status" className="text-sm text-slate-600">جارٍ تحميل طلاب الفصول…</p>
+        ) : roster.error ? (
+          <div role="alert" className="text-sm text-rose-700">
+            تعذر تحميل طلاب الفصول. <button type="button" onClick={roster.retry} className="rounded-lg border px-3 py-2 font-bold">إعادة المحاولة</button>
+          </div>
+        ) : !roster.selectedClass ? (
+          <p role="status" className="text-sm text-slate-600">اختر فصلًا مسندًا لعرض طلابه.</p>
+        ) : roster.tooLong ? null : roster.students.length === 0 ? (
+          <p role="status" className="text-sm text-slate-600">{roster.query.trim()?'لا توجد نتائج مطابقة في هذا الفصل.':'لا يوجد طلاب نشطون في هذا الفصل حاليًا.'}</p>
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {roster.students.map(st=>(
+                <div key={st.id} className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3.5 flex items-center justify-between">
+                  <div>
+                    <h4 className="font-black text-xs text-slate-900">{st.name}</h4>
+                    <p className="text-[10px] text-slate-500 mt-0.5">{st.className}</p>
+                  </div>
+                  <span className="text-[10px] text-emerald-600 font-bold">نشط</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
       </div>
     </div>
   );

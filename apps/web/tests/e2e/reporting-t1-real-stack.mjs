@@ -213,7 +213,7 @@ apiProc.stderr.on('data', (d) => process.stderr.write(`[API] ${d}`));
 
 const viteProc = spawn(
   process.execPath,
-  ['node_modules/vite/bin/vite.js', '--host', webParsed.hostname, '--port', webParsed.port, '--strictPort'],
+  ['node_modules/vite/bin/vite.js', ...(process.env.E2E_REPORTING_BUILT_PREVIEW==='1'?['preview']:[]), '--host', webParsed.hostname, '--port', webParsed.port, '--strictPort'],
   { cwd: WEB_DIR, env: { ...process.env, E2E_API_TARGET: API_URL }, stdio: ['ignore', 'pipe', 'pipe'] },
 );
 viteProc.stdout.on('data', (d) => process.stdout.write(`[VITE] ${d}`));
@@ -280,6 +280,7 @@ try {
   const teacherPage = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ar-SA' })).newPage();
 
   const ts = Date.now();
+  const reportTitle = `+اختبار التقارير المهنية ${ts}`;
   await registerAndLoginUI(adminPage, 'مدير التقارير', `rep_admin_${ts}@test.local`, 'admin');
   await registerAndLoginUI(studentPage, '=SUM(1,1)', `rep_student_${ts}@test.local`, 'student');
   await registerAndLoginUI(teacherPage, 'معلم خارج النطاق', `rep_teacher_${ts}@test.local`, 'teacher');
@@ -312,7 +313,7 @@ try {
   const assessment = (await apiPost(adminPage, '/api/v1/assessments', {
     code: `REP-A-${ts}`, ownerType: 'platform', isVisible: true,
     version: {
-      version: 1, accessType: 'free', title: '+اختبار التقارير المهنية', description: 'اختبار تقارير',
+      version: 1, accessType: 'free', title: reportTitle, description: 'اختبار تقارير',
       pathId, subjectId, kind: 'normal', normalMode: 'practice',
       showExplanations: true, showAnswers: true, showResultsReport: true, returnToSourceOnFinish: false,
       maxAttempts: 3, passingScore: 50, timeLimitSeconds: null,
@@ -360,17 +361,63 @@ try {
     throw new Error(`Expected student_name and title columns in CSV header: ${JSON.stringify(header)}`);
   }
   const matchedRow = parsedCsv.slice(1).find(
-    (r) => r[studentIdx] === "'=SUM(1,1)" && r[titleIdx] === "'+اختبار التقارير المهنية",
+    (r) => r[studentIdx] === "'=SUM(1,1)" && r[titleIdx] === "'"+reportTitle,
   );
   if (!matchedRow) {
     throw new Error(`Expected formula-neutralized parsed CSV cells, got rows=${JSON.stringify(parsedCsv)}`);
   }
+
+  // Native Excel: actual browser download plus an independent spreadsheet
+  // reader of the emitted file. Python/openpyxl is a test-only tool.
+  await adminPage.goto(`${WEB_URL}/reports`,{waitUntil:'domcontentloaded'});
+  const xlsxButton=adminPage.getByRole('button',{name:'Excel (XLSX)'});
+  await xlsxButton.waitFor({state:'visible'});
+  const xlsxResponsePromise=adminPage.waitForResponse(r=>r.url().includes('/api/v1/reports/results.xlsx'));
+  const xlsxDownloadPromise=adminPage.waitForEvent('download');
+  await xlsxButton.click();
+  const xlsxResponse=await xlsxResponsePromise;
+  if(xlsxResponse.status()!==200 || !xlsxResponse.headers()['content-type']?.includes('spreadsheetml.sheet') || !xlsxResponse.headers()['cache-control']?.includes('no-store')) throw new Error('Excel response must be a private native workbook');
+  const xlsxDownload=await xlsxDownloadPromise;
+  if(xlsxDownload.suggestedFilename()!=='assessment-results.xlsx')throw new Error('Incorrect Excel filename');
+  const xlsxDir=fs.mkdtempSync(path.join(os.tmpdir(),'almeaa-t1-xlsx-'));
+  try {
+    const workbookPath=path.join(xlsxDir,'report.xlsx');
+    await xlsxDownload.saveAs(workbookPath);
+    execFileSync(process.env.E2E_PYTHON_BIN||'python3',['-c',`
+import sys
+from openpyxl import load_workbook
+book=load_workbook(sys.argv[1],data_only=False,read_only=False,keep_links=True)
+sheet=book.active
+assert sheet.max_row==int(sys.argv[2]) and sheet.max_column==15
+assert sheet.sheet_view.rightToLeft and sheet.freeze_panes=='A2'
+assert sheet.auto_filter.ref=='A1:O'+sys.argv[2]
+assert sheet['A1'].font.bold and sheet['C1'].value=='اسم الطالب'
+rows=[r for r in sheet.iter_rows(min_row=2) if r[2].value=='=SUM(1,1)' and r[5].value==sys.argv[3]]
+assert len(rows)==1
+row=rows[0]
+assert row[2].data_type=='s' and row[5].data_type=='s'
+assert row[8].data_type=='n' and row[9].data_type=='b'
+assert all(c.data_type!='f' for r in sheet.iter_rows() for c in r)
+assert not book._external_links
+book.close()
+`,workbookPath,String(parsedCsv.length),reportTitle],{stdio:'inherit'});
+  } finally { fs.rmSync(xlsxDir,{recursive:true,force:true}); }
+  console.log('ACTUAL_REPORT_XLSX_NATIVE: browser download, openpyxl typed literal strings, numeric and boolean cells, RTL, filter, same rows');
 
   // 2. Unscoped teacher cannot export platform results
   const teacherCsvRes = await teacherPage.request.get(`${WEB_URL}/api/v1/reports/results.csv`);
   if (teacherCsvRes.status() !== 403 && teacherCsvRes.status() !== 400) {
     throw new Error(`Expected 400/403 for unscoped teacher CSV export, got ${teacherCsvRes.status()}`);
   }
+
+  const teacherXlsxRes=await teacherPage.request.get(`${WEB_URL}/api/v1/reports/results.xlsx`);
+  if(![400,403].includes(teacherXlsxRes.status()))throw new Error(`Unscoped teacher Excel not denied: ${teacherXlsxRes.status()}`);
+  // Preserve the authenticated request context for later denial checks,
+  // but release completed browser pages before Chromium paginates the PDF.
+  const studentRequest=studentPage.request;
+  await studentPage.close();
+  await teacherPage.context().close();
+
 
   // 3. Admin /reports UI + Printable Report / PDF Preview at 390px and 1440px RTL
   for (const width of [390, 1440]) {
@@ -387,7 +434,7 @@ try {
   const dirAttr = await preview.getAttribute('dir');
   if (dirAttr !== 'rtl') throw new Error(`Expected dir="rtl" on print preview, got ${dirAttr}`);
   await preview.getByText('تقرير التقييم والأداء المهني').waitFor({ state: 'visible', timeout: 5000 });
-  await preview.getByText('+اختبار التقارير المهنية').waitFor({ state: 'visible', timeout: 5000 });
+  await preview.getByText(reportTitle,{exact:true}).waitFor({ state: 'visible', timeout: 5000 });
   await preview.getByText(/النطاق:/).waitFor({ state: 'visible', timeout: 5000 });
   await preview.getByText('النتائج الموثقة').waitFor({ state: 'visible', timeout: 5000 });
   const overviewRes = await adminPage.request.get(`${WEB_URL}/api/v1/reports/overview`);
@@ -399,7 +446,17 @@ try {
   await evidence.getByText(`حد عينة المحاولات المعلن: ${overview.assessment.sampledAttemptCount} من ${overview.assessment.attemptCount}`).waitFor({ state: 'visible' });
 
 
-  const pdfBuffer = await adminPage.pdf({ format: 'A4', printBackground: true });
+  await adminPage.locator('html').evaluate(el=>el.classList.add('dark'));
+  await adminPage.emulateMedia({media:'print'});
+  const printRoot=adminPage.locator('#professional-report-print');
+  await printRoot.waitFor({state:'visible'});
+  await preview.waitFor({state:'hidden'});
+  await adminPage.locator('h1').filter({hasText:'التقارير والتحليلات'}).waitFor({state:'hidden'});
+  if(await printRoot.locator('h2').evaluate(el=>getComputedStyle(el).color)!=='rgb(17, 17, 17)'||
+     await printRoot.evaluate(el=>getComputedStyle(el).backgroundColor)!=='rgb(255, 255, 255)')throw new Error('Report print contrast missing');
+  const pdfBuffer = await adminPage.pdf({ format: 'A4', printBackground: true, preferCSSPageSize:true });
+  await adminPage.emulateMedia({media:'screen'});
+  console.log('ACTUAL_REPORT_PRINT_ISOLATED: dashboard hidden, dark mode white paper, approved report only');
   const pdfLatin = pdfBuffer.toString('latin1');
   if (!pdfBuffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
     throw new Error('Generated PDF does not start with %PDF- signature');
@@ -428,6 +485,9 @@ try {
   const aggregateRes = await directorPage.request.get(`${WEB_URL}/api/v1/reports/overview?schoolId=${firstSchool}`);
   if (aggregateRes.status() !== 200) throw new Error(`Director aggregate denied: ${aggregateRes.status()}`);
   const aggregate = await aggregateRes.json();
+  const aggregateXlsx=await directorPage.request.get(`${WEB_URL}/api/v1/reports/results.xlsx?schoolId=${firstSchool}`);
+  if(aggregateXlsx.status()!==403)throw new Error('Aggregate-only director gained Excel export');
+
   if (aggregate.scope.canDetail !== false || aggregate.scope.canExport !== false || aggregate.scope.studentCount !== 1) {
     throw new Error('Aggregate-only scope was not resolved from the actual school membership');
   }
@@ -475,9 +535,15 @@ try {
   // that a genuine forbidden request is visible to the admin only, without raw IDs.
   const operationPath = '/api/v1/operations/observability';
   const guestOps = await fetch(`${API_URL}${operationPath}`);
-  const studentOps = await studentPage.request.get(`${WEB_URL}${operationPath}`);
+  const studentOps = await studentRequest.get(`${WEB_URL}${operationPath}`);
   if (guestOps.status !== 401 || studentOps.status() !== 403) {
     throw new Error(`Observability auth expected 401/403; got ${guestOps.status}/${studentOps.status()}`);
+  }
+  // The bounded top-five display may legitimately omit an isolated 403
+  // after the additional export-denial checks. Prove a recurring group.
+  for(let i=0;i<3;i++){
+    const denied=await studentRequest.get(`${WEB_URL}${operationPath}`);
+    if(denied.status()!==403)throw new Error('Repeated synthetic operations denial changed');
   }
   const adminOps = await adminPage.request.get(`${WEB_URL}${operationPath}`);
   if (adminOps.status() !== 200 || !adminOps.headers()['cache-control']?.includes('no-store')) {
@@ -487,7 +553,7 @@ try {
   const triage = ops.http.errorTriage;
   if (!ops.countsAvailable || !ops.counts || !triage || triage.sampleCount > triage.capacity ||
       triage.capacity !== 512 || triage.clientResponses < 1 ||
-      !triage.groups.some(row => row.status === 403 && row.method === 'GET' && row.path === operationPath)) {
+      !triage.groups.some(row => row.status === 403 && row.method === 'GET' && row.path === operationPath && row.count>=4)) {
     throw new Error('Real bounded triage missing the authorized aggregate of forbidden operations requests');
   }
   if (JSON.stringify(triage).includes(firstSchool) || JSON.stringify(triage).includes(secondSchool) ||
@@ -512,6 +578,7 @@ try {
     csvUtf8BomVerified: true,
     csvParsedCellsVerified: true,
     csvFormulaInjectionNeutralized: true,
+    xlsxNativeIndependentReaderVerified: true,
     unscopedTeacherDeniedStatus: teacherCsvRes.status(),
     printPreviewVerified: true,
     directorAggregateScopeVerified: true,

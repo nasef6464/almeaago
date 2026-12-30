@@ -169,32 +169,39 @@ func (s *Service) Results(
 	return s.repo.Results(ctx, scope, input, page, limit)
 }
 
-func (s *Service) ExportCSV(
+func (s *Service) exportRows(
 	ctx context.Context,
 	actor identity.User,
 	input reporting.Query,
-	writer io.Writer,
-) (int, error) {
+) ([]reporting.ResultItem, int, error) {
 	if err := ensureSupportedActor(actor); err != nil {
-		return 0, err
+		return nil, 0, err
 	}
 	input, err := normalizeQuery(input)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
 	scope, err := s.repo.ResolveScope(ctx, actor, input)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
 	if !scope.CanExport {
-		return 0, ErrForbidden
+		return nil, 0, ErrForbidden
 	}
 	rows, total, err := s.repo.ExportResults(ctx, scope, input, MaxExportRows+1)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
 	if total > MaxExportRows || len(rows) > MaxExportRows {
-		return total, ErrTooLarge
+		return nil, total, ErrTooLarge
+	}
+	return rows, total, nil
+}
+
+func (s *Service) ExportCSV(ctx context.Context, actor identity.User, input reporting.Query, writer io.Writer) (int, error) {
+	rows, total, err := s.exportRows(ctx, actor, input)
+	if err != nil {
+		return total, err
 	}
 	if _, err = writer.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
 		return 0, err

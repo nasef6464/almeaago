@@ -21,6 +21,12 @@ type InterventionEvidence struct {
 	MeasuredAt    *time.Time `json:"measuredAt,omitempty"`
 }
 
+// QualifiesForComparison reports whether this window is adequately observed.
+// A descriptive difference needs two qualifying windows; it is not causal.
+func (e InterventionEvidence) QualifiesForComparison(minimum int) bool {
+	return minimum > 0 && e.EvidenceCount >= minimum && e.Correct >= 0 && e.Correct <= e.EvidenceCount && e.Accuracy != nil && *e.Accuracy >= 0 && *e.Accuracy <= 100
+}
+
 type InterventionCreate struct {
 	SchoolID             string     `json:"schoolId"`
 	ClassID              string     `json:"classId"`
@@ -46,6 +52,7 @@ type SchoolIntervention struct {
 	SchoolID             string                `json:"schoolId"`
 	ClassID              string                `json:"classId"`
 	StudentID            string                `json:"studentId"`
+	StudentName          string                `json:"studentName,omitempty"`
 	PathID               string                `json:"pathId"`
 	SubjectID            string                `json:"subjectId"`
 	SkillID              string                `json:"skillId"`

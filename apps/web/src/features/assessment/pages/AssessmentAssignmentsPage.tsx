@@ -188,6 +188,12 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
                           </span>
                         ) : null}
                       </div>
+                      {row.canStart&&!row.canResume&&typeof row.instructions==='string'&&row.instructions.trim()&&new TextEncoder().encode(row.instructions).length<=8000?(
+                        <section className="mt-3 min-w-0 rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm">
+                          <h4 className="mb-1 font-black text-indigo-900">تعليمات الاختبار</h4>
+                          <p dir="auto" className="whitespace-pre-wrap break-words leading-6 text-slate-800">{row.instructions}</p>
+                        </section>
+                      ):null}
                       {row.supervisorMessage ? (
                         <p className="mt-3 rounded-xl bg-gray-50 p-3 text-xs font-bold leading-6 text-gray-600">
                           {row.supervisorMessage}

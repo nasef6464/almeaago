@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	org "github.com/nasef6464/almeaago/internal/organizations/domain"
 	realtime "github.com/nasef6464/almeaago/internal/realtime/domain"
 )
 
@@ -23,7 +24,18 @@ func (s *Service) Attendance(
 	if s.org == nil {
 		return realtime.AttendanceSnapshot{}, ErrUnavailable
 	}
-	roster, err := s.org.SmartClassroomRoster(ctx, session.SchoolID, session.ClassID)
+	var roster []org.ClassroomRosterStudent
+	// The controlling teacher and platform admin already have individual roster
+	// access. Monitoring-only school roles retain the prior ID-only projection.
+	if actor.HasRole(identity.RoleAdmin) || actor.HasRole(identity.RoleTeacher) {
+		roster, err = s.org.SmartClassroomRosterWithNames(ctx, session.SchoolID, session.ClassID)
+	} else {
+		var ids []string
+		ids, err = s.org.SmartClassroomRoster(ctx, session.SchoolID, session.ClassID)
+		for _, id := range ids {
+			roster = append(roster, org.ClassroomRosterStudent{StudentID: id})
+		}
+	}
 	if err != nil {
 		return realtime.AttendanceSnapshot{}, err
 	}
@@ -40,9 +52,9 @@ func (s *Service) Attendance(
 		Expected:  len(roster),
 		Rows:      make([]realtime.AttendanceRow, 0, len(roster)),
 	}
-	for _, studentID := range roster {
-		participant, exists := byStudent[studentID]
-		row := realtime.AttendanceRow{StudentID: studentID, AttendanceStatus: realtime.AttendanceAbsent}
+	for _, student := range roster {
+		participant, exists := byStudent[student.StudentID]
+		row := realtime.AttendanceRow{StudentID: student.StudentID, StudentName: student.Name, AttendanceStatus: realtime.AttendanceAbsent}
 		if exists {
 			row.JoinedAt = participant.JoinedAt
 			row.JoinedMethod = participant.JoinedMethod

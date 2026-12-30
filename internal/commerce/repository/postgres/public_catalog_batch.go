@@ -51,10 +51,7 @@ func (r *Repository) GetProductsByIDs(ctx context.Context, ids []string) (map[st
 	if len(packageIDs) == 0 {
 		return out, nil
 	}
-	items, err := r.db.Query(ctx, `
-SELECT package_id::text,scope_type,COALESCE(course_id::text,''),COALESCE(path_id::text,''),COALESCE(subject_id::text,''),COALESCE(content_type,'')
-FROM commerce_package_items WHERE package_id = ANY($1::uuid[])
-ORDER BY package_id,scope_type,course_id,path_id,subject_id,content_type`, packageIDs)
+	items, err := r.db.Query(ctx, packageItemsSelect, packageIDs)
 	if err != nil {
 		return nil, err
 	}

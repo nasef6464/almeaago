@@ -52,6 +52,7 @@ for (const width of [390, 820, 1440]) {
     await expect(page.getByRole('alert')).toContainText('تعذر تحميل نتائج أحمد');
     await expect(page.getByText('اختبار سارة')).toHaveCount(0);
     await expect(page.getByText('اختبار أحمد')).toHaveCount(0);
+    await expect(page.getByText(/لا توجد (?:اختبارات مسجلة|نتائج اختبارات معتمدة|نتائج في هذه الصفحة)/)).toHaveCount(0);
 
     await page.getByRole('button', { name: 'تحديث لوحة ولي الأمر' }).click();
     await expect(page.getByText('اختبار أحمد')).toBeVisible();
@@ -182,4 +183,67 @@ test('weekly cards and copied summary distinguish missing measurements from a me
   const copy = await page.evaluate(() => sessionStorage.getItem('weekly-copy'));
   expect(copy).toContain('سارة: 0 اختبار · المتوسط لا قياس');
   expect(copy).toContain('أحمد: 1 اختبار · المتوسط 0%');
+});
+
+test('parent navigates older results and a delayed page never crosses child scope',async({page})=>{
+ await auth(page);
+ await page.route('**/api/v1/parents/dashboard?**',route=>json(route,dashboard));
+ const requested:string[]=[];
+ let page2Calls=0,releasePage2:()=>void=()=>{};
+ const pendingPage2=new Promise<void>(resolve=>{releasePage2=resolve});
+ await page.route('**/api/v1/parents/children/student-1/results?**',async route=>{
+  const p=Number(new URL(route.request().url()).searchParams.get('page'));
+  requested.push('sara:'+p);
+  if(p===2){
+   page2Calls++;
+   if(page2Calls===2){await pendingPage2;try{await json(route,{items:[result('older-sara','اختبار قديم لسارة')],page:2,limit:20,hasMore:false});}catch{/* canceled on child switch */}return;}
+   return json(route,{items:[result('older-sara','اختبار قديم لسارة')],page:2,limit:20,hasMore:false});
+  }
+  return json(route,{items:[result('student-1','اختبار سارة')],page:1,limit:20,hasMore:true});
+ });
+ await page.route('**/api/v1/parents/children/student-2/results?**',route=>{
+  const p=Number(new URL(route.request().url()).searchParams.get('page'));requested.push('ahmed:'+p);
+  return json(route,{items:[result('student-2','اختبار أحمد')],page:p,limit:20,hasMore:false});
+ });
+ await page.goto('/parent-dashboard');
+ await page.getByRole('button',{name:'نتائج الأبناء'}).click();
+ const results=page.getByRole('region',{name:'سجل نتائج الاختبارات المعتمدة'});
+ await expect(results.getByText('اختبار سارة',{exact:true})).toBeVisible();
+ await expect(results.getByRole('button',{name:'السابق',exact:true})).toBeDisabled();
+ await results.getByRole('button',{name:'التالي',exact:true}).click();
+ await expect(results.getByText('اختبار قديم لسارة',{exact:true})).toBeVisible();
+ await expect(results.getByText('صفحة 2',{exact:true})).toBeVisible();
+ await expect(results.getByRole('button',{name:'التالي',exact:true})).toBeDisabled();
+ await results.getByRole('button',{name:'السابق',exact:true}).click();
+ await expect(results.getByText('اختبار سارة',{exact:true})).toBeVisible();
+ await results.getByRole('button',{name:'التالي',exact:true}).click();
+ await expect.poll(()=>page2Calls).toBe(2);
+ await results.getByRole('button',{name:'أحمد',exact:true}).click();
+ await expect(results.getByText('اختبار أحمد',{exact:true})).toBeVisible();
+ releasePage2();
+ await expect(results.getByText('اختبار قديم لسارة',{exact:true})).toHaveCount(0);
+ await expect(results.getByText('صفحة 1',{exact:true})).toBeVisible();
+ expect(requested.at(-1)).toBe('ahmed:1');
+});
+
+test('parent retries a failed results page without presenting a false empty list',async({page})=>{
+ await auth(page);
+ await page.route('**/api/v1/parents/dashboard?**',route=>json(route,dashboard));
+ let page2=0;
+ await page.route('**/api/v1/parents/children/student-1/results?**',route=>{
+  const p=Number(new URL(route.request().url()).searchParams.get('page'));
+  if(p===2&&++page2===1)return json(route,{message:'تعذر تحميل الصفحة الثانية'},503);
+  return json(route,{items:p===2?[result('older-sara','نتيجة أقدم')]:[result('student-1','اختبار سارة')],page:p,limit:20,hasMore:p===1});
+ });
+ await page.goto('/parent-dashboard');
+ await page.getByRole('button',{name:'نتائج الأبناء'}).click();
+ const results=page.getByRole('region',{name:'سجل نتائج الاختبارات المعتمدة'});
+ await expect(results.getByText('اختبار سارة',{exact:true})).toBeVisible();
+ await results.getByRole('button',{name:'التالي',exact:true}).click();
+ await expect(results.getByRole('alert')).toContainText('تعذر تحميل الصفحة الثانية');
+ await expect(results.getByText(/لا توجد (?:اختبارات مسجلة|نتائج اختبارات معتمدة|نتائج في هذه الصفحة)/)).toHaveCount(0);
+ await expect(results.getByText('اختبار سارة',{exact:true})).toHaveCount(0);
+ await results.getByRole('button',{name:'إعادة المحاولة',exact:true}).click();
+ await expect(results.getByText('نتيجة أقدم',{exact:true})).toBeVisible();
+ expect(page2).toBe(2);
 });

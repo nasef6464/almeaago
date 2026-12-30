@@ -1,0 +1,33 @@
+import {expect,test,type Route} from '@playwright/test';
+import {installBaselineMocks} from './fixtures/mockBaseline';
+import {mockSchoolPortfolio} from './fixtures/mockSchoolPortfolio';
+const json=(r:Route,body:unknown,status=200)=>r.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+const id='018f0000-0000-7000-8000-000000000410';
+const stats={classesCount:1,studentsCount:1,teachersCount:1,supervisorsCount:0,activePackagesCount:0,activeAccessCodesCount:0,contractStatus:'active'};
+const school={id,code:'WORK-TEST',name:'مدرسة الجاهزية',status:'active',stats,contractEffective:false};
+test('workspace readiness uses current scoped facts, not raw active contract or partial roster',async({page})=>{
+ await installBaselineMocks(page);
+ await page.route('**/api/v1/auth/me*',r=>json(r,{user:{id:'admin-1',email:'admin@example.invalid',name:'مدير المنصة',status:'active',avatarUrl:'',emailVerified:true,role:'admin',roles:['admin']}}));
+ await mockSchoolPortfolio(page,()=>[school]);
+ const pagination={page:1,limit:100,total:1,totalPages:1};
+ let reads=0;
+ await page.route(url=>url.pathname==='/api/v1/schools/'+id,r=>{
+  reads++;
+  if(reads===2)return json(r,{message:'temporary'},503);
+  return json(r,{school:{...school,stats:{...stats,factsKnown:true,contractEffective:reads>=3}}});
+ });
+ await page.route('**/api/v1/schools/*/classes*',r=>json(r,{classes:[{id:'class-1',schoolId:id,code:'C1',name:'فصل',status:'active'}],pagination}));
+ await page.route('**/api/v1/schools/*/roster*',r=>json(r,{members:[{userId:'mock-student',name:'طالب',email:'student@example.invalid',status:'active',roles:['student'],classIds:['class-1']}],pagination}));
+ await page.route('**/api/v1/schools/*/assignments*',r=>json(r,{assignments:[],pagination}));
+ await page.route('**/api/v1/schools/*/directors*',r=>json(r,{directors:[]}));
+ await page.route('**/api/v1/schools/*/contract',r=>json(r,{contract:{id:'contract',schoolId:id,revision:1,status:'active',modules:['SCHOOL_CORE'],validFrom:'2099-01-01T00:00:00Z',validUntil:null,metadata:{packageTier:'tier_foundation',allowedPaths:['qudurat_general'],maxSeats:200,maxClasses:5}}}));
+ await page.route('**/api/v1/commerce/admin/school-access-codes-summary?**',r=>json(r,{schoolId:id,totalCodes:0,availableCodes:0,totalRegisteredUses:0,asOf:'2026-12-30T00:00:00Z'}));
+ await page.goto('/admin-dashboard/schools');
+ await page.getByRole('button',{name:'فتح مساحة العمل التشغيلية',exact:true}).click();
+ await expect(page.getByText('60% (3/5)',{exact:true})).toBeVisible();expect(reads).toBe(1);
+ await page.getByRole('button',{name:'تحديث بيانات المدرسة',exact:true}).click();
+ await expect(page.getByText('بيانات غير مكتملة',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'إعادة قراءة الجاهزية'})).toBeVisible();
+ await page.getByRole('button',{name:'إعادة قراءة الجاهزية'}).click();
+ await expect(page.getByText('80% (4/5)',{exact:true})).toBeVisible();expect(reads).toBe(3);
+});

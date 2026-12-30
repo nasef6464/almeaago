@@ -242,28 +242,37 @@ VALUES($1::uuid,$2::uuid,$3::uuid)
 }
 
 func scanSchoolSeat(row scanner) (commerce.SchoolSeatAssignment, error) {
+	return scanSchoolSeatProjection(row, false)
+}
+
+func scanSchoolSeatProjection(row scanner, includeName bool) (commerce.SchoolSeatAssignment, error) {
 	var s commerce.SchoolSeatAssignment
-	err := row.Scan(&s.ID, &s.SchoolEntitlementID, &s.UserID, &s.UserEntitlementID, &s.Status, &s.Revision, &s.RevokedAt, &s.RevokeReason, &s.CreatedAt, &s.UpdatedAt)
-	if err != nil {
+	fields := []any{&s.ID, &s.SchoolEntitlementID, &s.UserID, &s.UserEntitlementID, &s.Status, &s.Revision, &s.RevokedAt, &s.RevokeReason, &s.CreatedAt, &s.UpdatedAt}
+	if includeName {
+		fields = append(fields, &s.UserName)
+	}
+	if err := row.Scan(fields...); err != nil {
 		return s, mapError(err)
 	}
 	return s, nil
 }
 
-const schoolSeatSelect = `
-SELECT id::text,school_entitlement_id::text,user_id::text,user_entitlement_id::text,status,revision,revoked_at,revoke_reason,created_at,updated_at
-FROM commerce_school_seat_assignments
-`
+const schoolSeatColumns = `id::text,school_entitlement_id::text,user_id::text,user_entitlement_id::text,status,revision,revoked_at,revoke_reason,created_at,updated_at`
+const schoolSeatSelect = `SELECT ` + schoolSeatColumns + ` FROM commerce_school_seat_assignments `
+
+// Only the administrator's bounded directory projects a known display name.
+// Do not read the school's entire roster or expose contact details.
+const schoolSeatDirectorySelect = `SELECT ` + schoolSeatColumns + `, COALESCE((SELECT u.name FROM users u WHERE u.id=commerce_school_seat_assignments.user_id),'') FROM commerce_school_seat_assignments `
 
 func (r *Repository) ListSchoolSeats(ctx context.Context, schoolEntitlementID string, page, limit int) (commerce.SchoolSeatPage, error) {
-	rows, err := r.db.Query(ctx, schoolSeatSelect+` WHERE school_entitlement_id=$1::uuid ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`, schoolEntitlementID, limit+1, (page-1)*limit)
+	rows, err := r.db.Query(ctx, schoolSeatDirectorySelect+` WHERE school_entitlement_id=$1::uuid ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`, schoolEntitlementID, limit+1, (page-1)*limit)
 	if err != nil {
 		return commerce.SchoolSeatPage{}, err
 	}
 	defer rows.Close()
 	out := commerce.SchoolSeatPage{Items: []commerce.SchoolSeatAssignment{}, Page: page, Limit: limit}
 	for rows.Next() {
-		item, e := scanSchoolSeat(rows)
+		item, e := scanSchoolSeatProjection(rows, true)
 		if e != nil {
 			return out, e
 		}
@@ -286,6 +295,33 @@ func (r *Repository) AssignSchoolSeat(ctx context.Context, actor, schoolEntitlem
 	}
 	defer tx.Rollback(ctx)
 
+	// The preliminary projection is not authoritative at commit. Take the
+	// Organizations fence before the entitlement lock to preserve lock order.
+	var candidateSchool string
+	if err = tx.QueryRow(ctx, `SELECT school_id::text FROM commerce_entitlements WHERE id=$1::uuid AND subject_type='school'`, schoolEntitlementID).Scan(&candidateSchool); err != nil {
+		return commerce.SchoolSeatAssignment{}, mapError(err)
+	}
+	if r.seatMembershipFence == nil {
+		return commerce.SchoolSeatAssignment{}, commerce.ErrConflict
+	}
+	member := false
+	for _, id := range userSchoolIDs {
+		if id == candidateSchool {
+			member = true
+			break
+		}
+	}
+	if !member {
+		return commerce.SchoolSeatAssignment{}, commerce.ErrConflict
+	}
+	member, err = r.seatMembershipFence.LockActiveSchoolMemberForCommerceTx(ctx, tx, candidateSchool, userID)
+	if err != nil {
+		return commerce.SchoolSeatAssignment{}, err
+	}
+	if !member {
+		return commerce.SchoolSeatAssignment{}, commerce.ErrConflict
+	}
+
 	var schoolID, productID string
 	var seatCapacity *int
 	var schoolExpires *time.Time
@@ -302,17 +338,7 @@ FOR UPDATE OF e
 	if err != nil {
 		return commerce.SchoolSeatAssignment{}, mapError(err)
 	}
-	if seatCapacity == nil {
-		return commerce.SchoolSeatAssignment{}, commerce.ErrConflict
-	}
-	member := false
-	for _, id := range userSchoolIDs {
-		if id == schoolID {
-			member = true
-			break
-		}
-	}
-	if !member {
+	if seatCapacity == nil || schoolID != candidateSchool {
 		return commerce.SchoolSeatAssignment{}, commerce.ErrConflict
 	}
 

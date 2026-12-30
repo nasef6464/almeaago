@@ -8,6 +8,7 @@ import { useTaxonomyAdmin } from './TaxonomyAdminContext';
 export function PathWorkspace() {
   const {
     busy,
+    pending,
     setReload,
     openCreatePath,
   } = useTaxonomyAdmin();
@@ -31,6 +32,7 @@ export function PathWorkspace() {
             <button
               type="button"
               onClick={openCreatePath}
+              disabled={busy || Boolean(pending)}
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-lg hover:bg-indigo-500 transition cursor-pointer"
             >
               <Plus size={16} />
@@ -39,6 +41,7 @@ export function PathWorkspace() {
             <button
               type="button"
               onClick={() => setReload((x) => x + 1)}
+              disabled={busy || Boolean(pending)}
               className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2.5 text-xs font-black text-white hover:bg-white/20 transition cursor-pointer"
             >
               <RefreshCcw size={16} />

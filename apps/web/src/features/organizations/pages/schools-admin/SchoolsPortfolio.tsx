@@ -1,13 +1,12 @@
-import { useState } from 'react';
 import { ArchivedSchools } from './ArchivedSchools';
 import { ArrowRight, Building2, Plus, RefreshCw, Search } from 'lucide-react';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { useSchoolsAdmin } from './SchoolsAdminContext';
-import { getSchoolStats } from './schoolsAdminUtils';
+import { portfolioStatus } from './schoolPortfolioValidation';
 
 export function SchoolsPortfolio() {
-  const { loading, search, setSearch, statusFilter, setStatusFilter, loadSchools, filteredSchools, portfolioSummary, setActiveTab, setIsWizardOpen, loadSchoolWorkspace } = useSchoolsAdmin();
-  const [showArchived,setShowArchived]=useState(false);
+  const { loading, search, setSearch, statusFilter, setStatusFilter, loadSchools, filteredSchools, portfolioSummary,summaryLoading,summaryError,retrySummary,pageError,searchTooLong,retryPage,page,hasMore,nextPage,previousPage,showArchived,setShowArchived, setActiveTab, setIsWizardOpen, loadSchoolWorkspace } = useSchoolsAdmin();
+
 
   return (
     <div className="space-y-6">
@@ -44,33 +43,39 @@ export function SchoolsPortfolio() {
       </div>
 
       {/* KPI Summary Cards */}
+      <section aria-label="ملخص محفظة المدارس النشطة" className="space-y-2">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm text-center">
           <div className="text-xs font-black text-gray-400">إجمالي المدارس</div>
-          <div className="mt-1 text-2xl font-black text-gray-900">{portfolioSummary.total}</div>
+          <div className="mt-1 text-2xl font-black text-gray-900">{portfolioSummary?.totalSchools??'—'}</div>
           <div className="text-[10px] text-gray-400 font-bold">المدارس النشطة</div>
         </div>
         <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4 shadow-sm text-center">
           <div className="text-xs font-black text-emerald-700">جاهزة تشغيلياً</div>
-          <div className="mt-1 text-2xl font-black text-emerald-800">{portfolioSummary.ready}</div>
+          <div className="mt-1 text-2xl font-black text-emerald-800">{portfolioSummary?.ready??'—'}</div>
         </div>
         <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 shadow-sm text-center">
           <div className="text-xs font-black text-amber-700">قريبة من الجاهزية</div>
-          <div className="mt-1 text-2xl font-black text-amber-800">{portfolioSummary.nearReady}</div>
+          <div className="mt-1 text-2xl font-black text-amber-800">{portfolioSummary?.nearReady??'—'}</div>
         </div>
         <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4 shadow-sm text-center">
           <div className="text-xs font-black text-rose-700">تحتاج تجهيز</div>
-          <div className="mt-1 text-2xl font-black text-rose-800">{portfolioSummary.needsSetup}</div>
+          <div className="mt-1 text-2xl font-black text-rose-800">{portfolioSummary?.needsSetup??'—'}</div>
         </div>
         <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4 shadow-sm text-center">
-          <div className="text-xs font-black text-blue-700">إجمالي الطلاب</div>
-          <div className="mt-1 text-2xl font-black text-blue-800">{portfolioSummary.totalStudents}</div>
+          <div className="text-xs font-black text-blue-700">عضويات الطلاب النشطة</div>
+          <div className="mt-1 text-2xl font-black text-blue-800">{portfolioSummary?.totalStudents??'—'}</div>
         </div>
         <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 shadow-sm text-center">
-          <div className="text-xs font-black text-indigo-700">إجمالي الفصول</div>
-          <div className="mt-1 text-2xl font-black text-indigo-800">{portfolioSummary.totalClasses}</div>
+          <div className="text-xs font-black text-indigo-700">الفصول النشطة</div>
+          <div className="mt-1 text-2xl font-black text-indigo-800">{portfolioSummary?.totalClasses??'—'}</div>
         </div>
       </div>
+
+      {summaryLoading&&<p role="status" className="text-xs text-gray-500">جارٍ تحميل ملخص المحفظة…</p>}
+      {summaryError&&<p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">تعذر تحميل ملخص المحفظة <button type="button" className="font-bold underline" onClick={retrySummary}>إعادة تحميل الملخص</button></p>}
+      {portfolioSummary&&<p className="text-xs text-gray-600">ملخص كل المدارس النشطة مستقل عن نتائج البحث والتصفية؛ عدد الطلاب يمثل العضويات النشطة، لا الأفراد الفريدين عبر المدارس. الجاهزية مؤشر تجهيز تشغيلي لا حكم على جودة التعليم أو إتاحة خدمات العقد. آخر قراءة: {new Intl.DateTimeFormat("ar-SA",{calendar:"gregory",timeZone:"Asia/Riyadh",dateStyle:"short",timeStyle:"short"}).format(new Date(portfolioSummary.asOf))}.</p>}
+      </section>
 
       {/* Search & Filter Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
@@ -84,7 +89,7 @@ export function SchoolsPortfolio() {
             className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pr-10 pl-4 text-xs font-bold text-gray-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
           />
         </div>
-        <button type="button" aria-pressed={showArchived} onClick={()=>setShowArchived(value=>!value)} className="min-h-10 rounded-xl border px-3 text-xs font-bold">{showArchived?'المدارس النشطة':'المدارس المؤرشفة'}</button>
+        <button type="button" aria-pressed={showArchived} onClick={()=>setShowArchived(!showArchived)} className="min-h-10 rounded-xl border px-3 text-xs font-bold">{showArchived?'المدارس النشطة':'المدارس المؤرشفة'}</button>
         {!showArchived&&<div className="flex items-center gap-1.5 overflow-x-auto">
           <span className="text-xs font-black text-gray-400 whitespace-nowrap">التصفية:</span>
           {(
@@ -145,6 +150,8 @@ export function SchoolsPortfolio() {
             </div>
           ))}
         </div>
+      ) : pageError ? (
+        <div role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">{searchTooLong?'عبارة البحث طويلة؛ اختصرها.':<>تعذر تحميل صفحة المدارس <button type="button" onClick={retryPage} className="font-bold underline">إعادة تحميل الصفحة</button></>}</div>
       ) : filteredSchools.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-12 text-center">
           <Building2 size={40} className="mx-auto text-gray-300 mb-3" />
@@ -156,7 +163,7 @@ export function SchoolsPortfolio() {
       ) : (
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {filteredSchools.map((s) => {
-            const stats = getSchoolStats(s);
+            const stats = {...s.stats,readinessScore:s.readinessScore,readinessStatus:portfolioStatus(s.readinessScore)};
             return (
               <div
                 key={s.id}
@@ -195,9 +202,9 @@ export function SchoolsPortfolio() {
                     </div>
                     <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-gray-100">
                       <div
-                        className={`h-full transition-all duration-500 ${stats.readinessScore >= 75
+                        className={`h-full transition-all duration-500 ${stats.readinessScore >= 80
                             ? 'bg-emerald-500'
-                            : stats.readinessScore >= 50
+                            : stats.readinessScore >= 40
                               ? 'bg-amber-500'
                               : 'bg-rose-500'
                           }`}
@@ -283,6 +290,12 @@ export function SchoolsPortfolio() {
           })}
         </div>
       )}
+      {!showArchived&&!loading&&(filteredSchools.length>0||page>1)&&<nav aria-label="صفحات محفظة المدارس" className="flex flex-wrap items-center justify-center gap-3 text-sm">
+        <button type="button" disabled={page<=1} onClick={previousPage} className="rounded-xl border px-4 py-2 font-bold disabled:opacity-50">الصفحة السابقة</button>
+        <span>الصفحة {page}</span>
+        <button type="button" disabled={!hasMore} onClick={nextPage} className="rounded-xl border px-4 py-2 font-bold disabled:opacity-50">الصفحة التالية</button>
+      </nav>}
+
     </div>
   );
 }

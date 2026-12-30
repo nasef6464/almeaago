@@ -1,3 +1,4 @@
+import {mockSchoolPortfolio} from './fixtures/mockSchoolPortfolio';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 const admin = {
@@ -58,7 +59,7 @@ function mockSchoolsData() {
         id: '018f0000-0000-7000-8000-000000000030',
         code: 'SCH-JEDDAH-03',
         name: 'مدارس الفكر الواعد الحديثة',
-        status: 'draft',
+        status: 'active',
         stats: {
           classesCount: 0,
           studentsCount: 0,
@@ -157,6 +158,7 @@ function mockSchoolsData() {
 
 async function setupSchoolsMock(page: Page) {
   const data = mockSchoolsData();
+  await mockSchoolPortfolio(page,()=>data.schools);
   const school1Id = '018f0000-0000-7000-8000-000000000010';
   let directorEndpointCalls = 0;
 
@@ -171,6 +173,13 @@ async function setupSchoolsMock(page: Page) {
       pagination: { page: 1, limit: 100, total: data.schools.length, totalPages: 1 },
     });
   });
+
+  await page.route(url=>url.pathname==='/api/v1/schools/'+school1Id,route=>{
+    if(route.request().method()!=='GET')return route.fallback();
+    const school=data.schools.find(item=>item.id===school1Id);
+    return json(route,{school:school?{...school,stats:{...school.stats,contractEffective:school.stats.contractStatus==='active',factsKnown:true}}:school});
+  });
+  await page.route(url=>url.pathname==='/api/v1/schools/'+school1Id+'/supervisors',route=>json(route,{supervisors:data.supervisorMembers.map(item=>({userId:item.userId,scope:'school'})),total:data.supervisorMembers.length,page:1,limit:50}));
 
   await page.route(`**/api/v1/schools/${school1Id}/classes*`, (route) => {
     return json(route, {
@@ -242,7 +251,15 @@ async function setupSchoolsMock(page: Page) {
       data.accessCodes.unshift(created);
       return json(route, { accessCode: created }, 201);
     }
-    return json(route, { items: data.accessCodes, page: 1, limit: 100, hasMore: false });
+    const q=new URL(route.request().url()).searchParams;
+    const pageNumber=Number(q.get('page')),limit=Number(q.get('limit'));
+    return json(route, { items: data.accessCodes.slice((pageNumber-1)*limit,pageNumber*limit), page:pageNumber, limit, hasMore: data.accessCodes.length>pageNumber*limit });
+  });
+  await page.route('**/api/v1/commerce/admin/school-access-codes-summary?**',route=>{
+    const schoolId=new URL(route.request().url()).searchParams.get('schoolId');
+    const rows=data.accessCodes.filter(row=>row.schoolId===schoolId);
+    const now=Date.now();
+    return json(route,{schoolId,totalCodes:rows.length,availableCodes:rows.filter(row=>row.status==='active'&&Date.parse(row.startsAt)<=now&&Date.parse(row.expiresAt)>now&&row.currentUses<row.maxUses).length,totalRegisteredUses:rows.reduce((sum,row)=>sum+row.currentUses,0),asOf:new Date(now).toISOString()});
   });
 
   await page.route('**/api/v1/schools', (route) => {
@@ -476,7 +493,7 @@ test.describe('Schools Management (تشغيل المدارس) - 100% Authentic L
     // 9. Test Reports Tab
     await page.getByRole('button', { name: '📊 تقارير التسليم والجاهزية' }).click();
     await expect(page.getByText('تقارير التسليم والجاهزية التشغيلية (Handover)')).toBeVisible();
-    await expect(page.getByText('بيانات المدرسة وحسابات القيادة المدرسية')).toBeVisible();
+    await expect(page.getByRole('region',{name:'وثيقة تسليم المدرسة'}).getByText('بيانات المدرسة وحسابات القيادة المدرسية')).toBeVisible();
 
     // 10. Test Contract & Safety Tab
     await page.getByRole('button', { name: '⚙️ العقد والإعدادات' }).click();

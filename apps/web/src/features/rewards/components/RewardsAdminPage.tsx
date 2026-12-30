@@ -1,4 +1,5 @@
 import { AppealInbox } from './AppealInbox';
+import { RedemptionReviewPanel } from './RedemptionReviewPanel';
 import { useEffect, useState } from 'react';
 import { normalizeArabicIndicDigits } from '../../auth/utils/identify-login-input';
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -282,11 +283,12 @@ function Dashboard() {
         <section className={card}>
           <h2 className="text-lg font-bold">سجل XP وAP · آخر 30 حركة</h2>
           {!data.activity.entries.length && <p>لا توجد حركات مسجلة.</p>}
-          {data.activity.entries.map(e => <article key={e.id} className="mt-3 border-t pt-3 text-sm">
+          {data.activity.entries.map((e,index) => <article key={e.id} className="mt-3 border-t pt-3 text-sm">
             <strong>{kinds[e.entryType] ?? e.entryType} <bdi dir="ltr">{e.signedDelta} {e.currency.toUpperCase()}</bdi></strong>
             {' · '}{new Date(e.createdAt).toLocaleString('ar-EG')}
             <p className="break-all text-slate-600">الحساب <bdi dir="ltr">{e.accountId}</bdi></p>
             <Reconcile id={e.accountId} />
+            {data.activity.entries.findIndex(entry=>entry.accountId===e.accountId)===index&&<RedemptionReviewPanel key={e.accountId} accountId={e.accountId}/>}
           </article>)}
         </section>
       </>}

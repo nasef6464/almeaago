@@ -1330,6 +1330,91 @@ paths:
         "403": { description: Supervisor role, school scope or draft eligibility denied }
         "404": { description: Assessment not found }
 
+  /api/v1/assessments/{id}/worksheet:
+    get:
+      operationId: assessmentTeacherWorksheet
+      description: >-
+        Private no-store print preview of the current private, unpublished,
+        school-bound normal draft owned by the signed-in teacher. Rechecks
+        active teacher assignment, school contract and path license. Reads only
+        currently available published question revisions pinned by that draft,
+        never silently substitutes a new bank version. No writes or attempts.
+        The optional answer key is returned only when explicitly requested.
+        Bounded to 100 questions, 2 MiB of source text, and 100 distinct public
+        active image assets totaling at most 20 MiB of recorded asset size.
+        Raw embedded media, private or unavailable assets fail closed.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: expectedRevision, required: true, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: answerKey, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Scoped worksheet and optional separate answer key
+          headers:
+            Cache-Control:
+              schema: { type: string, const: "private, no-store" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [worksheet]
+                properties:
+                  worksheet:
+                    type: object
+                    required: [assessmentId, revision, assessmentVersion, schoolId, schoolName, title, pathCode, subjectName, questions]
+                    properties:
+                      assessmentId: { type: string, format: uuid }
+                      revision: { type: integer, minimum: 1 }
+                      assessmentVersion: { type: integer, minimum: 1 }
+                      schoolId: { type: string, format: uuid }
+                      schoolName: { type: string }
+                      title: { type: string }
+                      description:
+                        type: string
+                        description: Current pinned assessment-version learner instructions, rendered as plain text. At most 8000 UTF-8 bytes (included in the aggregate source-text limit); omitted when empty or answerKey=true.
+                      pathCode: { type: string }
+                      subjectName: { type: string }
+                      questions:
+                        type: array
+                        maxItems: 100
+                        items:
+                          type: object
+                          required: [id, version, type, text, options]
+                          properties:
+                            id: { type: string, format: uuid }
+                            version: { type: integer, minimum: 1 }
+                            type: { type: string, enum: [mcq, true_false] }
+                            text: { type: string }
+                            options:
+                              type: array
+                              maxItems: 12
+                              items:
+                                type: object
+                                required: [index, text]
+                                properties:
+                                  index: { type: integer, minimum: 0 }
+                                  text: { type: string }
+                                  assetId: { type: string }
+                                  imageUrl: { type: string }
+                      answerKey:
+                        type: array
+                        description: Omitted unless answerKey=true was explicitly requested by the authorized teacher
+                        maxItems: 100
+                        items:
+                          type: object
+                          required: [questionId, questionVersion, correctOptionIndex]
+                          properties:
+                            questionId: { type: string, format: uuid }
+                            questionVersion: { type: integer, minimum: 1 }
+                            correctOptionIndex: { type: integer, minimum: 0 }
+        "400": { description: Invalid query or revision }
+        "401": { description: Authentication required }
+        "403": { description: Teacher role required }
+        "404": { description: Ineligible draft, owner, assignment or school scope }
+        "409": { description: Revision conflict or unavailable pinned question }
+        "413": { description: Printable question count or content size exceeds limits }
+        "422": { description: Question or media cannot be printed safely }
+
   /api/v1/assessments/{id}/workflow:
     post:
       operationId: assessmentSetWorkflow
@@ -2280,7 +2365,8 @@ paths:
       description: >
         Bounded staff intervention list. School directors require intervention view/manage
         permission; class-scoped supervisors must provide the exact classId. Uses hasMore and
-        never performs an exact-count scan.
+        never performs an exact-count scan. Staff rows include optional studentName from
+        current active school/class/student membership only, subject to existing director student-view permission; no names in learner list or detail mutations.
       parameters:
         - { in: query, name: schoolId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: classId, schema: { type: string, format: uuid } }
@@ -2454,9 +2540,15 @@ paths:
   /api/v1/commerce/entitlements:
     get:
       operationId: commerceEntitlementList
-      description: Platform-admin bounded entitlement ledger list.
+      description: Platform-admin bounded entitlement ledger list. Supplying subjectType and subjectId restricts the page to that user or school. Responses are private and not stored.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: subjectType, in: query, schema: { type: string, enum: [user, school] } }
+        - { name: subjectId, in: query, schema: { type: string }, description: Required when subjectType is supplied. }
       responses:
         "200": { description: Bounded entitlement page }
+        "400": { description: Invalid filters or pagination }
         "403": { description: Platform admin required }
     post:
       operationId: commerceManualEntitlementGrant
@@ -2468,6 +2560,30 @@ paths:
         "400": { description: Invalid subject/product/time/idempotency input }
         "403": { description: Platform admin or CSRF required }
         "409": { description: Product or subject conflict }
+
+  /api/v1/commerce/admin/school-grant-record:
+    get:
+      operationId: commerceSchoolGrantRecord
+      description: Read-only advisory check for an active unexpired stored grant for the school/product pair, including future-start grants. Does not decide access or reserve a grant.
+      parameters:
+        - { name: schoolId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: productId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Scoped private no-store record indicator
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schoolId, productId, hasCurrentStoredGrant]
+                properties:
+                  schoolId: { type: string, format: uuid }
+                  productId: { type: string, format: uuid }
+                  hasCurrentStoredGrant: { type: boolean }
+        "400": { description: Invalid school or product identifier }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "409": { description: Record check unavailable }
 
   /api/v1/commerce/entitlements/{id}/revoke:
     parameters:
@@ -2581,6 +2697,31 @@ paths:
       responses:
         "200": { description: Bounded PaymentRequest page }
         "403": { description: Platform admin required }
+
+  /api/v1/commerce/admin/school-access-codes-summary:
+    get:
+      operationId: commerceSchoolAccessCodesSummary
+      description: Platform administrator read-only aggregate for one school at a database timestamp. Available codes are active, started, unexpired and not exhausted. No individual code values are returned; response is private no-store.
+      parameters:
+        - { name: schoolId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Exact scoped aggregate
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schoolId, totalCodes, availableCodes, totalRegisteredUses, asOf]
+                properties:
+                  schoolId: { type: string, format: uuid }
+                  totalCodes: { type: integer, format: int64, minimum: 0 }
+                  availableCodes: { type: integer, format: int64, minimum: 0 }
+                  totalRegisteredUses: { type: integer, format: int64, minimum: 0 }
+                  asOf: { type: string, format: date-time }
+        "400": { description: Invalid school identifier }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator required }
+        "409": { description: Aggregate unavailable }
 
   /api/v1/commerce/admin/access-codes:
     get:
@@ -3371,6 +3512,36 @@ paths:
         "403": { description: Export permission denied }
         "413": { description: Direct export exceeds the 5000-row cap }
 
+  /api/v1/reports/results.xlsx:
+    get:
+      operationId: reportingResultsXlsx
+      description: >-
+        Authorized result summaries only, identical scope and filters to results.csv.
+        Bounded to 5000 rows and 4 MiB of source text. Native, data-only OOXML
+        workbook with literal text cells, typed numbers and dates in UTC text.
+      parameters:
+        - { in: query, name: schoolId, schema: { type: string, format: uuid } }
+        - { in: query, name: classId, schema: { type: string, format: uuid } }
+        - { in: query, name: pathId, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, schema: { type: string, format: uuid } }
+        - { in: query, name: skillId, schema: { type: string, format: uuid } }
+        - { in: query, name: assessmentId, schema: { type: string, format: uuid } }
+        - { in: query, name: studentId, schema: { type: string, format: uuid } }
+        - { in: query, name: dateFrom, schema: { type: string, format: date } }
+        - { in: query, name: dateTo, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Data-only XLSX with authorized summaries; Cache-Control private, no-store
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "400": { description: Invalid reporting request }
+        "401": { description: Authentication required }
+        "403": { description: Export permission denied }
+        "404": { description: Reporting scope not found }
+        "413": { description: Export exceeds bounded direct-download limits }
+        "422": { description: Unsupported source text; no file returned }
+
   /api/v1/operations/audit:
     get:
       operationId: operationsAudit
@@ -4110,6 +4281,7 @@ paths:
         - { in: query, name: schoolId, schema: { type: string, format: uuid }, description: Scope the list to the selected school }
         - { in: query, name: history, schema: { type: boolean }, description: When true lists ended or archived sessions ordered by end time; 25 per page. }
         - { in: query, name: historyDays, schema: { type: integer, enum: [1, 7, 30, 60] }, description: Optional calendar-day range in Riyadh; omit for all history. }
+        - { in: query, name: evidenceOnly, schema: { type: boolean, default: false }, description: Only with history=true; restricts the same scoped archive to sessions with a saved final report snapshot. Does not guarantee professional evidence validation. }
         - { in: query, name: reportDays, schema: { type: integer, enum: [30, 60] }, description: Request individual period summary; schoolId required }
         - { in: query, name: studentId, schema: { type: string, format: uuid }, description: Optional student filter for reportDays; never widens staff scope }
         - { in: query, name: classId, schema: { type: string, format: uuid } }
@@ -4214,7 +4386,7 @@ paths:
   /api/v1/classroom/sessions/{sessionId}/attendance:
     get:
       operationId: classroomAttendanceSnapshot
-      description: Canonical Organizations-backed class roster attendance snapshot for the session.
+      description: Canonical Organizations-backed class roster attendance snapshot for the session. Each row may include studentName for the authorized controlling teacher or platform administrator; school monitoring roles retain ID-only rows.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -4520,13 +4692,99 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Teacher role required }
 
+  /api/v1/schools/admin/portfolio:
+    get:
+      operationId: organizationsAdminSchoolPortfolio
+      description: >
+        Platform-admin-only active-school operational directory, private no-store.
+        Literal case-insensitive substring search on code/name. Readiness filter
+        is applied before pagination. Score is setup evidence (five 20-point checks),
+        not authorization, academic performance, or a service-access decision.
+        contractEffective includes the current validity window; raw stats.contractStatus
+        is unchanged. The unfiltered page computes facts for limit+1 rows only.
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 25, default: 25 } }
+        - { in: query, name: search, description: Literal substring up to 120 UTF-8 bytes, schema: { type: string, maxLength: 120 } }
+        - { in: query, name: readiness, schema: { type: string, enum: [all, ready, near_ready, needs_setup], default: all } }
+      responses:
+        "200":
+          description: Active schools with stats, contractEffective, readinessScore, page/limit/hasMore; no global total in list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schools, page, limit, hasMore]
+                properties:
+                  page: { type: integer, minimum: 1 }
+                  limit: { type: integer, minimum: 1, maximum: 25 }
+                  hasMore: { type: boolean }
+                  schools:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [id, code, name, status, stats, contractEffective, readinessScore]
+                      properties:
+                        id: { type: string, format: uuid }
+                        code: { type: string }
+                        name: { type: string }
+                        status: { type: string, enum: [active] }
+                        contractEffective: { type: boolean }
+                        readinessScore: { type: integer, enum: [0, 20, 40, 60, 80, 100] }
+                        stats:
+                          type: object
+                          required: [classesCount, studentsCount, teachersCount, supervisorsCount, activePackagesCount, activeAccessCodesCount, contractStatus, contractEffective, factsKnown]
+                          properties:
+                            classesCount: { type: integer, minimum: 0 }
+                            studentsCount: { type: integer, minimum: 0, description: Active student memberships within this school }
+                            teachersCount: { type: integer, minimum: 0 }
+                            supervisorsCount: { type: integer, minimum: 0 }
+                            activePackagesCount: { type: integer, minimum: 0 }
+                            activeAccessCodesCount: { type: integer, minimum: 0 }
+                            contractStatus: { type: string, enum: [active, inactive, expired, none] }
+                            contractEffective: { type: boolean }
+                            factsKnown: { type: boolean, enum: [true], description: True for a completed read projection }
+        "400": { description: Invalid or repeated filter or pagination parameter }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator role required }
+
+  /api/v1/schools/admin/portfolio-summary:
+    get:
+      operationId: organizationsAdminSchoolPortfolioSummary
+      description: >
+        Platform-admin-only private no-store aggregate over all active schools,
+        independent of directory search, filter or page. Returns totalSchools,
+        ready, nearReady, needsSetup, totalStudents, totalClasses and database asOf.
+        Readiness is an operational setup indicator only.
+      responses:
+        "200":
+          description: Authoritative current snapshot of active-school aggregate counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [totalSchools, ready, nearReady, needsSetup, totalStudents, totalClasses, asOf]
+                properties:
+                  totalSchools: { type: integer, format: int64, minimum: 0 }
+                  ready: { type: integer, format: int64, minimum: 0 }
+                  nearReady: { type: integer, format: int64, minimum: 0 }
+                  needsSetup: { type: integer, format: int64, minimum: 0 }
+                  totalStudents: { type: integer, format: int64, minimum: 0, description: Sum of active student memberships across active schools; not distinct people }
+                  totalClasses: { type: integer, format: int64, minimum: 0 }
+                  asOf: { type: string, format: date-time }
+        "400": { description: Unexpected query parameter }
+        "401": { description: Authentication required }
+        "403": { description: Platform administrator role required }
+
   /api/v1/schools:
     get:
       operationId: organizationsListSchools
       description: >
         Paginated schools visible to the authenticated organization scope, including real PostgreSQL
         portfolio stats (classesCount, studentsCount, teachersCount, supervisorsCount,
-        activePackagesCount, activeAccessCodesCount, contractStatus).
+        activePackagesCount, activeAccessCodesCount, contractStatus, contractEffective and factsKnown).
+        factsKnown is true for read projections; write responses may not contain complete stats.
       parameters:
         - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
@@ -4565,6 +4823,7 @@ paths:
   /api/v1/schools/{schoolId}:
     get:
       operationId: organizationsGetSchool
+      description: Scoped private no-store read; stats.factsKnown and contractEffective identify the authoritative school facts and current contract period without changing raw contractStatus.
       parameters:
         - { in: path, name: schoolId, required: true, schema: { type: string } }
       responses:
@@ -6737,14 +6996,14 @@ paths:
       "summary": "Teacher current-scope review-only nominations",
       "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
       "parameters": [{"name": "schoolId", "in": "query", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "before", "in": "query", "required": false, "schema": {"type": "string", "format": "uuid"}}],
-      "responses": {"200": {"description": "Private, no-store review-only nominations", "content": {"application/json": {"schema": {"type": "object", "required": ["nominations"], "properties": {"nominations": {"type": "array", "maxItems": 30, "items": {"type": "object", "required": ["id", "schoolId", "classId", "subjectId", "studentId", "teacherId", "reason", "status", "createdAt"], "properties": {"id": {"type": "string", "format": "uuid"}, "schoolId": {"type": "string", "format": "uuid"}, "classId": {"type": "string", "format": "uuid"}, "subjectId": {"type": "string", "format": "uuid"}, "studentId": {"type": "string", "format": "uuid"}, "teacherId": {"type": "string", "format": "uuid"}, "reason": {"type": "string", "maxLength": 500}, "status": {"type": "string", "enum": ["submitted", "reviewed", "withdrawn"]}, "createdAt": {"type": "string", "format": "date-time"}, "studentName": {"type": "string"}, "className": {"type": "string"}, "subjectName": {"type": "string"}}}}}}}}}, "400": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "401": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "403": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "404": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "409": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "500": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}}
+      "responses": {"200": {"description": "Private, no-store review-only nominations", "content": {"application/json": {"schema": {"type": "object", "required": ["nominations"], "properties": {"nominations": {"type": "array", "maxItems": 30, "items": {"type": "object", "required": ["id", "schoolId", "classId", "subjectId", "studentId", "teacherId", "reason", "status", "createdAt"], "properties": {"id": {"type": "string", "format": "uuid"}, "schoolId": {"type": "string", "format": "uuid"}, "classId": {"type": "string", "format": "uuid"}, "subjectId": {"type": "string", "format": "uuid"}, "studentId": {"type": "string", "format": "uuid"}, "teacherId": {"type": "string", "format": "uuid"}, "reason": {"type": "string", "maxLength": 500}, "status": {"type": "string", "enum": ["submitted", "reviewed", "withdrawn"]}, "createdAt": {"type": "string", "format": "date-time"}, "finishedAt": {"type": "string", "format": "date-time", "description": "Stored review or withdrawal timestamp; omitted while submitted."}, "studentName": {"type": "string"}, "className": {"type": "string"}, "subjectName": {"type": "string"}}}}}}}}}, "400": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "401": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "403": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "404": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "409": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "500": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}}
     }
     post: {
       "operationId": "rewardsNominationSubmit",
       "summary": "Submit nomination for review only",
       "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
       "parameters": [{"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}],
-      "responses": {"200": {"description": "Private, no-store review-only nominations", "content": {"application/json": {"schema": {"type": "object", "required": ["id", "schoolId", "classId", "subjectId", "studentId", "teacherId", "reason", "status", "createdAt"], "properties": {"id": {"type": "string", "format": "uuid"}, "schoolId": {"type": "string", "format": "uuid"}, "classId": {"type": "string", "format": "uuid"}, "subjectId": {"type": "string", "format": "uuid"}, "studentId": {"type": "string", "format": "uuid"}, "teacherId": {"type": "string", "format": "uuid"}, "reason": {"type": "string", "maxLength": 500}, "status": {"type": "string", "enum": ["submitted", "reviewed", "withdrawn"]}, "createdAt": {"type": "string", "format": "date-time"}, "studentName": {"type": "string"}, "className": {"type": "string"}, "subjectName": {"type": "string"}}}}}}, "400": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "401": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "403": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "404": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "409": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "500": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}},
+      "responses": {"200": {"description": "Private, no-store review-only nominations", "content": {"application/json": {"schema": {"type": "object", "required": ["id", "schoolId", "classId", "subjectId", "studentId", "teacherId", "reason", "status", "createdAt"], "properties": {"id": {"type": "string", "format": "uuid"}, "schoolId": {"type": "string", "format": "uuid"}, "classId": {"type": "string", "format": "uuid"}, "subjectId": {"type": "string", "format": "uuid"}, "studentId": {"type": "string", "format": "uuid"}, "teacherId": {"type": "string", "format": "uuid"}, "reason": {"type": "string", "maxLength": 500}, "status": {"type": "string", "enum": ["submitted", "reviewed", "withdrawn"]}, "createdAt": {"type": "string", "format": "date-time"}, "finishedAt": {"type": "string", "format": "date-time", "description": "Stored review or withdrawal timestamp; omitted while submitted."}, "studentName": {"type": "string"}, "className": {"type": "string"}, "subjectName": {"type": "string"}}}}}}, "400": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "401": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "403": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "404": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "409": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "500": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}},
       "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["schoolId", "classId", "subjectId", "studentId", "requestId", "reason"], "properties": {"schoolId": {"type": "string", "format": "uuid"}, "classId": {"type": "string", "format": "uuid"}, "subjectId": {"type": "string", "format": "uuid"}, "studentId": {"type": "string", "format": "uuid"}, "requestId": {"type": "string", "format": "uuid"}, "reason": {"type": "string", "minLength": 1, "maxLength": 500}}, "additionalProperties": false}}}}
     }
   /api/v1/rewards/teacher/nominations/{nominationId}/withdraw:
@@ -6761,7 +7020,7 @@ paths:
       "summary": "Supervisor current-scope nomination list",
       "security": [{"RewardsSessionCookie": []}, {"RewardsBearer": []}],
       "parameters": [{"name": "schoolId", "in": "query", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "before", "in": "query", "required": false, "schema": {"type": "string", "format": "uuid"}}],
-      "responses": {"200": {"description": "Private, no-store review-only nominations", "content": {"application/json": {"schema": {"type": "object", "required": ["nominations"], "properties": {"nominations": {"type": "array", "maxItems": 30, "items": {"type": "object", "required": ["id", "schoolId", "classId", "subjectId", "studentId", "teacherId", "reason", "status", "createdAt"], "properties": {"id": {"type": "string", "format": "uuid"}, "schoolId": {"type": "string", "format": "uuid"}, "classId": {"type": "string", "format": "uuid"}, "subjectId": {"type": "string", "format": "uuid"}, "studentId": {"type": "string", "format": "uuid"}, "teacherId": {"type": "string", "format": "uuid"}, "reason": {"type": "string", "maxLength": 500}, "status": {"type": "string", "enum": ["submitted", "reviewed", "withdrawn"]}, "createdAt": {"type": "string", "format": "date-time"}, "studentName": {"type": "string"}, "className": {"type": "string"}, "subjectName": {"type": "string"}}}}}}}}}, "400": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "401": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "403": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "404": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "409": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "500": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}}
+      "responses": {"200": {"description": "Private, no-store review-only nominations", "content": {"application/json": {"schema": {"type": "object", "required": ["nominations"], "properties": {"nominations": {"type": "array", "maxItems": 30, "items": {"type": "object", "required": ["id", "schoolId", "classId", "subjectId", "studentId", "teacherId", "reason", "status", "createdAt"], "properties": {"id": {"type": "string", "format": "uuid"}, "schoolId": {"type": "string", "format": "uuid"}, "classId": {"type": "string", "format": "uuid"}, "subjectId": {"type": "string", "format": "uuid"}, "studentId": {"type": "string", "format": "uuid"}, "teacherId": {"type": "string", "format": "uuid"}, "reason": {"type": "string", "maxLength": 500}, "status": {"type": "string", "enum": ["submitted", "reviewed", "withdrawn"]}, "createdAt": {"type": "string", "format": "date-time"}, "finishedAt": {"type": "string", "format": "date-time", "description": "Stored review or withdrawal timestamp; omitted while submitted."}, "studentName": {"type": "string"}, "className": {"type": "string"}, "subjectName": {"type": "string"}}}}}}}}}, "400": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "401": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "403": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "404": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "409": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}, "500": {"description": "Request rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RewardError"}}}}}
     }
   /api/v1/rewards/supervisor/nominations/{nominationId}/review:
     post: {
@@ -7797,6 +8056,188 @@ paths:
         }
       }
     }
+  /api/v1/rewards/admin/redemptions/{accountId}:
+    get: {
+      "operationId": "rewardsAdminRedemptionReview",
+      "summary": "Review paginated recorded redemptions (read-only)",
+      "description": "Platform administrator only. Private no-store. Up to 20 records per keyset page in one account and selected status; optional exclusive beforeCreatedAt and beforeId must be paired, use nextCursor from the previous page without rounding. The records are not an immutable snapshot across requests; uses recorded state only, no new account, reservation, release, spend, fulfillment or eligibility decision. Omits targets, idempotency keys, failure details and user/school identity.",
+      "security": [
+        {
+          "RewardsSessionCookie": []
+        },
+        {
+          "RewardsBearer": []
+        }
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "accountId",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "in": "query",
+          "name": "status",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "reserved",
+              "fulfilled",
+              "released",
+              "failed"
+            ],
+            "default": "reserved"
+          }
+        },
+        {
+          "in": "query",
+          "name": "beforeCreatedAt",
+          "schema": { "type": "string", "format": "date-time", "maxLength": 40 },
+          "description": "Exact UTC timestamp from nextCursor (Z, at most nine fractional digits); must accompany beforeId."
+        },
+        {
+          "in": "query",
+          "name": "beforeId",
+          "schema": { "type": "string", "format": "uuid" },
+          "description": "Exact redemption identifier from nextCursor; must accompany beforeCreatedAt."
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Scoped recorded redemption status; before echoes the normalized exclusive boundary, nextCursor is the last returned row only when hasMore is true.",
+          "headers": {
+            "Cache-Control": {
+              "schema": {
+                "type": "string",
+                "const": "private, no-store"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "review"
+                ],
+                "properties": {
+                  "review": {
+                    "type": "object",
+                    "required": [
+                      "accountId",
+                      "status",
+                      "limit",
+                      "hasMore",
+                      "items"
+                    ],
+                    "properties": {
+                      "accountId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "reserved",
+                          "fulfilled",
+                          "released",
+                          "failed"
+                        ]
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "const": 20
+                      },
+                      "hasMore": {
+                        "type": "boolean"
+                      },
+                      "before": {
+                        "type": "object",
+                        "required": ["createdAt", "id"],
+                        "properties": {
+                          "createdAt": { "type": "string", "format": "date-time" },
+                          "id": { "type": "string", "format": "uuid" }
+                        }
+                      },
+                      "nextCursor": {
+                        "type": "object",
+                        "required": ["createdAt", "id"],
+                        "properties": {
+                          "createdAt": { "type": "string", "format": "date-time" },
+                          "id": { "type": "string", "format": "uuid" }
+                        }
+                      },
+                      "items": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "status",
+                            "apAmount",
+                            "createdAt",
+                            "updatedAt"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "reserved",
+                                "fulfilled",
+                                "released",
+                                "failed"
+                              ]
+                            },
+                            "apAmount": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]*$",
+                              "maxLength": 19,
+                              "description": "Exact decimal AP amount, not a cash value."
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid account UUID, status, cursor pair, unexpected or repeated query parameter"
+        },
+        "401": {
+          "description": "Authentication required"
+        },
+        "403": {
+          "description": "Administrator role required"
+        },
+        "404": {
+          "description": "Account not found"
+        },
+        "500": {
+          "description": "Review unavailable"
+        }
+      }
+    }
   /api/v1/rewards/admin/reconcile/{accountId}:
     get: {
       "operationId": "rewardsAdminReconcile",
@@ -8515,6 +8956,7 @@ paths:
     get:
       operationId: adminSchoolSeats
       summary: "Administrator lists assignments for a school entitlement"
+      description: "Bounded administrator-only seat directory; each row includes the related user display name when known, never contact details. Names are not projected by assignment or revoke responses."
       security: [{SessionCookie: []}, {BearerToken: []}]
       parameters:
         - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
@@ -10597,10 +11039,13 @@ paths:
         - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}
       responses:
         "200":
-          description: "Success"
+          description: "Own learner assignments and history. Optional instructions are available only before a new eligible start on school-bound teacher assessments, from the exact published assignment version (max 8000 UTF-8 bytes). Omitted for resume, closed, ineligible, or exhausted assignments."
+          headers:
+            Cache-Control:
+              schema: { type: string, const: "private, no-store" }
           content:
             application/json:
-              schema: {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}, "page": {"type": "integer"}, "limit": {"type": "integer"}, "hasMore": {"type": "boolean"}}}
+              schema: {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"instructions": {"type": "string", "description": "Plain learner-facing instructions from pinned published version; optional, max 8000 UTF-8 bytes."}}}}, "page": {"type": "integer"}, "limit": {"type": "integer"}, "hasMore": {"type": "boolean"}}}
         "400": { description: "Invalid request" }
         "401": { description: "Authentication required or credentials rejected" }
         "403": { description: "Insufficient scope or invalid CSRF token" }

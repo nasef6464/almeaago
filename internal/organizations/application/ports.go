@@ -27,6 +27,11 @@ type SchoolDirectoryStore interface {
 	ParentAuthorities(ctx context.Context, parentUserIDs []string) (map[string]org.ParentAuthority, error)
 }
 
+type SchoolPortfolioStore interface {
+	SchoolPortfolio(context.Context, org.SchoolPortfolioQuery) (org.SchoolPortfolioPage, error)
+	SchoolPortfolioSummary(context.Context) (org.SchoolPortfolioSummary, error)
+}
+
 type SchoolStore interface {
 	ListSchools(ctx context.Context, access org.AccessContext, query org.SchoolListQuery) (org.SchoolPage, error)
 	SchoolByID(ctx context.Context, access org.AccessContext, schoolID string) (org.School, error)
@@ -81,6 +86,7 @@ type SupervisorPlacementStore interface {
 }
 
 type Repository interface {
+	SchoolPortfolioStore
 	SupervisorPlacementStore
 	DirectorAssessmentStore
 	SchoolDirectoryStore

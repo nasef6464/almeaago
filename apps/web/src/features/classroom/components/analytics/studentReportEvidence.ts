@@ -16,12 +16,21 @@ export interface StudentEvidence {
 
 // Historical snapshots lacking individual evidence cannot be reconstructed from aggregates.
 export function studentEvidence(report: ClassroomReport): StudentEvidence[] | null {
-  if (!Array.isArray(report.studentResponses)) return null;
+  if (!Array.isArray(report.studentResponses)||!Array.isArray(report.attendance)||!Array.isArray(report.questions)) return null;
+  if(report.questions.some(q=>!q||!Number.isSafeInteger(q.ordinal)||q.ordinal<0||
+    (q.skillIds!==undefined&&(!Array.isArray(q.skillIds)||q.skillIds.some(id=>typeof id!=='string'))))||
+    report.attendance.some(row=>!row||typeof row.studentId!=='string'||!row.studentId)||
+    report.studentResponses.some(row=>!row||typeof row.studentId!=='string'||!row.studentId||
+    !Number.isSafeInteger(row.ordinal)||row.ordinal<0||typeof row.correct!=='boolean'||
+    !Number.isSafeInteger(row.selectedOptionIndex)||row.selectedOptionIndex<0))return null;
+  const attendanceIDs=new Set(report.attendance.map(row=>row.studentId));
+  if(attendanceIDs.size!==report.attendance.length||new Set(report.questions.map(q=>q.ordinal)).size!==report.questions.length)return null;
   const byStudent = new Map<string, Map<number, Response>>();
   const published = new Set(report.questions.map(q => q.ordinal));
   for (const response of report.studentResponses) {
     if (!published.has(response.ordinal)) continue;
     const rows = byStudent.get(response.studentId) || new Map<number, Response>();
+    if(!attendanceIDs.has(response.studentId)||rows.has(response.ordinal))return null;
     rows.set(response.ordinal, response);
     byStudent.set(response.studentId, rows);
   }
@@ -44,7 +53,7 @@ export function skillEvidence(students: StudentEvidence[], questions: Question[]
     const individual = new Map<string, {answered:number;correct:number;questions:Set<string>}>();
     for (const question of questions) {
       const answer = student.responses.get(question.ordinal);
-      if (!answer) continue;
+      if (!answer||!question.questionId) continue;
       for (const skillId of new Set(question.skillIds || [])) {
         const item = individual.get(skillId) || {answered:0,correct:0,questions:new Set<string>()};
         if (item.questions.has(question.questionId)) continue;

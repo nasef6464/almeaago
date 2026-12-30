@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"testing"
 	"time"
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	org "github.com/nasef6464/almeaago/internal/organizations/domain"
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 	realtime "github.com/nasef6464/almeaago/internal/realtime/domain"
 )
@@ -295,6 +297,14 @@ func (o *orgStub) CanStaffViewSmartClassroom(context.Context, string, string, st
 }
 func (o *orgStub) SmartClassroomRoster(context.Context, string, string) ([]string, error) {
 	return append([]string(nil), o.roster...), nil
+}
+
+func (o *orgStub) SmartClassroomRosterWithNames(context.Context, string, string) ([]org.ClassroomRosterStudent, error) {
+	out := []org.ClassroomRosterStudent{}
+	for _, id := range o.roster {
+		out = append(out, org.ClassroomRosterStudent{StudentID: id, Name: "اسم " + id})
+	}
+	return out, nil
 }
 
 type questionStub struct {
@@ -610,6 +620,35 @@ func TestAttendanceComposesCanonicalRosterIncludingNonJoiners(t *testing.T) {
 	}
 	if out.Rows[1].StudentID != "student-2" || out.Rows[1].AttendanceStatus != realtime.AttendanceAbsent || out.Rows[1].JoinedAt != nil {
 		t.Fatalf("non-joiner was not projected as absent: %#v", out.Rows[1])
+	}
+}
+
+func TestAttendanceNamesCompleteCanonicalRosterOnlyForControllingTeacher(t *testing.T) {
+	ids := make([]string, 130)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("student-%d", i+1)
+	}
+	o := &orgStub{moduleEnabled: true, teacherOK: true, staffOK: true, roster: ids}
+	service := NewService(&repoStub{session: liveSession()}, o, &questionStub{}, nil, "test-secret")
+	for _, actor := range []identity.User{teacher(), admin(), supervisor(), schoolAdmin()} {
+		out, err := service.Attendance(context.Background(), actor, "session-1")
+		if err != nil || len(out.Rows) != 130 || out.Absent != 130 || out.Expected != 130 {
+			t.Fatalf("bad attendance %s: %v", actor.ID, err)
+		}
+		want := ""
+		if actor.HasRole(identity.RoleTeacher) || actor.HasRole(identity.RoleAdmin) {
+			want = "اسم student-121"
+		}
+		if row := out.Rows[120]; row.StudentID != "student-121" || row.StudentName != want {
+			t.Fatalf("unexpected scoped name for %s: %#v", actor.ID, row)
+		}
+	}
+	if _, err := service.Attendance(context.Background(), student(), "session-1"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("student scope %v", err)
+	}
+	o.teacherOK = false
+	if _, err := service.Attendance(context.Background(), teacher(), "session-1"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("revoked teacher scope %v", err)
 	}
 }
 

@@ -28,3 +28,5 @@ export interface StaffAssessmentPlacement{placementId:string;assessmentId:string
 export interface StaffAssessmentPlacementPage{items:StaffAssessmentPlacement[];page:number;limit:number;hasMore:boolean}
 export interface ATAPreviewInput {pathId:string;subjectId:string;collectionId?:string;count:number;skillQuotas:Array<{skillId:string;count:number}>}
 export interface ATAPreview {previewOnly:true;policy:'standalone_exact_skill_counts_v1';status:'FEASIBLE'|'INFEASIBLE'|'UNKNOWN';reason:string;candidateLimit:number;candidateCount:number;truncated:boolean;questions:Array<{questionId:string;questionVersion:number;skillIds:string[]}>;skillCounts:Array<{skillId:string;count:number}>}
+
+export interface TeacherWorksheet { assessmentId:string;revision:number;assessmentVersion:number;schoolId:string;schoolName:string;title:string;description?:string;pathCode:string;subjectName:string;questions:import("./attempt-client").AttemptQuestion[];answerKey?:Array<{questionId:string;questionVersion:number;correctOptionIndex:number}> }

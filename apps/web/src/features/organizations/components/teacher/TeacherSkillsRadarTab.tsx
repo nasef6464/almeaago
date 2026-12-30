@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Award, LayoutGrid, ListFilter, Search, Target, Zap } from 'lucide-react';
 import { contentClient } from '../../../content/api/content-client';
 import type { TaxonomyCore } from '../../../content/api/content-types';
-import type { LearningEvidenceReport } from '../../../learning/api/learning-client';
+import type { LearningEvidenceReport, LearningEvidenceStatus } from '../../../learning/api/learning-client';
 import {
   buildTeacherSkills,
   EVIDENCE_STATUS_LABELS,
@@ -21,12 +21,19 @@ export interface TeacherSkillsRadarTabProps {
   evidenceClassId: string;
   teacherClasses: Array<{ id: string; name: string }>;
   assignments: Array<{ classId: string; className: string }>;
-  teacherStudents: Array<{ id: string; name: string; className: string }>;
   onEvidenceSubjectChange?: (value: string) => void;
   onEvidenceClassChange?: (value: string) => void;
   onEvidencePageChange?: (page: number) => void;
   evidenceLoading?: boolean;
   evidenceError?: string;
+  onRetryEvidence?: () => void;
+  evidenceDays?: number;
+  onEvidenceDaysChange?: (days:number) => void;
+  evidenceSource?: 'school_assessment' | 'platform_self_study';
+  onEvidenceSourceChange?: (source:'school_assessment' | 'platform_self_study') => void;
+  evidenceSearch?: string;
+  evidenceStatusFilter?: LearningEvidenceStatus | '';
+  onClearEvidenceStudentFilters?: () => void;
   onSelectSupportGroup?: (group: TeacherSupportGroup) => void;
   onCreateRemedialQuiz: (title: string, className: string, skillId?: string) => void;
   onOpenCreateAssessmentModal: () => void;
@@ -49,8 +56,8 @@ function SkillSignals({skill}:{skill:TeacherSkillRow}) {
 
 export const TeacherSkillsRadarTab: React.FC<TeacherSkillsRadarTabProps> = ({
   evidenceReport, evidenceSubjectId, evidenceSubjects, evidenceClassId, teacherClasses,
-  onEvidenceSubjectChange,onEvidenceClassChange,onEvidencePageChange,evidenceLoading,evidenceError,
-  onCreateRemedialQuiz,onOpenCreateAssessmentModal,onSelectSupportGroup,
+  onEvidenceSubjectChange,onEvidenceClassChange,onEvidencePageChange,evidenceLoading,evidenceError,onRetryEvidence,evidenceDays,onEvidenceDaysChange,evidenceSource,onEvidenceSourceChange,
+  onCreateRemedialQuiz,onOpenCreateAssessmentModal,onSelectSupportGroup,evidenceSearch,evidenceStatusFilter,onClearEvidenceStudentFilters,
 }) => {
   const [taxonomy,setTaxonomy]=useState<TaxonomyCore|null>(null);
   const [skillLevelFilter,setSkillLevelFilter]=useState<TeacherSkillFilters['level']>('all');
@@ -97,6 +104,14 @@ export const TeacherSkillsRadarTab: React.FC<TeacherSkillsRadarTabProps> = ({
 
     <div className="rounded-2xl border bg-slate-50 p-4 space-y-3">
       <p className="text-xs text-slate-600 font-bold">المسار: {currentPath?.name||'غير متاح'} · {currentName} · {currentClass}{report?` · ${report.source==='school_assessment'?'اختبارات المدرسة':'الدراسة الذاتية'} · آخر ${report.days} يومًا`:''}</p>
+      {(evidenceSearch?.trim() || evidenceStatusFilter) && (
+        <div data-testid="teacher-radar-inherited-filters" className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900">
+          <span>طلاب الرادار مقيّدون بمرشحات التعلم والجاهزية:</span>
+          {evidenceSearch?.trim() && <span>بحث الطالب: {evidenceSearch.trim()}</span>}
+          {evidenceStatusFilter && <span>حالة الطالب: {EVIDENCE_STATUS_LABELS[evidenceStatusFilter].label}</span>}
+          {onClearEvidenceStudentFilters && <button type="button" onClick={()=>{reset();onClearEvidenceStudentFilters();}} className="rounded-lg border bg-white px-3 py-2">مسح مرشحات الطلاب</button>}
+        </div>
+      )}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {onEvidenceSubjectChange && <label className="text-xs font-bold text-slate-700">المادة
           <select aria-label="المادة لرادار المهارات" className={fieldClass} value={evidenceSubjectId} onChange={event=>{reset();onEvidenceSubjectChange(event.target.value);}}>
@@ -108,6 +123,17 @@ export const TeacherSkillsRadarTab: React.FC<TeacherSkillsRadarTabProps> = ({
           <select aria-label="الفصل لرادار المهارات" className={fieldClass} value={evidenceClassId} onChange={event=>{reset();onEvidenceClassChange(event.target.value);}}>
             <option value="">كل الفصول المسندة</option>
             {teacherClasses.map(classroom=><option key={classroom.id} value={classroom.id}>{classroom.name}</option>)}
+          </select>
+        </label>}
+        {onEvidenceDaysChange && <label className="text-xs font-bold text-slate-700">الفترة الزمنية
+          <select aria-label="الفترة لرادار المهارات" className={fieldClass} value={evidenceDays ?? 30} onChange={event=>{reset();onEvidenceDaysChange(Number(event.target.value));}}>
+            {[7,30,60,90].map(days=><option key={days} value={days}>آخر {days} يومًا</option>)}
+          </select>
+        </label>}
+        {onEvidenceSourceChange && <label className="text-xs font-bold text-slate-700">مصدر الشواهد
+          <select aria-label="مصدر رادار المهارات" className={fieldClass} value={evidenceSource ?? 'school_assessment'} onChange={event=>{reset();onEvidenceSourceChange(event.target.value==='platform_self_study'?'platform_self_study':'school_assessment');}}>
+            <option value="school_assessment">اختبارات المدرسة</option>
+            <option value="platform_self_study">الدراسة الذاتية</option>
           </select>
         </label>}
         <label className="text-xs font-bold text-slate-700">إشارة القياس لدى طالب
@@ -138,7 +164,7 @@ export const TeacherSkillsRadarTab: React.FC<TeacherSkillsRadarTabProps> = ({
       </div>}
     </div>
 
-    {evidenceLoading ? <p role="status" className="p-4 text-sm text-slate-600">جارٍ تحميل شواهد المهارات…</p> : evidenceError ? <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{evidenceError}</p> : !report ? <p className="p-4 text-sm text-slate-600">لا يوجد تقرير معروض لهذه المادة. افتح مادة مسندة لعرض الشواهد.</p> : <>
+    {evidenceLoading ? <p role="status" className="p-4 text-sm text-slate-600">جارٍ تحميل شواهد المهارات…</p> : evidenceError ? <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{evidenceError}{onRetryEvidence && <button type="button" onClick={onRetryEvidence} className="ms-2 rounded-lg border border-rose-200 bg-white px-3 py-2 font-bold">إعادة محاولة الشواهد</button>}</p> : !report ? <p className="p-4 text-sm text-slate-600">لا يوجد تقرير معروض لهذه المادة. افتح مادة مسندة لعرض الشواهد.</p> : <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs font-bold text-slate-600">عرض {filtered.length} من {teacherSkills.length} مهارة وردت في الصفحة</span>
         <div className="flex flex-wrap gap-2">

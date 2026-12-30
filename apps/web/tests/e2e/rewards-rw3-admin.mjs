@@ -170,15 +170,15 @@ export async function verifyAdmin(browser, origin, db, psql, csrf) {
   await visible('9 AP');
   const testAccount = sql(`SELECT a.id FROM reward_accounts a JOIN users u ON a.user_id=u.id WHERE u.email='${student.email}'`);
   const xp = panel.locator('article').filter({ hasText: '31 XP' }).filter({ hasText: testAccount }).first();
-  await xp.getByRole('button').click();
+  await xp.getByRole('button', {name:'فحص تسوية الحساب',exact:true}).click();
   await expect(xp).toContainText('متطابقة');
   sql(`UPDATE reward_accounts SET ap_reserved=2,ap_spent=3,ap_reversed=4 WHERE id='${testAccount}'`);
-  await xp.getByRole('button').click();
+  await xp.getByRole('button', {name:'فحص تسوية الحساب',exact:true}).click();
   await expect(xp).toContainText('AP المحجوز في الحساب 2 وفي السجل 0');
   await expect(xp).toContainText('AP المستبدل في الحساب 3 وفي السجل 0');
   await expect(xp).toContainText('AP المعكوس في الحساب 4 وفي السجل 0');
   sql(`UPDATE reward_accounts SET ap_reserved=0,ap_spent=0,ap_reversed=0 WHERE id='${testAccount}'`);
-  await xp.getByRole('button').click();
+  await xp.getByRole('button', {name:'فحص تسوية الحساب',exact:true}).click();
   await expect(xp).toContainText('متطابقة');
   console.log('PASS RW3 single/bulk parity, exact cap, discrepancy details, retry, no writes');
   for (const width of [390, 820, 1440]) {

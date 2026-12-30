@@ -181,14 +181,18 @@ func presentCompetition(item realtime.Competition) map[string]any {
 func presentAttendance(item realtime.AttendanceSnapshot) map[string]any {
 	rows := make([]map[string]any, 0, len(item.Rows))
 	for _, row := range item.Rows {
-		rows = append(rows, map[string]any{
+		rowJSON := map[string]any{
 			"studentId":              row.StudentID,
 			"joinedAt":               row.JoinedAt,
 			"joinedMethod":           row.JoinedMethod,
 			"attendanceStatus":       row.AttendanceStatus,
 			"attendanceOverriddenBy": row.AttendanceOverriddenBy,
 			"attendanceOverriddenAt": row.AttendanceOverriddenAt,
-		})
+		}
+		if row.StudentName != "" {
+			rowJSON["studentName"] = row.StudentName
+		}
+		rows = append(rows, rowJSON)
 	}
 	return map[string]any{
 		"sessionId": item.SessionID,

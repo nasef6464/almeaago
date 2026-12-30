@@ -26,3 +26,14 @@ test('individual response evidence distinguishes wrong, missing, absent and insu
   assert.equal(skills[0]?.totalQuestions, 4);
   assert.equal(studentEvidence({...report, studentResponses: undefined}), null);
 });
+
+test('incomplete legacy snapshots do not crash or manufacture individual answers',()=>{
+ const broken=[
+  {questions:[],studentResponses:[]},
+  {attendance:[],questions:[null],studentResponses:[]},
+  {attendance:[null],questions:[],studentResponses:[]},
+  {attendance:[{studentId:'s'}],questions:[{ordinal:1}],studentResponses:[null]},
+  {attendance:[{studentId:'s'}],questions:[{ordinal:1}],studentResponses:[{studentId:'s',ordinal:1,correct:'yes',selectedOptionIndex:0}]},
+ ];
+ for(const report of broken)assert.equal(studentEvidence(report as unknown as ClassroomReport),null);
+});

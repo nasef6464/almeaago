@@ -61,8 +61,9 @@ export interface CommercePaymentRequest{
 
 export type CommerceAccessCodeStatus='active'|'paused'|'archived';
 export interface CommerceAccessCode{id:string;code:string;productId:string;schoolId:string;status:CommerceAccessCodeStatus;maxUses:number;currentUses:number;startsAt:string;expiresAt:string;revision:number;createdAt:string;updatedAt:string}
+export interface SchoolAccessCodesSummary { schoolId:string; totalCodes:number; availableCodes:number; totalRegisteredUses:number; asOf:string }
 export interface CommerceAccessCodeRedemption{alreadyRedeemed:boolean;accessCode:CommerceAccessCode;entitlement:CommerceEntitlement}
-export interface CommerceSchoolSeat{id:string;schoolEntitlementId:string;userId:string;userEntitlementId:string;status:'active'|'revoked';revision:number;revokedAt:string|null;revokeReason:string;createdAt:string;updatedAt:string}
+export interface CommerceSchoolSeat{id:string;schoolEntitlementId:string;userId:string;userName?:string;userEntitlementId:string;status:'active'|'revoked';revision:number;revokedAt:string|null;revokeReason:string;createdAt:string;updatedAt:string}
 
 
 export type CommerceRevenueAllocationStatus='not_applicable'|'policy_missing'|'pending'|'allocated';

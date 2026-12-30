@@ -1172,6 +1172,7 @@ test('director overview class benchmark and interventions render live server dat
         schoolId: 'school-1',
         classId: 'class-1',
         studentId: 'student-1',
+        studentName: 'طالب أول',
         pathId: 'path-1',
         subjectId: 'subject-1',
         skillId: 'skill-1',
@@ -1262,17 +1263,27 @@ test('director unified practice creator uses scoped named-bank and multiple skil
 
 test('director previews provisional support sessions from scoped active interventions without booking',async({page})=>{
  await mockDirector(page);
+ await page.route('**/api/school-access/director/schools/school-1/students*',route=>json(route,{students:[student,{...student,studentId:'student-2',name:'طالب ثان',email:'second@example.invalid'}],total:2}));
  await page.route('**/api/v1/schools/context',route=>json(route,{contexts:[{schoolId:'school-1',schoolName:'مدرسة المئة',role:'school_admin',permissions:[...permissions,'SCHOOL_INTERVENTIONS_VIEW','SCHOOL_INTERVENTIONS_MANAGE'],modules:['SCHOOL_CORE','INTERVENTION_CENTER'],source:'membership'}]}));
  await page.route('**/api/school-access/director/schools/school-1/teachers',route=>json(route,{teachers:[{teacherId:'teacher-1',name:'معلم المدرسة',email:'fixture@example.invalid',isActive:true}],assignments:[{assignmentId:'a-1',teacherId:'teacher-1',classId:'class-1',subjectId:'subject-1',status:'active'}]}));
- await page.route('**/api/v1/interventions/staff?*',route=>json(route,{items:[{id:'int-1',schoolId:'school-1',classId:'class-1',studentId:'student-1',pathId:'path-1',subjectId:'subject-1',skillId:'skill-1',skillName:'الكسور',actionType:'study_plan',studyPlanId:'plan-1',status:'active',assignedBy:'supervisor-1',followUpAt:null,remediationThreshold:75,minimumEvidence:3,baseline:{evidenceCount:4,correct:2,accuracy:50},createdAt:'2026-12-01T00:00:00Z',updatedAt:'2026-12-01T00:00:00Z'}],page:1,limit:50,hasMore:false}));
+ const intervention={id:'int-1',schoolId:'school-1',classId:'class-1',studentId:'student-1',studentName:'طالب أول',pathId:'path-1',subjectId:'subject-1',skillId:'skill-1',skillName:'الكسور',actionType:'study_plan',studyPlanId:'plan-1',status:'active',assignedBy:'supervisor-1',followUpAt:null,remediationThreshold:75,minimumEvidence:3,baseline:{evidenceCount:4,correct:2,accuracy:50},createdAt:'2026-12-01T00:00:00Z',updatedAt:'2026-12-01T00:00:00Z'};
+ await page.route('**/api/v1/interventions/staff?*',route=>json(route,{items:[intervention,{...intervention,id:'int-2',studentId:'student-2',studentName:'طالب ثان'}],page:1,limit:50,hasMore:false}));
  await page.route('**/api/v1/interventions/staff/schedule-options?*',route=>{const q=new URL(route.request().url()).searchParams;expect(q.get('classId')).toBe('class-1');expect(q.get('subjectId')).toBe('subject-1');return json(route,{options:[{assignmentId:'a-1',teacherId:'teacher-1',teacherName:'معلم المدرسة'}],hasMore:false})});
- let previews=0;
- await page.route('**/api/v1/interventions/staff/schedule-preview',route=>{previews++;expect(route.request().headers()['x-csrf-token']).toBe('csrf-director');const b=route.request().postDataJSON();expect(b.schoolId).toBe('school-1');expect(b.interventionIds).toEqual(['int-1']);expect(b.slots[0].assignmentId).toBe('a-1');return json(route,{previewOnly:true,availabilitySource:'staff_supplied_unconfirmed',conflictScope:'recorded_same_school_remedial_only',sessions:[{...b.slots[0],teacherId:'teacher-1',interventionIds:['int-1']}],deferred:[]})});
+ let previews=0,wrongTeacher=false;
+ await page.route('**/api/v1/interventions/staff/schedule-preview',route=>{previews++;expect(route.request().headers()['x-csrf-token']).toBe('csrf-director');const b=route.request().postDataJSON();expect(b.schoolId).toBe('school-1');expect(b.interventionIds).toEqual(['int-1','int-2']);expect(b.slots[0].assignmentId).toBe('a-1');return json(route,{previewOnly:true,availabilitySource:'staff_supplied_unconfirmed',conflictScope:'recorded_same_school_remedial_only',sessions:[{...b.slots[0],teacherId:wrongTeacher?'other-teacher':'teacher-1',interventionIds:['int-1']},{...b.slots[1],teacherId:'teacher-1',interventionIds:['int-2']}],deferred:[]})});
  await page.goto('/school-director-dashboard');await openDirectorSection(page,'مركز التدخلات العلاجية');
  await page.getByRole('button',{name:'فتح معاينة حصص الدعم'}).click();await page.getByLabel('نطاق تنسيق الدعم').selectOption('school-1:class-1:path-1:subject-1:skill-1');
- await page.getByRole('checkbox',{name:'طالب أول · الكسور'}).check();await page.getByLabel('تكليف معلم الدعم').selectOption('a-1');
- const [start,end]=await page.evaluate(()=>{const local=(ms:number)=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16)};return [local(Date.now()+86400000),local(Date.now()+86400000+3600000)]});
+ await page.getByRole('checkbox',{name:'طالب أول · الكسور'}).check();await page.getByRole('checkbox',{name:'طالب ثان · الكسور'}).check();await page.getByLabel('تكليف معلم الدعم').selectOption('a-1');
+ const [start,end,start2,end2]=await page.evaluate(()=>{const local=(ms:number)=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16)};const tomorrow=Date.now()+86400000;return [local(tomorrow),local(tomorrow+3600000),local(tomorrow+7200000),local(tomorrow+10800000)]});
  await page.getByLabel('بداية موعد الدعم').fill(start);await page.getByLabel('نهاية موعد الدعم').fill(end);await page.getByLabel('سعة موعد الدعم').fill('3');await page.getByRole('button',{name:'إضافة وقت مقترح'}).click();
- expect(previews).toBe(0);await page.getByRole('button',{name:'معاينة تنسيق الحصص'}).click();await expect(page.getByRole('region',{name:'نتيجة معاينة حصص الدعم'})).toContainText('مقترح غير محجوز: 1 جلسة');expect(previews).toBe(1);
- await page.getByRole('button',{name:'إزالة',exact:true}).click();await expect(page.getByRole('region',{name:'نتيجة معاينة حصص الدعم'})).toHaveCount(0);expect(previews).toBe(1);
+ await page.getByLabel('بداية موعد الدعم').fill(start2);await page.getByLabel('نهاية موعد الدعم').fill(end2);await page.getByRole('button',{name:'إضافة وقت مقترح'}).click();
+ expect(previews).toBe(0);await page.getByRole('button',{name:'معاينة تنسيق الحصص'}).click();const result=page.getByRole('region',{name:'نتيجة معاينة حصص الدعم'});await expect(result).toContainText('مقترح غير محجوز: 2 جلسة');expect(previews).toBe(1);
+ const first=result.getByRole('article',{name:'جلسة مقترحة 1'}),second=result.getByRole('article',{name:'جلسة مقترحة 2'});
+ await expect(first.getByText('طالب أول',{exact:true})).toBeVisible();await expect(first.getByText('طالب ثان',{exact:true})).toHaveCount(0);
+ await expect(second.getByText('طالب ثان',{exact:true})).toBeVisible();await expect(second.getByText('طالب أول',{exact:true})).toHaveCount(0);
+ await expect(first.locator('time').nth(1)).toHaveAttribute('datetime',new Date(end).toISOString());
+ await expect(second.locator('time').nth(1)).toHaveAttribute('datetime',new Date(end2).toISOString());
+ wrongTeacher=true;await page.getByRole('button',{name:'معاينة تنسيق الحصص'}).click();
+ await expect(page.getByRole('alert')).toContainText('تعذر اعتماد المعاينة');await expect(result).toHaveCount(0);expect(previews).toBe(2);
+ await page.getByRole('button',{name:'إزالة',exact:true}).first().click();expect(previews).toBe(2);
 });

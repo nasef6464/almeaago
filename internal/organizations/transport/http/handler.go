@@ -40,6 +40,8 @@ func New(service *orgapp.Service, auth Authenticator, inquiryService ...*orgapp.
 	r.Post("/inquiries", h.createSchoolInquiry)
 	r.Get("/context", h.schoolContexts)
 	r.Get("/teacher-workspace", h.teacherWorkspace)
+	r.Get("/admin/portfolio", h.schoolPortfolio)
+	r.Get("/admin/portfolio-summary", h.schoolPortfolioSummary)
 	r.Get("/", h.listSchools)
 	r.Post("/", h.createSchool)
 	r.Get("/{schoolId}", h.schoolByID)
@@ -97,6 +99,7 @@ type classResponse struct {
 }
 
 func (h *Handler) listSchools(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	auth, ok := h.authenticate(w, r, false)
 	if !ok {
 		return
@@ -145,6 +148,7 @@ func (h *Handler) createSchool(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) schoolByID(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	auth, ok := h.authenticate(w, r, false)
 	if !ok {
 		return
@@ -424,36 +428,6 @@ func parseRosterQuery(r *http.Request) (orgdomain.RosterQuery, error) {
 		q.Active = &active
 	}
 	return q, nil
-}
-
-func parsePageLimit(r *http.Request, page, limit *int) error {
-	*page = 1
-	*limit = 50
-	if raw := strings.TrimSpace(r.URL.Query().Get("page")); raw != "" {
-		value, err := strconv.Atoi(raw)
-		if err != nil || value < 1 {
-			return orgapp.ErrInvalidInput
-		}
-		*page = value
-	}
-	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
-		value, err := strconv.Atoi(raw)
-		if err != nil || value < 1 || value > 100 {
-			return orgapp.ErrInvalidInput
-		}
-		*limit = value
-	}
-	return nil
-}
-
-func pagination(page, limit, total int) map[string]int {
-	totalPages := 0
-	if total > 0 {
-		totalPages = (total + limit - 1) / limit
-	}
-	return map[string]int{
-		"page": page, "limit": limit, "total": total, "totalPages": totalPages,
-	}
 }
 
 func presentSchool(school orgdomain.School) schoolResponse {

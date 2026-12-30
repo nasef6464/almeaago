@@ -87,7 +87,7 @@ func TestSchoolBoundAdditionalAssignmentHTTPPostgres(t *testing.T) {
 	create := func(actor string, role identity.Role, code string, bound bool) assessment.Assessment {
 		t.Helper()
 		data := map[string]any{"code": code, "ownerType": "school", "ownerSchoolId": school, "isVisible": false, "version": map[string]any{
-			"title": code, "pathId": path, "subjectId": subject, "kind": "normal", "normalMode": "exam", "accessType": "private", "maxAttempts": 2, "passingScore": 60, "optionLayout": "auto", "presentation": map[string]any{}},
+			"title": code, "description": "تعليمات الإصدار المنشور للطالب", "pathId": path, "subjectId": subject, "kind": "normal", "normalMode": "exam", "accessType": "private", "maxAttempts": 2, "passingScore": 60, "optionLayout": "auto", "presentation": map[string]any{}},
 			"questions": []map[string]any{{"questionId": question, "questionVersion": 1, "points": 1, "sortOrder": 0}}}
 		if role == identity.RoleTeacher {
 			data["ownerType"] = "teacher"
@@ -144,6 +144,84 @@ func TestSchoolBoundAdditionalAssignmentHTTPPostgres(t *testing.T) {
 	if classAssignment.ID == "" || len(classAssignment.ClassIDs) != 1 || classAssignment.ClassIDs[0] != classA {
 		t.Errorf("not class assignment: %+v", classAssignment)
 	}
+	// Mine is student-scoped, and only the eligible published pin exposes bounded instructions.
+	mine := func(actor string, role identity.Role, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		h := assessmenthttp.NewAssignments(assignments, placementAuthorityHTTPAuth{identity.User{ID: actor, Status: "active", Roles: []identity.Role{role}}})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mine?page=1&limit=30", nil))
+		if rec.Code != want || rec.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("mine status/header: %d %s", rec.Code, rec.Header().Get("Cache-Control"))
+		}
+		return rec
+	}
+	if reply := mine(studentA, identity.RoleStudent, 200); !strings.Contains(reply.Body.String(), "تعليمات الإصدار المنشور للطالب") {
+		t.Fatalf("missing instructions: %s", reply.Body.String())
+	}
+	for _, actor := range []string{studentB, studentC, inactiveStudent} {
+		if strings.Contains(mine(actor, identity.RoleStudent, 200).Body.String(), "تعليمات الإصدار المنشور للطالب") {
+			t.Fatal("instructions outside target")
+		}
+	}
+	if strings.Contains(mine(teacher, identity.RoleTeacher, 403).Body.String(), "تعليمات الإصدار المنشور للطالب") {
+		t.Fatal("teacher got learner instructions")
+	}
+	exec(`UPDATE assessment_versions SET description=$2 WHERE assessment_id=$1 AND version=1`, draft.ID, strings.Repeat("س", 4001))
+	if strings.Contains(mine(studentA, identity.RoleStudent, 200).Body.String(), "instructions") {
+		t.Fatal("oversized instructions returned")
+	}
+	exec(`UPDATE assessment_versions SET description=$2 WHERE assessment_id=$1 AND version=1`, draft.ID, "تعليمات الإصدار المنشور للطالب")
+	assertInstructions := func(assignmentID, want string, mustExist bool) {
+		t.Helper()
+		var payload struct {
+			Items []assessment.LearnerAssignment
+		}
+		reply := mine(studentA, identity.RoleStudent, 200)
+		if err := json.Unmarshal(reply.Body.Bytes(), &payload); err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range payload.Items {
+			if item.AssignmentID == assignmentID {
+				if item.Instructions != want || item.AssessmentVersion != 1 {
+					t.Fatalf("pinned assignment instructions: %+v, want %q", item, want)
+				}
+				return
+			}
+		}
+		if mustExist {
+			t.Fatalf("missing assignment %s", assignmentID)
+		}
+	}
+	const publishedInstructions = "تعليمات الإصدار المنشور للطالب"
+	assertInstructions(individual.ID, publishedInstructions, true)
+	// New draft must never replace the instructions of a previously pinned version.
+	exec(`INSERT INTO assessment_versions(assessment_id,version,title,description,path_id,subject_id,assessment_kind,normal_mode,access_type,version_status) VALUES($1,2,'Draft title','DRAFT_SECRET_TEXT',$2,$3,'normal','exam','private','draft')`, draft.ID, path, subject)
+	exec(`UPDATE assessments SET current_version=2 WHERE id=$1`, draft.ID)
+	assertInstructions(individual.ID, publishedInstructions, true)
+	if strings.Contains(mine(studentA, identity.RoleStudent, 200).Body.String(), "DRAFT_SECRET_TEXT") {
+		t.Fatal("new draft leaked")
+	}
+	exec(`UPDATE assessment_versions SET version_status='published',published_at=now() WHERE assessment_id=$1 AND version=2`, draft.ID)
+	exec(`UPDATE assessment_versions SET version_status='superseded' WHERE assessment_id=$1 AND version=1`, draft.ID)
+	exec(`UPDATE assessments SET published_version=2 WHERE id=$1`, draft.ID)
+	assertInstructions(individual.ID, publishedInstructions, true)
+	exec(`UPDATE assessments SET current_version=1,published_version=1 WHERE id=$1`, draft.ID)
+	exec(`UPDATE assessment_versions SET version_status='published' WHERE assessment_id=$1 AND version=1`, draft.ID)
+	exec(`DELETE FROM assessment_versions WHERE assessment_id=$1 AND version=2`, draft.ID)
+	// License changes must not return instructions, even if historic list rules retain the row.
+	exec(`UPDATE school_contracts SET metadata=jsonb_build_object('allowedPaths',jsonb_build_array($2::text)) WHERE id=$1`, contract, otherPath)
+	assertInstructions(individual.ID, "", false)
+	exec(`UPDATE school_contracts SET metadata=jsonb_build_object('allowedPaths',jsonb_build_array($2::text)) WHERE id=$1`, contract, path)
+	exec(`UPDATE school_contract_modules SET enabled=false WHERE contract_id=$1 AND module_code='SCHOOL_ASSESSMENTS'`, contract)
+	assertInstructions(individual.ID, "", false)
+	exec(`UPDATE school_contract_modules SET enabled=true WHERE contract_id=$1 AND module_code='SCHOOL_ASSESSMENTS'`, contract)
+	exec(`UPDATE assessment_assignments SET opens_at=now()+interval '1 day' WHERE id=$1`, individual.ID)
+	assertInstructions(individual.ID, "", false)
+	exec(`UPDATE assessment_assignments SET opens_at=NULL WHERE id=$1`, individual.ID)
+	var preStartAttempts int
+	if err := db.QueryRow(ctx, `SELECT count(*)::int FROM assessment_attempts WHERE assignment_id=$1 AND student_id=$2`, individual.ID, studentA).Scan(&preStartAttempts); err != nil || preStartAttempts != 0 {
+		t.Fatalf("mine created an attempt: %d %v", preStartAttempts, err)
+	}
 	if individual.ID != "" {
 		items, _, err := r.ListLearnerAssignments(ctx, studentA, 1, 20)
 		if err != nil {
@@ -170,9 +248,20 @@ func TestSchoolBoundAdditionalAssignmentHTTPPostgres(t *testing.T) {
 		if _, err = r.StartAssigned(ctx, studentB, individual.ID, id(90)); err == nil {
 			t.Error("other student can start")
 		}
-		if _, err = r.StartAssigned(ctx, studentA, individual.ID, id(91)); err != nil {
-			t.Errorf("target student cannot start: %v", err)
+		started, err := r.StartAssigned(ctx, studentA, individual.ID, id(91))
+		if err != nil {
+			t.Fatalf("target student cannot start: %v", err)
 		}
+		assertInstructions(individual.ID, "", true)
+		if _, err = r.Submit(ctx, studentA, started.ID, id(93)); err != nil {
+			t.Fatalf("submit synthetic attempt: %v", err)
+		}
+		exec(`UPDATE assessment_assignments SET status='closed' WHERE id=$1`, individual.ID)
+		assertInstructions(individual.ID, "", true)
+		exec(`UPDATE assessment_assignments SET status='active' WHERE id=$1`, individual.ID)
+		exec(`UPDATE assessment_assignments SET max_attempts_override=1 WHERE id=$1`, individual.ID)
+		assertInstructions(individual.ID, "", true)
+		exec(`UPDATE assessment_assignments SET max_attempts_override=NULL WHERE id=$1`, individual.ID)
 	}
 	exec(`UPDATE teaching_assignments SET status='revoked' WHERE school_id=$1 AND teacher_id=$2 AND class_id=$3 AND subject_id=$4`, school, teacher, classA, subject)
 	assign(teacher, identity.RoleTeacher, draft.ID, school, nil, []string{studentA}, 409)

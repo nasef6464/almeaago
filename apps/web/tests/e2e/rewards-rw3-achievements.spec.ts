@@ -5,6 +5,9 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
     let activeUser = 'student-rw3-1';
     let rewardsAttempt = 0;
     let allowRewardsSuccess = false;
+    let allowLearningSuccess = false;
+    let learningReads = 0;
+    let malformedLearning=false;
 
     await page.route('**/api/v1/auth/me', (route) => {
       if (activeUser === 'logged-out') {
@@ -25,8 +28,10 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
       });
     });
 
-    await page.route('**/api/v1/learning-progress/achievements', (route) =>
-      route.fulfill({
+    await page.route('**/api/v1/learning-progress/achievements', (route) => {
+      learningReads++;
+      if(!allowLearningSuccess)return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'summary unavailable'})});
+      return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
@@ -39,13 +44,13 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
             activityCount: activeUser === 'student-rw3-1' ? 4 : 0,
             streakDays: 0,
             certificatesCount: 0,
-            points: 9999,
+            points: malformedLearning ? -1 : activeUser === 'student-rw3-1' ? 9999 : 0,
             level: 99,
             timeline: [],
           },
         }),
-      }),
-    );
+      });
+    });
 
     await page.route('**/api/v1/rewards/me*', async (route) => {
       rewardsAttempt += 1;
@@ -150,6 +155,14 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
 
     // 1. Error & Retry state
     const card = page.getByTestId('rewards-ledger-card');
+    const learningStatus=page.getByTestId('learning-progress-status');
+    await expect(learningStatus.getByRole('alert')).toBeVisible();
+    await expect(page.locator('[data-testid^="badge-card-"]')).toHaveCount(0);
+    await expect(page.getByTestId('learning-progress-summary')).toContainText('غير متاح');
+    for(const width of [390,820,1440]){
+      await page.setViewportSize({width,height:900});
+      await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    }
     await expect(card.getByRole('alert')).toContainText('تعذر الاتصال بسجل المكافآت مؤقتاً');
     const attemptsBeforeRetry = rewardsAttempt;
     expect(attemptsBeforeRetry).toBeGreaterThan(0);
@@ -165,7 +178,13 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
     await expect(card).toContainText('إتقان مهارة التناسب');
     await expect(card).toContainText('بداية التميز');
     await expect(card).not.toContainText('9999');
-    await expect(page.locator('main')).toContainText('وسام التميز المتقدم (1000 نقطة)');
+    await expect(page.locator('[data-testid^="badge-card-"]')).toHaveCount(0);
+    expect(learningReads).toBe(1);
+    allowLearningSuccess=true;
+    await learningStatus.getByRole('button',{name:'إعادة المحاولة'}).click();
+    await expect(page.locator('main')).toContainText('مؤشر التميز المتقدم (1000 نقطة تعلم)');
+    await expect(page.locator('main')).toContainText('ليست أوسمة التميز المعتمدة');
+    expect(learningReads).toBe(2);
     await expect(page.locator('main')).toContainText('9999 / 1000 نقطة');
 
     // 3. Responsive RTL check at 1440, 820, 390
@@ -183,5 +202,15 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
     await expect(card).not.toContainText('إتقان مهارة التناسب');
     await expect(card).toContainText('يتبقى 160 XP');
     await expect(card).toContainText('لا توجد حركات مسجلة بعد في سجل المكافآت');
+    await expect(page.locator('main')).not.toContainText('9999');
+    await expect(page.getByTestId('badge-card-royal_hundred')).toContainText('0 / 1000 نقطة تعلم');
+    malformedLearning=true;
+    await page.reload();
+    await expect(learningStatus.getByRole('alert')).toBeVisible();
+    await expect(page.locator('[data-testid^="badge-card-"]')).toHaveCount(0);
+    await expect(card).toContainText('لا توجد حركات مسجلة بعد في سجل المكافآت');
+    malformedLearning=false;
+    await learningStatus.getByRole('button',{name:'إعادة المحاولة'}).click();
+    await expect(page.getByTestId('badge-card-royal_hundred')).toContainText('0 / 1000 نقطة تعلم');
   });
 });

@@ -14,7 +14,7 @@ export type { ClassroomTeacherScope } from './classroomTeacherTypes';
  * Composition root for the classroom teacher page. State and behaviour are split
  * across focused hooks and this function keeps the exact same return contract
  * the page has always consumed:
- * - useClassroomTeacherWorkspace: workspace/scope, question picker, roster, loads
+ * - useClassroomTeacherWorkspace: workspace/scope, question picker, loads
  * - useClassroomTeacherLive: live snapshot state + websocket channel/scheduling
  * - useClassroomTeacherSessionActions: create/start/publish/reveal/batch/end
  * - useClassroomTeacherLiveActions: attendance/hands/challenge/polls
@@ -87,7 +87,6 @@ export function useClassroomTeacherSession() {
     setSelected,
     search,
     setSearch,
-    roster,
     loadWorkspace,
     chooseScope,
     toggle,
@@ -179,11 +178,10 @@ export function useClassroomTeacherSession() {
       ) || null,
     [presentation],
   );
-  const rosterById = useMemo(() => new Map(roster.map((x) => [x.userId, x])), [roster]);
-  const studentNamesMap = useMemo(
-    () => Object.fromEntries(roster.map((x) => [x.userId, x.name])),
-    [roster],
-  );
+  const currentAttendance=attendance?.sessionId===session?.id?attendance:null;
+  const studentNamesMap = useMemo(() => Object.fromEntries(
+    (currentAttendance?.rows??[]).filter(row=>row.studentName?.trim()).map(row=>[row.studentId,row.studentName!])
+  ),[currentAttendance]);
   const challenge = presentation?.challenge || competition?.state || null;
   const challengeRemaining = useMemo(() => {
     void clockTick;
@@ -222,8 +220,7 @@ export function useClassroomTeacherSession() {
     session,
     pin,
     presentation,
-    attendance,
-    roster,
+    attendance:currentAttendance,
     competition,
     challengeDuration,
     setChallengeDuration,
@@ -247,7 +244,6 @@ export function useClassroomTeacherSession() {
     setShowPushDrawer,
     activeQuestion,
     activeAggregate,
-    rosterById,
     studentNamesMap,
     challenge,
     challengeRemaining,

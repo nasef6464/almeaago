@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { PNG } from 'pngjs';
 
 const teacher = {
   id: 'teacher-1', email: 'teacher@example.com', name: 'معلم الرياضيات',
@@ -29,7 +30,7 @@ test('teacher keeps the selected authorized school and original overview on back
   await page.goto('/school-teacher-dashboard?schoolId=school-b');
   await expect(page.getByTestId('teacher-workspace')).toBeVisible();
   await expect(page.getByLabel('المدرسة الحالية')).toHaveValue('school-b');
-  await expect(page.getByText('الثاني باء')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'فصولي المسندة وجدول الحصص'}).locator('xpath=../..').getByText('الثاني باء',{exact:true})).toBeVisible();
   await expect(page.getByText('الأول ألف')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'تنقل لوحة معلم المدرسة' })).toContainText('التعلم والجاهزية');
   await expect(page.getByRole('navigation', { name: 'تنقل لوحة معلم المدرسة' })).toContainText('اختباراتي وتكليفاتي');
@@ -39,17 +40,17 @@ test('teacher keeps the selected authorized school and original overview on back
 
   await page.getByLabel('المدرسة الحالية').selectOption('school-a');
   await expect(page).toHaveURL(/schoolId=school-a/);
-  await expect(page.getByText('الأول ألف')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'فصولي المسندة وجدول الحصص'}).locator('xpath=../..').getByText('الأول ألف',{exact:true})).toBeVisible();
   await expect(page.getByText('الثاني باء')).toHaveCount(0);
   await page.setViewportSize({ width: 820, height: 900 });
   await page.reload();
   await expect(page.getByLabel('المدرسة الحالية')).toHaveValue('school-a');
-  await expect(page.getByText('الأول ألف')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'فصولي المسندة وجدول الحصص'}).locator('xpath=../..').getByText('الأول ألف',{exact:true})).toBeVisible();
   await page.screenshot({ path: 'test-results/teacher-school-a-820.png', fullPage: true });
 
   await page.goBack();
   await expect(page.getByLabel('المدرسة الحالية')).toHaveValue('school-b');
-  await expect(page.getByText('الثاني باء')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'فصولي المسندة وجدول الحصص'}).locator('xpath=../..').getByText('الثاني باء',{exact:true})).toBeVisible();
   await expect(page.getByText('الأول ألف')).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -107,7 +108,7 @@ test('classroom entry consumes the authorized school/assignment and never inheri
     return json(route, { items: [], page: 1, limit: 30, hasMore: false });
   });
   await page.route('**/api/v1/schools/*/roster?*', route => json(route, {
-    members: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 1 },
+    members: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
   }));
   await page.goto('/school-teacher-dashboard/classroom?schoolId=school-b&assignmentId=assign-b');
   await expect(page.getByRole('heading', { name: 'نطاق التدريس' })).toBeVisible();
@@ -238,7 +239,7 @@ test('teacher assessments load from server and learning evidence supports 5-stat
       { userId: 'real-student-1', name: 'خالد عبدالله', role: 'student', classIds: ['class-a'] },
       { userId: 'real-student-2', name: 'عمر القحطاني', role: 'student', classIds: ['class-a'] },
     ],
-    pagination: { page: 1, limit: 100, total: 2, totalPages: 1 },
+    pagination: { page: 1, limit: 20, total: 2, totalPages: 1 },
   }));
   const assessmentRequests: string[] = [];
   await page.route('**/api/v1/assessments*', route => {
@@ -343,7 +344,7 @@ test('teacher workspace A -> B -> A school switch discards delayed B assessment 
     personas: { platformTrainer: false, schoolTeacher: true }, schools,
   }));
   await page.route('**/api/v1/schools/*/roster*', route => json(route, {
-    members: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 1 },
+    members: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
   }));
   await page.route('**/api/v1/learning/evidence*', route => json(route, {
     source: 'school_assessment', subjectId: 'math-a', days: 30,
@@ -398,7 +399,7 @@ for(const assignmentOutcome of ['saved','uncertain'] as const) test(`teacher sup
    return json(route,{ownedByMe:owns,page:1,limit:20,hasMore:false,items:owns?[exam,{...exam,id:'other',title:'اختبار مادة أخرى',subjectId:'math-b'}]:[]});
  });
  await page.route('**/api/v1/auth/csrf', route=>json(route,{csrfToken:'csrf-synthetic'}));
- await page.route('**/api/v1/schools/school-a/roster*',route=>json(route,{members:[{userId:'s1',name:'طالب دعم أول',status:'active',roles:['student'],classIds:['class-a']}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
+ await page.route('**/api/v1/schools/school-a/roster*',route=>json(route,{members:[{userId:'s1',name:'طالب دعم أول',status:'active',roles:['student'],classIds:['class-a']}],pagination:{page:1,limit:20,total:1,totalPages:1}}));
  const payloads: unknown[]=[];
  await page.route('**/api/v1/assessments/published-math/assignments',route=>{payloads.push(route.request().postDataJSON());return assignmentOutcome==='saved'?json(route,{id:'assignment'},201):json(route,{message:'server error'},503)});
  await page.setViewportSize({width:390,height:844});
@@ -432,4 +433,410 @@ for(const assignmentOutcome of ['saved','uncertain'] as const) test(`teacher sup
   await expect(page.getByRole('button',{name:/حفظ التكليف/})).toHaveCount(0);
   expect(payloads.length).toBe(1);
  }
+});
+
+test('teacher overview shows real scoped roster, no invented scores, and recovers from roster failure', async ({page})=>{
+ await auth(page);
+ let failB=true; let callsA=0;
+ const scope=[{...schools[0],assignments:[{...schools[0].assignments[0],subjectName:'رياضيات نافس'},{...schools[0].assignments[0],assignmentId:'other-a',subjectId:'read-a',subjectName:'قراءة نافس'}]},schools[1]];
+ await page.route('**/api/v1/schools/teacher-workspace',r=>json(r,{personas:{platformTrainer:false,schoolTeacher:true},schools:scope}));
+ await page.route('**/api/v1/classroom/teacher/sessions*',r=>json(r,{sessions:[]}));
+ await page.route('**/api/v1/assessments*',r=>json(r,{items:[],page:1,limit:25,hasMore:false}));
+ await page.route('**/api/v1/learning/evidence*',r=>json(r,{students:[],page:1,limit:30,total:0,filteredTotal:0,summary:{}}));
+ await page.route('**/api/v1/schools/*/roster?*',r=>{
+   const url=new URL(r.request().url());const a=url.pathname.includes('/school-a/');
+   expect(url.searchParams.get('classId')).toBe(a?'class-a':'class-b');
+   if(a)callsA++;else if(failB)return json(r,{message:'تعذر التحميل'},503);
+   return json(r,{members:a?[{userId:'student-a',name:'طالب حقيقي ألف',roles:['student'],status:'active',classIds:['class-a']}]:[],pagination:{page:1,limit:20,total:a?1:0,totalPages:a?1:0}});
+ });
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/school-teacher-dashboard?schoolId=school-a');
+ await expect(page.getByText('طالب حقيقي ألف',{exact:true})).toBeVisible();
+ expect(callsA).toBe(1);
+ for(const text of ['فيصل بن سعد','سارة خالد المنصور','محمد الدوسري','ريان الغامدي','94%','القدرات العامة'])await expect(page.getByText(text,{exact:true})).toHaveCount(0);
+ await page.getByLabel('المدرسة الحالية').selectOption('school-b');
+ await expect(page.getByText('طالب حقيقي ألف',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('تعذر تحميل طلاب الفصول.',{exact:false})).toBeVisible();
+ failB=false;await page.getByRole('button',{name:'إعادة المحاولة'}).click();
+ await expect(page.getByText('لا يوجد طلاب نشطون في هذا الفصل حاليًا.')).toBeVisible();
+ for(const w of [390,820,1440]){await page.setViewportSize({width:w,height:900});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);}
+});
+
+test('teacher evidence is lazy, batches typed search, offers 60 days and retries only the current scope', async ({page})=>{
+ await auth(page);
+ await page.route('**/api/v1/schools/teacher-workspace',r=>json(r,{personas:{platformTrainer:false,schoolTeacher:true},schools}));
+ await page.route('**/api/v1/classroom/teacher/sessions*',r=>json(r,{sessions:[]}));
+ await page.route('**/api/v1/assessments*',r=>json(r,{items:[],page:1,limit:25,hasMore:false}));
+ await page.route('**/api/v1/schools/*/roster?*',r=>json(r,{members:[],pagination:{page:1,limit:20,total:0,totalPages:0}}));
+ const requests: URLSearchParams[]=[]; let fail=false;
+ await page.route('**/api/v1/learning/evidence*',r=>{
+   const q=new URL(r.request().url()).searchParams;
+   requests.push(q);
+   if(fail)return json(r,{message:'تعذر تحميل الشواهد'},503);
+   return json(r,{source:q.get('source'),subjectId:q.get('subjectId'),days:Number(q.get('days')),policy:{minimumAnswers:5,supportBelow:60,readyFrom:80},coverage:'school_scoped_students',total:0,filteredTotal:0,page:Number(q.get('page')),limit:30,summary:{unmeasured:0,insufficient:0,support:0,developing:0,ready:0},students:[]});
+ });
+ await page.goto('/school-teacher-dashboard?schoolId=school-a');
+ await expect(page.getByText('لا يوجد طلاب نشطون في هذا الفصل حاليًا.')).toBeVisible();
+ // Overview uses only the roster and assessment count; no evidence API.
+ expect(requests).toHaveLength(0);
+ await page.getByRole('navigation',{name:'تنقل لوحة معلم المدرسة'}).getByText('التعلم والجاهزية').click();
+ await expect(page.getByText('سياسة القياس: الحد الأدنى 5 إجابات')).toBeVisible();
+ expect(requests).toHaveLength(1);
+ const search=page.getByRole('searchbox',{name:'بحث عن طالب'});
+ await search.pressSequentially('علي محمد',{delay:35});
+ await expect.poll(()=>requests.at(-1)?.get('search')).toBe('علي محمد');
+ expect(requests).toHaveLength(2);
+ expect(requests.at(-1)?.get('schoolId')).toBe('school-a');
+ await page.getByLabel('الفترة الزمنية').selectOption('60');
+ await expect.poll(()=>requests.at(-1)?.get('days')).toBe('60');
+ await expect(page.getByText('سياسة القياس: الحد الأدنى 5 إجابات')).toBeVisible();
+ fail=true;await page.getByRole('button',{name:'الدراسة الذاتية'}).click();
+ await expect(page.getByRole('alert')).toContainText('تعذر تحميل الشواهد');
+ fail=false;await page.getByRole('button',{name:'إعادة محاولة الشواهد'}).click();
+ await expect(page.getByText('سياسة القياس: الحد الأدنى 5 إجابات')).toBeVisible();
+ expect(requests.at(-1)?.get('source')).toBe('platform_self_study');
+ expect(requests.at(-1)?.get('days')).toBe('60');
+ expect(requests.at(-1)?.get('search')).toBe('علي محمد');
+ await page.getByLabel('فلتر حالة الجاهزية').selectOption('support');
+ await expect.poll(()=>requests.at(-1)?.get('status')).toBe('support');
+ await expect(page.getByText('سياسة القياس: الحد الأدنى 5 إجابات')).toBeVisible();
+ const before=requests.length;
+ await page.getByRole('navigation',{name:'تنقل لوحة معلم المدرسة'}).getByText('نظرة عامة').click();
+ await expect(page.getByText('لا يوجد طلاب نشطون في هذا الفصل حاليًا.')).toBeVisible();
+ expect(requests).toHaveLength(before);
+ await page.getByRole('navigation',{name:'تنقل لوحة معلم المدرسة'}).getByText('رادار فجوات الفصول').click();
+ await expect(page.getByLabel('الفترة لرادار المهارات')).toHaveValue('60');
+ await expect(page.getByLabel('مصدر رادار المهارات')).toHaveValue('platform_self_study');
+ const inherited=page.getByTestId('teacher-radar-inherited-filters');
+ await expect(inherited).toContainText('علي محمد');
+ await expect(inherited).toContainText('يحتاج دعم');
+ await inherited.getByRole('button',{name:'مسح مرشحات الطلاب'}).click();
+ await expect.poll(()=>requests.at(-1)?.has('search')).toBe(false);
+ await expect.poll(()=>requests.at(-1)?.has('status')).toBe(false);
+ await expect(inherited).toHaveCount(0);
+ await page.getByLabel('الفترة لرادار المهارات').selectOption('30');
+ await expect.poll(()=>requests.at(-1)?.get('days')).toBe('30');
+ await page.getByLabel('مصدر رادار المهارات').selectOption('school_assessment');
+ await expect.poll(()=>requests.at(-1)?.get('source')).toBe('school_assessment');
+});
+
+test('direct evidence tab loads no full roster until the overview needs it',async({page})=>{
+ await auth(page);
+ await page.route('**/api/v1/schools/teacher-workspace',r=>json(r,{personas:{platformTrainer:false,schoolTeacher:true},schools}));
+ await page.route('**/api/v1/classroom/teacher/sessions*',r=>json(r,{sessions:[]}));
+ await page.route('**/api/v1/assessments*',r=>json(r,{items:[],page:1,limit:25,hasMore:false}));
+ let rosterReads=0;
+ await page.route('**/api/v1/schools/*/roster?*',r=>{rosterReads++;return json(r,{members:[],pagination:{page:1,limit:20,total:0,totalPages:0}})});
+ await page.route('**/api/v1/learning/evidence*',r=>json(r,{source:'school_assessment',subjectId:'math-a',days:30,policy:{minimumAnswers:5,supportBelow:60,readyFrom:80},coverage:'school_scoped_students',total:0,filteredTotal:0,page:1,limit:30,summary:{unmeasured:0,insufficient:0,support:0,developing:0,ready:0},students:[]}));
+ await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=learning-evidence');
+ await expect(page.getByText('سياسة القياس: الحد الأدنى 5 إجابات')).toBeVisible();
+ expect(rosterReads).toBe(0);
+ await page.getByRole('navigation',{name:'تنقل لوحة معلم المدرسة'}).getByText('نظرة عامة').click();
+ await expect(page.getByText('لا يوجد طلاب نشطون في هذا الفصل حاليًا.')).toBeVisible();
+ expect(rosterReads).toBe(1);
+});
+
+test('final classroom evidence is source-linked and printable without student identity or additional report reads', async ({page},testInfo) => {
+  await auth(page);
+  await page.route('**/api/v1/schools/teacher-workspace',route=>json(route,{personas:{platformTrainer:false,schoolTeacher:true},schools}));
+  const startedAt='2026-12-28T08:00:00Z',endedAt='2026-12-28T08:30:00Z',finalizedAt='2026-12-28T08:30:01Z';
+  const session={id:'session-a',schoolId:'school-a',classId:'class-a',subjectId:'math-a',teacherId:teacher.id,status:'ended',day:'2026-12-28',period:1,startedAt,endedAt,totalQuestions:1};
+  await page.route('**/api/v1/classroom/teacher/sessions?*',route=>{
+    const query=new URL(route.request().url()).searchParams;
+    return json(route,{sessions:query.get('history')==='true'&&query.get('schoolId')==='school-a'?[session]:[],hasMore:false,page:1});
+  });
+  let reads=0,denied=false;
+  await page.route('**/api/v1/classroom/sessions/session-a/report',route=>{
+    reads++;
+    return denied?json(route,{message:'Forbidden'},403):json(route,{finalizedAt,report:{sessionId:session.id,schoolId:session.schoolId,classId:session.classId,subjectId:session.subjectId,teacherId:session.teacherId,status:'ended',startedAt,endedAt,durationMinutes:30,roster:{expected:2,joined:2,absentFromSession:0,present:2,late:0,absent:0,excused:0},attendance:[{studentId:'PRIVATE-STUDENT',studentName:'PRIVATE-NAME',status:'present',joinedAt:startedAt}],studentResponses:[{studentId:'PRIVATE-STUDENT',ordinal:1,correct:true,selectedOptionIndex:0}],questions:[{ordinal:1,questionId:'question-a',questionVersion:2,publishedAt:startedAt,answered:2,correct:1,wrong:1,unanswered:0,distribution:{}}],totals:{responses:2,correct:1},batches:[]}});
+  });
+  await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=reports');
+  await page.getByRole('button',{name:'عرض التقرير',exact:true}).click();
+  const report=page.getByRole('dialog',{name:/تقرير الحصة:/});
+  await expect(report.getByText('PRIVATE-NAME')).toBeVisible();
+  const originalReads=reads;
+  await report.getByRole('button',{name:'شاهد مهني للحصة'}).click();
+  const evidence=report.getByRole('region',{name:'شاهد مهني للحصة'});
+  await expect(evidence).toContainText(session.id);
+  await expect(evidence).toContainText(teacher.id);
+  await expect(evidence).toContainText('30');
+  await expect(evidence).toContainText('عدد الإجابات');
+  await expect(report).not.toContainText('PRIVATE-NAME');
+  for(const width of [390,820,1440]){
+    await page.setViewportSize({width,height:900});
+    await expect(evidence).toBeVisible();
+    await expect.poll(()=>evidence.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+    await page.screenshot({path:testInfo.outputPath('professional-evidence-'+width+'.png')});
+  }
+  await page.evaluate(()=>document.documentElement.classList.add('dark'));
+  await page.emulateMedia({media:'print'});
+  const print=page.locator('#classroom-professional-evidence-print');
+  await expect(print.locator('article')).toHaveCSS('color','rgb(17, 17, 17)');
+  await expect(print.locator('article')).toHaveCSS('background-color','rgb(255, 255, 255)');
+  await expect(print).toBeVisible();
+  await expect(print).not.toContainText('PRIVATE-NAME');
+  await expect(print).not.toContainText('PRIVATE-STUDENT');
+  await expect(print).toContainText(session.id);
+  await page.pdf({path:testInfo.outputPath('professional-evidence.pdf'),format:'A4'});
+  await page.emulateMedia({media:'screen'});
+  await page.evaluate(()=>document.documentElement.classList.remove('dark'));
+  expect(reads).toBe(originalReads);
+  await report.getByRole('button',{name:'العودة لتقرير الحصة'}).click();
+  await expect(report.getByText('PRIVATE-NAME')).toBeVisible();
+  await report.getByRole('button',{name:'إغلاق',exact:true}).click();
+  denied=true;
+  await page.getByRole('button',{name:'عرض التقرير',exact:true}).click();
+  await expect(report.getByRole('alert')).toContainText('تعذر تحميل التقرير النهائي');
+  await expect(report.getByRole('button',{name:'شاهد مهني للحصة'})).toHaveCount(0);
+  expect(reads).toBeGreaterThan(originalReads);
+});
+
+test('teacher draft worksheet requests the key separately and prints mutually exclusive views',async({page},testInfo)=>{
+ await auth(page);
+ await page.route('**/api/v1/schools/teacher-workspace',r=>json(r,{personas:{platformTrainer:false,schoolTeacher:true},schools}));
+ await page.route('**/api/v1/classroom/teacher/sessions*',r=>json(r,{sessions:[]}));
+ const draft={id:'draft-a',title:'ورقة رياضيات',code:'DRAFT-A',schoolDraftSchoolId:'school-a',pathId:'path-a',subjectId:'math-a',kind:'normal',ownerType:'teacher',workflowStatus:'draft',isPublished:false,isVisible:false,revision:7,currentVersion:2};
+ await page.route('**/api/v1/assessments?*',r=>json(r,{ownedByMe:new URL(r.request().url()).searchParams.get('ownedByMe')==='true',items:[draft,{...draft,id:'other',title:'مدرسة أخرى',schoolDraftSchoolId:'school-b'},{...draft,id:'published',title:'اختبار منشور',workflowStatus:'approved',isPublished:true}],page:1,limit:20,hasMore:false}));
+ const reads:string[]=[];
+ const question={id:'question-a',version:3,sectionId:'',sortOrder:0,points:1,type:'mcq',text:'سؤال ورقة خاص',imageAssetId:'',imageAlt:'',optionsEmbeddedInImage:false,pathCode:'qudrat',videoUrl:'',difficulty:'',options:[{index:0,text:'خمسة',assetId:''},{index:1,text:'عشرة',assetId:''}]};
+ const png=new PNG({width:120,height:70});
+ png.data.fill(255);
+ for(let y=10;y<60;y++)for(let x=10;x<110;x++)if(y===10||y===59||x===10||x===109){const i=(y*120+x)*4;png.data[i]=0;png.data[i+1]=0;png.data[i+2]=0;}
+ const imageUrl='https://media.example.invalid/worksheet.png';
+ await page.route(imageUrl,r=>r.fulfill({status:200,contentType:'image/png',body:PNG.sync.write(png)}));
+ const illustrated={...question,id:'question-b',version:2,sortOrder:1,text:'مساحة المستطيل: $\\frac{١}{٢}$',imageAssetId:'figure-b',imageUrl,imageAlt:'رسم مستطيل',learnerPresentation:{mathDirection:'rtl'}};
+ let deny=false,broken=false;
+ await page.route('**/api/v1/assessments/draft-a/worksheet?*',r=>{
+  const params=new URL(r.request().url()).searchParams;
+  reads.push(params.get('answerKey')||'false');
+  expect(params.get('expectedRevision')).toBe('7');
+  if(deny)return json(r,{message:'Assessment not found'},404);
+  const sheet={description:'حل الأسئلة بهدوء. <img src=https://media.example.invalid/never.png>',assessmentId:'draft-a',revision:7,assessmentVersion:2,schoolId:'school-a',schoolName:'مدرسة ألف',title:'ورقة رياضيات',pathCode:'qudrat',subjectName:'رياضيات',questions:[question,broken?{...illustrated,imageUrl:'https://media.example.invalid/broken.png'}:illustrated]};
+  return json(r,{worksheet:params.get('answerKey')==='true'?{...sheet,description:undefined,answerKey:[{questionId:'question-a',questionVersion:3,correctOptionIndex:1},{questionId:'question-b',questionVersion:2,correctOptionIndex:0}]}:sheet});
+ });
+ await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=assessments');
+ const own=page.getByRole('region',{name:'اختباراتي الشخصية'});
+ await expect(own.getByRole('button',{name:'معاينة ورقة عمل'})).toHaveCount(1);
+ await own.getByRole('button',{name:'معاينة ورقة عمل'}).click();
+ const dialog=page.getByRole('dialog',{name:'معاينة ورقة العمل'});
+ await expect(dialog.getByText('سؤال ورقة خاص',{exact:true})).toBeVisible();
+ await expect(dialog.getByText('حل الأسئلة بهدوء. <img src=https://media.example.invalid/never.png>',{exact:true})).toBeVisible();
+ await expect(dialog.locator('img[src*=never]')).toHaveCount(0);
+ await expect.poll(()=>dialog.getByRole('img',{name:'رسم مستطيل'}).evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth===120)).toBe(true);
+ await expect(dialog.locator('[data-math-direction=rtl]').first()).toBeVisible();
+ expect(reads.every(value=>value==='false')).toBe(true);
+ await expect(dialog.getByText('نموذج إجابة خاص بالمعلم',{exact:true})).toHaveCount(0);
+ for(const width of [390,820,1440]){
+  await page.setViewportSize({width,height:900});
+  await expect.poll(()=>dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('worksheet-'+width+'.png')});
+ }
+ await page.evaluate(()=>document.documentElement.classList.add('dark'));
+ await page.emulateMedia({media:'print'});
+ const print=page.locator('#teacher-worksheet-print');
+ await expect(print.locator('article')).toHaveCSS('color','rgb(17, 17, 17)');
+ await expect(print.locator('article')).toHaveCSS('background-color','rgb(255, 255, 255)');
+ await expect(print).toContainText('سؤال ورقة خاص');
+ await expect(print).toContainText('حل الأسئلة بهدوء.');
+ await expect(print).not.toContainText('نموذج إجابة خاص بالمعلم');
+ await page.pdf({path:testInfo.outputPath('worksheet.pdf'),format:'A4'});
+ await page.emulateMedia({media:'screen'});
+ await page.evaluate(()=>document.documentElement.classList.remove('dark'));
+ await dialog.getByRole('button',{name:'عرض نموذج الإجابة'}).click();
+ await expect(dialog.getByText('نموذج إجابة خاص بالمعلم',{exact:true})).toBeVisible();
+ await expect(dialog).not.toContainText('سؤال ورقة خاص');
+ await expect(dialog).not.toContainText('حل الأسئلة بهدوء.');
+ expect(reads.at(-1)).toBe('true');
+ await page.emulateMedia({media:'print'});
+ await expect(print).toContainText('نموذج إجابة خاص بالمعلم');
+ await expect(print).not.toContainText('سؤال ورقة خاص');
+ await expect(print.getByRole('img')).toHaveCount(0);
+ await page.pdf({path:testInfo.outputPath('worksheet-key.pdf'),format:'A4'});
+ await page.emulateMedia({media:'screen'});
+ await dialog.getByRole('button',{name:'إغلاق',exact:true}).click();
+ deny=true;
+ await own.getByRole('button',{name:'معاينة ورقة عمل'}).click();
+ await expect(dialog.getByRole('alert')).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'طباعة / PDF'})).toHaveCount(0);
+ expect(reads.at(-1)).toBe('false');
+ await dialog.getByRole('button',{name:'إغلاق',exact:true}).click();
+ deny=false;
+ broken=true;
+ await page.route('https://media.example.invalid/broken.png',r=>r.abort('failed'));
+ await own.getByRole('button',{name:'معاينة ورقة عمل'}).click();
+ await expect.poll(()=>dialog.getByRole('img',{name:'رسم مستطيل'}).evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth===0)).toBe(true);
+ await dialog.getByRole('button',{name:'طباعة / PDF'}).click();
+ await expect(dialog.getByRole('alert')).toContainText('لم تكتمل وسائط الورقة');
+ broken=false;
+ await dialog.getByRole('button',{name:'إعادة تحميل الورقة'}).click();
+ await expect.poll(()=>dialog.getByRole('img',{name:'رسم مستطيل'}).evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth===120)).toBe(true);
+ await expect(dialog.getByRole('alert')).toHaveCount(0);
+});
+
+test('saved classroom evidence index reads only the scoped page and opens the witness directly',async({page})=>{
+ await auth(page);
+ await page.route('**/api/v1/schools/teacher-workspace',r=>json(r,{personas:{platformTrainer:false,schoolTeacher:true},schools}));
+ const startedAt='2026-12-28T08:00:00Z',endedAt='2026-12-28T08:30:00Z',finalizedAt='2026-12-28T08:30:01Z';
+ const saved={id:'saved-a',schoolId:'school-a',classId:'class-a',subjectId:'math-a',teacherId:teacher.id,status:'ended',day:'2026-12-28',period:1,startedAt,endedAt,totalQuestions:1};
+ const missing={...saved,id:'no-snapshot',period:2};
+ const legacy={...saved,id:'legacy-a',period:3};
+ const partial={...saved,id:'partial-a',period:4};
+ const historyReads:string[]=[];let reportReads=0,fullTaxonomyReads=0;
+ await page.route('**/api/v1/classroom/teacher/sessions?*',r=>{
+  const query=new URL(r.request().url()).searchParams;
+  if(query.get('history')!=='true')return json(r,{sessions:[]});
+  historyReads.push(query.toString());
+  const items=query.get('schoolId')==='school-a'?(query.get('evidenceOnly')==='true'?[saved,legacy,partial]:[saved,missing,legacy,partial]):[];
+  return json(r,{sessions:items,page:Number(query.get('page')),hasMore:false});
+ });
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=full',r=>{fullTaxonomyReads++;return json(r,{paths:[],subjects:[],skills:[]})});
+ await page.route('**/api/v1/classroom/sessions/*/report',r=>{
+  reportReads++;
+  const id=new URL(r.request().url()).pathname.split('/').at(-2);
+  return json(r,{finalizedAt,report:{sessionId:id,schoolId:saved.schoolId,classId:saved.classId,subjectId:saved.subjectId,teacherId:saved.teacherId,status:'ended',startedAt,endedAt,durationMinutes:30,roster:{expected:1,joined:1,absentFromSession:0,present:1,late:0,absent:0,excused:0},...(id==='partial-a'?{}:{attendance:[{studentId:'PRIVATE-STUDENT',studentName:'PRIVATE-NAME',status:'present',joinedAt:startedAt}]}),studentResponses:[{studentId:'PRIVATE-STUDENT',ordinal:1,correct:true,selectedOptionIndex:0}],questions:[{ordinal:1,questionId:'question-a',...(id==='saved-a'?{questionVersion:2}:{}),publishedAt:startedAt,answered:1,correct:1,wrong:0,unanswered:0,distribution:{}}],totals:{responses:1,correct:1},batches:[]}});
+ });
+ await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=reports');
+ const archive=page.getByRole('region',{name:'أرشيف الحصص وتقاريرها'});
+ await expect(archive.getByRole('button',{name:'عرض التقرير',exact:true})).toHaveCount(4);
+ expect(reportReads).toBe(0);
+ const beforeTaxonomy=fullTaxonomyReads;
+ await archive.getByRole('checkbox',{name:'حصص لها تقرير نهائي محفوظ'}).check();
+ await expect(archive.getByRole('button',{name:'معاينة الشاهد',exact:true})).toHaveCount(3);
+ await expect.poll(()=>new URLSearchParams(historyReads.at(-1)).get('evidenceOnly')).toBe('true');
+ expect(reportReads).toBe(0);
+ await archive.getByRole('button',{name:'معاينة الشاهد',exact:true}).first().click();
+ const report=page.getByRole('dialog',{name:/تقرير الحصة:/});
+ const witness=report.getByRole('region',{name:'شاهد مهني للحصة'});
+ await expect(witness).toContainText(saved.id);
+ await expect(report).not.toContainText('PRIVATE-NAME');
+ expect(reportReads).toBe(1);
+ expect(fullTaxonomyReads).toBe(beforeTaxonomy);
+ await report.getByRole('button',{name:'إغلاق',exact:true}).click();
+ await archive.getByRole('button',{name:'معاينة الشاهد',exact:true}).nth(1).click();
+ await expect(report.getByRole('alert')).toContainText('لا تتوفر بيانات شاهد مهني');
+ await expect(report.getByRole('region',{name:'شاهد مهني للحصة'})).toHaveCount(0);
+ await expect(report).not.toContainText('PRIVATE-NAME');
+ expect(reportReads).toBe(2);
+ await report.getByRole('button',{name:'عرض تفاصيل التقرير'}).click();
+ await expect(report.getByText('PRIVATE-NAME')).toBeVisible();
+ expect(reportReads).toBe(2);
+ await report.getByRole('button',{name:'إغلاق',exact:true}).click();
+ await archive.getByRole('button',{name:'معاينة الشاهد',exact:true}).last().click();
+ await expect(report.getByRole('alert')).toContainText('لا تتوفر بيانات شاهد مهني');
+ await report.getByRole('button',{name:'عرض تفاصيل التقرير'}).click();
+ await expect(report.getByText(/لا يحتوي على إجابات فردية محفوظة/)).toBeVisible();
+ await expect(report).not.toContainText('PRIVATE-NAME');
+ expect(reportReads).toBe(3);
+ await report.getByRole('button',{name:'إغلاق',exact:true}).click();
+ await archive.getByRole('checkbox',{name:'حصص لها تقرير نهائي محفوظ'}).uncheck();
+ await expect(archive.getByRole('button',{name:'عرض التقرير',exact:true})).toHaveCount(4);
+ expect(historyReads).toHaveLength(3);
+});
+
+test('teacher classroom banner is scoped to current school and never opens another school live session',async({page})=>{
+ await auth(page);
+ await page.route('**/api/v1/schools/teacher-workspace',r=>json(r,{personas:{platformTrainer:false,schoolTeacher:true},schools}));
+ await page.route('**/api/v1/schools/*/roster?*',r=>json(r,{members:[],pagination:{page:1,limit:20,total:0,totalPages:0}}));
+ await page.route('**/api/v1/assessments*',r=>json(r,{items:[]}));
+ const reads:string[]=[];
+ const schoolLive={id:'other-school-session',teacherId:teacher.id,schoolId:'school-b',classId:'class-b',subjectId:'math-b',status:'live'};
+ await page.route('**/api/v1/classroom/teacher/sessions*',r=>{
+   reads.push(new URL(r.request().url()).searchParams.get('schoolId')||'');
+   return json(r,{sessions:[schoolLive]});
+ });
+ await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=overview');
+ await expect(page.getByTestId('teacher-workspace')).toBeVisible();
+ await expect.poll(()=>reads.length).toBeGreaterThan(0);
+ await expect(page.getByText('● حصة ذكية جارية الآن')).toHaveCount(0);
+ expect(reads.every(id=>id==='school-a')).toBe(true);
+ await page.getByLabel('المدرسة الحالية').selectOption('school-b');
+ await expect(page.getByText('● حصة ذكية جارية الآن')).toBeVisible();
+ await expect.poll(()=>reads.at(-1)).toBe('school-b');
+ await page.getByRole('button',{name:/العودة لشاشة الحصة/}).click();
+ await expect(page).toHaveURL(/other-school-session/);
+});
+
+test('switching school through history invalidates the open scheduler and never reopens it on return',async({page})=>{
+ await auth(page);
+ await page.route('**/api/v1/schools/teacher-workspace',r=>json(r,{personas:{platformTrainer:false,schoolTeacher:true},schools}));
+ await page.route('**/api/v1/schools/*/roster?*',r=>json(r,{members:[],pagination:{page:1,limit:20,total:0,totalPages:0}}));
+ await page.route('**/api/v1/assessments*',r=>json(r,{items:[]}));
+ await page.route('**/api/v1/classroom/teacher/sessions*',r=>json(r,{sessions:[]}));
+ let creates=0;
+ await page.route('**/api/v1/classroom/sessions',r=>{if(r.request().method()==='POST')creates++;return json(r,{message:'unexpected create'},400)});
+ await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=smart-classroom');
+ await page.getByRole('button',{name:/إطلاق حصة الآن/}).click();
+ const modal=page.getByRole('dialog',{name:'إعداد وإطلاق الحصة الذكية'});
+ await expect(modal).toBeVisible();
+ const goSchool=async(id:string)=>page.evaluate(school=>{
+  const url=new URL(location.href);url.searchParams.set('schoolId',school);
+  history.pushState(history.state,'',url);dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
+ },id);
+ await goSchool('school-b');
+ await expect(page.getByLabel('المدرسة الحالية')).toHaveValue('school-b');
+ await expect(modal).toHaveCount(0);
+ await goSchool('school-a');
+ await expect(page.getByLabel('المدرسة الحالية')).toHaveValue('school-a');
+ await expect(modal).toHaveCount(0);
+ expect(creates).toBe(0);
+});
+
+test('late ending response from school A cannot clear school B live banner',async({page})=>{
+ await auth(page);
+ await page.route('**/api/v1/schools/teacher-workspace',r=>json(r,{personas:{platformTrainer:false,schoolTeacher:true},schools}));
+ await page.route('**/api/v1/schools/*/roster?*',r=>json(r,{members:[],pagination:{page:1,limit:20,total:0,totalPages:0}}));
+ await page.route('**/api/v1/assessments*',r=>json(r,{items:[]}));
+ await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf-teacher'}));
+ const a={id:'live-a',teacherId:teacher.id,schoolId:'school-a',classId:'class-a',subjectId:'math-a',status:'live'};
+ const b={id:'live-b',teacherId:teacher.id,schoolId:'school-b',classId:'class-b',subjectId:'math-b',status:'live'};
+ let endedA=false,release!:()=>void,started!:()=>void;
+ const gate=new Promise<void>(resolve=>{release=resolve});
+ const requestStarted=new Promise<void>(resolve=>{started=resolve});
+ await page.route('**/api/v1/classroom/teacher/sessions*',r=>{
+  const schoolId=new URL(r.request().url()).searchParams.get('schoolId');
+  return json(r,{sessions:schoolId==='school-a'?(endedA?[]:[a]):[b]});
+ });
+ await page.route('**/api/v1/classroom/sessions/live-a/end',async r=>{started();await gate;endedA=true;return json(r,{report:{},finalizedAt:'2026-12-29T12:00:00Z'})});
+ await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=overview');
+ await expect(page.getByText('● حصة ذكية جارية الآن')).toBeVisible();
+ const end=page.getByRole('button',{name:/إنهاء الحصة/});
+ await end.click();await requestStarted;
+ await expect(end).toBeDisabled();
+ await page.getByLabel('المدرسة الحالية').selectOption('school-b');
+ await expect(page.getByText('● حصة ذكية جارية الآن')).toBeVisible();
+ await expect(end).toBeEnabled();
+ const endedResponse=page.waitForResponse(r=>r.url().endsWith('/sessions/live-a/end'));
+ release();await endedResponse;
+ await expect(page.getByText('● حصة ذكية جارية الآن')).toBeVisible();
+ await expect(page.getByText(/تم إنهاء الحصة الذكية بنجاح/)).toHaveCount(0);
+ await page.getByRole('button',{name:/العودة لشاشة الحصة/}).click();
+ await expect(page).toHaveURL(/live-b/);
+});
+
+
+test('teacher worksheet instructions reset when explicit subject changes or compose closes',async({page})=>{
+ await auth(page);
+ const school={...schools[0],assignments:[...schools[0].assignments,{assignmentId:'assign-english',classId:'class-a',className:'الأول ألف',subjectId:'english-a',subjectName:'الإنجليزية',studentCount:11}]};
+ await page.route('**/api/v1/schools/teacher-workspace',r=>json(r,{personas:{platformTrainer:false,schoolTeacher:true},schools:[school]}));
+ await page.route('**/api/v1/schools/*/roster?*',r=>json(r,{members:[],pagination:{page:1,limit:20,total:0,totalPages:0}}));
+ await page.route('**/api/v1/classroom/teacher/sessions*',r=>json(r,{sessions:[]}));
+ await page.route('**/api/v1/assessments*',r=>json(r,{items:[],page:1,limit:20,hasMore:false}));
+ const taxonomy={paths:[{id:'path-1',code:'P',name:'المسار'}],subjects:[{id:'math-a',pathId:'path-1',name:'الرياضيات'},{id:'english-a',pathId:'path-1',name:'الإنجليزية'}],skills:[{id:'skill-a',subjectId:'math-a',name:'الكسور'}]};
+ await page.route('**/api/v1/taxonomy/bootstrap?*',r=>json(r,taxonomy));
+ await page.route('**/api/v1/questions?*',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/questions/collection-catalog?*',r=>json(r,{items:[]}));
+ await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=assessments');
+ const open=async()=>{await page.getByRole('button',{name:'إنشاء اختبار جديد'}).click();await page.getByRole('button',{name:/إنشاء بالمواصفات من بنك الأسئلة المعتمد/}).click();};
+ await open();
+ const dialog=page.getByRole('dialog');
+ const subject=dialog.getByLabel('المادة الدراسية للاختبار');
+ const instructions=dialog.getByLabel('هدف الاختبار وتعليماته للطالب');
+ await expect(subject).toHaveValue('math-a');
+ await instructions.fill('تعليمات الكسور');
+ await subject.selectOption('english-a');
+ await expect(instructions).toHaveValue('');
+ await instructions.fill('English instructions');
+ await dialog.getByRole('button',{name:'إلغاء',exact:true}).click();
+ await open();
+ await expect(instructions).toHaveValue('');
 });
