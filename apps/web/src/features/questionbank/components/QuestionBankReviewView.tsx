@@ -28,7 +28,7 @@ function ReviewCard({row, props, openClassification}: {row: QuestionSummary; pro
         {canClassify ? <button type="button" aria-label={`تغيير تصنيف ${row.questionCode}`} disabled={locked} onClick={()=>openClassification([row])} className="rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-indigo-700 underline disabled:opacity-50">{mainSkill?.name || 'غير مرتبط'} ▾</button> : <span className="rounded-lg bg-slate-50 px-2 py-1">{mainSkill?.name || 'غير مرتبط'}</span>}
         {subSkills.map(skill=>canClassify?<button key={skill.id} type="button" aria-label={`تغيير تصنيف ${row.questionCode} من ${skill.name}`} disabled={locked} onClick={()=>openClassification([row])} className="rounded-lg bg-slate-50 px-2 py-1 text-indigo-700 underline disabled:opacity-50">{skill.name}</button>:<span key={skill.id} className="rounded-lg bg-slate-50 px-2 py-1">{skill.name}</span>)}
       </div>
-      <QuestionReviewContent row={row} pathDescriptor={`${path?.code || ''} ${path?.name || ''}`} onZoom={props.setZoomImageUrl}/>
+      <QuestionReviewContent row={row} pathDescriptor={row.pathCode || path?.code || path?.name || ''} onZoom={props.setZoomImageUrl}/>
       <footer className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3">
         <button type="button" disabled={locked} className="rounded-lg border px-3 py-2 text-xs font-bold text-indigo-700 disabled:opacity-50" onClick={()=>void props.openQuestion(row.id)}>فتح وتفاصيل</button>
         {props.isAdmin && row.workflowStatus !== 'approved' && row.workflowStatus !== 'archived' && <button type="button" disabled={locked} className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700" onClick={()=>void props.workflow('approved',row.id)}>اعتماد</button>}

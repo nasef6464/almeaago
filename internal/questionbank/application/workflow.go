@@ -142,6 +142,16 @@ func validatePublishable(row question.Question) error {
 	if v.QuestionType != question.QuestionEssay && v.CorrectOptionIndex == nil {
 		return ErrInvalidInput
 	}
+	// Existing approved revisions remain readable and pinned attempts are not
+	// changed. Newly reviewed binary items need exact persisted positions.
+	if v.QuestionType == question.QuestionTrueFalse {
+		if len(row.Options) != 2 || v.CorrectOptionIndex == nil || *v.CorrectOptionIndex < 0 || *v.CorrectOptionIndex > 1 ||
+			row.Options[0].Index == row.Options[1].Index ||
+			row.Options[0].Index < 0 || row.Options[0].Index > 1 || row.Options[1].Index < 0 || row.Options[1].Index > 1 ||
+			(v.OptionsEmbeddedInImage && embeddedOptionTextCount(v.AIContext) > 2) {
+			return ErrInvalidInput
+		}
+	}
 	if v.ImageAssetID != "" && strings.TrimSpace(v.Explanation) == "" {
 		return ErrInvalidInput
 	}

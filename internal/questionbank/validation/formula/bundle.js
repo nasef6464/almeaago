@@ -969,6 +969,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.optionLabel = optionLabel;
 exports.showOptionText = showOptionText;
 exports.showOptionLabels = showOptionLabels;
+exports.recognizePathFamily = recognizePathFamily;
 exports.pathPresentation = pathPresentation;
 exports.resolveNumericStyles = resolveNumericStyles;
 exports.resolveMathDirection = resolveMathDirection;
@@ -995,24 +996,35 @@ function showOptionText(presentation, embedded) {
 function showOptionLabels(presentation, embedded) {
     return embedded || presentation?.showOptionLabels !== false;
 }
+function pathFamily(value) {
+    const path = (value ?? '').trim().toLowerCase().replace(/[\u064B-\u065F]/g, '');
+    if (/(^|[\s_-])(tahsili|tah)([\s_-]|$)/.test(path) || /تحصيلي/.test(path))
+        return 'tahsili';
+    if (/(^|[\s_-])(qudrat|qudurat|qdr)([\s_-]|$)/.test(path) || /قدرات/.test(path))
+        return 'qudurat';
+    if (/(^|[\s_-])(nafes|nafis)([\s_-]|$)/.test(path) || /نافس/.test(path))
+        return 'nafes';
+    return undefined;
+}
+/** A recognized taxonomy code is authoritative; a display name is only a fallback. */
+function recognizePathFamily(code, name) {
+    return pathFamily(code) ?? pathFamily(name);
+}
 /**
  * Owner rule: Tahsili always A B C D (LTR), Qudurat always Arabic labels
  * (RTL). A stored presentation from an older wrong default must not win
  * over the path convention; other presentation fields are preserved.
  */
 function pathPresentation(presentation, pathText) {
-    const path = (pathText ?? '').trim().toLowerCase().replace(/[\u064B-\u065F]/g, '');
-    const tahsili = /(^|[\s_-])(tahsili|tah)([\s_-]|$)/.test(path) || /تحصيلي/.test(path);
-    const qudurat = /(^|[\s_-])(qudrat|qudurat|qdr)([\s_-]|$)/.test(path) || /قدرات/.test(path);
-    const nafes = /(^|[\s_-])(nafes|nafis)([\s_-]|$)/.test(path) || /نافس/.test(path);
-    if (!tahsili && !qudurat)
-        return nafes && presentation?.mathDirection === 'rtl'
+    const family = recognizePathFamily(pathText);
+    if (family !== 'tahsili' && family !== 'qudurat')
+        return family === 'nafes' && presentation?.mathDirection === 'rtl'
             ? { ...presentation, numericStyle: presentation.numericStyle ?? 'context' }
             : presentation ?? undefined;
     const { optionLabels, ...rest } = presentation ?? {};
     // Label-only questions depend on the stored symbolic identifiers.
     const labels = presentation?.showOptionText === false && optionLabels?.some(Boolean) ? { optionLabels } : {};
-    return tahsili
+    return family === 'tahsili'
         ? { ...rest, ...labels, optionLabelStyle: 'latin', mathDirection: 'ltr', numericStyle: rest.numericStyle ?? 'context' }
         : { ...rest, ...labels, optionLabelStyle: 'arabic', mathDirection: 'rtl', numericStyle: rest.numericStyle ?? 'context' };
 }
@@ -1103,9 +1115,7 @@ function resolveOptionLabelIndex(presentation, optionIndex, displayIndex, forceO
 /** Both attempt and review use the same pinned scope, never aggregate subject results. */
 function assessmentOptionLabel(title, question, option, displayIndex) {
     const path = question.pathCode?.trim().toLowerCase();
-    const tahsili = path
-        ? /(^|[\s_-])(tahsili|tah)([\s_-]|$)/.test(path)
-        : /تحصيلي|\btahsili\b/i.test(title?.replace(/[\u064B-\u065F]/g, '') ?? '');
+    const tahsili = recognizePathFamily(path || title) === 'tahsili';
     const embedded = question.optionsEmbeddedInImage;
     const presentation = pathPresentation(question.learnerPresentation, path ?? (tahsili ? 'tahsili' : undefined));
     // Numbering or math direction alone does not pin a label convention.

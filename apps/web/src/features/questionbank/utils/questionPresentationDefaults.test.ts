@@ -69,3 +69,39 @@ test('batch numeric policy is applied to omitted values and preserves the per-qu
     {version:{sourceMeta:{learnerPresentation:{optionLabelStyle:'arabic',mathDirection:'rtl',numericStyle:'preserve'}}}},
   ]);
 });
+
+test('author defaults use recognized path codes before conflicting display names', () => {
+  const cases = [
+    ['QDR', '', 'QNT', '', 'arabic', 'rtl'],
+    ['QUDURAT', '', 'VRB', '', 'arabic', 'rtl'],
+    ['QDR', 'التحصيلي', 'ENG', 'English', 'arabic', 'rtl'],
+    ['TAH', '', 'MTH', '', 'latin', 'ltr'],
+    ['TAH-MATH', 'قدرات', 'QNT', '', 'latin', 'ltr'],
+    ['NAFIS', '', 'MTH', '', 'arabic', 'rtl'],
+    ['NAFES', 'التحصيلي', 'MATH3M', '', 'arabic', 'rtl'],
+    ['NAFIS', '', 'MTH-EN', '', 'latin', 'ltr'],
+    ['UNKNOWN', 'القدرات', 'QNT', '', 'arabic', 'rtl'],
+    ['GAT', '', 'VRB', '', 'arabic', 'rtl'],
+    ['GAT', '', 'ENG', '', 'latin', 'ltr'],
+    ['GAT', 'القدرات', 'ENG', '', 'latin', 'ltr'],
+    ['GAT', '', 'MATH-EN', '', 'latin', 'ltr'],
+    ['GAT', '', 'SCI', 'English Science', 'latin', 'ltr'],
+    ['GAT', '', 'ENG', 'لفظي', 'latin', 'ltr'],
+    ['GAT', '', 'QNT', '', 'arabic', 'ltr'],
+    ['NAFES', '', 'SMATH', '', 'arabic', 'ltr'],
+    ['SQUADRAT', '', 'NONVERBAL', '', 'arabic', 'ltr'],
+  ] as const;
+  for (const [pathCode, pathName, subjectCode, subjectName, style, direction] of cases) {
+    assert.deepEqual(resolveQuestionPresentationDefaults({ code: subjectCode, name: subjectName }, { code: pathCode, name: pathName }), {
+      optionLabelStyle: style, mathDirection: direction,
+    }, `${pathCode}/${subjectCode}`);
+  }
+});
+
+test('explicit noncanonical GAT metadata survives defaults without assuming its taxonomy', () => {
+  const preset = resolveQuestionPresentationDefaults({ code: 'ENG' }, { code: 'GAT' });
+  const stored = { optionLabelStyle: 'arabic', mathDirection: 'rtl', numericStyle: 'preserve' };
+  assert.deepEqual(applyQuestionPresentationDefaultsToImportItems([
+    { version: { sourceMeta: { learnerPresentation: stored } } },
+  ], preset), [{ version: { sourceMeta: { learnerPresentation: stored } } }]);
+});

@@ -13,7 +13,7 @@ import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayou
 import { ChoiceArtwork } from '../components/ChoiceArtwork';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, pathPresentation, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
+import { assessmentOptionLabel, pathPresentation, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
 import { useAuth } from '../../auth/state/AuthProvider';
 import {
   learningClient,
@@ -179,7 +179,6 @@ function ScopedReviewPractice() {
   const embedded = question.optionsEmbeddedInImage;
   const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
   const dualArtwork = hasImages && Boolean(question.imageAssetId);
-  const legacyLatin = embedded && question.options.some(option => /^[a-d]$/i.test(option.text.trim()));
   const showLabels = showOptionLabels(presentation, embedded);
   const showText = !embedded && showOptionText(presentation, false);
 
@@ -214,9 +213,9 @@ function ScopedReviewPractice() {
         ) : null}
         <AutomaticChoiceGrid stemText={!current.question.optionsEmbeddedInImage ? current.question.text || current.question.imageAlt : null} presentation={presentation} className="mt-3 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
           changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
-          {question.options.map((option) => {
+          {question.options.map((option, displayIndex) => {
             const chosen = selected === option.index;
-            const label = optionLabel(option.index, presentation, embedded ? option.text : undefined, legacyLatin);
+            const label = assessmentOptionLabel(undefined, { ...question, pathCode: current.card.pathCode, learnerPresentation: presentation }, option, displayIndex);
             const isCorrect = result?.correctOptionIndex === option.index;
             const chosenWrong = Boolean(result && chosen && !result.correct);
             return (

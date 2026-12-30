@@ -22,11 +22,11 @@
     "src/lib/rtlMath/rtlMatrix.ts": "9d586ad263e4ae84d24b42e00186491ad6f65e2fefcda70469a3a048c53e4a28",
     "src/lib/rtlMath/arabicRtlMath.ts": "e33901feb09afa2bac0841a72f22ebc3c3cafda451b078a001717285cef4a2b8",
     "src/lib/questionMathAuthoring.ts": "708ce3f7acc0798a1778017a3d8e4662c5cccf52eb73cfac994f00ba73494a54",
-    "src/shared/questionPresentation.ts": "5315a45907f6b99cc36f8dbc18b38b47fc1c28b9e6e8c48bb3fa4b0ce156301b",
+    "src/shared/questionPresentation.ts": "99de7e12dc521e79b5227da090c2ac6836f6c64bd6433636c43a71e264f0fdda",
     "src/features/questionbank/utils/questionAuthoringMathWarnings.ts": "870bd6d56463be0508c9c091f2fe086532d2baa016b3eb545bd03a1b4461e79e",
     "node_modules/katex/LICENSE": "766ccc1f306c885aa45542a9846bbd0a505b27a0374f146778171c2254ce18e3"
   },
-  "bundleSha256": "dfc73bd855a46c3a0f0df0f1c1ce5f8d451017bf3295737a9c58216fa5cc182f",
-  "coreSha256": "d73252d2578575a4b06120ac75caad6038e1545e4e4ee5da5626895ee9bec427",
+  "bundleSha256": "018ee4c0c2c64fabebc73970ef86328309da152dade846d7fc1eb913060ec847",
+  "coreSha256": "eabeffdbea3ec2e73a63b97d202bca232e1be7ccd5a62cbd87391b70aed06b31",
   "vendorSha256": "3005741a21001f7a7ea10cac3065278116158df7919bff55daa8d650f96104af"
 }
