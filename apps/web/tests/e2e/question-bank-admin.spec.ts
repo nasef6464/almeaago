@@ -2058,3 +2058,42 @@ test('failed local draft persistence remains visible alongside successful import
   await expect.poll(()=>page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('qbank_import_draft_v1:')).some(k=>JSON.parse(localStorage.getItem(k)!).text.includes('تعديل محفوظ محليًا')))).toBe(true);
   expect(presignCalls).toBe(1);
 });
+
+test('bank row archive cancels safely and only changes workflow, never deletes', async ({page}) => {
+  await auth(page,admin); await mockBase(page);
+  let status='approved';
+  const writes:string[]=[];
+  const prompts:string[]=[];
+  await page.route('**/api/v1/questions?**',r=>json(r,{items:[summary(status)],page:1,limit:50,hasMore:false}));
+  await page.route('**/api/v1/questions/question-1',r=>{
+    writes.push(r.request().method());
+    return json(r,{},409);
+  });
+  await page.route('**/api/v1/questions/question-1/workflow',r=>{
+    const req=r.request();
+    const body=req.postDataJSON();
+    writes.push(body.status);
+    expect(body.expectedCurrentVersion).toBe(1);
+    expect(req.headers()['x-csrf-token']).toBe('csrf-question-bank');
+    status=body.status;
+    return json(r,{question:detail(status)});
+  });
+  page.on('dialog',async d=>{
+    prompts.push(d.message());
+    if(prompts.length===1) await d.dismiss(); else await d.accept();
+  });
+  await page.goto('/admin-dashboard/questions');
+  const archive=page.getByRole('button',{name:'أرشفة',exact:true});
+  await archive.click();
+  expect(writes).toEqual([]);
+  await archive.click();
+  await expect.poll(()=>writes.length).toBeGreaterThan(0);
+  expect(writes).toEqual(['archived']);
+  expect(prompts).toHaveLength(2);
+  for(const message of prompts) expect(message).toContain('أرشفة السؤال Q-001');
+  await page.reload();
+  await expect(page.getByText('Q-001',{exact:true})).toBeVisible();
+  await expect(page.getByText('مؤرشف',{exact:true}).filter({visible:true}).first()).toBeVisible();
+  await expect(archive).toHaveCount(0);
+  expect(writes).toEqual(['archived']);
+});

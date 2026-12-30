@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {QuestionQuickClassificationDialog} from './QuestionQuickClassificationDialog';
 import {isClassificationTarget,validClassificationSelection} from '../utils/questionClassificationRevision';
-import { AlertCircle, ChevronLeft, ChevronRight, Copy, Edit2, Eye, FilePlus2, Loader2, Trash2, Video } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Copy, Edit2, Eye, FilePlus2, Loader2, Archive, Video } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import type { QuestionFilters, QuestionSummary, QuestionWorkflowStatus } from '../api/questionbank-client';
@@ -35,7 +35,6 @@ type QuestionBankTableProps = {
   ) => Promise<{ authorNotified: boolean } | null>;
   duplicateQuestion: (row: QuestionSummary) => Promise<void>;
   cloneToBuilder?: (row: QuestionSummary) => Promise<void>;
-  deleteQuestion: (rowId: string) => Promise<void>;
 };
 
 export function QuestionBankTable({
@@ -59,7 +58,6 @@ export function QuestionBankTable({
   workflow,
   duplicateQuestion,
   cloneToBuilder,
-  deleteQuestion,
 }: QuestionBankTableProps) {
   const [classificationTargets,setClassificationTargets]=useState<QuestionSummary[]|null>(null);
   const selectedRows=rows.filter(row=>selectedQuestionIds.has(row.id));
@@ -330,16 +328,22 @@ export function QuestionBankTable({
                           >
                             فتح وتفاصيل
                           </button>
-                          <button
-                            type="button"
-                            disabled={pending === "bulk-workflow"}
-                            onClick={() => void deleteQuestion(row.id)}
-                            aria-label="أرشفة"
-                            className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                            title="أرشفة السؤال"
-                          >
-                            <Trash2 size={17} />
-                          </button>
+                          {isAdmin && row.workflowStatus !== 'archived' && (
+                            <button
+                              type="button"
+                              disabled={Boolean(pending) || !hasCurrentResults}
+                              onClick={() => {
+                                if (window.confirm(`أرشفة السؤال ${row.questionCode}؟ سيبقى محفوظًا ولا يمكن تغيير حالته من هنا بعد الأرْشفة.`)) {
+                                  void workflow('archived', row.id);
+                                }
+                              }}
+                              aria-label="أرشفة"
+                              className="p-1.5 text-amber-700 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              title="أرشفة السؤال"
+                            >
+                              <Archive size={17} />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </td>
