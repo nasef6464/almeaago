@@ -116,7 +116,7 @@ func main() {
 	}
 	defer redisClient.Close()
 
-	server, rewardsService := buildServerWithProbe(ctx, cfg, logger, db, redisClient)
+	server, rewardsService := buildServerWithProbe(ctx, true, cfg, logger, db, redisClient)
 	go func() {
 		processRewardsOutbox := func() {
 			stats, err := rewardsService.ProcessPendingOutbox(ctx, 50)
@@ -150,19 +150,14 @@ func main() {
 	_ = server.Shutdown(shutdownCtx)
 }
 
-// buildServer wires HTTP dependencies without starting listeners or the outbox worker.
-func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redisClient *redis.Client) (*http.Server, *rewardsapp.Service) {
-	return buildServerWithProbe(nil, cfg, logger, db, redisClient)
-}
-
-func buildServerWithProbe(probeContext context.Context, cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redisClient *redis.Client) (*http.Server, *rewardsapp.Service) {
+func buildServerWithProbe(probeContext context.Context, startProbe bool, cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redisClient *redis.Client) (*http.Server, *rewardsapp.Service) {
 	// Keep the admission validator shared between the questionbank and operations.
 	validator, err := questionformula.NewApprovalValidator(cfg.FormulaApprovalWorkerPath, 5*time.Second)
 	if err != nil {
 		logger.Error("formula_approval_config_invalid")
 		os.Exit(1)
 	}
-	if probeContext != nil {
+	if startProbe {
 		validator.StartStartupProbe(probeContext)
 	}
 
