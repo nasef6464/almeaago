@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { IMPORT_DRAFT_MAX_BYTES, isImportDraftWithinDepth } from '../utils/questionImportDraftLimits';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuestionImportPresentation } from '../hooks/useQuestionImportPresentation';
 import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -14,10 +14,12 @@ import {
   useQuestionImportUpload,
   type ImportPendingKind,
 } from '../hooks/useQuestionImportUpload';
+import { QuestionImportFileControls } from './QuestionImportFileControls';
 import { QuestionImportBatchStatus } from './QuestionImportBatchStatus';
 import { QuestionImportDraftBanners } from './QuestionImportDraftBanners';
 import { QuestionImportItemReview } from './QuestionImportItemReview';
 import { QuestionImportMediaFactoryBar } from './QuestionImportMediaFactoryBar';
+import { QuestionImportStaffDirectory } from './QuestionImportStaffDirectory';
 import { ImportReport } from './QuestionImportReport';
 import {
   resolveQuestionPresentationDefaults,
@@ -119,7 +121,7 @@ function QuestionImportPanelInner({
     useQuestionImportPresentation(defaultPresentation,taxonomy?.paths,defaultPathId);
   const mountedRef = useRef(true);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -159,7 +161,10 @@ function QuestionImportPanelInner({
     taxonomySkills,
   });
 
-  const submitFingerprint=JSON.stringify([draft.text,draft.batchId,batchPresentation,batch.allowRepeatedImages,batch.assignedTeacherId,batch.assignedReviewerId,defaultPathId,defaultSubjectId,collectionId]);
+  const submitFingerprint=useMemo(()=>({text:draft.text,batchId:draft.batchId,batchPresentation:effectiveBatchPresentation,
+    allowRepeatedImages:batch.allowRepeatedImages,teacherId:batch.assignedTeacherId,reviewerId:batch.assignedReviewerId,
+    defaultPathId,defaultSubjectId,collectionId,taxonomySnapshot}),
+    [draft.text,draft.batchId,effectiveBatchPresentation,batch.allowRepeatedImages,batch.assignedTeacherId,batch.assignedReviewerId,defaultPathId,defaultSubjectId,collectionId,taxonomySnapshot]);
   const latestSubmit=useRef({fingerprint:submitFingerprint,revision:0,pending});
   if(latestSubmit.current.fingerprint!==submitFingerprint)latestSubmit.current={fingerprint:submitFingerprint,revision:latestSubmit.current.revision+1,pending};
   else latestSubmit.current.pending=pending;
@@ -227,7 +232,7 @@ function QuestionImportPanelInner({
     const fileRevision=++importRevision.current,draftRevision=latestSubmit.current.revision;
     const isCurrent=()=>mountedRef.current&&authoringMatch.isCurrent(matchToken)&&importRevision.current===fileRevision&&latestSubmit.current.revision===draftRevision;
     batch.clearReport();
-    if (file.size > 5 * 1024 * 1024) {
+    if (file.size > IMPORT_DRAFT_MAX_BYTES) {
       batch.setError('حجم ملف JSON يتجاوز الحد الأقصى (5 ميجابايت).');
       return;
     }
@@ -239,6 +244,10 @@ function QuestionImportPanelInner({
       return;
     }
     if (!isCurrent()) return;
+    if (!isImportDraftWithinDepth(value)) {
+      batch.setError('تداخل حقول JSON عميق جدًا. بسّط البنية وأعد اختيار الملف.');
+      return;
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(value);
@@ -283,42 +292,22 @@ function QuestionImportPanelInner({
       className="space-y-4 rounded-3xl border bg-white p-4 shadow-sm sm:p-5"
       dir="rtl"
     >
-      <header>
-        <h2 id="question-import-heading" className="flex items-center gap-2 font-black">
-          <ShieldCheck size={18} className="text-sky-700" aria-hidden="true" /> استيراد الأسئلة
-        </h2>
-        <p className="mt-2 text-sm leading-7 text-gray-600">
-          افحص دفعة من 100 سؤال كحد أقصى، ثم احفظها كقيد مراجعة (pending_review).
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <label className="inline-flex min-h-10 cursor-pointer items-center rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-900 hover:bg-indigo-100">
-            <input type="file" accept=".json,application/json" className="sr-only" disabled={pending !== null||authoringMatch.state.kind==='loading'}
-              onChange={(event) => { void importJsonFile(event.target.files?.[0] ?? null); event.currentTarget.value = ''; }} />
-            استيراد ملف JSON
-          </label>
-          <span className="text-[11px] font-bold text-slate-500">
-            استورد حزمة التصدير الخارجية أو manifest JSON بعد التحقق منها. رمز المستند الجديد يحدد المصدر فقط (مثل BOOK01)، دون بادئة المسار والمادة؛ لا تغيّر رموز المصادر السابقة.
-          </span>
-        </div>
-        <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 p-2 text-xs">
-          <label className="font-bold">إرفاق طلب التأليف (اختياري)
-            <input type="file" accept=".json,application/json" className="block w-full" disabled={pending!==null||authoringMatch.state.kind==='loading'} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f){batch.clearReport();void authoringMatch.load(f,loadMatchContext);}}}/>
-          </label>
-          <p>أرفق الطلب الأصلي للتحقق من العدد والمهارات ومعرفات المصادر والبنك المحدد قبل الفحص، ثم استورد ملف الأسئلة الناتج. بدون الطلب يبقى الاستيراد المعتاد.</p>
-          {authoringMatch.state.kind==='ready'?<p role="status">طلب مرفق: {authoringMatch.state.expected.count} سؤال. ستُعاد المطابقة قبل الفحص والحفظ.</p>:null}
-          {authoringMatch.state.kind==='loading'?<p role="status">جارٍ التحقق من الطلب…</p>:null}
-          {authoringMatch.state.kind==='invalid'?<p role="alert">{authoringMatch.state.message}</p>:null}
-          {authoringMatch.state.kind!=='none'?<button type="button" disabled={pending!==null} onClick={()=>{authoringMatch.clear();batch.clearReport();}} className="mt-1 rounded border bg-white px-2 py-1">إزالة الطلب والعودة للاستيراد المعتاد</button>:null}
-        </div>
-      </header>
+      <QuestionImportFileControls
+        busy={pending !== null}
+        requestState={authoringMatch.state}
+        onImportJson={(file) => void importJsonFile(file)}
+        onAttachRequest={(file) => { batch.clearReport(); void authoringMatch.load(file,loadMatchContext); }}
+        onRemoveRequest={() => { authoringMatch.clear(); batch.clearReport(); }}
+      />
 
+      {isAdmin ? <QuestionImportStaffDirectory directory={batch.staffDirectory} busy={pending !== null} /> : null}
       <QuestionImportMediaFactoryBar
         isAdmin={isAdmin}
         eligibleStaff={batch.eligibleStaff}
         assignedTeacherId={batch.assignedTeacherId}
-        onAssignedTeacherChange={batch.setAssignedTeacherId}
+        onAssignedTeacherChange={(id) => { batch.setAssignedTeacherId(id); batch.clearReport(); }}
         assignedReviewerId={batch.assignedReviewerId}
-        onAssignedReviewerChange={batch.setAssignedReviewerId}
+        onAssignedReviewerChange={(id) => { batch.setAssignedReviewerId(id); batch.clearReport(); }}
         docCode={draft.docCode}
         onDocCodeChange={draft.setDocCode}
         pdfPage={draft.pdfPage}
@@ -349,7 +338,7 @@ function QuestionImportPanelInner({
       {waitingBookHandoff ? (
         <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold text-amber-950">
           <p>{bookConflictsWithResume ? 'الكتاب المختار مختلف عن ملف المسودة المستأنفة. لن يُستبدل الأصل.' : 'يوجد مشروع محفوظ. اختر استئنافه أو مسحه قبل فتح الكتاب المحلل.'}</p>
-          <button type="button" onClick={onCancelBookHandoff} className="rounded-lg border bg-white px-3 py-2">إلغاء نقل الكتاب</button>
+          <button type="button" disabled={pending !== null} onClick={onCancelBookHandoff} className="rounded-lg border bg-white px-3 py-2">إلغاء نقل الكتاب</button>
         </div>
       ) : null}
 
@@ -404,6 +393,11 @@ function QuestionImportPanelInner({
         pdfPage={draft.pdfPage}
         batchId={draft.batchId}
         text={draft.text}
+        previewError={batch.previewError}
+        draftPersistenceFailed={draft.draftPersistenceFailed}
+        needsFreshLookup={batch.needsFreshLookup}
+        lookupNotice={batch.lookupNotice}
+        batchError={batch.error}
         allowRepeatedImages={batch.allowRepeatedImages}
         collectionId={collectionId}
         pending={pending}
@@ -450,6 +444,7 @@ function QuestionImportPanelInner({
           applyBulkMainSkill={batch.applyBulkMainSkill}
           bankCandidates={batch.bankCandidates}
           bankSimilarityChecked={batch.bankSimilarityChecked}
+          bankSimilarityLoading={batch.bankSimilarityLoading}
           bankSimilarityError={batch.bankSimilarityError}
           bankSimilarityMeta={batch.bankSimilarityMeta}
           checkBankSimilarity={batch.checkBankSimilarity}
@@ -470,6 +465,7 @@ function QuestionImportPanelInner({
           batchDetails={batch.batchDetails}
           workflowStateById={batch.workflowStateById}
           isAdmin={isAdmin}
+          busy={pending !== null || batch.needsFreshLookup}
           eligibleStaff={batch.eligibleStaff}
           rowAssignments={batch.rowAssignments}
           setRowAssignments={batch.setRowAssignments}
@@ -485,12 +481,15 @@ function QuestionImportPanelInner({
 
       {pending && (
         <p role="status" className="text-sm font-bold text-sky-900">
-          {pending === 'check' ? 'جارٍ فحص الدفعة…' : 'جارٍ حفظ الدفعة كقيد مراجعة…'}
-        </p>
-      )}
-      {batch.error && (
-        <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-bold text-rose-800">
-          {batch.error}
+          {{
+            check: 'جارٍ فحص الدفعة…',
+            write: 'جارٍ حفظ الدفعة كقيد مراجعة…',
+            upload: 'جارٍ رفع وسائط الدفعة…',
+            lookup: 'جارٍ قراءة حالة الدفعة…',
+            rollback: 'جارٍ تأكيد التراجع عن الدفعة…',
+            'row-assignment': 'جارٍ حفظ إسناد السؤال…',
+            'row-review': 'جارٍ تحديث مراجعة السؤال…',
+          }[pending]}
         </p>
       )}
       {batch.result && <ImportReport result={batch.result} />}

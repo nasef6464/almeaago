@@ -2,7 +2,7 @@ import katex from 'katex';
 import 'katex/contrib/mhchem';
 import 'katex/dist/katex.min.css';
 import DOMPurify from 'dompurify';
-import { protectLatexForHtmlSanitizer, splitQuestionText, resolveFormulaNotation, type QuestionMathDirection } from './questionMath';
+import { protectLatexForHtmlSanitizer, splitQuestionText, resolveFormulaNotation, inspectUnbracedArguments, type QuestionMathDirection } from './questionMath';
 import { renderRtlLatexExpression, localizeStandaloneNumerals, localizeContextNumerals, formatDigitsForRtl, type RtlMathDigitsMode } from './rtlMath/arabicRtlMath';
 
 export type { QuestionMathDirection } from './questionMath';
@@ -38,6 +38,15 @@ function appendTextWithBlanks(parent: Node, text: string): void {
 }
 
 function appendMath(parent: Node, value: string, display: boolean, raw: string, digits: RtlMathDigitsMode): void {
+  // Explicit TeX with a bare sign can put only that sign in the script.
+  // Do not render that alternate meaning or silently rewrite the source.
+  if(inspectUnbracedArguments(value).signedScript){
+    const warning=document.createElement('span');
+    warning.className='question-math-review-warning';warning.dir='rtl';
+    warning.textContent='صيغة رياضية تحتاج مراجعة: ضع الأس أو الدليل السفلي ذي الإشارة بين قوسين معقوفين. ';
+    const source=document.createElement('bdi');source.dir='ltr';source.textContent=raw;
+    warning.appendChild(source);parent.appendChild(warning);return;
+  }
   const wrapper = document.createElement('span');
   wrapper.className = display
     ? 'katex-display-wrapper my-2 block overflow-x-auto text-center'

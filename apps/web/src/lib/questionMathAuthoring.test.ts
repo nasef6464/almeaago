@@ -94,3 +94,15 @@ test('unambiguous TeX, literal prose, text groups and chemical or unit notation 
   assert.deepEqual(lintQuestionMathText('$\\almeaaRTL{س^١٢}$','ltr'), ['unsupported_rtl']);
   assert.deepEqual(lintQuestionMathText('$x^12+\\badCommand$','ltr'), ['invalid_tex']);
 });
+
+test('signed unbraced explicit scripts require grouping while plain powers and literal chemistry stay unchanged',()=>{
+  for(const direction of ['rtl','ltr'] as const){
+    for(const source of ['$٥^-٥$','$x_+2$','$x^\\pm 2$','$x^\\mp2$','$٥^−٥$']) assert.deepEqual(lintQuestionMathText(source,direction),['ambiguous_tex_argument'],source);
+    for(const source of ['٥^-٥','$٥^{-٥}$','$x_{+2}$','$Cl^-$','$Na^+$','$\\ce{C^12}$','$\\pu{m/s^12}$']) assert.deepEqual(lintQuestionMathText(source,direction),[],source);
+  }
+  assert.deepEqual(lintQuestionMathText('$\\almeaaLTR{x^-2}$','rtl'),['ambiguous_tex_argument']);
+  assert.deepEqual(lintQuestionMathText('$\\almeaaRTL{x^-2}$','ltr'),['ambiguous_tex_argument']);
+  assert.deepEqual(lintQuestionMathText('$\\verb|x^-2|$','ltr'),[]);
+  assert.deepEqual(lintQuestionMathText('$\\text{x^-2}$','rtl'),[]);
+  assert.deepEqual(lintQuestionMathText('$x^{1}2$','ltr'),[]);
+});

@@ -1,3 +1,4 @@
+import { ImportStaffOptions } from './QuestionImportStaffDirectory';
 import type { Dispatch, SetStateAction } from 'react';
 import type {
   ImportBatchDetails,
@@ -9,6 +10,7 @@ export interface QuestionImportBatchStatusProps {
   batchDetails: ImportBatchDetails;
   workflowStateById: Record<string, { currentVersion: number; workflowStatus: QuestionWorkflowStatus }>;
   isAdmin: boolean;
+  busy: boolean;
   eligibleStaff: Array<{ id: string; name: string; email: string }>;
   rowAssignments: Record<string, { teacherId: string; reviewerId: string }>;
   setRowAssignments: Dispatch<SetStateAction<Record<string, { teacherId: string; reviewerId: string }>>>;
@@ -25,6 +27,7 @@ export function QuestionImportBatchStatus({
   batchDetails,
   workflowStateById,
   isAdmin,
+  busy,
   eligibleStaff,
   rowAssignments,
   setRowAssignments,
@@ -50,6 +53,11 @@ export function QuestionImportBatchStatus({
           <div className="text-slate-900">إسناد ومراجعة واعتماد أسئلة الدفعة (تُحفظ افتراضيًا كقيد مراجعة pending_review، ولا تظهر للطالب قبل الاعتماد):</div>
           {batchDetails.questions.map((q) => {
             const st = workflowStateById[q.ID]?.workflowStatus || q.WorkflowStatus;
+            const rowDraft = rowAssignments[q.ID];
+            const assignmentDirty = Boolean(rowDraft && (rowDraft.teacherId !== (q.AssignedTeacherID || '') ||
+              rowDraft.reviewerId !== (q.AssignedReviewerID || '')));
+            const rowLocked = busy || batchDetails.status !== 'imported';
+
             const canSubmitForReview = st === 'draft' || st === 'rejected';
             const canApprove = isAdmin && st === 'pending_review';
             const canReject = isAdmin && (st === 'pending_review' || st === 'approved');
@@ -66,10 +74,11 @@ export function QuestionImportBatchStatus({
                   <span className="ms-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold">{st}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {isAdmin && eligibleStaff.length > 0 ? (
+                  {isAdmin ? (
                     <>
                       <select
                         aria-label={`مؤلف ${q.QuestionCode}`}
+                        disabled={rowLocked}
                         value={rowAssignments[q.ID]?.teacherId ?? q.AssignedTeacherID ?? ''}
                         onChange={(e) =>
                           setRowAssignments((prev) => ({
@@ -83,14 +92,11 @@ export function QuestionImportBatchStatus({
                         className="rounded border bg-white px-1.5 py-1 text-xs"
                       >
                         <option value="">بلا مؤلف</option>
-                        {eligibleStaff.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
+                        <ImportStaffOptions staff={eligibleStaff} currentId={rowAssignments[q.ID]?.teacherId ?? q.AssignedTeacherID ?? ''} />
                       </select>
                       <select
                         aria-label={`مراجع ${q.QuestionCode}`}
+                        disabled={rowLocked}
                         value={rowAssignments[q.ID]?.reviewerId ?? q.AssignedReviewerID ?? ''}
                         onChange={(e) =>
                           setRowAssignments((prev) => ({
@@ -104,15 +110,11 @@ export function QuestionImportBatchStatus({
                         className="rounded border bg-white px-1.5 py-1 text-xs"
                       >
                         <option value="">بلا مراجع</option>
-                        {eligibleStaff.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
+                        <ImportStaffOptions staff={eligibleStaff} currentId={rowAssignments[q.ID]?.reviewerId ?? q.AssignedReviewerID ?? ''} />
                       </select>
                       <button
                         type="button"
-                        disabled={assignBusyId === q.ID}
+                        disabled={rowLocked || assignBusyId === q.ID || !assignmentDirty}
                         onClick={() => void saveRowAssignment(q.ID)}
                         className="rounded border border-indigo-300 bg-indigo-50 px-2 py-1 font-bold text-indigo-900 hover:bg-indigo-100 disabled:opacity-40"
                       >
@@ -122,6 +124,7 @@ export function QuestionImportBatchStatus({
                   ) : null}
                   <input
                     aria-label={`ملاحظة مراجعة ${q.QuestionCode}`}
+                    disabled={rowLocked}
                     placeholder="سبب الإرجاع أو ملاحظة المراجع..."
                     value={workflowNotes[q.ID] || ''}
                     onChange={(e) => setWorkflowNotes((prev) => ({ ...prev, [q.ID]: e.target.value }))}
@@ -130,7 +133,7 @@ export function QuestionImportBatchStatus({
                   {canSubmitForReview ? (
                     <button
                       type="button"
-                      disabled={workflowBusyId === q.ID}
+                      disabled={rowLocked || workflowBusyId === q.ID}
                       onClick={() => void runQuestionWorkflow(q.ID, 'pending_review')}
                       className="rounded border border-sky-300 bg-sky-50 px-2 py-1 font-bold text-sky-900 hover:bg-sky-100 disabled:opacity-40"
                     >
@@ -140,7 +143,7 @@ export function QuestionImportBatchStatus({
                   {canReject ? (
                     <button
                       type="button"
-                      disabled={workflowBusyId === q.ID}
+                      disabled={rowLocked || workflowBusyId === q.ID}
                       onClick={() => void runQuestionWorkflow(q.ID, 'rejected')}
                       className="rounded border border-amber-300 bg-amber-50 px-2 py-1 font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-40"
                     >
@@ -150,7 +153,7 @@ export function QuestionImportBatchStatus({
                   {canApprove ? (
                     <button
                       type="button"
-                      disabled={workflowBusyId === q.ID}
+                      disabled={rowLocked || workflowBusyId === q.ID}
                       onClick={() => void runQuestionWorkflow(q.ID, 'approved')}
                       className="rounded border border-emerald-300 bg-emerald-600 px-2 py-1 font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
                     >

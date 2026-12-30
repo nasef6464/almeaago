@@ -170,3 +170,9 @@ test('digit preferences never disguise ambiguous slash notation left as literal 
  for(const mode of ['arabic-indic','western'] as const)assert.equal(localizeStandaloneNumerals(input,mode),input);
  assert.equal(localizeContextNumerals(input,'arabic-indic'),input);
 });
+
+test('unbraced signed RTL scripts never separate sign and magnitude across baselines',()=>{
+  for(const source of ['٥^-٥','س^−١','x_+2','x^\\pm 2','x^\\mp2']) assert.match(renderRtlLatexExpression(source),/almeaa-rtl-math-unsupported/);
+  assert.match(renderRtlLatexExpression('٥^{-٥}'),/almeaa-rtl-sup.*?>-<.*?>٥</);
+  assert.doesNotMatch(renderRtlLatexExpression('Cl^-'),/unsupported/);
+});

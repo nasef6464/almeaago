@@ -347,6 +347,11 @@ jobs:
           npx playwright test tests/e2e/question-rich-authoring-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-authoring.log
           grep -q '4 passed' /tmp/factory-rich-authoring.log
           npx playwright test tests/e2e/question-rich-package-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_PREVIEW_BOUNDARY' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_CURRENT_BATCH_AND_CANONICAL_CHECK' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_VISUAL_READ_BOUND' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_STAFF_BOUNDED_SEARCH' /tmp/factory-rich-package.log
+          grep -q 'ACTUAL_FACTORY_ROW_ASSIGNMENT_CANONICAL' /tmp/factory-rich-package.log
           grep -q 'ACTUAL_FACTORY_SUBSKILL_IMPORT' /tmp/factory-rich-package.log
           grep -q 'ACTUAL_NAFES_MATH_IMPORT_PREVIEW_LEARNER' /tmp/factory-rich-package.log
           grep -q 'ACTUAL_NAFES_CANONICAL_RTL_IMPORT_LEARNER' /tmp/factory-rich-package.log

@@ -1,5 +1,6 @@
 import { optionLabel, type NumericStyle } from '../../../shared/questionPresentation';
 import { ImagePlus, Loader2 } from 'lucide-react';
+import { ImportStaffOptions } from './QuestionImportStaffDirectory';
 import type { ImportPendingKind } from '../hooks/useQuestionImportUpload';
 
 interface QuestionImportMediaFactoryBarProps {
@@ -78,7 +79,7 @@ export function QuestionImportMediaFactoryBar({
           مصنع الصور الجماعي (تحويل WebP + بصمة SHA-256 + رفع R2)
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {isAdmin && eligibleStaff.length > 0 ? (
+          {isAdmin ? (
             <div data-testid="batch-academic-assignment" className="flex flex-wrap items-center gap-2">
               <select
                 aria-label="المؤلف المكلف للدفعة"
@@ -88,11 +89,7 @@ export function QuestionImportMediaFactoryBar({
                 className="rounded-lg border bg-white px-2 py-1 text-xs"
               >
                 <option value="">المؤلف المكلف (اختياري)</option>
-                {eligibleStaff.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.email})
-                  </option>
-                ))}
+                <ImportStaffOptions staff={eligibleStaff} currentId={assignedTeacherId} includeEmail />
               </select>
               <select
                 aria-label="المراجع العلمي المكلف للدفعة"
@@ -102,11 +99,7 @@ export function QuestionImportMediaFactoryBar({
                 className="rounded-lg border bg-white px-2 py-1 text-xs"
               >
                 <option value="">المراجع العلمي المكلف (اختياري)</option>
-                {eligibleStaff.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.email})
-                  </option>
-                ))}
+                <ImportStaffOptions staff={eligibleStaff} currentId={assignedReviewerId} includeEmail />
               </select>
             </div>
           ) : null}
