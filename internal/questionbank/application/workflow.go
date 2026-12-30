@@ -142,6 +142,9 @@ func validatePublishable(row question.Question) error {
 	if v.QuestionType != question.QuestionEssay && v.CorrectOptionIndex == nil {
 		return ErrInvalidInput
 	}
+	if hasDuplicateVisibleTextChoices(v.QuestionType, v.OptionsEmbeddedInImage, v.SourceMeta, row.Options) {
+		return ErrInvalidInput
+	}
 	// Existing approved revisions remain readable and pinned attempts are not
 	// changed. Newly reviewed binary items need exact persisted positions.
 	if v.QuestionType == question.QuestionTrueFalse {

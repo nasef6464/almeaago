@@ -99,6 +99,10 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 		}
 	}
 
+	if hasDuplicateVisibleTextChoices(input.QuestionType, input.OptionsEmbeddedInImage, input.SourceMeta, options) {
+		return question.VersionCommand{}, ErrInvalidInput
+	}
+
 	links := make([]question.SkillLink, 0, len(input.SkillLinks))
 	seen := make(map[string]struct{}, len(input.SkillLinks))
 	mainCount := 0
@@ -188,4 +192,32 @@ func normalizeJSON(raw json.RawMessage) json.RawMessage {
 		return json.RawMessage(`{}`)
 	}
 	return raw
+}
+
+// hasDuplicateVisibleTextChoices is deliberately conservative: a figure or
+// hidden text may distinguish otherwise identical strings. Compare only the
+// canonical stored text (trimmed), not mathematical or semantic equivalence.
+func hasDuplicateVisibleTextChoices(kind question.QuestionType, embedded bool, sourceMeta json.RawMessage, options []question.Option) bool {
+	if (kind != question.QuestionMCQ && kind != question.QuestionTrueFalse) || embedded {
+		return false
+	}
+	presentation, err := question.ParseLearnerPresentation(sourceMeta)
+	if err != nil || (presentation != nil && presentation.ShowOptionText != nil && !*presentation.ShowOptionText) {
+		return false
+	}
+	seen := make(map[string]struct{}, len(options))
+	for _, option := range options {
+		if strings.TrimSpace(option.AssetID) != "" {
+			continue
+		}
+		text := strings.TrimSpace(option.Text)
+		if text == "" {
+			continue
+		}
+		if _, duplicate := seen[text]; duplicate {
+			return true
+		}
+		seen[text] = struct{}{}
+	}
+	return false
 }
