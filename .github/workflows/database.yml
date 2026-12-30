@@ -349,7 +349,8 @@ jobs:
           grep -q '1 passed' /tmp/factory-classification-browser.log
           npx playwright test tests/e2e/trainer-question-editor-live.spec.ts --project=chromium --workers=1 --reporter=line | tee /tmp/factory-trainer-editor.log
           grep -q 'REAL_TRAINER_EDITOR_SCOPE' /tmp/factory-trainer-editor.log
-          grep -q '1 passed' /tmp/factory-trainer-editor.log
+          grep -q 'REAL_TRAINER_UNIFIED_CREATE' /tmp/factory-trainer-editor.log
+          grep -q '2 passed' /tmp/factory-trainer-editor.log
           # A separate disposable object store proves the generated drawing reaches learner media intact.
           kill "$media_pid" 2>/dev/null || true
           wait "$media_pid" || true
