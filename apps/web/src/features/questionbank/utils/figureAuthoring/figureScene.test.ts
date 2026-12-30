@@ -14,3 +14,10 @@ test('rejects unsupported formulas, remote images, invalid coordinates and dupli
   assert.throws(()=>serializeFigureScene('https://example.invalid/image.png',[label]));
   assert.throws(()=>serializeFigureScene(png,[label,label]));
 });
+
+
+test('existing LTR figure scenes retain exact valid TeX source on read and export',()=>{
+  const oldLabel:FigureLabel={...label,source:'x^12',direction:'ltr'};
+  assert.deepEqual(parseFigureScene(serializeFigureScene(png,[oldLabel])).labels,[oldLabel]);
+  assert.equal(validateFigureLabel({...oldLabel,source:'\\badCommand{x}'}),false);
+});

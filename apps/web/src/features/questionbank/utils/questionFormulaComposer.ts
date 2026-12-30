@@ -116,12 +116,13 @@ export function createTemplateLatex(kind:FormulaTemplate,slots:readonly string[]
   }
 }
 
-export function validateFormulaLatex(latex:string,direction:QuestionMathDirection):string|null {
+export function validateFormulaLatex(latex:string,direction:QuestionMathDirection,mode:'authoring'|'syntax'='authoring'):string|null {
   if(!latex.trim())return 'أدخل معادلة أولًا.';
   if(latex.length>MAX_FORMULA)return 'المعادلة طويلة؛ قسّمها إلى معادلات أقصر.';
   if(/[\u0000-\u001f\u007f$]/.test(latex)||/\\[()[\]]/.test(latex)||FORBIDDEN_COMMAND.test(latex))return 'تحتوي المعادلة على صيغة غير مسموحة في المحرر.';
-  const warnings=lintQuestionMathText(`$${latex}$`,direction);
+  const warnings=lintQuestionMathText(`$${latex}$`,direction).filter(warning=>mode==='authoring'||warning!=='ambiguous_tex_argument');
   if(warnings.includes('unsupported_rtl'))return 'هذه الصيغة غير مدعومة في عرض الرياضيات العربي حاليًا.';
+  if(warnings.includes('ambiguous_tex_argument'))return 'ضع الأقواس المعقوفة لتحديد المقصود من الأس أو الدليل السفلي أو الجذر، مثل x^{12} أو x^{1}2.';
   if(warnings.length)return 'تعذر التحقق من صياغة المعادلة. راجع الأقواس والرموز.';
   return null;
 }

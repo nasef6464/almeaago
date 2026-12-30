@@ -216,7 +216,7 @@ func validWarnings(w []Warning) bool {
 			return false
 		}
 		switch v.Warning {
-		case "invalid_tex", "unsupported_rtl", "unclosed_delimiter", "limit":
+		case "invalid_tex", "unsupported_rtl", "ambiguous_tex_argument", "unclosed_delimiter", "limit":
 		default:
 			return false
 		}

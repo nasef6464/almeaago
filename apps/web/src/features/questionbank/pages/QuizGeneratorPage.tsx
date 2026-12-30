@@ -21,7 +21,7 @@ function QuizGeneratorWorkspace() {
     skillId, setSkillId, promptText, setPromptText, file,
     setFile, generating, setCardSkills,
     error, batch, access, subjects,
-    skills, resultMainSkills, cardClassification, handleGenerate, handleSaveToBank,
+    skills, resultMainSkills, cardClassification, handleGenerate, handleSaveToBank, cancelGeneration,
   } = useQuizGeneration();
 
     if (access === 'loading') {
@@ -56,7 +56,10 @@ return (
       <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            to="/question-bank"
+            to="/admin-dashboard/questions"
+            onClick={event=>{
+              if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey)cancelGeneration();
+            }}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-black text-slate-700 hover:bg-slate-100"
           >
             <ArrowRight size={15} />

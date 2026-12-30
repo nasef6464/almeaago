@@ -3,7 +3,7 @@ import 'katex/contrib/mhchem';
 import { splitMathSegments, resolveFormulaNotation, type QuestionMathDirection } from './questionMath.ts';
 import { isRtlLatexSupported } from './rtlMath/arabicRtlMath.ts';
 
-export type MathAuthoringWarning = 'invalid_tex' | 'unsupported_rtl' | 'unclosed_delimiter' | 'limit';
+export type MathAuthoringWarning = 'invalid_tex' | 'unsupported_rtl' | 'ambiguous_tex_argument' | 'unclosed_delimiter' | 'limit';
 
 const MAX_FIELD_LENGTH = 20000;
 const MAX_EXPRESSIONS = 30;
@@ -34,6 +34,79 @@ function hasUnclosedDelimiter(text: string): boolean {
  */
 type FormulaMemo = Map<string, MathAuthoringWarning | null>;
 
+// Only inspect source after KaTeX accepts it. TeX consumes one token after
+// bare ^, _ or \sqrt; a following adjacent digit can be a separate atom.
+// Braces can express either intended meaning without changing valid notation.
+// This is deliberately not a TeX parser: do not infer adjacent letters,
+// expand macros, inspect literal text/mhchem arguments or require braces for
+// valid single-digit scripts, radicals or the two-argument \frac shorthand.
+const LITERAL_ARGUMENT_COMMANDS = new Set([
+  'ce', 'pu', 'text', 'textnormal', 'textup', 'textmd', 'textsf', 'textit',
+  'textsl', 'textbf', 'texttt', 'textsc', 'textrm', 'textsuperscript',
+  'textsubscript', 'mbox', 'hbox', 'fbox', 'operatorname',
+]);
+
+function afterComment(source: string, index: number): number {
+  const end = source.indexOf('\n', index + 1);
+  return end === -1 ? source.length : end + 1;
+}
+
+function afterTrivia(source: string, index: number): number {
+  while (index < source.length) {
+    if (/\s/.test(source[index])) index++;
+    else if (source[index] === '%') index = afterComment(source, index);
+    else break;
+  }
+  return index;
+}
+
+/** Skip an optional root index or a literal braced argument. Braces inside
+ * the optional index do not end it. KaTeX has already checked the syntax. */
+function afterGroup(source: string, start: number, close: '}' | ']'): number {
+  let braces = close === '}' ? 1 : 0;
+  for (let i = start + 1; i < source.length; i++) {
+    if (source[i] === '\\') { i++; continue; }
+    if (source[i] === '%') { i = afterComment(source, i) - 1; continue; }
+    if (source[i] === '{') braces++;
+    else if (source[i] === '}') {
+      if (--braces === 0 && close === '}') return i + 1;
+    } else if (source[i] === ']' && close === ']' && braces === 0) return i + 1;
+  }
+  return source.length;
+}
+
+function hasAmbiguousUnbracedNumericArgument(source: string): boolean {
+  const startsWithMultipleNumericTokens = (index: number) => /^\p{Nd}(?:\p{Nd}|[.٫]\p{Nd})/u.test(source.slice(index));
+  for (let i = 0; i < source.length;) {
+    if (source[i] === '%') { i = afterComment(source, i); continue; }
+    if (source[i] === '^' || source[i] === '_') {
+      if (startsWithMultipleNumericTokens(afterTrivia(source, i + 1))) return true;
+      i++;
+      continue;
+    }
+    if (source[i] !== '\\') { i++; continue; }
+    const command = /^\\([A-Za-z]+|[\s\S])/.exec(source.slice(i));
+    if (!command) break;
+    i += command[0].length;
+    const name = command[1];
+    if (name === 'verb') {
+      if (source[i] === '*') i++;
+      const delimiter = source[i++];
+      const end = delimiter ? source.indexOf(delimiter, i) : -1;
+      i = end < 0 ? source.length : end + 1;
+    } else if (LITERAL_ARGUMENT_COMMANDS.has(name)) {
+      if (name === 'operatorname' && source[i] === '*') i++;
+      const start = afterTrivia(source, i);
+      if (source[start] === '{') i = afterGroup(source, start, '}');
+    } else if (name === 'sqrt') {
+      let operand = afterTrivia(source, i);
+      if (source[operand] === '[') operand = afterTrivia(source, afterGroup(source, operand, ']'));
+      if (startsWithMultipleNumericTokens(operand)) return true;
+    }
+  }
+  return false;
+}
+
 // One question, one memo. Never retain user-authored source across requests.
 function inspectFormula(latex:string,direction:QuestionMathDirection,display:boolean):MathAuthoringWarning|null {
   if (direction === 'rtl' && isRtlLatexSupported(latex)) return null;
@@ -50,7 +123,8 @@ function inspectFormula(latex:string,direction:QuestionMathDirection,display:boo
       output: 'mathml',
     });
     if (deniedTrust) return 'invalid_tex';
-    return direction === 'rtl' ? 'unsupported_rtl' : null;
+    if (direction === 'rtl') return 'unsupported_rtl';
+    return hasAmbiguousUnbracedNumericArgument(latex) ? 'ambiguous_tex_argument' : null;
   } catch { return 'invalid_tex'; }
 }
 export function lintQuestionMathText(value: string, mathDirection: QuestionMathDirection = 'ltr', memo:FormulaMemo=new Map()): MathAuthoringWarning[] {

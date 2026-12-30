@@ -876,6 +876,102 @@ function hasUnclosedDelimiter(text) {
     // unmatched single dollar only when it clearly introduces TeX/math syntax.
     return /(?<!\\)\$\$|(?<!\\)\\[()[\]]|(?<!\\)\$(?=\s*(?:\\[A-Za-z]|[\p{L}\p{N}]+[\^_={}+*\/=<>-]))/u.test(text);
 }
+// Only inspect source after KaTeX accepts it. TeX consumes one token after
+// bare ^, _ or \sqrt; a following adjacent digit can be a separate atom.
+// Braces can express either intended meaning without changing valid notation.
+// This is deliberately not a TeX parser: do not infer adjacent letters,
+// expand macros, inspect literal text/mhchem arguments or require braces for
+// valid single-digit scripts, radicals or the two-argument \frac shorthand.
+const LITERAL_ARGUMENT_COMMANDS = new Set([
+    'ce', 'pu', 'text', 'textnormal', 'textup', 'textmd', 'textsf', 'textit',
+    'textsl', 'textbf', 'texttt', 'textsc', 'textrm', 'textsuperscript',
+    'textsubscript', 'mbox', 'hbox', 'fbox', 'operatorname',
+]);
+function afterComment(source, index) {
+    const end = source.indexOf('\n', index + 1);
+    return end === -1 ? source.length : end + 1;
+}
+function afterTrivia(source, index) {
+    while (index < source.length) {
+        if (/\s/.test(source[index]))
+            index++;
+        else if (source[index] === '%')
+            index = afterComment(source, index);
+        else
+            break;
+    }
+    return index;
+}
+/** Skip an optional root index or a literal braced argument. Braces inside
+ * the optional index do not end it. KaTeX has already checked the syntax. */
+function afterGroup(source, start, close) {
+    let braces = close === '}' ? 1 : 0;
+    for (let i = start + 1; i < source.length; i++) {
+        if (source[i] === '\\') {
+            i++;
+            continue;
+        }
+        if (source[i] === '%') {
+            i = afterComment(source, i) - 1;
+            continue;
+        }
+        if (source[i] === '{')
+            braces++;
+        else if (source[i] === '}') {
+            if (--braces === 0 && close === '}')
+                return i + 1;
+        }
+        else if (source[i] === ']' && close === ']' && braces === 0)
+            return i + 1;
+    }
+    return source.length;
+}
+function hasAmbiguousUnbracedNumericArgument(source) {
+    const startsWithMultipleNumericTokens = (index) => /^\p{Nd}(?:\p{Nd}|[.٫]\p{Nd})/u.test(source.slice(index));
+    for (let i = 0; i < source.length;) {
+        if (source[i] === '%') {
+            i = afterComment(source, i);
+            continue;
+        }
+        if (source[i] === '^' || source[i] === '_') {
+            if (startsWithMultipleNumericTokens(afterTrivia(source, i + 1)))
+                return true;
+            i++;
+            continue;
+        }
+        if (source[i] !== '\\') {
+            i++;
+            continue;
+        }
+        const command = /^\\([A-Za-z]+|[\s\S])/.exec(source.slice(i));
+        if (!command)
+            break;
+        i += command[0].length;
+        const name = command[1];
+        if (name === 'verb') {
+            if (source[i] === '*')
+                i++;
+            const delimiter = source[i++];
+            const end = delimiter ? source.indexOf(delimiter, i) : -1;
+            i = end < 0 ? source.length : end + 1;
+        }
+        else if (LITERAL_ARGUMENT_COMMANDS.has(name)) {
+            if (name === 'operatorname' && source[i] === '*')
+                i++;
+            const start = afterTrivia(source, i);
+            if (source[start] === '{')
+                i = afterGroup(source, start, '}');
+        }
+        else if (name === 'sqrt') {
+            let operand = afterTrivia(source, i);
+            if (source[operand] === '[')
+                operand = afterTrivia(source, afterGroup(source, operand, ']'));
+            if (startsWithMultipleNumericTokens(operand))
+                return true;
+        }
+    }
+    return false;
+}
 // One question, one memo. Never retain user-authored source across requests.
 function inspectFormula(latex, direction, display) {
     if (direction === 'rtl' && (0, arabicRtlMath_ts_1.isRtlLatexSupported)(latex))
@@ -894,7 +990,9 @@ function inspectFormula(latex, direction, display) {
         });
         if (deniedTrust)
             return 'invalid_tex';
-        return direction === 'rtl' ? 'unsupported_rtl' : null;
+        if (direction === 'rtl')
+            return 'unsupported_rtl';
+        return hasAmbiguousUnbracedNumericArgument(latex) ? 'ambiguous_tex_argument' : null;
     }
     catch {
         return 'invalid_tex';
@@ -1212,8 +1310,9 @@ async function inspectImportAuthoringMath(versions, isCurrent = () => true) {
 function authoringMathWarningLabel(warning) {
     const message = warning.warning === 'invalid_tex' ? 'صياغة LaTeX غير قابلة للتحليل؛ راجع المعاينة'
         : warning.warning === 'unsupported_rtl' ? 'تحتاج الصيغة مراجعة العرض العربي؛ الصيغة محفوظة دون تغيير، استخدم صيغة مدعومة أو LTR عند ملاءمته'
-            : warning.warning === 'unclosed_delimiter' ? 'علامة بداية أو نهاية المعادلة غير مكتملة'
-                : 'لم يكتمل الفحص المحلي بسبب حد المعالجة؛ ليست نتيجة خطأ، راجع السؤال يدويًا';
+            : warning.warning === 'ambiguous_tex_argument' ? 'رقم في أس أو دليل سفلي أو جذر بلا تجميع واضح؛ ضع الأقواس المعقوفة لتحديد المقصود، مثل x^{12} أو x^{1}2'
+                : warning.warning === 'unclosed_delimiter' ? 'علامة بداية أو نهاية المعادلة غير مكتملة'
+                    : 'لم يكتمل الفحص المحلي بسبب حد المعالجة؛ ليست نتيجة خطأ، راجع السؤال يدويًا';
     return `${warning.label}: ${message}`;
 }
 /** Never alter or silently reject legacy content; author must explicitly confirm

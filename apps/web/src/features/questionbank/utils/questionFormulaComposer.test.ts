@@ -83,3 +83,12 @@ test('visual matrix templates generate and reopen exact logical source in both d
   assert.equal(createTemplateLatex('matrix2',['1&2','3','4','5']),null);
   assert.equal(createTemplateLatex('matrix3',slots),null);
 });
+
+
+test('formula composer explains ambiguous numeric LTR scope without rejecting grouped or shorthand TeX', () => {
+  assert.match(validateFormulaLatex('x^12','ltr') ?? '',/ضع الأقواس المعقوفة لتحديد المقصود/);
+  assert.match(validateFormulaLatex('\\sqrt[3]12','ltr') ?? '',/ضع الأقواس/);
+  assert.equal(validateFormulaLatex('x^{12}','ltr'),null);
+  assert.equal(validateFormulaLatex('x^{1}2','ltr'),null);
+  assert.equal(validateFormulaLatex('\\frac12','ltr'),null);
+});

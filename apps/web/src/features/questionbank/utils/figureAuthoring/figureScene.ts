@@ -32,7 +32,9 @@ export function validateFigureLabel(value:unknown):value is FigureLabel {
     typeof value.color!=='string'||!/^#[a-f0-9]{6}$/i.test(value.color)||
     (value.direction!=='rtl'&&value.direction!=='ltr')||
     !['context','preserve','arabic-indic','western'].includes(String(value.numericStyle)))return false;
-  return value.kind!=='math'||validateFormulaLatex(value.source,value.direction)===null;
+  // Reading/exporting existing editable scenes keeps the original syntax-only
+  // contract. The question-content authoring warning must not invalidate files.
+  return value.kind!=='math'||validateFormulaLatex(value.source,value.direction,'syntax')===null;
 }
 
 function basePngHasExpectedHeader(value:string):boolean {

@@ -72,6 +72,7 @@ export async function inspectImportAuthoringMath(
 export function authoringMathWarningLabel(warning: MathAuthoringFieldWarning): string {
   const message = warning.warning === 'invalid_tex' ? 'صياغة LaTeX غير قابلة للتحليل؛ راجع المعاينة'
     : warning.warning === 'unsupported_rtl' ? 'تحتاج الصيغة مراجعة العرض العربي؛ الصيغة محفوظة دون تغيير، استخدم صيغة مدعومة أو LTR عند ملاءمته'
+    : warning.warning === 'ambiguous_tex_argument' ? 'رقم في أس أو دليل سفلي أو جذر بلا تجميع واضح؛ ضع الأقواس المعقوفة لتحديد المقصود، مثل x^{12} أو x^{1}2'
     : warning.warning === 'unclosed_delimiter' ? 'علامة بداية أو نهاية المعادلة غير مكتملة'
     : 'لم يكتمل الفحص المحلي بسبب حد المعالجة؛ ليست نتيجة خطأ، راجع السؤال يدويًا';
   return `${warning.label}: ${message}`;

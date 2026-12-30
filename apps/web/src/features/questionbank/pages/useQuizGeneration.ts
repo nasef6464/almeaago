@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { aiClient, type GeneratedQuestion } from '../../ai/api/ai-client';
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -43,7 +43,21 @@ export function useQuizGeneration() {
   const [error, setError] = useState('');
   const [batch, setBatch] = useState<GeneratedBatch | null>(returned?.batch||null);
   const generation=useRef<AbortController|null>(null);
-  useEffect(()=>()=>generation.current?.abort(),[]);
+  const cancelGeneration=useCallback(()=>{
+    const pending=generation.current;
+    if(!pending)return;
+    generation.current=null;
+    pending.abort();
+    setGenerating(false);
+  },[]);
+  useLayoutEffect(()=>{
+    window.addEventListener('popstate',cancelGeneration);
+    return ()=>{
+      window.removeEventListener('popstate',cancelGeneration);
+      generation.current?.abort();
+      generation.current=null;
+    };
+  },[cancelGeneration]);
   const [access, setAccess] = useState<'loading' | 'allowed' | 'denied'>('loading');
 
   useEffect(() => {
@@ -150,12 +164,23 @@ export function useQuizGeneration() {
     if(!actorId)return;
     const controller=new AbortController();
     generation.current=controller;
-    const isCurrent=()=>generation.current===controller&&!controller.signal.aborted;
+    // BrowserRouter changes its location before a lazy route commits. Fence
+    // expensive work even while the old workspace remains mounted.
+    const routeHref=window.location.href;
+    const routeKey=window.history.state?.key;
+    const isCurrent=()=>{
+      if(generation.current!==controller||controller.signal.aborted)return false;
+      if(window.location.href!==routeHref||window.history.state?.key!==routeKey){
+        controller.abort();
+        return false;
+      }
+      return true;
+    };
     setGenerating(true);
     try {
       const csrf = await getCsrfToken();
       if(!isCurrent())return;
-      const res = await aiClient.generateAssessment({ actorId, promptText: fullPrompt, pathId: scope.pathId, subjectId: scope.subjectId, file: file || undefined }, csrf,controller.signal);
+      const res = await aiClient.generateAssessment({ actorId, promptText: fullPrompt, pathId: scope.pathId, subjectId: scope.subjectId, file: file || undefined }, csrf,controller.signal,isCurrent);
       if(!isCurrent())return;
       setBatch({
         scope,
@@ -166,7 +191,7 @@ export function useQuizGeneration() {
     } catch (err) {
       if(isCurrent())setError(err instanceof Error ? err.message : 'تعذر توليد الأسئلة عبر الذكاء الاصطناعي.');
     } finally {
-      if(isCurrent()){generation.current=null;setGenerating(false);}
+      if(generation.current===controller){generation.current=null;setGenerating(false);}
     }
   }
 
@@ -190,6 +215,6 @@ export function useQuizGeneration() {
     skillId, setSkillId, promptText, setPromptText, file,
     setFile, generating, setCardSkills,
     error, batch, access, subjects,
-    skills, resultMainSkills, cardClassification, handleGenerate, handleSaveToBank,
+    skills, resultMainSkills, cardClassification, handleGenerate, handleSaveToBank, cancelGeneration,
   };
 }

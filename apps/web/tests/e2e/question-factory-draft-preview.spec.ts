@@ -345,7 +345,14 @@ test('leaving AI generator during pending CSRF never dispatches the stale genera
  await mockBase(page);
  await page.route('**/api/v1/ai/generate-assessment/access',r=>json(r,{allowed:true}));
  let releaseCsrf:()=>void=()=>{};
- let csrfStarted=false, generationCalls=0;
+ let csrfStarted=false, generationCalls=0, targetRequested=false;
+ let releaseTarget:()=>void=()=>{};
+ const targetGate=new Promise<void>(resolve=>{releaseTarget=resolve;});
+ await page.route('**/src/features/questionbank/pages/QuestionBankAdminPage.tsx*',async r=>{
+   targetRequested=true;
+   await targetGate;
+   await r.continue().catch(()=>{});
+ });
  await page.route('**/api/v1/auth/csrf',async r=>{
    csrfStarted=true;
    await new Promise<void>(resolve=>{releaseCsrf=resolve;});
@@ -358,9 +365,18 @@ test('leaving AI generator during pending CSRF never dispatches the stale genera
  await page.locator('#qgen-prompt').fill('مسودة تركيبية لم يتم إرسالها');
  await page.getByRole('button',{name:'توليد الأسئلة'}).click();
  await expect.poll(()=>csrfStarted).toBe(true);
- await page.getByRole('link',{name:'العودة لبنك الأسئلة'}).click();
- await expect(page).not.toHaveURL(/\/admin\/quiz-gen/);
- releaseCsrf();
- await page.waitForTimeout(500);
+ try {
+   await page.getByRole('link',{name:'العودة لبنك الأسئلة'}).click();
+   await expect(page).toHaveURL(/\/admin-dashboard\/questions$/);
+   await expect.poll(()=>targetRequested).toBe(true);
+   releaseCsrf();
+   // Keep the lazy target pending while the CSRF promise resolves.
+   await page.waitForTimeout(500);
+   expect(generationCalls).toBe(0);
+ } finally {
+   releaseTarget();
+   releaseCsrf();
+ }
+ await expect(page.getByRole('button',{name:'سؤال جديد'})).toBeVisible();
  expect(generationCalls).toBe(0);
 });

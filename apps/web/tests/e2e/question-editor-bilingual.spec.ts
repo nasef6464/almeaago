@@ -174,3 +174,45 @@ test('binary authoring preserves populated extras until deliberately removed and
   await expect.poll(()=>posts.length).toBe(1);
   expect(posts[0].version).toMatchObject({type:'true_false',correctOptionIndex:0,options:[{text:'صح',assetId:''},{text:'خطأ',assetId:''}]});
 });
+
+test('ambiguous LTR numeric argument warns before authoring but a confirmed draft retains exact source', async ({page}) => {
+  await openDraft(page);
+  const stem=page.getByLabel('نص السؤال الجديد');
+  await stem.fill('');
+  await page.getByRole('button',{name:'إدراج معادلة في نص السؤال',exact:true}).click();
+  const composer=page.getByRole('dialog',{name:'محرر المعادلات البصري'});
+  await composer.getByLabel('اتجاه هذه المعادلة').selectOption('ltr');
+  await composer.getByRole('button',{name:'صيغة LaTeX',exact:true}).click();
+  await composer.getByLabel('صيغة LaTeX').fill('\\sqrt[3]12');
+  await expect(composer.getByRole('status')).toContainText('ضع الأقواس المعقوفة لتحديد المقصود');
+  const insert=composer.getByRole('button',{name:'إدراج المعادلة',exact:true});
+  await expect(insert).toBeDisabled();
+  await composer.getByLabel('صيغة LaTeX').fill('\\sqrt[3]{12}');
+  await expect(insert).toBeEnabled();
+  await insert.click();
+  await expect(stem).toHaveValue('$\\almeaaLTR{\\sqrt[3]{12}}$');
+
+  const original='قارن $\\almeaaLTR{x^12}$';
+  await stem.fill(original);
+  await page.getByLabel('كود السؤال الجديد').fill('AMBIGUOUS-LTR-SYNTHETIC');
+  let posts:any[]=[];
+  await page.route('**/api/v1/questions/duplicate-stem-preflight',r=>json(r,{warnings:[]}));
+  await page.route('**/api/v1/questions',r=>{
+    if(r.request().method()!=='POST')return r.fallback();
+    const payload=r.request().postDataJSON();posts.push(payload);
+    return json(r,{question:{...summary,version:{...payload.version,version:1},options:payload.version.options.map((o:unknown,index:number)=>({...o as object,index})),skillLinks:payload.version.skillLinks}},201);
+  });
+  const save=page.getByRole('button',{name:'حفظ السؤال كمسودة',exact:true});
+  let warning='';
+  page.once('dialog',async dialog=>{warning=dialog.message();await dialog.dismiss();});
+  await save.click();
+  await expect.poll(()=>warning).toContain('ضع الأقواس المعقوفة لتحديد المقصود');
+  await expect(save).toBeEnabled();
+  expect(posts).toHaveLength(0);
+  await expect(stem).toHaveValue(original);
+  page.once('dialog',async dialog=>{warning=dialog.message();await dialog.accept();});
+  await save.click();
+  await expect.poll(()=>posts.length).toBe(1);
+  expect(posts[0].version.text).toBe(original);
+  expect(posts[0].version.correctOptionIndex).toBe(1);
+});
