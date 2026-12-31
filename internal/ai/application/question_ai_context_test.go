@@ -1,9 +1,11 @@
 package application
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	ai "github.com/nasef6464/almeaago/internal/ai/domain"
 )
@@ -175,5 +177,71 @@ func TestReviewAIContextPartsIncludesSpeechTextAndOptionTexts(t *testing.T) {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("aiContext missing %q in %q", want, joined)
 		}
+	}
+}
+
+func TestQuestionAssistBlocksStepsAndFollowUpExplanationOnDueReviewCard(t *testing.T) {
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	dueCard := reviewCard()
+	dueCard.NextReviewAt = now.Add(-time.Minute)
+	q := reviewQuestion()
+	q.Explanation = "DUE_SECRET_EXPLANATION"
+	cachedStepsKey := buildCacheKey("student-1", dueCard, ai.QuestionAssistInput{HelpLevel: ai.HelpSteps})
+	repo := &repoStub{
+		settings: []ai.ProviderSetting{{Provider: ai.ProviderGemini, Enabled: true, Model: "test-model", Priority: 10, MaxOutputTokens: 800}},
+		cache:    map[string]ai.CacheEntry{cachedStepsKey: {ResponseText: "CACHED_FULL_EXPLANATION", ExpiresAt: now.Add(time.Hour)}},
+	}
+	provider := &providerStub{
+		configured: map[ai.Provider]bool{ai.ProviderGemini: true},
+		results:    map[ai.Provider]ai.ProviderCallResult{ai.ProviderGemini: {Text: "تلميح آمن", Model: "test-model"}},
+		errors:     map[ai.Provider]error{},
+	}
+	svc := NewService(repo, &learningStub{card: dueCard}, &questionStub{row: q}, provider, Config{})
+	svc.now = func() time.Time { return now }
+
+	for _, level := range []ai.HelpLevel{ai.HelpSteps, ai.HelpFollowUp} {
+		out, err := svc.QuestionAssist(context.Background(), student(), ai.QuestionAssistInput{
+			ReviewCardID: dueCard.ID, HelpLevel: level, BoardMode: "storyboard_v2",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(out)
+		if out.CacheHit || strings.Contains(string(raw), "CACHED_FULL_EXPLANATION") || strings.Contains(string(raw), "DUE_SECRET_EXPLANATION") {
+			t.Fatalf("due card leaked explanation on %s: %s", level, raw)
+		}
+		if len(provider.prompts) != 0 {
+			t.Fatalf("due card must not call LLM provider on %s", level)
+		}
+	}
+	hintOut, err := svc.QuestionAssist(context.Background(), student(), ai.QuestionAssistInput{
+		ReviewCardID: dueCard.ID, HelpLevel: ai.HelpHint, BoardMode: "storyboard_v2",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hintRaw, _ := json.Marshal(hintOut)
+	if strings.Contains(string(hintRaw), "DUE_SECRET_EXPLANATION") {
+		t.Fatalf("due card hint leaked explanation: %s", hintRaw)
+	}
+	for _, prompt := range provider.prompts {
+		if strings.Contains(prompt, "DUE_SECRET_EXPLANATION") {
+			t.Fatalf("due card hint prompt leaked explanation: %s", prompt)
+		}
+	}
+
+	// Non-due card retains normal HelpSteps behavior.
+	futureCard := dueCard
+	futureCard.NextReviewAt = now.Add(24 * time.Hour)
+	futureSvc := NewService(repo, &learningStub{card: futureCard}, &questionStub{row: q}, provider, Config{})
+	futureSvc.now = func() time.Time { return now }
+	out, err := futureSvc.QuestionAssist(context.Background(), student(), ai.QuestionAssistInput{
+		ReviewCardID: futureCard.ID, HelpLevel: ai.HelpSteps,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.CacheHit || !strings.Contains(out.Text, "CACHED_FULL_EXPLANATION") {
+		t.Fatalf("non-due card should remain eligible for full steps, got %+v", out)
 	}
 }

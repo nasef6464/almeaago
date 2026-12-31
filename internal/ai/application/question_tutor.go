@@ -42,6 +42,21 @@ func (s *Service) QuestionAssist(
 		storyboard = &sb
 	}
 
+	if target.dueForRetry && (input.HelpLevel == ai.HelpSteps || input.HelpLevel == ai.HelpFollowUp) {
+		out := ai.QuestionAssistResult{
+			Text:          "هذا السؤال مستحق لإعادة المحاولة الآن — أجب عنه أولًا من تبويب التدريب لإظهار خطوات الحل الكاملة والشرح.",
+			HelpLevel:     input.HelpLevel,
+			Provider:      ai.ProviderNone,
+			Model:         "due-retry-guard",
+			UsedFallback:  true,
+			CacheHit:      false,
+			PromptVersion: PromptVersionQuestionTutor,
+			Storyboard:    storyboard,
+		}
+		_ = s.recordInteraction(ctx, actor, card, input, out, 0, ai.ProviderUsage{}, "due_retry_blocked")
+		return out, nil
+	}
+
 	now := s.now().UTC()
 	if !target.trusted {
 		// Deduplicate simultaneous requests from the same student only. The key
@@ -119,9 +134,10 @@ func normalizeQuestionAssistInput(input ai.QuestionAssistInput) ai.QuestionAssis
 }
 
 type questionAssistTarget struct {
-	card     learning.ReviewCard
-	question question.ReviewProjection
-	trusted  bool
+	card        learning.ReviewCard
+	question    question.ReviewProjection
+	trusted     bool
+	dueForRetry bool
 }
 
 // resolveQuestionAssistTarget resolves the trusted question projection a
@@ -194,6 +210,7 @@ func (s *Service) resolveQuestionAssistTarget(
 			return questionAssistTarget{}, err
 		}
 		target.card = c
+		target.dueForRetry = !c.NextReviewAt.IsZero() && !c.NextReviewAt.After(s.now().UTC())
 		if s.questions != nil {
 			rows, err := s.questions.ReviewBatch(ctx, []question.ReviewRef{{
 				QuestionID: target.card.QuestionID, Version: target.card.QuestionVersion,
@@ -205,6 +222,11 @@ func (s *Service) resolveQuestionAssistTarget(
 				return questionAssistTarget{}, ErrNotFound
 			}
 			target.question = rows[0]
+			if target.dueForRetry {
+				// Never expose answer key or full explanation while the card is due for retry.
+				target.question.CorrectOptionIndex = nil
+				target.question.Explanation = ""
+			}
 			resolved = true
 		}
 	}
