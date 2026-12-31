@@ -70,6 +70,29 @@ function delimiters(raw:string):Delimiters {
   return ['$','$'];
 }
 
+const textFormats = {
+  bold: ['<strong>', '</strong>'], italic: ['<em>', '</em>'], underline: ['<u>', '</u>'],
+  rtl: ['<span dir="rtl">', '</span>'], ltr: ['<span dir="ltr">', '</span>'],
+} as const;
+export type TextFormat = keyof typeof textFormats;
+
+export function formatQuestionSelection(source:string,start:number,end:number,format:TextFormat) {
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start<0 || end<=start ||
+      end>source.length || source.length>MAX_SOURCE) return null;
+  if (markupRanges(source).some(r=>start<r.end && end>r.start)) return null;
+  if (formulaSpans(source).some(r=>(start>r.start && start<r.end) || (end>r.start && end<r.end))) return null;
+  const [open,close]=textFormats[format];
+  const left=source.slice(0,start), right=source.slice(end), selected=source.slice(start,end);
+  if (!selected.trim()) return null;
+  const existing=Object.values(textFormats).find(([a,b])=>left.endsWith(a) && right.startsWith(b));
+  const toggle=existing?.[0]===open;
+  const replace=existing && (toggle || (close==='</span>' && existing[1]===close));
+  const before=(replace?left.slice(0,-existing[0].length):left)+(toggle?'':open);
+  const after=(toggle?'':close)+(replace?right.slice(existing[1].length):right);
+  const value=before+selected+after;
+  return value.length>MAX_SOURCE ? null : {value,start:before.length,end:before.length+selected.length};
+}
+
 export function captureFormulaRange(source:string,start:number,end:number):FormulaRange|null {
   if(source.length>MAX_SOURCE || !Number.isInteger(start)||!Number.isInteger(end)||start<0||end<start||end>source.length)return null;
   const spans=formulaSpans(source);

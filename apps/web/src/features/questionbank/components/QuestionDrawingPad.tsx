@@ -1,7 +1,7 @@
 import { CANVAS_HEIGHT, CANVAS_WIDTH, drawCanvasGeometry, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point, type DrawingMode } from './questionCanvas';
 import React, { useEffect, useRef, useState } from 'react';
 import { DrawingLabelLayer } from './DrawingLabelLayer';
-import { QuestionFormulaComposer } from './QuestionFormulaComposer';
+import { QuestionFormulaComposer, QuestionTextTools } from './QuestionFormulaComposer';
 import { validateFigureLabel, serializeFigureScene, parseFigureScene, MAX_LABELS, type FigureLabel } from '../utils/figureAuthoring/figureScene';
 import type { NumericStyle, QuestionMathDirection } from '../../../shared/questionPresentation';
 import {
@@ -26,7 +26,7 @@ import {
 
 
 export interface QuestionDrawingPadProps {
-  onInsertImage: (dataUrl: string) => void;
+  onInsertImage: (dataUrl: string) => void | Promise<void>;
   onClose?: () => void;
 }
 
@@ -61,6 +61,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
   const [labelDirection,setLabelDirection]=useState<QuestionMathDirection>('rtl');
   const [numericStyle,setNumericStyle]=useState<NumericStyle>('context');
   const [labelSize,setLabelSize]=useState(28);
+  const [textStyle,setTextStyle]=useState({bold:true,italic:false,underline:false});
   const [formulaOpen,setFormulaOpen]=useState(false);
   const [exportBusy,setExportBusy]=useState(false);
   const [sceneError,setSceneError]=useState('');
@@ -174,7 +175,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
 
     if (mode === 'text') {
       if(labelsRef.current.length>=MAX_LABELS){setSceneError('بلغ الرسم الحد الأقصى للنصوص.');return;}
-      const label:FigureLabel={id:crypto.randomUUID(),kind:labelKind,source:textLabel.trim(),x:point.x,y:point.y,size:labelSize,color:strokeColor,direction:labelDirection,numericStyle};
+      const label:FigureLabel={id:crypto.randomUUID(),kind:labelKind,source:textLabel.trim(),x:point.x,y:point.y,size:labelSize,color:strokeColor,direction:labelDirection,numericStyle,...(labelKind==="text"?{textStyle}:{})};
       if(!validateFigureLabel(label)){setSceneError('أدخل نصًا أو معادلة صالحة أولًا.');return;}
       pushUndoSnapshot(canvas, context);
       setLabels([...labelsRef.current,label]);setSelected(label.id);setSceneError('');
@@ -233,11 +234,14 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     const label=labelsRef.current.find(l=>l.id===id);if(!label)return;
     setSelected(id);setMode('text');setTextLabel(label.source);setLabelKind(label.kind);setLabelDirection(label.direction);
     setLabelSize(label.size);setNumericStyle(label.numericStyle);setStrokeColor(label.color);
+    setTextStyle(label.textStyle??{bold:true,italic:false,underline:false});
   };
   const applyLabel=(source=textLabel,kind=labelKind)=>{
     const label=labelsRef.current.find(l=>l.id===selected);
     if(!label)return;
-    const next={...label,source,kind,size:labelSize,direction:labelDirection,numericStyle,color:strokeColor};
+    const next:FigureLabel={...label,source,kind,size:labelSize,direction:labelDirection,numericStyle,color:strokeColor};
+    if(kind==='text')next.textStyle=textStyle;
+    else delete next.textStyle;
     if(!validateFigureLabel(next)){setSceneError('النص أو المعادلة غير صالحة.');return;}
     snapshot();setLabels(labelsRef.current.map(l=>l.id===selected?next:l));setSceneError('');
   };
@@ -247,7 +251,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     setExportBusy(true);setSceneError('');
     try{
       const {rasterizeFigure}=await import('../utils/figureAuthoring/figureRaster');
-      onInsertImage(await rasterizeFigure(canvas,layerRef.current,labelsRef.current.length));
+      await onInsertImage(await rasterizeFigure(canvas,layerRef.current,labelsRef.current.length));
     }catch(e){setSceneError(e instanceof Error?e.message:'تعذر تصدير الرسم.');}finally{setExportBusy(false);}
   };
   const saveScene=()=>{
@@ -293,6 +297,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
           <button
             type="button"
             onClick={onClose}
+            disabled={exportBusy}
             className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-slate-800"
             title="إغلاق لوحة الرسم"
           >
@@ -402,7 +407,12 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
           <label className="text-xs font-bold">الأرقام<select aria-label="أرقام الرسم" value={numericStyle} onChange={e=>setNumericStyle(e.target.value as NumericStyle)}><option value="context">حسب السياق</option><option value="arabic-indic">١٢٣</option><option value="western">123</option><option value="preserve">كما كُتبت</option></select></label>
           <label className="text-xs font-bold">الحجم<input type="number" aria-label="حجم نص الرسم" min={12} max={56} value={labelSize} onChange={e=>setLabelSize(Number(e.target.value))} className="w-14"/></label>
           {labelKind==='math'&&<button type="button" onClick={()=>setFormulaOpen(true)} className="rounded-lg border px-2 py-1 font-bold text-indigo-800">محرر معادلة الرسم ∑</button>}
-          <input dir="auto"
+          {labelKind==='text' && <QuestionTextTools label="نص الرسم" disabled={exportBusy} onFormat={format=>{
+            if(format==='rtl'||format==='ltr')setLabelDirection(format);
+            else setTextStyle(prev=>({...prev,[format]:!prev[format]}));
+          }}/>}
+          <input dir={labelKind==='text'?labelDirection:'auto'}
+            style={labelKind==='text'?{fontWeight:textStyle.bold?700:400,fontStyle:textStyle.italic?'italic':'normal',textDecoration:textStyle.underline?'underline':'none'}:undefined}
             value={textLabel}
             onChange={(event) => setTextLabel(event.target.value)}
             maxLength={512}

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import {resolveFormulaNotation,type QuestionMathDirection} from '../../../lib/questionMath';
-import { createTemplateLatex, detectFormulaTemplate, validateFormulaLatex, type FormulaRange, type FormulaTemplate } from '../utils/questionFormulaComposer';
+import { type TextFormat, createTemplateLatex, detectFormulaTemplate, validateFormulaLatex, type FormulaRange, type FormulaTemplate } from '../utils/questionFormulaComposer';
 import type { FormulaControls } from '../hooks/useRichQuestionFields';
 
 export function questionFormulaFieldLabel(field:string):string {
@@ -11,8 +11,21 @@ export function questionFormulaFieldLabel(field:string):string {
 }
 export function QuestionFormulaButton<TField extends string>({field,formula}:{field:TField;formula:FormulaControls<TField>}) {
   const label=questionFormulaFieldLabel(field);
-  return <button type="button" disabled={formula.disabled} aria-label={`إدراج معادلة في ${label}`} onClick={()=>formula.openFormula(field)}
-    className="mb-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">∑ معادلة</button>;
+  return <span className="inline-flex flex-wrap items-center gap-1" dir="rtl">
+    <button type="button" disabled={formula.disabled} aria-label={`إدراج معادلة في ${label}`} onClick={()=>formula.openFormula(field)}
+    className="mb-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">∑ معادلة</button>
+    {field===formula.activeField && <QuestionTextTools label={label} disabled={formula.disabled} onFormat={format=>formula.formatSelection(field,format)}/>}
+  </span>;
+}
+
+export function QuestionTextTools({label,disabled,onFormat}:{label:string;disabled:boolean;onFormat:(format:TextFormat)=>void}) {
+  return <span role="group" aria-label={'تنسيق '+label} dir="rtl" className="inline-flex flex-wrap gap-1">
+    {([['bold','عريض'],['italic','مائل'],['underline','تسطير'],['rtl','يمين إلى يسار'],['ltr','يسار إلى يمين']] as const).map(([key,name])=>(
+      <button key={key} type="button" disabled={disabled} aria-label={name+' في '+label}
+        className="rounded-lg border border-indigo-200 bg-white px-2 py-1 text-xs text-indigo-800 hover:bg-indigo-50 disabled:opacity-50"
+        onMouseDown={event=>event.preventDefault()} onClick={()=>onFormat(key)}>{name}</button>
+    ))}
+  </span>;
 }
 const matrixSlots=(n:number)=>Array.from({length:n*n},(_,i)=>`صف ${Math.floor(i/n)+1}، عمود ${i%n+1}`);
 const templates:Array<{id:FormulaTemplate;name:string;slots:string[]}>= [

@@ -9,6 +9,7 @@ export type FigureLabel = {
   id: string;
   kind: 'text' | 'math';
   source: string;
+  textStyle?: {bold:boolean;italic:boolean;underline:boolean};
   x: number;
   y: number;
   size: number;
@@ -24,7 +25,10 @@ const record = (x:unknown):x is Record<string,unknown> => !!x && typeof x==='obj
 const exact = (x:Record<string,unknown>, keys:string[])=>Object.keys(x).length===keys.length&&Object.keys(x).every(k=>keys.includes(k));
 
 export function validateFigureLabel(value:unknown):value is FigureLabel {
-  if (!record(value)||!exact(value,['id','kind','source','x','y','size','color','direction','numericStyle']))return false;
+  if (!record(value)||!exact(value,['id','kind','source','x','y','size','color','direction','numericStyle',...('textStyle' in value?['textStyle']:[])]))return false;
+  if ('textStyle' in value && (value.kind!=='text'||!record(value.textStyle)||
+      !exact(value.textStyle,['bold','italic','underline'])||
+      !Object.values(value.textStyle).every(flag=>typeof flag==='boolean')))return false;
   if(typeof value.id!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(value.id)||
     (value.kind!=='math'&&value.kind!=='text')||typeof value.source!=='string'||
     !value.source.trim()||value.source.length>512||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value.source)||

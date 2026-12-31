@@ -4,6 +4,12 @@ import {parseFigureScene,serializeFigureScene,validateFigureLabel,figureLabelPos
 const pngHeader=Buffer.alloc(24);pngHeader.set([137,80,78,71,13,10,26,10]);pngHeader.writeUInt32BE(13,8);pngHeader.write('IHDR',12);pngHeader.writeUInt32BE(720,16);pngHeader.writeUInt32BE(360,20);
 const png='data:image/png;base64,'+pngHeader.toString('base64');
 const label:FigureLabel={id:'root1',kind:'math',source:'\\sqrt{١٧}',x:200,y:100,size:28,color:'#0f172a',direction:'rtl',numericStyle:'context'};
+test('drawing text style survives reopening without accepting arbitrary styling',()=>{
+  const styled={...label,kind:'text' as const,source:'نقطة A',textStyle:{bold:false,italic:true,underline:true}};
+  assert.deepEqual(parseFigureScene(serializeFigureScene(png,[styled])).labels,[styled]);
+  assert.equal(validateFigureLabel({...styled,textStyle:{...styled.textStyle,bold:'yes'}}),false);
+  assert.equal(validateFigureLabel({...styled,textStyle:{...styled.textStyle,extra:true}}),false);
+});
 test('editable label retains logical expression, direction and coordinates in a versioned scene',()=>{
   assert.deepEqual(parseFigureScene(serializeFigureScene(png,[label])).labels,[label]);
   assert.deepEqual(figureLabelPosition(-20,480),{x:0,y:360});

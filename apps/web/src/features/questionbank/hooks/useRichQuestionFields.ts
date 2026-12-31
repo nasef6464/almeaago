@@ -1,5 +1,5 @@
 import { useRef, useState, type ClipboardEvent, type FocusEvent } from 'react';
-import { applyFormulaRange, captureFormulaRange, type FormulaRange } from '../utils/questionFormulaComposer';
+import { formatQuestionSelection, type TextFormat, applyFormulaRange, captureFormulaRange, type FormulaRange } from '../utils/questionFormulaComposer';
 import { protectLatexForHtmlSanitizer } from '../../../lib/questionMath';
 import { hasRichQuestionMarkup, normalizePastedQuestionText } from '../utils/wordPasteNormalize';
 
@@ -8,6 +8,8 @@ export type FormulaControls<TField extends string> = {
   registerField: (field: TField) => (element: FieldElement | null) => void;
   openFormula: (field?: TField) => void;
   disabled: boolean;
+  activeField: TField;
+  formatSelection: (field:TField,format:TextFormat)=>void;
 };
 type FormulaTarget<TField extends string> = {field:TField; range:FormulaRange; element:FieldElement; contextKey:string};
 export interface UseRichQuestionFieldsOptions<TField extends string> {
@@ -75,11 +77,27 @@ export function useRichQuestionFields<TField extends string>({
     setFormulaTarget(null);setFormulaError('');
     restoreTarget(target,target.range.start+next.length-target.range.source.length+target.range.end-target.range.start);
   };
-  const formula:FormulaControls<TField>={registerField,openFormula,disabled};
+  const formatSelection = (field:TField,format:TextFormat) => {
+    const el=elements.current.get(field);
+    const source=getValue(field);
+    if(disabled || !el?.isConnected || el.value!==source || el.readOnly || el.disabled) return;
+    if(el!==activeElementRef.current){el.focus();setFormulaError('حدّد النص المطلوب تنسيقه أولًا.');return;}
+    const next=formatQuestionSelection(source,el.selectionStart??0,el.selectionEnd??0,format);
+    if(!next){setFormulaError('حدّد النص المطلوب داخل الخانة. حدّد المعادلة كاملة وتجنّب علامات التنسيق.');return;}
+    setFormulaError('');
+    setValue(field,next.value);
+    window.requestAnimationFrame(()=>{
+      if(latest.current.contextKey===contextKey && elements.current.get(field)===el && el.value===next.value){
+        el.focus();el.setSelectionRange(next.start,next.end);
+      }
+    });
+  };
+  const formula:FormulaControls<TField>={registerField,openFormula,disabled,activeField,formatSelection};
   const registerFocus = (field: TField) => (
     event: FocusEvent<HTMLTextAreaElement | HTMLInputElement>,
   ) => {
     setActiveField(field);
+    if(!formulaTarget)setFormulaError('');
     activeElementRef.current = event.currentTarget;
   };
 

@@ -1,6 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {captureFormulaRange, applyFormulaRange, createTemplateLatex, validateFormulaLatex, detectFormulaTemplate} from './questionFormulaComposer.ts';
+import {formatQuestionSelection, captureFormulaRange, applyFormulaRange, createTemplateLatex, validateFormulaLatex, detectFormulaTemplate} from './questionFormulaComposer.ts';
+
+test('format and reverse mixed text without modifying the formula or surrounding figure',()=>{
+  const body='احسب ٢٣ + $x^{12}$', source='<p>'+body+'</p><img src="figure">';
+  const bold=formatQuestionSelection(source,3,3+body.length,'bold');
+  assert.ok(bold);
+  assert.equal(bold.value,'<p><strong>'+body+'</strong></p><img src="figure">');
+  assert.equal(formatQuestionSelection(bold.value,bold.start,bold.end,'bold')?.value,source);
+  assert.equal(formatQuestionSelection(source,3,source.indexOf('12'),'italic'),null);
+  assert.equal(formatQuestionSelection(source,0,5,'underline'),null);
+  assert.equal(formatQuestionSelection(source,3,3,'bold'),null);
+});
+test('switch selected text direction without stacking opposite directions',()=>{
+  const ltr=formatQuestionSelection('س ABC',2,5,'ltr');
+  assert.ok(ltr);
+  const rtl=formatQuestionSelection(ltr.value,ltr.start,ltr.end,'rtl');
+  assert.equal(rtl?.value,'س <span dir="rtl">ABC</span>');
+});
 
 test('inserts exactly at a plain caret without changing neighboring content',()=>{
   const source='قبل بعد';

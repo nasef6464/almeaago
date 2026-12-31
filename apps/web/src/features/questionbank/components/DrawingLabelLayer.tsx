@@ -28,7 +28,7 @@ export function DrawingLabelLayer({labels,selected,layerRef,onSelect,onMove,onBe
   return <div ref={outer} className="pointer-events-none absolute inset-0" aria-label="النصوص والمعادلات على الرسم">
     {/* Capture layer has no interactive elements or selection chrome. */}
     <div ref={layerRef} className="pointer-events-none absolute top-0 left-0" style={{width:FIGURE_WIDTH,height:FIGURE_HEIGHT,transform:`scale(${scale})`,transformOrigin:'top left',fontFamily:'Tajawal, sans-serif'}}>
-      {labels.map(label=><div key={label.id} data-figure-label={label.id} style={{position:'absolute',left:label.x,top:label.y,transform:'translate(-50%,-50%)',fontSize:label.size,color:label.color,lineHeight:1.45,fontWeight:700,whiteSpace:'nowrap'}} dir={label.direction}>
+      {labels.map(label=><div key={label.id} data-figure-label={label.id} style={{position:'absolute',left:label.x,top:label.y,transform:'translate(-50%,-50%)',fontSize:label.size,color:label.color,lineHeight:1.45,fontWeight:label.textStyle?.bold===false?400:700,fontStyle:label.textStyle?.italic?'italic':'normal',textDecoration:label.textStyle?.underline?'underline':'none',whiteSpace:'nowrap'}} dir={label.direction}>
         {label.kind==='math'?<QuestionRichContent value={'$'+label.source+'$'} presentation={{mathDirection:label.direction,numericStyle:label.numericStyle}}/>:<span>{localizeStandaloneNumerals(label.source,label.numericStyle==='context'?(label.direction==='rtl'?'arabic-indic':'western'):label.numericStyle)}</span>}
       </div>)}
     </div>

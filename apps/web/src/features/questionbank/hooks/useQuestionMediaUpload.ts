@@ -102,7 +102,7 @@ export function useQuestionMediaUpload({
     }));
   }
 
-  async function verifyImage(file: File, code: string) {
+  async function verifyImage(file: File, code: string, closeDrawing=false) {
     const request = ++mediaRequest.current;
     setPending('media');
     setError('');
@@ -116,6 +116,7 @@ export function useQuestionMediaUpload({
         return;
       }
       setMediaAsset(asset);
+      if (closeDrawing) setShowDrawingPad(false);
       setCreate((prev) => ({ ...prev, imageAssetId: asset.id }));
     } catch (err) {
       if (request === mediaRequest.current) {
@@ -126,7 +127,7 @@ export function useQuestionMediaUpload({
     }
   }
 
-  async function handleImageFile(file: File) {
+  async function handleImageFile(file: File, closeDrawing=false) {
     if (pending === 'create' || pending === 'media' || optionRequest.current) return;
     if (isAdmin && !questionCode.trim()) { setError('أدخل كود السؤال وتصنيفه قبل إدراج الرسم أو الصورة.'); return; }
     selectImage(file);
@@ -137,7 +138,7 @@ export function useQuestionMediaUpload({
       setCreate((prev) => ({ ...prev, questionCode: code }));
     }
 
-    await verifyImage(file, code);
+    await verifyImage(file, code, closeDrawing);
   }
 
   async function handleInsertDrawing(dataUrl: string) {
@@ -145,8 +146,7 @@ export function useQuestionMediaUpload({
       const res = await externalFetch(dataUrl);
       const blob = await res.blob();
       const file = new File([blob], `geom-drawing-${Date.now()}.png`, { type: 'image/png' });
-      await handleImageFile(file);
-      setShowDrawingPad(false);
+      await handleImageFile(file,true);
     } catch {
       setError('تعذر حفظ وإدراج الرسم الهندسي.');
     }
