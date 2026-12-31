@@ -19,7 +19,6 @@ import { resolveQuestionPreviewMedia } from '../utils/questionMedia';
 type QuestionReviewDetailModalProps = {
   detail: QuestionDetail;
   previewOnly?: boolean;
-  error?: string | null;
   isAdmin: boolean;
   user?: { id?: string } | null;
   getCsrfToken: () => Promise<string>;
@@ -40,7 +39,6 @@ type QuestionReviewDetailModalProps = {
 export function QuestionReviewDetailModal({
   detail,
   previewOnly = false,
-  error,
   isAdmin,
   user,
   getCsrfToken,
@@ -235,12 +233,6 @@ export function QuestionReviewDetailModal({
           <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-2.5 text-xs leading-relaxed text-emerald-950">
             <b className="text-emerald-900">استراتيجية الحل السريع في قياس:</b>{' '}
             <QuestionRichContent value={detail.version.solvingStrategy} presentation={presentation} />
-          </div>
-        ) : null}
-
-        {error ? (
-          <div role="alert" data-testid="question-review-modal-error" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-800">
-            {error}
           </div>
         ) : null}
 

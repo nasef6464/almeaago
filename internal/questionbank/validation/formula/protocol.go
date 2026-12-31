@@ -16,7 +16,7 @@ import (
 const Protocol = 1
 const MaxInput = 128 * 1024
 const MaxOutput = 8192
-const maxField = 20000 // conservative byte bound; canonical TS independently limits UTF-16 length
+const maxField = 20000            // conservative byte bound; canonical TS independently limits UTF-16 length
 const maxExplanationField = 30000 // matches questionbank version_input.go Explanation byte limit
 var (
 	ErrInvalid     = errors.New("formula request invalid or incomplete")

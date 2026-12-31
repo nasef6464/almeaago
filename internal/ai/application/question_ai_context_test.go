@@ -149,9 +149,14 @@ func TestQuestionTutorDoesNotLeakExplanationOnHintOrConcept(t *testing.T) {
 			t.Fatalf("trustedFallback leaked explanation for help level %s", level)
 		}
 	}
-	hintPrompt := buildQuestionPrompt(reviewCard(), q, ai.QuestionAssistInput{HelpLevel: ai.HelpHint})
-	if strings.Contains(hintPrompt, "SECRET_EXPLANATION_VALUE") {
-		t.Fatal("hint prompt must not include full explanation")
+	for _, level := range []ai.HelpLevel{ai.HelpHint, ai.HelpStrongerHint, ai.HelpConcept} {
+		prompt := buildQuestionPrompt(reviewCard(), q, ai.QuestionAssistInput{HelpLevel: level})
+		if strings.Contains(prompt, "SECRET_EXPLANATION_VALUE") {
+			t.Fatalf("prompt leaked explanation for help level %s", level)
+		}
+	}
+	if PromptVersionQuestionTutor == "question_tutor.v1" {
+		t.Fatal("PromptVersionQuestionTutor must be bumped to invalidate stale 7-day cached explanations")
 	}
 	stepsPrompt := buildQuestionPrompt(reviewCard(), q, ai.QuestionAssistInput{HelpLevel: ai.HelpSteps})
 	if !strings.Contains(stepsPrompt, "SECRET_EXPLANATION_VALUE") {

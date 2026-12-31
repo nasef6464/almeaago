@@ -468,7 +468,8 @@ func buildQuestionPrompt(
 	if strings.TrimSpace(q.SolvingStrategy) != "" {
 		dataParts = append(dataParts, "استراتيجية من السؤال: "+truncate(strings.TrimSpace(q.SolvingStrategy), 1600))
 	}
-	if strings.TrimSpace(q.Explanation) != "" && input.HelpLevel != ai.HelpHint {
+	allowExplanation := input.HelpLevel == ai.HelpSteps || input.HelpLevel == ai.HelpFollowUp
+	if strings.TrimSpace(q.Explanation) != "" && allowExplanation {
 		dataParts = append(dataParts, "شرح من السؤال: "+truncate(strings.TrimSpace(q.Explanation), 2200))
 	}
 	parts := []string{
