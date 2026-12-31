@@ -40,3 +40,34 @@ export async function checkQuestionAuthoringSave(input:AuthoringSaveCheck):Promi
   if(!input.isCurrent())return {accepted:false,notice:STALE};
   return {accepted:true,notice:incomplete?UNAVAILABLE:''};
 }
+
+/** Keep option positions and media aligned when editing an existing question. */
+export function prepareRevisionOptions({
+  isEssay, embedded, removeStem, text, options, optionAssetIds, originalOptions, previewPresentation,
+}: {
+  isEssay: boolean;
+  embedded: boolean;
+  removeStem: boolean;
+  text: string;
+  options: readonly string[];
+  optionAssetIds: readonly (string | null | undefined)[];
+  originalOptions: readonly { index: number }[];
+  previewPresentation?: LearnerQuestionPresentation | null;
+}) {
+  const nextOptions = (isEssay ? [] : options.map((option, index) => ({ text: option, assetId: optionAssetIds[index] ?? '' })))
+    .filter(option => originalOptions.length || option.text.trim() || option.assetId);
+  if (!embedded && !(previewPresentation?.showOptionLabels && previewPresentation?.showOptionText === false) && nextOptions.some(option => !option.text.trim() && !option.assetId)) {
+    return {error: 'أضف نصاً أو صورة لكل خيار قبل الحفظ.'} as const;
+  }
+  if (removeStem && (embedded || !text.trim())) {
+    return {error: 'اكتب نص السؤال قبل إزالة الصورة. لا يمكن إزالة صورة الخيارات المضمنة.'} as const;
+  }
+
+  if (originalOptions.some((option, index) => option.index !== index)) {
+    return {error: 'تعذر الحفظ لأن ترتيب الخيارات الحالي لا يمكن الاحتفاظ به.'} as const;
+  }
+  if (!isEssay && !embedded && nextOptions.length < 2) {
+    return {error: 'يلزم خياران على الأقل.'} as const;
+  }
+  return {nextOptions};
+}

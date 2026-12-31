@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkQuestionAuthoringSave } from './questionAuthoringSaveCheck.ts';
+import { checkQuestionAuthoringSave, prepareRevisionOptions } from './questionAuthoringSaveCheck.ts';
 
 const sample={pathId:'p',subjectId:'s',text:'ما نتيجة $x^2$؟',options:[{text:'H₂O'}]};
 test('duplicate warning uses one bounded scoped request, excludes self and cancellation prevents save',async()=>{
@@ -23,4 +23,17 @@ test('unchanged stem skips network; invalid math still warns; stale draft never 
   let current=true;
   const stale=await checkQuestionAuthoringSave({version:sample,csrf:'token',isCurrent:()=>current,lookup:async()=>{current=false;return {warnings:[{index:0,existing:true,withinBatch:false}]}},confirm:()=>{throw Error('stale draft should not confirm')}});
   assert.equal(stale.accepted,false);assert.match(stale.notice,/تغيّر/);
+});
+
+test('editing keeps figure-only options in place and rejects changed indexes', () => {
+  const input = {
+    isEssay:false, embedded:false, removeStem:false, text:'x',
+    options:['', 'B'], optionAssetIds:['figure-a', ''], originalOptions:[{index:0},{index:1}],
+  };
+  assert.deepEqual(prepareRevisionOptions(input).nextOptions, [
+    {text:'', assetId:'figure-a'}, {text:'B', assetId:''},
+  ]);
+  assert.ok(prepareRevisionOptions({...input,originalOptions:[{index:1},{index:0}]}).error);
+  assert.ok(prepareRevisionOptions({...input,optionAssetIds:[]}).error);
+  assert.ok(prepareRevisionOptions({...input,embedded:true,removeStem:true}).error);
 });

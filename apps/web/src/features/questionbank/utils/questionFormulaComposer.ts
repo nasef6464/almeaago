@@ -7,10 +7,10 @@ type Delimiters = readonly [string, string];
 export type FormulaRange = { source: string; start: number; end: number; initialLatex: string; delimiters: Delimiters };
 
 const MAX_FORMULA = 512;
-const MAX_SOURCE = 20_000;
+export const MAX_SOURCE = 20_000;
 const FORBIDDEN_COMMAND = /\\(?:href|url|includegraphics|htmlClass|htmlId|htmlStyle|htmlData|def|gdef|newcommand|renewcommand|let|futurelet|csname|write|input|include)(?![A-Za-z])/i;
 
-function formulaSpans(source:string) {
+export function formulaSpans(source:string) {
   let offset=0;
   return splitMathSegments(source).flatMap(segment=>{
     const start=offset;
@@ -19,7 +19,7 @@ function formulaSpans(source:string) {
   });
 }
 
-function markupRanges(source:string) {
+export function markupRanges(source:string) {
   const blocked:Array<{start:number;end:number}>=[];
   let cursor=0;
   const rawBlocks:Array<{tag:string;start:number}>=[];
