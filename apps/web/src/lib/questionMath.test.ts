@@ -42,6 +42,23 @@ test('escaped dollar signs stay literal and math tokens round-trip their source'
   assert.equal(mixed.map((item) => (item.kind === 'math' ? item.raw : item.value)).join(''), 'السعر \\$5 والجواب $x^2$');
 });
 
+test('triple-dollar and even-backslash-terminated delimiters parse cleanly', () => {
+  const triple = splitMathSegments('$$$x$$$');
+  assert.deepEqual(triple, [
+    { kind: 'text', value: '$' },
+    { kind: 'math', value: 'x', display: true, raw: '$$x$$' },
+    { kind: 'text', value: '$' },
+  ]);
+  const dispBackslash = splitMathSegments('$$a \\\\$$');
+  assert.deepEqual(dispBackslash, [
+    { kind: 'math', value: 'a \\\\', display: true, raw: '$$a \\\\$$' },
+  ]);
+  const inlineBackslash = splitMathSegments('$a \\\\$');
+  assert.deepEqual(inlineBackslash, [
+    { kind: 'math', value: 'a \\\\', display: false, raw: '$a \\\\$' },
+  ]);
+});
+
 test('LaTeX pre-protection escapes comparison signs and matrix ampersands inside math only', () => {
   const input = 'إذا كان س < 5 و س > 2 و $a<b$ و $c>d$ و $\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}$';
   const got = protectLatexForHtmlSanitizer(input);

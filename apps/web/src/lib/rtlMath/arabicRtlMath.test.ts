@@ -176,3 +176,12 @@ test('unbraced signed RTL scripts never separate sign and magnitude across basel
   assert.match(renderRtlLatexExpression('٥^{-٥}'),/almeaa-rtl-sup.*?>-<.*?>٥</);
   assert.doesNotMatch(renderRtlLatexExpression('Cl^-'),/unsupported/);
 });
+
+test('renderRtlMathText preserves escaped dollars and scientific identifiers like H2O', () => {
+  const price = renderRtlMathText('السعر \\$5 و \\$10', { digits: 'arabic-indic' });
+  assert.doesNotMatch(price, /almeaa-rtl-math/);
+  assert.ok(price.includes('\\$٥') && price.includes('\\$١٠'), price);
+  const chem = renderRtlMathText('صيغة الماء H2O هي $س + 1$', { digits: 'arabic-indic' });
+  assert.ok(chem.includes('H2O'), chem);
+  assert.doesNotMatch(chem, /H٢O/);
+});

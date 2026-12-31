@@ -1,5 +1,5 @@
 import { AlertCircle, FileImage, Filter, RotateCcw, Search, Video } from 'lucide-react';
-import type { Dispatch, SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import type { QuestionCollection, QuestionFilters, QuestionType, QuestionWorkflowStatus } from '../api/questionbank-client';
 import { questionStatusLabel as statusLabel, questionTypeLabel as typeLabel } from '../questionLabels';
@@ -35,6 +35,17 @@ export function QuestionFiltersPanel({
   tahsiliPath,
 }: QuestionFiltersPanelProps) {
   const { rowsCount, filteredTotal, hasMore } = resultCount ?? { rowsCount: 0, filteredTotal: null, hasMore: false };
+  const [searchDraft, setSearchDraft] = useState(filters.search || '');
+  useEffect(() => {
+    setSearchDraft(filters.search || '');
+  }, [filters.search]);
+  useEffect(() => {
+    if (searchDraft === (filters.search || '')) return;
+    const timer = window.setTimeout(() => {
+      setFilters((x) => ((x.search || '') === searchDraft ? x : { ...x, search: searchDraft, page: 1 }));
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchDraft, filters.search, setFilters]);
   const totalMatchesPage = filteredTotal !== null && Number.isSafeInteger(filteredTotal) &&
     filteredTotal >= rowsCount && (!hasMore || filteredTotal > rowsCount);
   return (
@@ -57,8 +68,8 @@ export function QuestionFiltersPanel({
           <Search className="absolute right-3 top-3 text-gray-600" size={16} />
           <input
             aria-label="بحث بنك الأسئلة"
-            value={filters.search || ''}
-            onChange={(e) => setFilters((x) => ({ ...x, search: e.target.value, page: 1 }))}
+            value={searchDraft}
+            onChange={(e) => setSearchDraft(e.target.value)}
             placeholder="ابحث بالكود أو نص السؤال..."
             className="w-full rounded-xl border py-2.5 pr-9 pl-3 text-sm font-medium"
           />
