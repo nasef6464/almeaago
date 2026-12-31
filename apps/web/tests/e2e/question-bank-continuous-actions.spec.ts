@@ -119,6 +119,7 @@ test('legacy unscoped teacher table retains authorized options, continuous revie
   const teacher={...admin,id:'teacher-1',role:'teacher',roles:['teacher']};
   const own={...question,ownerType:'teacher',ownerId:teacher.id,assignedTeacherId:teacher.id};
   const {options,...summary}=own;
+  expect(options.length).toBeGreaterThan(0);
   const detailReads:string[]=[];
   let projections=0;
   await page.route(url=>url.pathname.startsWith('/api/'),async r=>{
@@ -174,4 +175,39 @@ test('bulk approval blocks unsupported stored RTL math and preserves pending rev
   await page.getByRole('button',{name:'اعتماد جماعي (1)'}).click();
   await expect(page.getByText('تم اعتماد 1 سؤال، وتعذر تنفيذ الإجراء على 0.',{exact:true})).toBeVisible();
   expect(writes).toBe(1);
+});
+
+test('trainer decisions require both grants, an independent assignment and the granted subject in both views', async ({page})=>{
+  test.setTimeout(90000);
+  const teacher={...admin,id:'teacher-1',role:'teacher',roles:['teacher']};
+  const row={...question,assignedReviewerId:teacher.id};
+  const own={...row,id:'own',questionCode:'OWN',ownerType:'teacher',ownerId:teacher.id};
+  let permissions={manageQuestions:true,canPublish:true,canDelete:false};
+  await page.route(url=>url.pathname.startsWith('/api/'),async r=>{
+    const {pathname}=new URL(r.request().url());
+    if(pathname==='/api/v1/auth/me')return json(r,{user:teacher});
+    if(pathname==='/api/v1/content/trainer-scopes/me')return json(r,{scope:{userId:teacher.id,pathIds:[],subjectIds:['subject-1'],permissions}});
+    if(pathname==='/api/v1/taxonomy/bootstrap')return json(r,taxonomy);
+    if(pathname==='/api/v1/questions')return json(r,{items:[row,own],page:1,limit:50,hasMore:false});
+    return json(r,{items:[],ads:[],announcements:[],hasMore:false});
+  });
+  for (const [manageQuestions,canPublish] of [[true,true],[true,false],[false,true]]) {
+    permissions={manageQuestions,canPublish,canDelete:false};
+    const granted=manageQuestions && canPublish;
+    await page.goto('/trainer-dashboard');
+    await page.getByRole('button',{name:'بنك الأسئلة والتمارين',exact:true}).click();
+    await expect(page.getByText('Q-001',{exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'اعتماد أكاديمي'})).toHaveCount(granted?1:0);
+    await expect(page.getByRole('button',{name:'إرجاع للتعديل'})).toHaveCount(granted?1:0);
+    await page.getByRole('button',{name:'عرض المراجعة المتتابعة'}).click();
+    const review=page.getByRole('region',{name:'المراجعة المتتابعة للأسئلة'});
+    await review.getByLabel('مادة مراجعة المدرب').selectOption('subject-1');
+    await review.getByLabel('تحديد السؤال Q-001',{exact:true}).check();
+    const approve=review.getByRole('button',{name:/اعتماد جماعي/});
+    if(granted){
+      await expect(approve).toBeEnabled();
+      await review.getByLabel('تحديد السؤال OWN',{exact:true}).check();
+      await expect(approve).toBeDisabled();
+    } else await expect(approve).toHaveCount(0);
+  }
 });

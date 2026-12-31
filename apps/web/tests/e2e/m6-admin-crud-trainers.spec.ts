@@ -168,3 +168,86 @@ test('trainer dashboard displays scoped permissions and management links', async
   await expect(page.getByRole('link', { name: 'المسارات والمواد' })).toHaveCount(0);
   await assertNoHorizontalOverflow(page);
 });
+
+async function adminTrainers(page: Page) {
+  await page.route('**/api/v1/**', r => json(r, {}, 404));
+  await page.route('**/api/v1/auth/me', r => json(r, { user: adminUser }));
+  await page.route('**/api/v1/auth/csrf', r => json(r, { csrfToken: 'csrf-m6' }));
+  await page.route('**/api/v1/auth/admin/users?**', r => json(r, {
+    users: [{ ...trainerUser, isActive: true, managedPathIds: ['p1'], managedSubjectIds: [] }],
+    pagination: { total: 1, totalPages: 1 },
+  }));
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=core', r => json(r, taxonomy));
+  await page.goto('/admin-dashboard/trainers');
+}
+
+test('trainer scopes: subject only, default deny, deliberate grant, revoke and reload', async ({page}) => {
+  await adminTrainers(page);
+  await page.setViewportSize({ width: 390, height: 820 });
+  const scope = { userId: trainerUser.id, pathIds: [], subjectIds: ['s1'], permissions: { manageCourses: true, manageQuestions: true, canPublish: true } };
+  await page.route('**/api/v1/content/trainer-scopes/trainer-m6', r => {
+    if (r.request().method() === 'PUT') Object.assign(scope, r.request().postDataJSON());
+    return json(r, { scope });
+  });
+  await page.route('**/api/v1/auth/admin/users/trainer-m6', r=>json(r,{user:trainerUser}));
+  await page.getByRole('button',{name:'إضافة مستخدم جديد'}).click();
+  const permission = (name: string) => page.getByRole('checkbox',{name, exact:true});
+  const review = permission('اعتماد وإرجاع الأسئلة المسندة');
+  const bank = permission('إدارة بنك الأسئلة');
+  await expect(review).toBeDisabled();
+  await expect(bank).not.toBeChecked();
+  await expect(permission('إدارة الدورات')).not.toBeChecked();
+  await bank.check();
+  await expect(review).not.toBeChecked();
+  await review.check();
+  await bank.uncheck();
+  await expect(review).not.toBeChecked();
+  await expect(review).toBeDisabled();
+  await page.getByRole('button',{name:'إلغاء',exact:true}).click();
+  await page.getByTitle('تعديل المستخدم').click();
+  await expect(review).toBeChecked();
+  await expect(permission('القدرات')).not.toBeChecked();
+  await expect(permission('الكمي (القدرات)')).toBeChecked();
+  await bank.uncheck();
+  await page.getByRole('button',{name:'حفظ التعديلات'}).click();
+  await expect(page.getByText('تم تحديث بيانات المستخدم بنجاح.')).toBeVisible();
+  expect(scope).toMatchObject({pathIds:[],subjectIds:['s1'],permissions:{manageCourses:true,manageQuestions:false,canPublish:false}});
+  await page.getByTitle('تعديل المستخدم').click();
+  await expect(review).toBeDisabled();
+  await expect(permission('إدارة الدورات')).toBeChecked();
+});
+
+test('trainer scopes: failed read never overwrites current grants', async ({page}) => {
+  await adminTrainers(page);
+  await page.route('**/api/v1/content/trainer-scopes/trainer-m6', r=>json(r,{},500));
+  await page.getByTitle('تعديل المستخدم').click();
+  await expect(page.getByRole('alert')).toContainText('تعذر تحميل صلاحيات المدرب');
+  await expect(page.getByRole('button',{name:'حفظ التعديلات'})).toBeDisabled();
+});
+
+test('trainer scopes: creation grants one subject and course rights only, no duplicate write', async ({page}) => {
+  await adminTrainers(page);
+  const writes: Array<Record<string, unknown>> = [];
+  await page.route('**/api/v1/auth/admin/users', r => {
+    writes.push(r.request().postDataJSON());
+    return json(r, { user: trainerUser }, 201);
+  });
+  await page.route('**/api/v1/content/trainer-scopes/trainer-m6', r => {
+    writes.push(r.request().postDataJSON());
+    return json(r, { scope: { userId: trainerUser.id, ...writes[1] } });
+  });
+  await page.getByRole('button',{name:'إضافة مستخدم جديد'}).click();
+  await page.getByPlaceholder('محمد أحمد...').fill('مدرب جديد');
+  await page.getByPlaceholder('user@example.com').fill('new-trainer@example.invalid');
+  await page.getByPlaceholder('لا تقل عن 6 أحرف').fill('Trainer@123');
+  await page.getByRole('checkbox',{name:'الكمي (القدرات)'}).check();
+  await page.getByRole('checkbox',{name:'إدارة الدورات'}).check();
+  await page.getByRole('button',{name:'إنشاء المستخدم'}).click();
+  await expect(page.getByText('تم إنشاء المستخدم وحفظ صلاحيات المدرب.')).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).not.toHaveProperty('managedPathIds');
+  expect(writes[0]).not.toHaveProperty('managedSubjectIds');
+  expect(writes[1]).toMatchObject({pathIds:[],subjectIds:['s1'],permissions:{
+    manageCourses:true,manageLessons:false,manageQuestions:false,canPublish:false,canDelete:false,
+  }});
+});

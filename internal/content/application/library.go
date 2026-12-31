@@ -13,7 +13,7 @@ func (s *Service) CreateLibraryItem(ctx context.Context, actor identity.User, in
 	if err != nil {
 		return content.LibraryItem{}, err
 	}
-	if err := s.requireAuthorScope(ctx, actor, write.PathID, write.SubjectID); err != nil {
+	if err := s.requireAuthorGrant(ctx, actor, write.PathID, write.SubjectID, libraryGrant); err != nil {
 		return content.LibraryItem{}, err
 	}
 	if !actor.HasRole(identity.RoleAdmin) {
@@ -37,7 +37,7 @@ func (s *Service) UpdateLibraryItem(ctx context.Context, actor identity.User, it
 	if !canEdit(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID) {
 		return content.LibraryItem{}, ErrForbidden
 	}
-	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
+	if err := s.requireAuthorGrant(ctx, actor, current.PathID, current.SubjectID, libraryGrant); err != nil {
 		return content.LibraryItem{}, err
 	}
 	if current.WorkflowStatus == content.WorkflowApproved || current.WorkflowStatus == content.WorkflowArchived {
@@ -47,7 +47,7 @@ func (s *Service) UpdateLibraryItem(ctx context.Context, actor identity.User, it
 	if err != nil {
 		return content.LibraryItem{}, err
 	}
-	if err := s.requireAuthorScope(ctx, actor, write.PathID, write.SubjectID); err != nil {
+	if err := s.requireAuthorGrant(ctx, actor, write.PathID, write.SubjectID, libraryGrant); err != nil {
 		return content.LibraryItem{}, err
 	}
 	if !actor.HasRole(identity.RoleAdmin) {
@@ -73,7 +73,7 @@ func (s *Service) SetLibraryWorkflowResult(ctx context.Context, actor identity.U
 	if err := validateWorkflowInput(input); err != nil {
 		return LibraryWorkflowResult{}, err
 	}
-	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
+	if err := s.requireAuthorGrant(ctx, actor, current.PathID, current.SubjectID, libraryGrant); err != nil {
 		return LibraryWorkflowResult{}, err
 	}
 	if err := authorizeWorkflow(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID, current.WorkflowStatus, input.Status); err != nil {
@@ -103,7 +103,7 @@ func (s *Service) StaffLibraryItem(ctx context.Context, actor identity.User, ite
 	if !canEdit(actor, row.OwnerType, row.OwnerUserID, row.AssignedTeacherID) {
 		return content.LibraryItem{}, ErrForbidden
 	}
-	if err := s.requireAuthorScope(ctx, actor, row.PathID, row.SubjectID); err != nil {
+	if err := s.requireAuthorGrant(ctx, actor, row.PathID, row.SubjectID, libraryGrant); err != nil {
 		return content.LibraryItem{}, err
 	}
 	return row, nil

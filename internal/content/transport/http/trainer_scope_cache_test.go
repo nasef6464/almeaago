@@ -30,9 +30,12 @@ func (s *trainerScopeRevocationStore) GetTrainerScope(_ context.Context, userID 
 	return s.scope, nil
 }
 
-func (s *trainerScopeRevocationStore) SetTrainerScope(_ context.Context, _, userID string, paths, subjects []string) (content.TrainerScope, error) {
+func (s *trainerScopeRevocationStore) SetTrainerScope(_ context.Context, _, userID string, paths, subjects []string, permissions *content.TrainerPermissions) (content.TrainerScope, error) {
 	s.writes++
 	s.scope = content.TrainerScope{UserID: userID, PathIDs: paths, SubjectIDs: subjects}
+	if permissions != nil {
+		s.scope.Permissions = *permissions
+	}
 	return s.scope, nil
 }
 
@@ -97,5 +100,24 @@ func TestTrainerScopeHTTPNoStoreOnForbiddenAndCSRF(t *testing.T) {
 	trainerScopeRequest(t, hCSRF, http.MethodPut, path, `{"pathIds":[],"subjectIds":[]}`, http.StatusForbidden)
 	if store.writes != 0 {
 		t.Fatalf("forbidden/CSRF request wrote scope: %d", store.writes)
+	}
+}
+
+func TestTrainerGrantRequiresBankAndAdmin(t *testing.T) {
+	store := &trainerScopeRevocationStore{scope: content.TrainerScope{UserID: "teacher-1"}}
+	admin := identityapp.Authenticated{User: identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}}
+	h := NewManagement(contentapp.NewService(store), authStub{auth: admin})
+	path := "/trainer-scopes/teacher-1"
+	trainerScopeRequest(t, h, http.MethodPut, path, `{"subjectIds":["s"],"permissions":{"manageQuestions":false,"canPublish":true}}`, http.StatusBadRequest)
+	if store.writes != 0 {
+		t.Fatal("invalid grant changed scope")
+	}
+	trainerScopeRequest(t, h, http.MethodPut, path, `{"subjectIds":["s"],"permissions":{"manageQuestions":true,"canPublish":true}}`, http.StatusOK)
+	if !store.scope.Permissions.CanPublish {
+		t.Fatal("approval not persisted")
+	}
+	trainerScopeRequest(t, h, http.MethodPut, path, `{"subjectIds":["s"],"permissions":{"manageCourses":true,"manageLessons":true}}`, http.StatusOK)
+	if store.scope.Permissions.CanPublish || !store.scope.Permissions.ManageCourses {
+		t.Fatal("grant not revoked independently")
 	}
 }

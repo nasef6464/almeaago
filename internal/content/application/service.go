@@ -158,6 +158,10 @@ func normalizeOwner(actor identity.User, ownerType *content.OwnerType, ownerUser
 }
 
 func (s *Service) requireAuthorScope(ctx context.Context, actor identity.User, pathID, subjectID string) error {
+	return s.requireAuthorGrant(ctx, actor, pathID, subjectID, nil)
+}
+
+func (s *Service) requireAuthorGrant(ctx context.Context, actor identity.User, pathID, subjectID string, grant authorGrant) error {
 	if actor.HasRole(identity.RoleAdmin) {
 		return nil
 	}
@@ -167,7 +171,11 @@ func (s *Service) requireAuthorScope(ctx context.Context, actor identity.User, p
 	if s.authorScope == nil {
 		return ErrForbidden
 	}
-	ok, err := s.authorScope.CanAuthor(ctx, actor.ID, strings.TrimSpace(pathID), strings.TrimSpace(subjectID))
+	scope := s.authorScope
+	if grant != nil {
+		scope = grantedAuthorScope{scope, grant}
+	}
+	ok, err := scope.CanAuthor(ctx, actor.ID, strings.TrimSpace(pathID), strings.TrimSpace(subjectID))
 	if err != nil {
 		return err
 	}

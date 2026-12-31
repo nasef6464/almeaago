@@ -12,7 +12,7 @@ import (
 
 type AuthorScopeStore interface {
 	GetTrainerScope(ctx context.Context, userID string) (content.TrainerScope, error)
-	SetTrainerScope(ctx context.Context, actorUserID, userID string, pathIDs, subjectIDs []string) (content.TrainerScope, error)
+	SetTrainerScope(ctx context.Context, actorUserID, userID string, pathIDs, subjectIDs []string, permissions *content.TrainerPermissions) (content.TrainerScope, error)
 	CanAuthor(ctx context.Context, userID, pathID, subjectID string) (bool, error)
 }
 

@@ -129,6 +129,16 @@ func TestCoursePlacementAuthorityPostgres(t *testing.T) {
 			t.Fatalf("expected forbidden, got %v", err)
 		}
 	}
+	// Assessment permission alone cannot change a course, even for its owner.
+	_, err = service.Create(ctx, owner, owned, write)
+	if !errors.Is(err, assessmentapp.ErrForbidden) {
+		t.Fatalf("expected owner without course permission to be denied, got %v", err)
+	}
+	// Give all three the same grant so the unrelated denial below still
+	// exercises course ownership/assignment rather than a missing permission.
+	for _, actor := range []identity.User{owner, assigned, other} {
+		exec(`UPDATE content_trainer_permissions SET permissions=permissions || '{"manageCourses":true}'::jsonb WHERE user_id=$1::uuid`, actor.ID)
+	}
 	_, err = service.Create(ctx, other, unrelated, write)
 	deny(err)
 	p := create(owner, owned)

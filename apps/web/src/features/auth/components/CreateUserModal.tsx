@@ -4,7 +4,7 @@ import type { TaxonomyCore } from '../../content/api/content-types';
 import type { SchoolSummary } from '../../organizations/api/organizations-client';
 import type { UserRole } from '../api/auth-types';
 import type { CreateUserFormState } from '../pages/useUsersAdmin';
-import { TRAINER_PERMISSION_ITEMS } from '../pages/usersAdminConstants';
+import { TrainerAccessFields } from './TrainerAccessFields';
 
 interface CreateUserModalProps {
   open: boolean;
@@ -34,7 +34,7 @@ export function CreateUserModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" dir="rtl">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-xs" onClick={onClose} />
-      <div className="relative w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl sm:p-8 space-y-5">
+      <div className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-8 space-y-5">
         <div className="flex items-center justify-between border-b pb-3">
           <h2 className="text-lg font-black text-slate-900">إضافة مستخدم جديد</h2>
           <button type="button" onClick={onClose} className="rounded-full p-1 text-slate-400 hover:bg-slate-100">
@@ -165,45 +165,7 @@ export function CreateUserModal({
               )}
               {createForm.trainerType === 'platform_trainer' && (
                 <div className="space-y-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">المسارات المسندة</label>
-                    <select
-                      multiple
-                      value={createForm.managedPathIds}
-                      onChange={(e) =>
-                        setCreateForm({
-                          ...createForm,
-                          managedPathIds: Array.from(e.target.selectedOptions, (o) => o.value),
-                        })
-                      }
-                      className="w-full rounded-xl border border-gray-200 bg-white p-2 text-xs font-bold h-24"
-                    >
-                      {(taxonomy?.paths || []).map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">صلاحيات المدرب التفصيلية</label>
-                    <div className="grid grid-cols-2 gap-2 rounded-xl border border-gray-200 bg-white p-2.5">
-                      {TRAINER_PERMISSION_ITEMS.map((item) => (
-                        <label key={item.key} className="flex items-center gap-2 text-xs font-bold text-slate-700">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(createForm.permissions[item.key])}
-                            onChange={(e) =>
-                              setCreateForm({
-                                ...createForm,
-                                permissions: { ...createForm.permissions, [item.key]: e.target.checked },
-                              })
-                            }
-                            className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
-                          />
-                          <span>{item.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
+                  <TrainerAccessFields taxonomy={taxonomy} value={createForm} onChange={next => setCreateForm({ ...createForm, ...next })} />
                 </div>
               )}
             </div>

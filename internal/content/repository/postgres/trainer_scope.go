@@ -13,62 +13,42 @@ import (
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 )
 
+// Older assignments predate explicit permissions. Reflect only their existing
+// authoring rights; never infer approval, deletion or taxonomy management.
+func legacyAuthorGrants(paths, subjects []string) content.TrainerPermissions {
+	if len(paths)+len(subjects) == 0 {
+		return content.TrainerPermissions{}
+	}
+	return content.TrainerPermissions{ManageCourses: true, ManageLessons: true, ManageLibrary: true, ManageQuestions: true}
+}
+
 func (r *Repository) GetTrainerScope(ctx context.Context, userID string) (content.TrainerScope, error) {
-	userID = strings.TrimSpace(userID)
-	var teacher bool
-	if err := r.db.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1
-			FROM users u
-			JOIN user_roles ur ON ur.user_id=u.id
-			WHERE u.id=$1::uuid AND ur.role='teacher'
-		)
-	`, userID).Scan(&teacher); err != nil {
+	// Fetch grants and assignments in one statement to avoid mixed snapshots.
+	scope := content.TrainerScope{UserID: strings.TrimSpace(userID)}
+	var raw []byte
+	err := r.db.QueryRow(ctx, `
+ SELECT ARRAY(SELECT path_id::text FROM content_trainer_path_scopes WHERE user_id=u.id ORDER BY path_id),
+ ARRAY(SELECT subject_id::text FROM content_trainer_subject_scopes WHERE user_id=u.id ORDER BY subject_id),
+ tp.permissions
+ FROM users u JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
+ LEFT JOIN content_trainer_permissions tp ON tp.user_id=u.id WHERE u.id=$1::uuid`, scope.UserID).Scan(&scope.PathIDs, &scope.SubjectIDs, &raw)
+	if err != nil {
 		return content.TrainerScope{}, mapError(err)
 	}
-	if !teacher {
-		return content.TrainerScope{}, content.ErrNotFound
-	}
-	scope := content.TrainerScope{UserID: userID, PathIDs: []string{}, SubjectIDs: []string{}}
-	var err error
-	scope.PathIDs, err = r.loadIDs(ctx, `
-		SELECT path_id::text
-		FROM content_trainer_path_scopes
-		WHERE user_id=$1::uuid
-		ORDER BY path_id
-	`, userID)
-	if err != nil {
+	if raw == nil {
+		scope.Permissions = legacyAuthorGrants(scope.PathIDs, scope.SubjectIDs)
+	} else if err = json.Unmarshal(raw, &scope.Permissions); err != nil {
 		return content.TrainerScope{}, err
-	}
-	scope.SubjectIDs, err = r.loadIDs(ctx, `
-		SELECT subject_id::text
-		FROM content_trainer_subject_scopes
-		WHERE user_id=$1::uuid
-		ORDER BY subject_id
-	`, userID)
-	if err != nil {
-		return content.TrainerScope{}, err
-	}
-	var permsRaw []byte
-	if err := r.db.QueryRow(ctx, `
-		SELECT permissions
-		FROM content_trainer_permissions
-		WHERE user_id=$1::uuid
-	`, userID).Scan(&permsRaw); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return content.TrainerScope{}, mapError(err)
-	}
-	if len(permsRaw) > 0 {
-		_ = json.Unmarshal(permsRaw, &scope.Permissions)
 	}
 	return scope, nil
 }
 
-func (r *Repository) SetTrainerPermissions(ctx context.Context, actorUserID, userID string, perms content.TrainerPermissions) error {
+func setTrainerPermissionsTx(ctx context.Context, tx pgx.Tx, actorUserID, userID string, perms content.TrainerPermissions) error {
 	payload, err := json.Marshal(perms)
 	if err != nil {
 		return err
 	}
-	_, err = r.db.Exec(ctx, `
+	_, err = tx.Exec(ctx, `
 		INSERT INTO content_trainer_permissions(user_id, permissions, updated_by, updated_at)
 		VALUES($1::uuid, $2::jsonb, NULLIF($3,'')::uuid, now())
 		ON CONFLICT (user_id) DO UPDATE SET
@@ -79,13 +59,17 @@ func (r *Repository) SetTrainerPermissions(ctx context.Context, actorUserID, use
 	return mapError(err)
 }
 
-func (r *Repository) SetTrainerScope(ctx context.Context, actorUserID, userID string, pathIDs, subjectIDs []string) (content.TrainerScope, error) {
+func (r *Repository) SetTrainerScope(ctx context.Context, actorUserID, userID string, pathIDs, subjectIDs []string, permissions *content.TrainerPermissions) (content.TrainerScope, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return content.TrainerScope{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// Serialize concurrent replacements even if no prior scope rows exist.
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=$1::uuid FOR UPDATE`, userID); err != nil {
+		return content.TrainerScope{}, mapError(err)
+	}
 	if err := validateTeacherTx(ctx, tx, userID); err != nil {
 		return content.TrainerScope{}, err
 	}
@@ -118,95 +102,39 @@ func (r *Repository) SetTrainerScope(ctx context.Context, actorUserID, userID st
 			return content.TrainerScope{}, mapError(err)
 		}
 	}
+	var effective content.TrainerPermissions
+	if permissions != nil {
+		effective = *permissions
+		if err := setTrainerPermissionsTx(ctx, tx, actorUserID, userID, effective); err != nil {
+			return content.TrainerScope{}, err
+		}
+	} else {
+		var raw []byte
+		err := tx.QueryRow(ctx, `SELECT permissions FROM content_trainer_permissions WHERE user_id=$1::uuid`, userID).Scan(&raw)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return content.TrainerScope{}, mapError(err)
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			effective = legacyAuthorGrants(pathIDs, subjectIDs)
+		} else {
+			if err = json.Unmarshal(raw, &effective); err != nil {
+				return content.TrainerScope{}, err
+			}
+		}
+	}
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
 		ActorUserID:  actorUserID,
 		Action:       "content.trainer_scope.update",
 		ResourceType: "content_trainer_scope",
 		ResourceID:   userID,
-		Metadata:     map[string]any{"pathIds": pathIDs, "subjectIds": subjectIDs},
+		Metadata:     map[string]any{"pathIds": pathIDs, "subjectIds": subjectIDs, "permissions": effective},
 	}); err != nil {
 		return content.TrainerScope{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return content.TrainerScope{}, err
 	}
-	return content.TrainerScope{UserID: userID, PathIDs: append([]string(nil), pathIDs...), SubjectIDs: append([]string(nil), subjectIDs...)}, nil
-}
-
-func (r *Repository) CanAuthor(ctx context.Context, userID, pathID, subjectID string) (bool, error) {
-	var ok bool
-	err := r.db.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1
-			FROM users u
-			JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
-			WHERE u.id=$1::uuid AND u.status='active'
-			  AND EXISTS(
-				SELECT 1
-				FROM subjects path_subject
-				JOIN paths subject_path ON subject_path.id=path_subject.path_id
-				WHERE path_subject.id=$3::uuid
-				  AND path_subject.path_id=$2::uuid
-				  AND path_subject.status='active'
-				  AND subject_path.status='active'
-			  )
-			  AND (
-				EXISTS(
-					SELECT 1
-					FROM content_trainer_path_scopes ps
-					JOIN paths p ON p.id=ps.path_id
-					WHERE ps.user_id=u.id AND ps.path_id=$2::uuid AND p.status='active'
-				)
-				OR EXISTS(
-					SELECT 1
-					FROM content_trainer_subject_scopes ss
-					JOIN subjects s ON s.id=ss.subject_id
-					WHERE ss.user_id=u.id AND ss.subject_id=$3::uuid
-					  AND s.path_id=$2::uuid AND s.status='active'
-				)
-			  )
-		)
-	`, userID, pathID, subjectID).Scan(&ok)
-	if err != nil {
-		return false, mapError(err)
-	}
-	return ok, nil
-}
-
-// CanReviewQuestions checks whether a teacher has active path/subject scope
-// AND explicit manageQuestions + canPublish permissions in content_trainer_permissions.
-func (r *Repository) CanReviewQuestions(ctx context.Context, userID, pathID, subjectID string) (bool, error) {
-	var ok bool
-	err := r.db.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1
-			FROM users u
-			JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
-			JOIN content_trainer_permissions tp ON tp.user_id=u.id
-			WHERE u.id=$1::uuid AND u.status='active'
-			  AND COALESCE((tp.permissions->>'manageQuestions')::boolean, false)
-			  AND COALESCE((tp.permissions->>'canPublish')::boolean, false)
-			  AND (
-				EXISTS(
-					SELECT 1
-					FROM content_trainer_path_scopes ps
-					JOIN paths p ON p.id=ps.path_id
-					WHERE ps.user_id=u.id AND ps.path_id=$2::uuid AND p.status='active'
-				)
-				OR EXISTS(
-					SELECT 1
-					FROM content_trainer_subject_scopes ss
-					JOIN subjects s ON s.id=ss.subject_id
-					WHERE ss.user_id=u.id AND ss.subject_id=$3::uuid
-					  AND s.path_id=$2::uuid AND s.status='active'
-				)
-			  )
-		)
-	`, userID, pathID, subjectID).Scan(&ok)
-	if err != nil {
-		return false, mapError(err)
-	}
-	return ok, nil
+	return content.TrainerScope{UserID: userID, Permissions: effective, PathIDs: append([]string(nil), pathIDs...), SubjectIDs: append([]string(nil), subjectIDs...)}, nil
 }
 
 func validateActiveIDsTx(ctx context.Context, tx pgx.Tx, table, column string, ids []string, predicate string) error {

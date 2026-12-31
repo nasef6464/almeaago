@@ -241,7 +241,7 @@ func buildServerWithProbe(probeContext context.Context, startProbe bool, cfg con
 	})
 	taxonomyService := taxonomyapp.NewService(taxonomyRepository)
 	questionRepository := questionrepo.New(db, auditWriter)
-	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository).
+	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, contentapp.QuestionAuthorScope(authorScope)).WithReviewerScope(contentRepository).
 		WithAuthorNotifier(authorNotifier{comm: communicationService})
 	// Always enforce admission, including when the optional worker is not
 	// provisioned. Candidate formulas stay pending, plain questions do not
@@ -341,7 +341,7 @@ func buildServerWithProbe(probeContext context.Context, startProbe bool, cfg con
 		mediaService,
 		30*time.Minute,
 	)
-	questionImportService.SetScopeValidator(contentRepository)
+	questionImportService.SetScopeValidator(contentapp.QuestionImportScope{AuthorScope: contentapp.QuestionAuthorScope(contentRepository), ReviewerScope: contentRepository})
 	questionImportService.SetTaxonomySnapshotter(taxonomyService)
 
 	whatsAppDelivery := whatsappprovider.NewWebhook(
