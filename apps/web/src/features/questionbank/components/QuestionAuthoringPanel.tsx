@@ -1,4 +1,5 @@
-import { QuestionFormulaButton, QuestionFormulaComposer } from './QuestionFormulaComposer';
+import { QuestionFormulaButton } from './QuestionTextTools';
+import { QuestionFormulaComposer } from './QuestionFormulaComposer';
 import type { QuestionFormulaField } from '../utils/questionFormulaComposer';
 import { useQuestionImageExtraction } from './useQuestionImageExtraction';
 import { BookOpen, PlusCircle, Video, XCircle } from 'lucide-react';

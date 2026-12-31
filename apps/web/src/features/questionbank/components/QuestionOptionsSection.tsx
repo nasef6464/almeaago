@@ -1,4 +1,4 @@
-import { QuestionFormulaButton } from './QuestionFormulaComposer';
+import { QuestionFormulaButton } from './QuestionTextTools';
 import type { FormulaControls } from '../hooks/useRichQuestionFields';
 import type { QuestionFormulaField } from '../utils/questionFormulaComposer';
 import type { ClipboardEvent, Dispatch, FocusEvent, SetStateAction } from 'react';

@@ -2,7 +2,8 @@ import { LegacyAIContextReview } from './LegacyAIContextReview';
 import { QuestionSkillClassificationFields } from './QuestionSkillClassificationFields';
 import { validQuestionSkillLinks } from '../utils/questionSkillClassification';
 import type { TaxonomySkill } from '../../content/api/content-types';
-import { QuestionFormulaButton, QuestionFormulaComposer } from './QuestionFormulaComposer';
+import { QuestionFormulaButton } from './QuestionTextTools';
+import { QuestionFormulaComposer } from './QuestionFormulaComposer';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { QuestionBankRequestError, questionBankClient, type QuestionDetail } from '../api/questionbank-client';
 import { QuestionAIContextFields, legacyQuestionAIContextText, readQuestionAIContext } from './QuestionAIContextFields';
@@ -15,8 +16,7 @@ import { userFacingError } from '../../../shared/api/http';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { OptionDrawing } from './LazyQuestionDrawingPad';
 import { prepareDraftStemFigure } from '../utils/prepareDraftStemFigure';
-import { checkQuestionAuthoringSave } from '../utils/questionAuthoringSaveCheck';
-
+import { checkQuestionAuthoringSave, prepareRevisionOptions } from '../utils/questionAuthoringSaveCheck';
 interface QuestionContentEditorProps {
   question: QuestionDetail;
   isAdmin: boolean;
@@ -165,25 +165,11 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
   async function save() {
     if (saveBlocked || saving.current) return;
     const isEssay = v.type === 'essay';
-    const nextOptions = (isEssay ? [] : options.map((option, index) => ({ text: option, assetId: optionAssetIds[index] ?? '' })))
-      .filter(option => originalOptions.length || option.text.trim() || option.assetId);
-    if (!embedded && !(previewPresentation?.showOptionLabels && previewPresentation?.showOptionText === false) && nextOptions.some(option => !option.text.trim() && !option.assetId)) {
-      setMessage('أضف نصاً أو صورة لكل خيار قبل الحفظ.');
-      return;
-    }
-    if (removeStem && (embedded || !text.trim())) {
-      setMessage('اكتب نص السؤال قبل إزالة الصورة. لا يمكن إزالة صورة الخيارات المضمنة.');
-      return;
-    }
-
-    if (originalOptions.some((option, index) => option.index !== index)) {
-      setMessage('تعذر الحفظ لأن ترتيب الخيارات الحالي لا يمكن الاحتفاظ به.');
-      return;
-    }
-    if (!isEssay && !embedded && nextOptions.length < 2) {
-      setMessage('يلزم خياران على الأقل.');
-      return;
-    }
+    const revision = prepareRevisionOptions({
+      isEssay, embedded, removeStem, text, options, optionAssetIds, originalOptions, previewPresentation,
+    });
+    if (revision.error) { setMessage(revision.error); return; }
+    const { nextOptions } = revision;
     if (candidate && !canReplaceStem) return;
     const aiContext = { ...initialAIContext, ...aiEdits };
 

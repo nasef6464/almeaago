@@ -3,7 +3,7 @@ import { validateFormulaLatex } from '../questionFormulaComposer.ts';
 
 export const FIGURE_WIDTH = 720, FIGURE_HEIGHT = 360;
 export const MAX_LABELS = 24;
-const MAX_SCENE_BYTES = 4_000_000;
+export const MAX_SCENE_BYTES = 4_000_000;
 const pngData = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
 export type FigureLabel = {
   id: string;

@@ -2,7 +2,7 @@ import { toCanvas } from 'html-to-image';
 import {externalFetch} from '../../../../shared/api/http';
 import { loadTajawalFontFaceCss } from '../tajawalFontEmbed';
 import { FIGURE_WIDTH, FIGURE_HEIGHT, type FigureShape } from './figureScene';
-import { paintGeometry } from '../../components/questionCanvas';
+import { paintGeometry } from './figureGeometry';
 
 const fonts=import.meta.glob('/node_modules/katex/dist/fonts/*.woff2',{query:'?url',import:'default'}) as Record<string,()=>Promise<string>>;
 const cssCache=new Map<string,Promise<string>>();
