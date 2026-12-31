@@ -52,7 +52,7 @@ func (studentDirectoryStub) ParentStudentProfiles(_ context.Context, _ []string)
 type assessmentReaderStub struct{}
 
 func (assessmentReaderStub) ParentStudentAssessmentSnapshots(
-	context.Context, []string, time.Time, int,
+	context.Context, []string, time.Time, time.Time, int,
 ) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
 	return map[string]assessment.ParentStudentAssessmentSnapshot{}, nil
 }

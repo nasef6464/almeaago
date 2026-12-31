@@ -36,7 +36,7 @@ type assessmentReaderStub struct {
 	results     assessment.ParentResultPage
 }
 
-func (s *assessmentReaderStub) ParentStudentAssessmentSnapshots(_ context.Context, ids []string, _ time.Time, _ int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
+func (s *assessmentReaderStub) ParentStudentAssessmentSnapshots(_ context.Context, ids []string, _, _ time.Time, _ int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
 	s.snapshotIDs = append([]string(nil), ids...)
 	return s.snapshots, nil
 }

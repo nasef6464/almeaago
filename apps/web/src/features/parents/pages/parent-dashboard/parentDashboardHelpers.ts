@@ -77,7 +77,7 @@ export function parentWeeklySummaryText(report: ParentWeeklyReport): string {
   return [
     'ملخص متابعة ولي الأمر - منصة المئة',
     `الفترة: ${formatParentDate(report.periodStart)} — ${formatParentDate(report.periodEnd)}`,
-    ...(report.hasMore ? ['يعرض هذا الملخص الأبناء في الصفحة الحالية فقط.'] : []),
+    ...((report.hasMore || report.page > 1) ? ['يعرض هذا الملخص الأبناء في الصفحة الحالية فقط.'] : []),
     ...report.children.flatMap(row => [
       `${row.name}: ${row.assessmentCount} اختبار · المتوسط ${describeParentWeeklyAverage(row.assessmentCount, row.averageScore).display} · ${row.studyMinutes} دقيقة تقييم`,
       'شواهد المهارات من السجل الحالي؛ ليست محصورة بفترة الأسبوع.',

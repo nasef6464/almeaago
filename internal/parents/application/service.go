@@ -43,7 +43,7 @@ type StudentDirectory interface {
 }
 
 type AssessmentReader interface {
-	ParentStudentAssessmentSnapshots(context.Context, []string, time.Time, int) (map[string]assessment.ParentStudentAssessmentSnapshot, error)
+	ParentStudentAssessmentSnapshots(context.Context, []string, time.Time, time.Time, int) (map[string]assessment.ParentStudentAssessmentSnapshot, error)
 	ParentStudentResults(context.Context, string, int, int) (assessment.ParentResultPage, error)
 }
 
@@ -218,7 +218,8 @@ func (s *Service) Dashboard(ctx context.Context, actor identity.User, page, limi
 	if err != nil {
 		return parents.Dashboard{}, err
 	}
-	assessmentRows, err := s.assess.ParentStudentAssessmentSnapshots(ctx, ids, s.now().UTC().Add(-7*24*time.Hour), 3)
+	end := s.now().UTC()
+	assessmentRows, err := s.assess.ParentStudentAssessmentSnapshots(ctx, ids, end.Add(-7*24*time.Hour), end, 3)
 	if err != nil {
 		return parents.Dashboard{}, err
 	}
@@ -343,7 +344,7 @@ func (s *Service) WeeklyReportsForParents(
 	if err != nil {
 		return nil, err
 	}
-	assessmentRows, err := s.assess.ParentStudentAssessmentSnapshots(ctx, studentIDs, start, 1)
+	assessmentRows, err := s.assess.ParentStudentAssessmentSnapshots(ctx, studentIDs, start, end, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +416,7 @@ func (s *Service) WeeklyReport(ctx context.Context, actor identity.User, page, l
 	if err != nil {
 		return parents.WeeklyReport{}, err
 	}
-	assessmentRows, err := s.assess.ParentStudentAssessmentSnapshots(ctx, ids, start, 1)
+	assessmentRows, err := s.assess.ParentStudentAssessmentSnapshots(ctx, ids, start, end, 1)
 	if err != nil {
 		return parents.WeeklyReport{}, err
 	}

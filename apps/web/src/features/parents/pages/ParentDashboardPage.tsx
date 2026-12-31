@@ -1,3 +1,4 @@
+import { ParentPager } from '../components/dashboard/ParentPager';
 import React from 'react';
 import {
   CalendarDays,
@@ -128,13 +129,23 @@ export function ParentDashboardPage() {
           ))}
         </nav>
 
+        {vm.tab !== 'approvals' && (vm.childPage > 1 || vm.data?.hasMore) && (
+          <div className="rounded-2xl bg-white">
+            <ParentPager label="صفحات الأبناء" page={vm.childPage} hasMore={!!vm.data?.hasMore}
+              busy={!!vm.unlinkBusyId || vm.requestReportLoading} onChange={vm.changeChildPage} />
+            <p className="pb-3 text-center text-sm">مؤشرات الأداء تخص أبناء الصفحة الحالية فقط.</p>
+          </div>
+        )}
+
         {!vm.data ? (
           <section className="rounded-3xl border bg-white p-10 text-center shadow-sm">
             <h2 className="text-xl font-black text-rose-700">تعذر تحميل بيانات الأبناء</h2>
             <p className="mt-2 text-sm text-gray-500">يمكن إعادة المحاولة دون عرض بيانات قديمة.</p>
           </section>
         ) : vm.data.children.length === 0 ? (
-          vm.tab === 'link' ? (
+          vm.childPage > 1 && vm.tab !== 'approvals' ? (
+            <p role="status">لا يوجد أبناء في هذه الصفحة. ارجع للصفحة السابقة.</p>
+          ) : vm.tab === 'link' ? (
             <ParentLinkChildTab
               children={vm.data.children}
               linkError={vm.linkError}
@@ -194,7 +205,7 @@ export function ParentDashboardPage() {
                     <div className="mt-1 text-[11px] font-bold text-slate-600">محاولات مكتملة</div>
                   </div>
                   <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs">
-                    <div className="text-xs font-bold text-slate-500">متوسط الأسبوع العام</div>
+                    <div className="text-xs font-bold text-slate-500">{vm.childPage > 1 || vm.data.hasMore ? 'متوسط الأسبوع لهذه الصفحة' : 'متوسط الأسبوع العام'}</div>
                     <div className={`mt-2 text-2xl font-black ${weekly.valueClass}`}>{weekly.display}</div>
                     <div className={`mt-1 text-[11px] font-bold ${weekly.labelClass}`}>{weekly.label}</div>
                   </div>

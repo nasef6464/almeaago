@@ -160,3 +160,36 @@ test('weekly report communicates evidence windows and prints report only on mobi
   await expect(report.getByRole('button',{name:'طباعة / حفظ PDF'})).toBeHidden();
   await expect(page.getByRole('navigation',{name:'أقسام لوحة ولي الأمر'})).toBeHidden();
 });
+
+test('parent browses later children without leaking the previous page and requests one weekly read per page', async ({ page }) => {
+  await auth(page);
+  await page.setViewportSize({width:390,height:844});
+  const reads:number[]=[];
+  const child=(index:number)=>({...dashboard.children[0],studentId:'kid-'+index,name:'ابن رقم '+index});
+  const rows=(n:number)=>n===1?Array.from({length:20},(_,i)=>child(i+1)):[child(21)];
+  const n=(r:Route)=>Number(new URL(r.request().url()).searchParams.get('page'));
+  await page.route('**/api/v1/parents/dashboard?**',r=>json(r,{
+    ...dashboard,children:rows(n(r)),summary:{...dashboard.summary,totalChildren:21,visibleChildren:rows(n(r)).length},
+    page:n(r),hasMore:n(r)===1,
+  }));
+  await page.route('**/api/v1/parents/weekly-report?**',r=>{
+    reads.push(n(r));
+    return json(r,{children:rows(n(r)).map(c=>({...c,assessmentCount:1,averageScore:80,studyMinutes:8})),
+      periodStart:'2026-09-19',periodEnd:'2026-09-26',page:n(r),limit:20,hasMore:n(r)===1});
+  });
+  await page.goto('/parent-dashboard');
+  const pager=page.getByRole('navigation',{name:'صفحات الأبناء'});
+  await expect(pager).toBeVisible();
+  await pager.getByRole('button',{name:'التالي'}).click();
+  await expect(page.getByText('ابن رقم 21',{exact:true}).first()).toBeVisible();
+  await expect(page.getByText('ابن رقم 1',{exact:true})).toHaveCount(0);
+  expect(reads).toEqual([]);
+  await page.getByRole('button',{name:'تقرير الأسبوع',exact:true}).click();
+  const report=page.locator('#parent-weekly-print');
+  await expect(report.getByText('ابن رقم 21',{exact:true})).toBeVisible();
+  await expect(report).toContainText('الصفحة الحالية فقط');
+  await pager.getByRole('button',{name:'السابق'}).click();
+  await expect(report).toContainText('ابن رقم 20');
+  await expect(report.getByText('ابن رقم 21',{exact:true})).toHaveCount(0);
+  expect(reads).toEqual([2,1]);
+});
