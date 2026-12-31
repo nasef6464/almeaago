@@ -36,12 +36,6 @@ func (s *Service) QuestionAssist(
 	}
 	card, q := target.card, target.question
 
-	var storyboard *ai.TeachingStoryboard
-	if input.BoardMode == "storyboard_v1" || input.BoardMode == "storyboard_v2" {
-		sb := buildFallbackStoryboard(q, input)
-		storyboard = &sb
-	}
-
 	if target.dueForRetry && (input.HelpLevel == ai.HelpSteps || input.HelpLevel == ai.HelpFollowUp) {
 		out := ai.QuestionAssistResult{
 			Text:          "هذا السؤال مستحق لإعادة المحاولة الآن — أجب عنه أولًا من تبويب التدريب لإظهار خطوات الحل الكاملة والشرح.",
@@ -51,17 +45,27 @@ func (s *Service) QuestionAssist(
 			UsedFallback:  true,
 			CacheHit:      false,
 			PromptVersion: PromptVersionQuestionTutor,
-			Storyboard:    storyboard,
+			Storyboard:    nil,
 		}
 		_ = s.recordInteraction(ctx, actor, card, input, out, 0, ai.ProviderUsage{}, "due_retry_blocked")
 		return out, nil
 	}
 
+	var storyboard *ai.TeachingStoryboard
+	if input.BoardMode == "storyboard_v1" || input.BoardMode == "storyboard_v2" {
+		sb := buildFallbackStoryboard(q, input)
+		storyboard = &sb
+	}
+
 	now := s.now().UTC()
-	if !target.trusted {
-		// Deduplicate simultaneous requests from the same student only. The key
-		// exists in memory for the flight lifetime and is never persisted.
-		out, genErr := s.doSingleFlight(ctx, "direct-flight:"+buildCacheKey(actor.ID, card, input), func() (ai.QuestionAssistResult, error) {
+	if !target.trusted || target.dueForRetry {
+		// Deduplicate simultaneous requests from the same student only. Unverified
+		// requests and due review cards never read or pollute the shared cache.
+		flightPrefix := "direct-flight:"
+		if target.dueForRetry {
+			flightPrefix = "due-flight:"
+		}
+		out, genErr := s.doSingleFlight(ctx, flightPrefix+buildCacheKey(actor.ID, card, input), func() (ai.QuestionAssistResult, error) {
 			if out, blocked, guardErr := s.checkQuestionAssistGuards(ctx, actor, target, input, nil, now); guardErr != nil || blocked {
 				return out, guardErr
 			}
@@ -223,9 +227,11 @@ func (s *Service) resolveQuestionAssistTarget(
 			}
 			target.question = rows[0]
 			if target.dueForRetry {
-				// Never expose answer key or full explanation while the card is due for retry.
+				// Never expose answer key, explanation, hint, or solving strategy while the card is due for retry.
 				target.question.CorrectOptionIndex = nil
 				target.question.Explanation = ""
+				target.question.Hint = ""
+				target.question.SolvingStrategy = ""
 			}
 			resolved = true
 		}

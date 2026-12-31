@@ -157,8 +157,8 @@ func TestQuestionTutorDoesNotLeakExplanationOnHintOrConcept(t *testing.T) {
 			t.Fatalf("prompt leaked explanation for help level %s", level)
 		}
 	}
-	if PromptVersionQuestionTutor == "question_tutor.v1" {
-		t.Fatal("PromptVersionQuestionTutor must be bumped to invalidate stale 7-day cached explanations")
+	if PromptVersionQuestionTutor != "question_tutor.v3" {
+		t.Fatalf("expected PromptVersionQuestionTutor to be question_tutor.v3, got %s", PromptVersionQuestionTutor)
 	}
 	stepsPrompt := buildQuestionPrompt(reviewCard(), q, ai.QuestionAssistInput{HelpLevel: ai.HelpSteps})
 	if !strings.Contains(stepsPrompt, "SECRET_EXPLANATION_VALUE") {
@@ -180,57 +180,81 @@ func TestReviewAIContextPartsIncludesSpeechTextAndOptionTexts(t *testing.T) {
 	}
 }
 
-func TestQuestionAssistBlocksStepsAndFollowUpExplanationOnDueReviewCard(t *testing.T) {
+func TestQuestionAssistBlocksAllSolutionFieldsAcrossAllFiveLevelsOnDueReviewCard(t *testing.T) {
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
 	dueCard := reviewCard()
 	dueCard.NextReviewAt = now.Add(-time.Minute)
+	secretKey := 2
 	q := reviewQuestion()
-	q.Explanation = "DUE_SECRET_EXPLANATION"
-	cachedStepsKey := buildCacheKey("student-1", dueCard, ai.QuestionAssistInput{HelpLevel: ai.HelpSteps})
+	q.CorrectOptionIndex = &secretKey
+	q.Explanation = "SECRET_DUE_EXPLANATION"
+	q.Hint = "SECRET_DUE_HINT"
+	q.SolvingStrategy = "SECRET_DUE_STRATEGY"
+	secrets := []string{"SECRET_DUE_EXPLANATION", "SECRET_DUE_HINT", "SECRET_DUE_STRATEGY", "CACHED_NON_DUE_REPLY"}
+
+	allLevels := []ai.HelpLevel{ai.HelpHint, ai.HelpStrongerHint, ai.HelpConcept, ai.HelpSteps, ai.HelpFollowUp}
+	cache := make(map[string]ai.CacheEntry, len(allLevels))
+	for _, level := range allLevels {
+		key := buildCacheKey("student-1", dueCard, ai.QuestionAssistInput{HelpLevel: level})
+		cache[key] = ai.CacheEntry{ResponseText: "CACHED_NON_DUE_REPLY", ExpiresAt: now.Add(time.Hour)}
+	}
 	repo := &repoStub{
 		settings: []ai.ProviderSetting{{Provider: ai.ProviderGemini, Enabled: true, Model: "test-model", Priority: 10, MaxOutputTokens: 800}},
-		cache:    map[string]ai.CacheEntry{cachedStepsKey: {ResponseText: "CACHED_FULL_EXPLANATION", ExpiresAt: now.Add(time.Hour)}},
+		cache:    cache,
 	}
 	provider := &providerStub{
 		configured: map[ai.Provider]bool{ai.ProviderGemini: true},
-		results:    map[ai.Provider]ai.ProviderCallResult{ai.ProviderGemini: {Text: "تلميح آمن", Model: "test-model"}},
+		results:    map[ai.Provider]ai.ProviderCallResult{ai.ProviderGemini: {Text: "رد آمن", Model: "test-model"}},
 		errors:     map[ai.Provider]error{},
 	}
 	svc := NewService(repo, &learningStub{card: dueCard}, &questionStub{row: q}, provider, Config{})
 	svc.now = func() time.Time { return now }
 
-	for _, level := range []ai.HelpLevel{ai.HelpSteps, ai.HelpFollowUp} {
+	// Verify authority boundary strips all 4 fields on due review cards.
+	target, err := svc.resolveQuestionAssistTarget(context.Background(), student(), ai.QuestionAssistInput{ReviewCardID: dueCard.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !target.dueForRetry || target.question.CorrectOptionIndex != nil || target.question.Explanation != "" || target.question.Hint != "" || target.question.SolvingStrategy != "" {
+		t.Fatalf("due review target retained secret fields: %+v", target.question)
+	}
+
+	// Verify all 5 help levels (including HelpSteps & HelpFollowUp) leak zero secrets from prompt, cache, storyboard, or fallback.
+	for _, level := range allLevels {
+		promptsBefore := len(provider.prompts)
 		out, err := svc.QuestionAssist(context.Background(), student(), ai.QuestionAssistInput{
 			ReviewCardID: dueCard.ID, HelpLevel: level, BoardMode: "storyboard_v2",
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
+		if out.CacheHit {
+			t.Fatalf("due card hit shared cache on %s: %+v", level, out)
+		}
 		raw, _ := json.Marshal(out)
-		if out.CacheHit || strings.Contains(string(raw), "CACHED_FULL_EXPLANATION") || strings.Contains(string(raw), "DUE_SECRET_EXPLANATION") {
-			t.Fatalf("due card leaked explanation on %s: %s", level, raw)
+		for _, secret := range secrets {
+			if strings.Contains(string(raw), secret) {
+				t.Fatalf("due card leaked %q in response for %s: %s", secret, level, raw)
+			}
 		}
-		if len(provider.prompts) != 0 {
-			t.Fatalf("due card must not call LLM provider on %s", level)
+		for _, prompt := range provider.prompts[promptsBefore:] {
+			for _, secret := range secrets {
+				if strings.Contains(prompt, secret) {
+					t.Fatalf("due card leaked %q in provider prompt for %s: %s", secret, level, prompt)
+				}
+			}
 		}
-	}
-	hintOut, err := svc.QuestionAssist(context.Background(), student(), ai.QuestionAssistInput{
-		ReviewCardID: dueCard.ID, HelpLevel: ai.HelpHint, BoardMode: "storyboard_v2",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	hintRaw, _ := json.Marshal(hintOut)
-	if strings.Contains(string(hintRaw), "DUE_SECRET_EXPLANATION") {
-		t.Fatalf("due card hint leaked explanation: %s", hintRaw)
-	}
-	for _, prompt := range provider.prompts {
-		if strings.Contains(prompt, "DUE_SECRET_EXPLANATION") {
-			t.Fatalf("due card hint prompt leaked explanation: %s", prompt)
+		if level == ai.HelpSteps || level == ai.HelpFollowUp {
+			if out.Storyboard != nil {
+				t.Fatalf("blocked due card %s must omit storyboard, got %+v", level, out.Storyboard)
+			}
+			if len(provider.prompts) != promptsBefore {
+				t.Fatalf("blocked due card %s must not invoke LLM provider", level)
+			}
 		}
 	}
 
-	// Non-due card retains normal HelpSteps behavior.
+	// Verify non-due card remains eligible for full HelpSteps and canonical cache.
 	futureCard := dueCard
 	futureCard.NextReviewAt = now.Add(24 * time.Hour)
 	futureSvc := NewService(repo, &learningStub{card: futureCard}, &questionStub{row: q}, provider, Config{})
@@ -241,7 +265,7 @@ func TestQuestionAssistBlocksStepsAndFollowUpExplanationOnDueReviewCard(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !out.CacheHit || !strings.Contains(out.Text, "CACHED_FULL_EXPLANATION") {
+	if !out.CacheHit || !strings.Contains(out.Text, "CACHED_NON_DUE_REPLY") {
 		t.Fatalf("non-due card should remain eligible for full steps, got %+v", out)
 	}
 }

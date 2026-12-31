@@ -28,7 +28,7 @@ var (
 )
 
 const (
-	PromptVersionQuestionTutor = "question_tutor.v2"
+	PromptVersionQuestionTutor = "question_tutor.v3"
 	PromptVersionAdminCopilot  = "admin_copilot.v1"
 	CapabilityQuestionTutor    = "question_tutor"
 	CapabilityAdminCopilot     = "admin_copilot"
