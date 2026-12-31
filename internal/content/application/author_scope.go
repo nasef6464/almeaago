@@ -25,17 +25,5 @@ func (s *CombinedAuthorScope) CanAuthor(
 	pathID string,
 	subjectID string,
 ) (bool, error) {
-	if s.platform != nil {
-		ok, err := s.platform.CanAuthor(ctx, userID, pathID, subjectID)
-		if err != nil {
-			return false, err
-		}
-		if ok {
-			return true, nil
-		}
-	}
-	if s.school == nil {
-		return false, nil
-	}
-	return s.school.CanTeachSubject(ctx, userID, pathID, subjectID)
+	return s.canAuthorFor(ctx, userID, pathID, subjectID, nil)
 }

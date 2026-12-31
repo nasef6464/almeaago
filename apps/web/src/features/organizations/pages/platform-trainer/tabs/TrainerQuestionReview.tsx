@@ -1,3 +1,4 @@
+import { canDecideTrainerQuestion, hasTrainerReviewGrant } from '../trainerQuestionReviewPolicy';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../../../../auth/state/AuthProvider';
 import { QuestionImageZoomModal } from '../../../../assessment/components/QuestionImageZoomModal';
@@ -15,7 +16,7 @@ export function TrainerQuestionReview() {
   const grantedSubjects = new Set(trainerScope?.subjectIds || []);
   const subjects = (taxonomy?.subjects || []).filter(s => grantedPaths.has(s.pathId) || grantedSubjects.has(s.id));
   const paths = (taxonomy?.paths || []).filter(p => subjects.some(s => s.pathId === p.id));
-  const scopeValid = !!user?.id && subjects.some(s => s.pathId === selectedPathId && s.id === selectedSubjectId);
+  const scopeValid = !!user?.id && trainerScope?.userId === user.id && subjects.some(s => s.pathId === selectedPathId && s.id === selectedSubjectId);
   const scopeKey = JSON.stringify([user?.id, selectedPathId, selectedSubjectId, scopeValid, trainerScope?.permissions]);
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0);
@@ -65,10 +66,9 @@ export function TrainerQuestionReview() {
     return () => controller.abort();
   }, [key, scopeValid, selectedPathId, selectedSubjectId, page, scopeKey]);
 
-  const canApprove = (q: QuestionSummary) => Boolean(trainerScope?.permissions.manageQuestions &&
-    trainerScope.permissions.canPublish && q.workflowStatus === 'pending_review' &&
-    q.assignedReviewerId === user?.id && q.assignedTeacherId !== user?.id &&
-    !(q.ownerType === 'teacher' && q.ownerId === user?.id) && q.options !== undefined);
+  const canApprove = (q: QuestionSummary) => q.options !== undefined &&
+    q.pathId === selectedPathId && q.subjectId === selectedSubjectId &&
+    canDecideTrainerQuestion(user?.id, trainerScope, taxonomy, q);
   const canDelete = Boolean(trainerScope?.permissions.manageQuestions && trainerScope.permissions.canDelete);
   const rows = current?.rows || [];
   const chosen = rows.filter(q => selected.has(q.id));
@@ -142,7 +142,7 @@ export function TrainerQuestionReview() {
               onChange={()=>setSelected(allSelected?new Set():new Set(rows.map(q=>q.id)))}/> تحديد جميع الأسئلة المعروضة</label>
             {chosen.length > 0 && <>
               <span className="text-sm font-bold">{chosen.length} سؤال محدد</span>
-              {trainerScope?.permissions.manageQuestions && trainerScope.permissions.canPublish &&
+              {hasTrainerReviewGrant(user?.id, trainerScope) &&
                 <button type="button" disabled={busy||!chosen.every(canApprove)} onClick={()=>void applyBulk('approve')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">اعتماد جماعي ({chosen.length})</button>}
               {canDelete && <button type="button" disabled={busy} onClick={()=>void applyBulk('delete')} className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">حذف نهائي ({chosen.length})</button>}
               <button type="button" disabled={busy} onClick={()=>setSelected(new Set())} className="rounded-lg border px-3 py-2 text-xs font-bold">إلغاء التحديد</button>

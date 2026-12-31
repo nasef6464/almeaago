@@ -4,11 +4,11 @@ export const DEFAULT_TRAINER_PERMISSIONS: TrainerPermissions = {
   manageTaxonomy: false,
   manageSkills: false,
   manageFoundation: false,
-  manageCourses: true,
-  manageLessons: true,
-  manageLibrary: true,
-  manageQuestions: true,
-  manageAssessments: true,
+  manageCourses: false,
+  manageLessons: false,
+  manageLibrary: false,
+  manageQuestions: false,
+  manageAssessments: false,
   canDelete: false,
   canPublish: false,
 };
@@ -23,7 +23,7 @@ export const TRAINER_PERMISSION_ITEMS: Array<{ key: keyof TrainerPermissions; la
   { key: 'manageSkills', label: 'إدارة المهارات' },
   { key: 'manageTaxonomy', label: 'إدارة المسارات والمواد' },
   { key: 'canDelete', label: 'السماح بالحذف' },
-  { key: 'canPublish', label: 'السماح بالنشر' },
+  { key: 'canPublish', label: 'اعتماد وإرجاع الأسئلة المسندة' },
 ];
 
 export const roleLabels: Record<string, string> = {

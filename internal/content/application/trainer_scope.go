@@ -14,10 +14,6 @@ type TrainerScopeInput struct {
 	Permissions *content.TrainerPermissions `json:"permissions,omitempty"`
 }
 
-type trainerPermissionsStore interface {
-	SetTrainerPermissions(ctx context.Context, actorUserID, userID string, perms content.TrainerPermissions) error
-}
-
 func (s *Service) TrainerScope(ctx context.Context, actor identity.User, userID string) (content.TrainerScope, error) {
 	userID = strings.TrimSpace(userID)
 	if userID == "me" {
@@ -42,17 +38,9 @@ func (s *Service) SetTrainerScope(ctx context.Context, actor identity.User, user
 	if userID == "" || len(pathIDs) > 50 || len(subjectIDs) > 200 {
 		return content.TrainerScope{}, ErrInvalidInput
 	}
-	scope, err := s.repo.SetTrainerScope(ctx, actor.ID, userID, pathIDs, subjectIDs)
-	if err != nil {
-		return content.TrainerScope{}, err
+	// canPublish is the existing assigned-question review grant, not a course publishing right.
+	if input.Permissions != nil && input.Permissions.CanPublish && !input.Permissions.ManageQuestions {
+		return content.TrainerScope{}, ErrInvalidInput
 	}
-	if input.Permissions != nil {
-		if store, ok := s.repo.(trainerPermissionsStore); ok {
-			if err := store.SetTrainerPermissions(ctx, actor.ID, userID, *input.Permissions); err != nil {
-				return content.TrainerScope{}, err
-			}
-			scope.Permissions = *input.Permissions
-		}
-	}
-	return scope, nil
+	return s.repo.SetTrainerScope(ctx, actor.ID, userID, pathIDs, subjectIDs, input.Permissions)
 }

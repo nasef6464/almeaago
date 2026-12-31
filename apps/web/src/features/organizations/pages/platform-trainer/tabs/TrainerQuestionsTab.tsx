@@ -1,3 +1,4 @@
+import { canDecideTrainerQuestion } from '../trainerQuestionReviewPolicy';
 import { questionDifficultyLabel } from '../../../../../shared/questionDifficulty';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -68,10 +69,7 @@ export function TrainerQuestionsTab() {
                   <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-emerald-700 border border-emerald-100">
                     معتمد
                   </span>
-                ) : q.assignedReviewerId === user?.id &&
-                  q.assignedTeacherId !== user?.id &&
-                  trainerScope?.permissions.canPublish ? (
-                  q.workflowStatus === 'pending_review' ? (
+                ) : canDecideTrainerQuestion(user?.id, trainerScope, taxonomy, q) ? (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <input
                         aria-label={`ملاحظة مراجعة ${q.questionCode}`}
@@ -95,11 +93,11 @@ export function TrainerQuestionsTab() {
                         اعتماد أكاديمي
                       </button>
                     </div>
-                  ) : (
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-black text-slate-700">
-                      بانتظار إرسال المؤلف ({q.workflowStatus})
-                    </span>
-                  )
+                ) : q.assignedReviewerId === user?.id && q.assignedTeacherId !== user?.id &&
+                    !(q.ownerType === 'teacher' && q.ownerId === user?.id) ? (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-black text-slate-700">
+                    {q.workflowStatus === 'pending_review' ? 'المراجعة غير متاحة' : 'بانتظار إرسال المؤلف'}
+                  </span>
                 ) : (
                   <button
                     type="button"

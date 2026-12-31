@@ -1,3 +1,4 @@
+import { canDecideTrainerQuestion } from './trainerQuestionReviewPolicy';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { questionBankClient, QuestionBankRequestError, type ApprovedQuestionPreview, type QuestionDetail, type QuestionSummary } from '../../../questionbank/api/questionbank-client';
 import type { TrainerScopeState } from './useTrainerScopeState';
@@ -22,11 +23,13 @@ export function useTrainerQuestionsState(scope: TrainerScopeState, ui: TrainerUi
 
   const [previewQuestion, setPreviewQuestion] = useState<TrainerQuestionPreview | null>(null);
   const previewRequest=useRef<AbortController|null>(null);
+  const reviewGeneration = useRef<symbol | null>(null);
   const previewKey=JSON.stringify([user?.id,user?.role,selectedPathId,selectedSubjectId,scope.trainerScope]);
   useLayoutEffect(()=>{
+    reviewGeneration.current = Symbol();
     previewRequest.current?.abort();previewRequest.current=null;setPreviewQuestion(null);setPreviewLoading(false);
-    return ()=>{previewRequest.current?.abort();previewRequest.current=null;};
-  },[previewKey]);
+    return ()=>{reviewGeneration.current = null;previewRequest.current?.abort();previewRequest.current=null;};
+  },[previewKey, setPreviewLoading]);
   function updateQuestionPreview(updated:QuestionDetail){
     setPreviewQuestion({kind:'staff',question:updated});
     setQuestions(rows=>rows.map(row=>row.id===updated.id?{...row,...updated,text:updated.version.text,imageAssetId:updated.version.imageAssetId,imageUrl:updated.version.imageUrl}:row));
@@ -50,6 +53,12 @@ export function useTrainerQuestionsState(scope: TrainerScopeState, ui: TrainerUi
     };
 
   const handleReviewerDecision = async (q: QuestionSummary, decision: 'approved' | 'rejected') => {
+      if (!canDecideTrainerQuestion(user?.id, scope.trainerScope, scope.taxonomy, q)) {
+        showError(null, 'المراجعة غير متاحة لهذا السؤال. حدّث قائمة الأسئلة والصلاحيات.');
+        return;
+      }
+      const generation = reviewGeneration.current;
+      const current = () => generation !== null && generation === reviewGeneration.current;
       const notes = (reviewNotesById[q.id] || '').trim();
       if (decision === 'rejected' && !notes) {
         showError(null, 'أدخل سبب الإرجاع للتعديل قبل رفض السؤال.');
@@ -57,11 +66,13 @@ export function useTrainerQuestionsState(scope: TrainerScopeState, ui: TrainerUi
       }
       try {
         const csrf = await getCsrfToken();
-        await questionBankClient.workflow(q.id, q.currentVersion, decision, notes, csrf);
+        if (!current()) return;
+        await questionBankClient.workflow(q.id, q.currentVersion, decision, notes, csrf, current);
+        if (!current()) return;
         showToast(decision === 'approved' ? '✅ تم اعتماد السؤال أكاديميًا' : '↩️ تم إرجاع السؤال للمؤلف للتعديل');
         loadQuestions();
       } catch (err) {
-        showError(err, 'تعذر تحديث قرار المراجعة العلمية.');
+        if (current()) showError(err, 'تعذر تحديث قرار المراجعة العلمية.');
       }
     };
 

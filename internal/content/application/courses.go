@@ -14,7 +14,7 @@ func (s *Service) CreateCourse(ctx context.Context, actor identity.User, input C
 	if err != nil {
 		return content.Course{}, err
 	}
-	if err := s.requireAuthorScope(ctx, actor, write.PathID, write.SubjectID); err != nil {
+	if err := s.requireAuthorGrant(ctx, actor, write.PathID, write.SubjectID, coursesGrant); err != nil {
 		return content.Course{}, err
 	}
 	if !actor.HasRole(identity.RoleAdmin) {
@@ -38,7 +38,7 @@ func (s *Service) UpdateCourse(ctx context.Context, actor identity.User, courseI
 	if !canEdit(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID) {
 		return content.Course{}, ErrForbidden
 	}
-	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
+	if err := s.requireAuthorGrant(ctx, actor, current.PathID, current.SubjectID, coursesGrant); err != nil {
 		return content.Course{}, err
 	}
 	if current.WorkflowStatus == content.WorkflowApproved || current.WorkflowStatus == content.WorkflowArchived {
@@ -48,7 +48,7 @@ func (s *Service) UpdateCourse(ctx context.Context, actor identity.User, courseI
 	if err != nil {
 		return content.Course{}, err
 	}
-	if err := s.requireAuthorScope(ctx, actor, write.PathID, write.SubjectID); err != nil {
+	if err := s.requireAuthorGrant(ctx, actor, write.PathID, write.SubjectID, coursesGrant); err != nil {
 		return content.Course{}, err
 	}
 	if !actor.HasRole(identity.RoleAdmin) {
@@ -74,7 +74,7 @@ func (s *Service) SetCourseWorkflowResult(ctx context.Context, actor identity.Us
 	if err := validateWorkflowInput(input); err != nil {
 		return CourseWorkflowResult{}, err
 	}
-	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
+	if err := s.requireAuthorGrant(ctx, actor, current.PathID, current.SubjectID, coursesGrant); err != nil {
 		return CourseWorkflowResult{}, err
 	}
 	if err := authorizeWorkflow(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID, current.WorkflowStatus, input.Status); err != nil {
@@ -101,7 +101,7 @@ func (s *Service) StaffCourse(ctx context.Context, actor identity.User, courseID
 	if !canEdit(actor, row.OwnerType, row.OwnerUserID, row.AssignedTeacherID) {
 		return content.Course{}, ErrForbidden
 	}
-	if err := s.requireAuthorScope(ctx, actor, row.PathID, row.SubjectID); err != nil {
+	if err := s.requireAuthorGrant(ctx, actor, row.PathID, row.SubjectID, coursesGrant); err != nil {
 		return content.Course{}, err
 	}
 	return row, nil

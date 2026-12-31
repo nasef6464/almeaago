@@ -23,6 +23,9 @@ export interface CreateUserFormState {
 }
 
 export interface EditUserFormState {
+  scopeState: 'loading' | 'error' | 'ready';
+  saveError?: string;
+  scopeChanged?: boolean;
   name: string;
   role: UserRole;
   isActive: boolean;
@@ -31,6 +34,27 @@ export interface EditUserFormState {
   managedSubjectIds: string[];
   permissions: TrainerPermissions;
 }
+
+function initialCreateForm(defaultRoleFilter: string): CreateUserFormState {
+  return {
+    name: '',
+    email: '',
+    password: '',
+    nationalId: '',
+    phone: '',
+    role: (defaultRoleFilter === 'platform_trainer' || defaultRoleFilter === 'school_teacher'
+      ? 'teacher'
+      : defaultRoleFilter === 'all'
+      ? 'student'
+      : defaultRoleFilter) as UserRole,
+    trainerType: defaultRoleFilter === 'school_teacher' ? 'school_teacher' : 'platform_trainer',
+    schoolId: '',
+    managedPathIds: [],
+    managedSubjectIds: [],
+    permissions: { ...DEFAULT_TRAINER_PERMISSIONS },
+  };
+}
+
 
 export function useUsersAdmin(defaultRoleFilter: string) {
   const { getCsrfToken } = useAuth();
@@ -55,27 +79,12 @@ export function useUsersAdmin(defaultRoleFilter: string) {
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createError, setCreateError] = useState('');
-  const [createForm, setCreateForm] = useState<CreateUserFormState>({
-    name: '',
-    email: '',
-    password: '',
-    nationalId: '',
-    phone: '',
-    role: (defaultRoleFilter === 'platform_trainer' || defaultRoleFilter === 'school_teacher'
-      ? 'teacher'
-      : defaultRoleFilter === 'all'
-      ? 'student'
-      : defaultRoleFilter) as UserRole,
-    trainerType: defaultRoleFilter === 'school_teacher' ? 'school_teacher' : 'platform_trainer',
-    schoolId: '',
-    managedPathIds: [],
-    managedSubjectIds: [],
-    permissions: { ...DEFAULT_TRAINER_PERMISSIONS },
-  });
+  const [createForm, setCreateForm] = useState<CreateUserFormState>(() => initialCreateForm(defaultRoleFilter));
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [editForm, setEditForm] = useState<EditUserFormState>({
+    scopeState: 'ready',
     name: '',
     role: 'student',
     isActive: true,
@@ -165,6 +174,7 @@ export function useUsersAdmin(defaultRoleFilter: string) {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!createForm.name || !createForm.email || createForm.password.length < 6) {
       setCreateError('يرجى ملء الاسم والبريد الإلكتروني وكلمة مرور لا تقل عن 6 أحرف.');
       return;
@@ -193,44 +203,29 @@ export function useUsersAdmin(defaultRoleFilter: string) {
         phone: createForm.phone.trim() || undefined,
       };
 
-      if (createForm.role === 'teacher') {
-        if (createForm.trainerType === 'school_teacher') {
-          payload.schoolId = createForm.schoolId || null;
-        } else {
-          payload.managedPathIds = createForm.managedPathIds;
-          payload.managedSubjectIds = createForm.managedSubjectIds;
-        }
-      } else if (createForm.role === 'school_admin') {
+      if (createForm.role === 'school_admin' || (createForm.role === 'teacher' && createForm.trainerType === 'school_teacher')) {
         payload.schoolId = createForm.schoolId || null;
       }
 
       const created = await authClient.adminCreateUser(payload, csrf);
-      if (createForm.role === 'teacher' && createForm.trainerType === 'platform_trainer' && created?.user?.id) {
-        await contentClient.setTrainerScope(
-          created.user.id,
-          {
+      // Only the content endpoint changes grants and their scope together.
+      if (createForm.role === 'teacher' && createForm.trainerType === 'platform_trainer') {
+        try {
+          if (!created?.user?.id) throw new Error('missing trainer');
+          await contentClient.setTrainerScope(created.user.id, {
             pathIds: createForm.managedPathIds,
             subjectIds: createForm.managedSubjectIds,
             permissions: createForm.permissions,
-          },
-          csrf,
-        );
+          }, csrf);
+          setNotice('تم إنشاء المستخدم وحفظ صلاحيات المدرب.');
+        } catch {
+          setNotice('تم تسجيل الحساب، ولم يتأكد حفظ صلاحياته. افتح تعديل المستخدم من إدارة المستخدمين وتحقق من الصلاحيات بدلًا من تكرار الإنشاء.');
+        }
+      } else {
+        setNotice('تم إنشاء المستخدم بنجاح.');
       }
-      setNotice('تم إنشاء المستخدم بنجاح.');
       setIsCreateOpen(false);
-      setCreateForm({
-        name: '',
-        email: '',
-        password: '',
-        nationalId: '',
-        phone: '',
-        role: 'student',
-        trainerType: 'platform_trainer',
-        schoolId: '',
-        managedPathIds: [],
-        managedSubjectIds: [],
-        permissions: { ...DEFAULT_TRAINER_PERMISSIONS },
-      });
+      setCreateForm(initialCreateForm(defaultRoleFilter));
       setReload((x) => x + 1);
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'تعذر إنشاء المستخدم');
@@ -241,7 +236,9 @@ export function useUsersAdmin(defaultRoleFilter: string) {
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingUser) return;
+    if (!editingUser || isSubmitting || editForm.scopeState !== 'ready') return;
+    let savedProfile = false;
+    setEditForm(current => ({ ...current, saveError: undefined }));
 
     try {
       setIsSubmitting(true);
@@ -254,12 +251,11 @@ export function useUsersAdmin(defaultRoleFilter: string) {
           role: editForm.role,
           isActive: editForm.isActive,
           schoolId: editForm.schoolId || null,
-          managedPathIds: editForm.managedPathIds,
-          managedSubjectIds: editForm.managedSubjectIds,
         },
         csrf,
       );
-      if (editForm.role === 'teacher') {
+      savedProfile = true;
+      if (editForm.role === 'teacher' && (editForm.scopeChanged || editingUser.role !== 'teacher')) {
         await contentClient.setTrainerScope(
           editingUser.id,
           {
@@ -274,7 +270,9 @@ export function useUsersAdmin(defaultRoleFilter: string) {
       closeEdit();
       setReload((x) => x + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحديث بيانات المستخدم');
+      const saveError = savedProfile ? 'حُفظت بيانات الحساب، لكن لم يتأكد حفظ الصلاحيات. راجع الإسناد وأعد المحاولة.'
+        : err instanceof Error ? err.message : 'تعذر تحديث بيانات المستخدم';
+      setEditForm(current => ({ ...current, saveError }));
     } finally {
       setIsSubmitting(false);
     }
@@ -309,6 +307,7 @@ export function useUsersAdmin(defaultRoleFilter: string) {
 
   const openCreate = () => {
     setCreateError('');
+    setCreateForm(initialCreateForm(defaultRoleFilter));
     setIsCreateOpen(true);
   };
 
@@ -316,6 +315,7 @@ export function useUsersAdmin(defaultRoleFilter: string) {
     const requestId = ++editScopeRequestRef.current;
     setEditingUser(u);
     setEditForm({
+      scopeState: u.role === 'teacher' ? 'loading' : 'ready',
       name: u.name,
       role: u.role,
       isActive: u.isActive,
@@ -329,14 +329,20 @@ export function useUsersAdmin(defaultRoleFilter: string) {
         .getTrainerScope(u.id)
         .then(({ scope }) => {
           if (editScopeRequestRef.current !== requestId) return;
-          setEditForm((cur) => ({
-            ...cur,
-            managedPathIds: scope.pathIds?.length ? scope.pathIds : cur.managedPathIds,
-            managedSubjectIds: scope.subjectIds?.length ? scope.subjectIds : cur.managedSubjectIds,
-            permissions: scope.permissions ? { ...DEFAULT_TRAINER_PERMISSIONS, ...scope.permissions } : cur.permissions,
+          if (scope.userId !== u.id || !Array.isArray(scope.pathIds) || !Array.isArray(scope.subjectIds) ||
+              !scope.permissions || typeof scope.permissions !== 'object' || Array.isArray(scope.permissions)) {
+            throw new Error('invalid trainer scope');
+          }
+          const permissions = { ...DEFAULT_TRAINER_PERMISSIONS, ...scope.permissions };
+          if (!permissions.manageQuestions) permissions.canPublish = false;
+          setEditForm(cur => ({
+            ...cur, scopeState: 'ready', managedPathIds: scope.pathIds,
+            managedSubjectIds: scope.subjectIds, permissions,
           }));
         })
-        .catch(() => {});
+        .catch(() => {
+          if (editScopeRequestRef.current === requestId) setEditForm(cur => ({ ...cur, scopeState: 'error' }));
+        });
     }
   };
 

@@ -6,7 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	content "github.com/nasef6464/almeaago/internal/content/domain"
+	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 )
 
 func TestTrainerScopeCanAuthorRequiresSubjectInActivePathPostgres(t *testing.T) {
@@ -39,12 +42,13 @@ func TestTrainerScopeCanAuthorRequiresSubjectInActivePathPostgres(t *testing.T) 
 		unknownSubject        = "31000000-0000-4000-8000-000000000029"
 	)
 	_, err = db.Exec(ctx, `
-		CREATE TEMP TABLE users(id uuid PRIMARY KEY, status text NOT NULL);
+		CREATE TEMP TABLE content_trainer_permissions(user_id uuid PRIMARY KEY, permissions jsonb NOT NULL, updated_by uuid, updated_at timestamptz);
+ CREATE TEMP TABLE users(id uuid PRIMARY KEY, status text NOT NULL);
 		CREATE TEMP TABLE user_roles(user_id uuid NOT NULL, role text NOT NULL);
 		CREATE TEMP TABLE paths(id uuid PRIMARY KEY, status text NOT NULL);
 		CREATE TEMP TABLE subjects(id uuid PRIMARY KEY, path_id uuid NOT NULL, status text NOT NULL);
-		CREATE TEMP TABLE content_trainer_path_scopes(user_id uuid NOT NULL, path_id uuid NOT NULL);
-		CREATE TEMP TABLE content_trainer_subject_scopes(user_id uuid NOT NULL, subject_id uuid NOT NULL);
+		CREATE TEMP TABLE content_trainer_path_scopes(user_id uuid NOT NULL, path_id uuid NOT NULL,created_by uuid);
+		CREATE TEMP TABLE content_trainer_subject_scopes(user_id uuid NOT NULL, subject_id uuid NOT NULL,created_by uuid);
 		INSERT INTO users VALUES ('`+teacher+`','active'), ('`+subjectTeacher+`','active');
 		INSERT INTO user_roles VALUES ('`+teacher+`','teacher'), ('`+subjectTeacher+`','teacher');
 		INSERT INTO paths VALUES ('`+path1+`','active'), ('`+path2+`','active'), ('`+path3Inactive+`','inactive');
@@ -83,4 +87,49 @@ func TestTrainerScopeCanAuthorRequiresSubjectInActivePathPostgres(t *testing.T) 
 			t.Fatalf("%s: CanAuthor() = %v, want %v", tc.name, got, tc.want)
 		}
 	}
+	check := func(who, path, subject string, want bool) {
+		t.Helper()
+		got, err := repo.CanReviewQuestions(ctx, who, path, subject)
+		if err != nil || got != want {
+			t.Fatalf("review %s %s %s: got %v want %v err %v", who, path, subject, got, want, err)
+		}
+	}
+	check(teacher, path1, subject1, false)
+	writer := New(db, trainerGrantAudit{})
+	grant := content.TrainerPermissions{ManageQuestions: true, CanPublish: true}
+	if _, err := writer.SetTrainerScope(ctx, subjectTeacher, teacher, []string{path1}, nil, &grant); err != nil {
+		t.Fatal(err)
+	}
+	check(teacher, path1, subject1, true)
+	check(teacher, path1, subject2, false)
+	check(teacher, path1, subjectInactive, false)
+	check(subjectTeacher, path2, subject2, false)
+	courseOnly := content.TrainerPermissions{ManageCourses: true, ManageLessons: true}
+	// Missing audit writer must roll back both assignments and rights.
+	if _, err := repo.SetTrainerScope(ctx, subjectTeacher, teacher, nil, []string{subject2}, &courseOnly); err == nil {
+		t.Fatal("expected audit failure")
+	}
+	check(teacher, path1, subject1, true)
+	if _, err := writer.SetTrainerScope(ctx, subjectTeacher, teacher, nil, []string{subject2}, &courseOnly); err != nil {
+		t.Fatal(err)
+	}
+	check(teacher, path1, subject1, false)
+	check(teacher, path2, subject2, false)
+	scope, err := repo.GetTrainerScope(ctx, teacher)
+	if err != nil || scope.Permissions != courseOnly || len(scope.SubjectIDs) != 1 || scope.SubjectIDs[0] != subject2 || len(scope.PathIDs) != 0 {
+		t.Fatalf("reload: %+v %v", scope, err)
+	}
+	if _, err := writer.SetTrainerScope(ctx, subjectTeacher, teacher, nil, []string{subject2}, &grant); err != nil {
+		t.Fatal(err)
+	}
+	check(teacher, path2, subject2, true)
+	grant.CanPublish = false
+	if _, err := writer.SetTrainerScope(ctx, subjectTeacher, teacher, nil, []string{subject2}, &grant); err != nil {
+		t.Fatal(err)
+	}
+	check(teacher, path2, subject2, false)
 }
+
+type trainerGrantAudit struct{}
+
+func (trainerGrantAudit) WriteTx(context.Context, pgx.Tx, operations.AuditEvent) error { return nil }

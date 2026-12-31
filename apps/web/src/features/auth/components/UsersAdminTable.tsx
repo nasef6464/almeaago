@@ -95,6 +95,10 @@ export function UsersAdminTable({
                   .filter((p) => u.managedPathIds?.includes(p.id))
                   .map((p) => p.name);
 
+                const managedSubjects = (taxonomy?.subjects || [])
+                  .filter(s => u.managedSubjectIds?.includes(s.id))
+                  .map(s => s.name);
+
                 return (
                   <tr key={u.id} className="hover:bg-slate-50/50 transition">
                     <td className="p-4">
@@ -115,9 +119,10 @@ export function UsersAdminTable({
                           <Building2 size={13} className="text-indigo-500" />
                           {schoolName}
                         </span>
-                      ) : managedPaths.length > 0 ? (
+                      ) : managedPaths.length + managedSubjects.length > 0 ? (
                         <span className="text-[11px] text-indigo-700 font-bold">
-                          مسارات: {managedPaths.join('، ')}
+                          {managedPaths.length > 0 && <span className="block">مسارات: {managedPaths.join('، ')}</span>}
+                          {managedSubjects.length > 0 && <span className="block">مواد: {managedSubjects.join('، ')}</span>}
                         </span>
                       ) : (
                         <span className="text-slate-400">—</span>

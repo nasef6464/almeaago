@@ -467,7 +467,7 @@ func main() {
 	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO content_trainer_permissions (user_id, permissions, updated_by)
-		VALUES ($1::uuid, '{"canAuthorQuestions": true, "canAuthorLessons": true, "canAuthorCourses": true}'::jsonb, $2::uuid)
+		VALUES ($1::uuid, '{"manageQuestions": true, "manageLessons": true, "manageCourses": true}'::jsonb, $2::uuid)
 		ON CONFLICT (user_id) DO UPDATE SET permissions = EXCLUDED.permissions
 	`, coachID, adminID)
 	if err != nil {

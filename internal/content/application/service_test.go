@@ -24,8 +24,11 @@ type repoStub struct {
 func (r *repoStub) GetTrainerScope(context.Context, string) (content.TrainerScope, error) {
 	return r.scope, nil
 }
-func (r *repoStub) SetTrainerScope(_ context.Context, _ string, userID string, pathIDs, subjectIDs []string) (content.TrainerScope, error) {
+func (r *repoStub) SetTrainerScope(_ context.Context, _ string, userID string, pathIDs, subjectIDs []string, permissions *content.TrainerPermissions) (content.TrainerScope, error) {
 	r.scope = content.TrainerScope{UserID: userID, PathIDs: pathIDs, SubjectIDs: subjectIDs}
+	if permissions != nil {
+		r.scope.Permissions = *permissions
+	}
 	return r.scope, nil
 }
 func (r *repoStub) CanAuthor(context.Context, string, string, string) (bool, error) {
