@@ -1,4 +1,4 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, cachedScene, rememberScene, pasteCanvasImage, downloadScene, readScene, paintGeometry, drawCanvasGeometry, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point, type DrawingMode } from './questionCanvas';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, cachedScene, fetchScene, rememberScene, pasteCanvasImage, downloadScene, readScene, paintGeometry, drawCanvasGeometry, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point, type DrawingMode } from './questionCanvas';
 import React, { useEffect, useRef, useState } from 'react';
 import { DrawingLabelLayer } from './DrawingLabelLayer';
 import { QuestionFormulaComposer, QuestionTextTools } from './QuestionFormulaComposer';
@@ -25,7 +25,7 @@ import {
 export interface QuestionDrawingPadProps {
   optionNumber?: number;
   assetId?: string;
-  onInsertImage: (dataUrl: string, remember?:(id:string)=>void) => void | Promise<void>;
+  onInsertImage: (dataUrl: string, remember?:(id:string,csrf?:string)=>Promise<void>) => void | Promise<void>;
   onClose?: () => void;
 }
 
@@ -239,6 +239,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     try{
       const {rasterizeFigure}=await import('../utils/figureAuthoring/figureRaster');
       const remember=rememberScene(background.current,labelsRef.current,shapes.current);
+      if(!remember)throw Error('تعذر حفظ مصدر الرسم. راجع الحجم والمحتوى قبل الإدراج.');
       const png=await rasterizeFigure(background.current,layerRef.current,labelsRef.current.length,shapes.current);
       await onInsertImage(png,remember);
     }catch(e){setSceneError(e instanceof Error?e.message:'تعذر تصدير الرسم.');}finally{setExportBusy(false);}
@@ -442,7 +443,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
       {formulaOpen&&<QuestionFormulaComposer field="الرسم" range={{source:'',start:0,end:0,initialLatex:labelKind==='math'?textLabel:'',delimiters:['$','$']}} mathDirection={labelDirection} presentation={{mathDirection:labelDirection,numericStyle}} error="" onCancel={()=>setFormulaOpen(false)} onConfirm={latex=>{setTextLabel(latex);setLabelKind('math');if(selected)applyLabel(latex,'math');setFormulaOpen(false);}}/>}
       <div className="mb-2 flex flex-wrap gap-2">
         <button type="button" onClick={saveScene} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">تنزيل مصدر الرسم القابل للتعديل</button>
-        {cachedScene(assetId)&&<button type="button" disabled={exportBusy} onClick={()=>void loadScene(cachedScene(assetId)!)} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">استعادة رسم هذه الجلسة</button>}
+        {assetId&&<button type="button" disabled={exportBusy} onClick={async()=>{setExportBusy(true);try{await loadScene(cachedScene(assetId)??await fetchScene(assetId));}catch{setSceneError('تعذر جلب المصدر. الرسومات القديمة قد تحتاج ملف المصدر الأصلي.');}finally{setExportBusy(false);}}} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">{cachedScene(assetId)?'استعادة رسم هذه الجلسة':'استعادة الرسم المحفوظ'}</button>}
         <button type="button" onClick={()=>sceneInput.current?.click()} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">فتح مصدر رسم سابق</button>
         <input ref={sceneInput} type="file" accept=".json,application/json" hidden onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void loadScene(file);}}/>
       </div>

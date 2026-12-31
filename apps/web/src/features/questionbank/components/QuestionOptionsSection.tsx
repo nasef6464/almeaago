@@ -12,7 +12,7 @@ type RichFocus = (field: TargetField) => (event: FocusEvent<HTMLTextAreaElement 
 type RichPaste = (field: TargetField) => (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => void;
 type CommonProps = { create: QuestionCreateState; setCreate: Dispatch<SetStateAction<QuestionCreateState>> };
 
-type Props = CommonProps & { formula: FormulaControls<TargetField>; allowArtwork: boolean; pending: string; failedOptionUpload: number | null; cancelFailedOptionUpload: () => void; uploadOptionImage: (index: number, file: File, remember?:(id:string)=>void) => Promise<boolean>; updateOption: (index: number, value: string) => void; registerFocus: RichFocus; handleRichPaste: RichPaste };
+type Props = CommonProps & { formula: FormulaControls<TargetField>; allowArtwork: boolean; pending: string; failedOptionUpload: number | null; cancelFailedOptionUpload: () => void; uploadOptionImage: (index: number, file: File, remember?:(id:string,csrf?:string)=>Promise<void>) => Promise<boolean>; updateOption: (index: number, value: string) => void; registerFocus: RichFocus; handleRichPaste: RichPaste };
 
 export function QuestionOptionsSection({ create, setCreate, formula, updateOption, registerFocus, handleRichPaste, allowArtwork, pending, uploadOptionImage, failedOptionUpload, cancelFailedOptionUpload }: Props) {
   return (

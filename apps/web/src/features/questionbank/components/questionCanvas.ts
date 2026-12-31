@@ -36,14 +36,23 @@ export function pasteCanvasImage(event:React.ClipboardEvent,canvas:HTMLCanvasEle
 // Per-tab, bounded cache. Only a confirmed upload can associate a source with an asset.
 const editableScenes=new Map<string,File>();
 export function cachedScene(id?:string){return id?editableScenes.get(id):undefined;}
+export async function fetchScene(id:string){
+  const {questionBankClient}=await import('../api/questionbank-client');
+  const scene=await questionBankClient.getFigureSource(id);
+  return new File([JSON.stringify(scene)],'figure.json',{type:'application/json'});
+}
 export function rememberScene(base:HTMLCanvasElement|null,labels:FigureLabel[],shapes:FigureShape[]){
   let file:File;
   try{
     file=new File([serializeFigureScene(base?.toDataURL('image/png')??'',labels,shapes)],'figure.json',{type:'application/json'});
     if(file.size>4_000_000)return;
   }catch{return;}
-  return (id:string)=>{
+  return async(id:string,csrf?:string)=>{
     if(!id)return;
+    if(csrf!==undefined){
+      const {questionBankClient}=await import('../api/questionbank-client');
+      await questionBankClient.saveFigureSource(id,await file.text(),csrf);
+    }
     editableScenes.delete(id);
     editableScenes.set(id,file);
     while(editableScenes.size>32||Array.from(editableScenes.values()).reduce((sum,f)=>sum+f.size,0)>8_000_000){

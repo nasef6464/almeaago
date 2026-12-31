@@ -3,14 +3,14 @@ import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundar
 import type { QuestionDrawingPadProps } from './QuestionDrawingPad';
 
 export function OptionDrawing({index,disabled,upload,assetId}:{
-  assetId?:string;index:number;disabled:boolean;upload:(index:number,file:File,remember?:(id:string)=>void)=>Promise<boolean>;
+  assetId?:string;index:number;disabled:boolean;upload:(index:number,file:File,remember?:(id:string,csrf?:string)=>Promise<void>)=>Promise<boolean>;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   const [open,setOpen]=useState(false);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const close=()=>{dialog.current?.close();setOpen(false);setError('');};
-  async function insert(dataUrl:string,remember?:(id:string)=>void){
+  async function insert(dataUrl:string,remember?:(id:string,csrf?:string)=>Promise<void>){
     if(saving||disabled)return;
     setSaving(true);setError('');
     try{
@@ -25,14 +25,14 @@ export function OptionDrawing({index,disabled,upload,assetId}:{
   }
   return <>
     <button type="button" disabled={disabled} className="rounded-lg border px-3 py-1 text-xs font-bold text-indigo-800"
-      onClick={()=>{setOpen(true);dialog.current?.showModal();}}>رسم للخيار {index+1}</button>
-    <dialog ref={dialog} dir="rtl" aria-label={'رسم الخيار '+(index+1)}
+      onClick={()=>{setOpen(true);dialog.current?.showModal();}}>{index<0?'تعديل رسم السؤال':'رسم للخيار '+(index+1)}</button>
+    <dialog ref={dialog} dir="rtl" aria-label={index<0?'رسم السؤال':'رسم الخيار '+(index+1)}
       onCancel={event=>{event.preventDefault();if(!saving)close();}}
       className="m-auto max-h-[92dvh] w-[min(96vw,56rem)] overflow-auto rounded-xl p-3 backdrop:bg-slate-900/40">
       {open && <>
-        <button type="button" disabled={saving} onClick={close}>إغلاق لوحة الخيار {index+1}</button>
+        <button type="button" disabled={saving} onClick={close}>إغلاق لوحة الرسم</button>
         {error && <p role="alert" className="text-red-700">{error}</p>}
-        <LazyQuestionDrawingPad assetId={assetId} optionNumber={index+1} onInsertImage={insert}/>
+        <LazyQuestionDrawingPad assetId={assetId} optionNumber={index<0?undefined:index+1} onInsertImage={insert}/>
       </>}
     </dialog>
   </>;

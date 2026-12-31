@@ -38,11 +38,11 @@ type QuestionAuthoringPanelProps = {
   setShowDrawingPad: Dispatch<SetStateAction<boolean>>;
   autoGenerateCode: () => void;
   handlePasteImage: (event: ClipboardEvent) => void;
-  handleInsertDrawing: (dataUrl: string, remember?:(id:string)=>void) => void | Promise<void>;
+  handleInsertDrawing: (dataUrl: string, remember?:(id:string,csrf?:string)=>Promise<void>) => void | Promise<void>;
   selectImage: (file: File) => void;
   removeImage: () => void;
   uploadMedia: () => Promise<void>;
-  uploadOptionImage: (index: number, file: File, remember?:(id:string)=>void) => Promise<boolean>;
+  uploadOptionImage: (index: number, file: File, remember?:(id:string,csrf?:string)=>Promise<void>) => Promise<boolean>;
   failedOptionUpload: number | null;
   cancelFailedOptionUpload: () => void;
   resetPrivateMedia: () => void;

@@ -57,7 +57,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
   const [message, setMessage] = useState('');
   const [preparing, setPreparing] = useState(false);
   const [fileError, setFileError] = useState('');
-  const [candidate, setCandidate] = useState<{ name: string; bytes: Blob } | null>(null);
+  const [candidate, setCandidate] = useState<{ name: string; bytes: Blob; remember?:(id:string,csrf?:string)=>Promise<void> } | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [loadedPreviewUrl, setLoadedPreviewUrl] = useState('');
   const [previewConfirmed, setPreviewConfirmed] = useState(false);
@@ -97,21 +97,21 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
     setFileError('');
   }
 
-  async function chooseStem(file: File) {
+  async function chooseStem(file: File, remember?:(id:string,csrf?:string)=>Promise<void>) {
     clearCandidate();
     setRemoveStem(false);
     setMessage('');
     setPreparing(true);
     try {
-      setCandidate({ name: file.name, bytes: await prepareDraftStemFigure(file) });
+      setCandidate({ name: file.name, remember, bytes: await prepareDraftStemFigure(file) });return true;
     } catch (error) {
-      setFileError(userFacingError(error, 'تعذر تجهيز صورة السؤال.'));
+      setFileError(userFacingError(error, 'تعذر تجهيز صورة السؤال.'));return false;
     } finally {
       setPreparing(false);
     }
   }
 
-  async function uploadOption(index: number, file: File, remember?:(id:string)=>void) {
+  async function uploadOption(index: number, file: File, remember?:(id:string,csrf?:string)=>Promise<void>) {
     if (!canReplaceStem || busy || preparing || optionUploading || versionConflict || (failedOption !== null && failedOption !== index)) return false;
     setOptionUploading(true);
     setMessage('');
@@ -119,9 +119,10 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
       const bytes = await prepareDraftStemFigure(file);
       const csrf = await getCsrf();
       const id = await questionBankClient.uploadDraftStemFigure(question.id, question.currentVersion, bytes, csrf);
+      await remember?.(id,csrf);
       setOptionAssetIds(previous => previous.map((asset, i) => i === index ? id : asset));
       setPreviewConfirmed(false);
-      remember?.(id);setFailedOption(previous => previous === index ? null : previous);
+      setFailedOption(previous => previous === index ? null : previous);
       return true;
     } catch (error) {
       if (error instanceof QuestionBankRequestError && error.status === 409) setVersionConflict(true);
@@ -201,6 +202,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
       const imageAssetId = candidate
         ? await questionBankClient.uploadDraftStemFigure(question.id, question.currentVersion, candidate.bytes, csrf)
         : removeStem ? '' : v.imageAssetId;
+      if(candidate?.remember && imageAssetId && isCurrent())await candidate.remember(imageAssetId,csrf);
       if (!isCurrent()) { if (active.current) setMessage('تغيّر السؤال أثناء الفحص؛ أعد المراجعة قبل الحفظ.'); return; }
       const response = await questionBankClient.appendVersion(
         question.id,
@@ -277,6 +279,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
             <div className="space-y-2 rounded-xl border border-indigo-100 bg-white p-3 text-xs">
               <label className="block font-black text-indigo-950" htmlFor={`stem-replacement-${question.id}`}>استبدال صورة السؤال</label>
               <p className="text-slate-700">اختر صورة WebP أو PNG أو JPEG. عاينها قبل الحفظ؛ لن تتغير الصورة السابقة.</p>
+              <OptionDrawing index={-1} assetId={v.imageAssetId} disabled={busy||preparing||versionConflict} upload={(_,file,remember)=>chooseStem(file,remember)}/>
               {question.workflowStatus === 'rejected' ? (
                 <p className="text-amber-800">بعد الحفظ، استخدم «إرسال للمراجعة» لإعادة تقديم السؤال.</p>
               ) : (

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,6 +34,8 @@ func New(service *mediaapp.Service, auth Authenticator) http.Handler {
 	r.Post("/uploads/presign", h.presign)
 	r.Post("/uploads/{id}/complete", h.complete)
 	r.Get("/assets/{id}", h.getAsset)
+	r.Get("/assets/{id}/figure-source", h.figureSource)
+	r.Put("/assets/{id}/figure-source", h.figureSource)
 	r.Get("/question-figures/{id}", h.draftFigure)
 	r.Put("/question-figures/{questionID}/{revision}", h.uploadDraftFigure)
 	return r
@@ -80,6 +83,36 @@ func (h *Handler) complete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"asset": presentAsset(asset)})
+}
+
+func (h *Handler) figureSource(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	save := r.Method == http.MethodPut
+	auth, ok := h.authenticate(w, r, save)
+	if !ok {
+		return
+	}
+	var source []byte
+	if save {
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, mediaapp.MaxSceneBytes))
+		if err != nil || len(data) == 0 {
+			writeError(w, mediaapp.ErrInvalidInput)
+			return
+		}
+		source = data
+	}
+	data, err := h.service.FigureSource(r.Context(), auth.User, chi.URLParam(r, "id"), source)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if save {
+		writeJSON(w, 200, map[string]bool{"saved": true})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write(data)
 }
 
 func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {

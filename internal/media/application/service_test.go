@@ -11,6 +11,49 @@ import (
 	media "github.com/nasef6464/almeaago/internal/media/domain"
 )
 
+type sceneRepo struct {
+	repoStub
+	value []byte
+}
+
+func (r *sceneRepo) FigureSource(_ context.Context, _ string, data []byte) ([]byte, error) {
+	if data != nil {
+		r.value = data
+	}
+	return r.value, nil
+}
+func TestPrivateEditableScene(t *testing.T) {
+	ctx := context.Background()
+	actor := mediaAdmin()
+	id := "aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa"
+	now := time.Now()
+	repo := &sceneRepo{}
+	repo.asset = media.Asset{ID: id, CreatedBy: actor.ID, ObjectKey: "questions/v2/demo.webp", MimeType: "image/webp", VerifiedAt: &now, Status: media.StatusActive}
+	data := []byte(`{"version":2,"width":720,"height":360,"basePng":"","labels":[],"shapes":[{"mode":"line","x1":10,"y1":20,"x2":320,"y2":240,"width":2,"color":"#112233"}]}`)
+	s := NewService(repo, nil, 1, time.Minute)
+	if _, err := s.FigureSource(ctx, actor, id, data); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := NewService(repo, nil, 1, time.Minute).FigureSource(ctx, actor, id, nil)
+	if err != nil || string(reopened) != string(data) {
+		t.Fatal("source lost", err)
+	}
+	for _, bad := range []string{"{}", string(data) + "{}", strings.Replace(string(data), "320", "900", 1)} {
+		if _, err := s.FigureSource(ctx, actor, id, []byte(bad)); !errors.Is(err, ErrInvalidInput) {
+			t.Fatal("invalid scene accepted", err)
+		}
+	}
+	actor.Roles = nil
+	if _, err := s.FigureSource(ctx, actor, id, nil); !errors.Is(err, ErrForbidden) {
+		t.Fatal("unexpected access", err)
+	}
+	actor.Roles = []identity.Role{identity.RoleTeacher}
+	actor.ID = "other"
+	if _, err := s.FigureSource(ctx, actor, id, nil); !errors.Is(err, media.ErrNotFound) {
+		t.Fatal("not owner", err)
+	}
+}
+
 type repoStub struct {
 	live      media.Asset
 	liveErr   error

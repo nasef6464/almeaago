@@ -14,7 +14,7 @@ export interface QuestionMediaUploadBoxProps {
   showDrawingPad: boolean;
   setShowDrawingPad: Dispatch<SetStateAction<boolean>>;
   handlePasteImage: (event: ClipboardEvent) => void;
-  handleInsertDrawing: (dataUrl: string, remember?:(id:string)=>void) => void | Promise<void>;
+  handleInsertDrawing: (dataUrl: string, remember?:(id:string,csrf?:string)=>Promise<void>) => void | Promise<void>;
   selectImage: (file: File) => void;
   removeImage: () => void;
   uploadMedia: () => Promise<void>;
