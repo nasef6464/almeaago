@@ -1,7 +1,7 @@
 import { useRef, useState, type ClipboardEvent, type FocusEvent } from 'react';
 import { editQuestionTable, type TableAction, formatQuestionSelection, type TextFormat, applyFormulaRange, captureFormulaRange, type FormulaRange } from '../utils/questionFormulaComposer';
 import { protectLatexForHtmlSanitizer } from '../../../lib/questionMath';
-import { hasRichQuestionMarkup, normalizePastedQuestionText } from '../utils/wordPasteNormalize';
+import { hasRichQuestionMarkup, normalizePastedQuestionText, normalizeWordPlainText } from '../utils/wordPasteNormalize';
 
 type FieldElement = HTMLInputElement | HTMLTextAreaElement;
 export type FormulaControls<TField extends string> = {
@@ -176,7 +176,11 @@ export function useRichQuestionFields<TField extends string>({
     event.stopPropagation();
     const normalized = normalizePastedQuestionText(plainText, htmlText, protectLatexForHtmlSanitizer);
     if (!normalized){setFormulaError('تعذر قراءة المحتوى. جرّب لصق النص أو إدراج المعادلة من المحرر.');return;}
-    if(/<(?:\w+:)?oMath(?:Para)?[\s>]/i.test(htmlText))setFormulaError('لُصقت معادلة Word كنص. راجع الكسر والأس والجذر قبل الحفظ.');
+    if (/<(?:\w+:)?oMath(?:Para)?[\s>]/i.test(htmlText)) {
+      setFormulaError(normalized === normalizeWordPlainText(plainText)
+        ? 'لُصقت معادلة Word كنص. راجع الكسر والأس والجذر قبل الحفظ.'
+        : 'راجع المعادلة المنقولة من Word في المعاينة.');
+    }
     const el = event.currentTarget;
     const start = el.selectionStart ?? el.value.length;
     const end = el.selectionEnd ?? el.value.length;

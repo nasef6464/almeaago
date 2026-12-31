@@ -105,15 +105,71 @@ const RICH_TAGS = [
 const RICH_MARKUP = /<(?:math|sup|sub|p|div|span|strong|b|em|i|u|s|mark|table|thead|tbody|tfoot|tr|th|td|caption|li|ul|ol|blockquote|br)(?:\s|>|\/)|MsoNormal|urn:schemas-microsoft-com/i;
 const OFFICE_EQUATION = /<\/?(?:[a-z][\w-]*:)?(?:oMathPara|oMath)(?:\s|>|\/)/i;
 
+// Convert only complete Office Math structures. Unknown nodes must not
+// turn a numerator and denominator into a single number.
+function officeMath(node:Element,depth=0):string{
+  if(depth>32||node.prefix!=='m')throw Error('unsupported OMML');
+  const kind=node.localName.toLowerCase();
+  const parts=Array.from(node.children).filter(child=>!child.localName.toLowerCase().endsWith('pr'));
+  if(kind==='t'){
+    const value=node.textContent??'';
+    if(node.childElementCount||/[\\$%&#{}_^~<>]/.test(value))throw Error('unsupported token');
+    return value.replace(/−/g,'-').replace(/×/g,'\\times ').replace(/÷/g,'\\div ');
+  }
+  if(Array.from(node.childNodes).some(c=>c.nodeType===3&&c.textContent?.trim()))throw Error('unexpected text');
+  const names=parts.map(c=>c.localName.toLowerCase()).join(',');
+  const tokens=parts.map(child=>officeMath(child,depth+1));
+  if(kind==='deg'&&!parts.length)return '';
+  if(!tokens.length)throw Error('missing operand');
+  if(['omath','r','e','num','den','deg','sup','sub'].includes(kind))return tokens.join('');
+  if(kind==='rad'&&(names==='deg,e'||names==='e')){
+    const base=tokens[tokens.length-1],index=names==='e'?'':tokens[0];
+    if(!base.trim())throw Error('empty root');
+    return '\\sqrt'+(index?'['+index+']':'')+'{'+base+'}';
+  }
+  if(tokens.some(t=>!t.trim()))throw Error('empty operand');
+  if(kind==='f'&&names==='num,den'){
+    const type=node.getElementsByTagName('m:type')[0]?.getAttribute('m:val');
+    if(type&&type!=='bar')throw Error('unsupported fraction');
+    return '\\frac{'+tokens[0]+'}{'+tokens[1]+'}';
+  }
+  if(kind==='ssup'&&names==='e,sup')return '{'+tokens[0]+'}^{'+tokens[1]+'}';
+  if(kind==='ssub'&&names==='e,sub')return '{'+tokens[0]+'}_{'+tokens[1]+'}';
+  throw Error('unsupported OMML');
+}
+
+function convertOfficeHtml(html:string){
+  let count=0;
+  // Some Word versions hide native equations in conditional comments.
+  // Extract only the converted math, never the surrounding hidden HTML.
+  const equation=/<m:oMath(?:\s[^>]*)?>[\s\S]*?<\/m:oMath\s*>/gi;
+  const visible=html.replace(/<!--([\s\S]*?)-->/g,(_,body:string)=>{
+    if(!/^\s*\[if\s+gte\s+msEquation\s+\d+\]>/i.test(body))return '';
+    const objects=body.match(equation);
+    if(!objects?.length)throw Error('missing equation');
+    return objects.join(' ');
+  });
+  const converted=visible.replace(equation,xml=>{
+    const parsed=new DOMParser().parseFromString('<root xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+xml+'</root>','application/xml');
+    if(parsed.querySelector('parsererror'))throw Error('invalid OMML');
+    const latex=officeMath(parsed.documentElement.children[0]).trim();
+    if(!latex||latex.length>512)throw Error('invalid equation');
+    count++;
+    return '$'+latex+'$';
+  }).replace(/<\/?m:oMathPara(?:\s[^>]*)?>/gi,'');
+  if(!count||OFFICE_EQUATION.test(converted))throw Error('incomplete OMML');
+  return converted;
+}
+
 export function hasRichQuestionMarkup(html: string): boolean {
   return RICH_MARKUP.test(html) || OFFICE_EQUATION.test(html);
 }
 
 export function extractRichTextFromWordHtml(html: string, protectLatex: (value: string) => string): string {
   if (!html.trim() || typeof document === 'undefined' || typeof DOMPurify.sanitize !== 'function') return '';
-  // Word OMML objects are not MathML. Do not silently concatenate their
-  // numerator/denominator or approximate their formula; use the plain fallback.
-  if (OFFICE_EQUATION.test(html)) return '';
+  if (OFFICE_EQUATION.test(html)) {
+    try { html=convertOfficeHtml(html); } catch { return ''; }
+  }
   const cleaned = html
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<\s*(style|script|xml|head)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '')

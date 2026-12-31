@@ -51,8 +51,15 @@ test.describe('real rich authoring acceptance',()=>{
     await expect(preview.locator('p[lang="en"][dir="ltr"]')).toBeVisible();
     await expect(preview.locator('p[lang="ar"][dir="rtl"]')).toBeVisible();
     expect(await page.evaluate(()=> (window as unknown as {clipboardAttack?:number}).clipboardAttack)).toBeUndefined();
-    // Unsupported Office equation objects must not be flattened to a false number.
+    // Native Office fractions and roots keep their structure alongside a table.
     expect(await pasteHtml(stem,'<p class="MsoNormal"><m:oMath><m:f><m:num><m:r><m:t>5</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath></p>','5/2')).toBe(true);
+    await expect(stem).toHaveValue(/\$\\frac\{5\}\{2\}\$/);
+    const root='<m:oMath><m:rad><m:deg/><m:e><m:r><m:t>49</m:t></m:r></m:e></m:rad></m:oMath>';
+    await pasteHtml(stem,'<p><!--[if gte msEquation 12]>'+root+'<![endif]--></p><table><tr><td>23</td></tr></table>','√49 23');
+    expect(await stem.inputValue()).toContain('$\\sqrt{49}$');
+    await expect(preview.locator('table td')).toHaveText('23');
+    // Incomplete objects must not silently concatenate operands.
+    await pasteHtml(stem,'<m:oMath><m:f><m:num><m:r><m:t>5</m:t></m:r></m:num></m:f></m:oMath>','5/2');
     await expect(stem).toHaveValue('5/2');
     // Restore the genuinely pasted rich question for real persistence.
     await pasteHtml(stem,WORD.replace('Compute <math',`Compute ${width} ${Date.now()} <math`),'احسب ٢٥ و25\nCompute 25/5');
