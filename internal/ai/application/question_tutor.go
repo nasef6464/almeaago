@@ -399,7 +399,11 @@ func buildFallbackStoryboard(q question.ReviewProjection, input ai.QuestionAssis
 	explRaw := strings.TrimSpace(q.Explanation)
 
 	stratSummary := firstNonEmpty(stratRaw, hintRaw, "تطبيق العلاقة الأساسية واستبعاد الخيارات غير المنطقية")
-	explSummary := firstNonEmpty(explRaw, "بالتعويض والتحقق نصل إلى الإجابة الصحيحة بثقة.")
+	allowExplanation := input.HelpLevel == ai.HelpSteps || input.HelpLevel == ai.HelpFollowUp
+	explSummary := "جرّب تطبيق الفكرة السابقة بنفسك للوصول إلى الإجابة الصحيحة."
+	if allowExplanation {
+		explSummary = firstNonEmpty(explRaw, "بالتعويض والتحقق نصل إلى الإجابة الصحيحة بثقة.")
+	}
 
 	stratKind := "text"
 	if strings.ContainsAny(stratSummary, "=+-*/^\\") {
@@ -464,7 +468,7 @@ func buildQuestionPrompt(
 	if strings.TrimSpace(q.SolvingStrategy) != "" {
 		dataParts = append(dataParts, "استراتيجية من السؤال: "+truncate(strings.TrimSpace(q.SolvingStrategy), 1600))
 	}
-	if strings.TrimSpace(q.Explanation) != "" {
+	if strings.TrimSpace(q.Explanation) != "" && input.HelpLevel != ai.HelpHint {
 		dataParts = append(dataParts, "شرح من السؤال: "+truncate(strings.TrimSpace(q.Explanation), 2200))
 	}
 	parts := []string{
@@ -489,9 +493,9 @@ func trustedFallback(q question.ReviewProjection, level ai.HelpLevel) string {
 	explanation := strings.TrimSpace(q.Explanation)
 	switch level {
 	case ai.HelpHint:
-		return firstNonEmpty(hint, strategy, explanation, "ابدأ بتحديد المعطيات وما المطلوب قبل اختيار الإجابة.")
+		return firstNonEmpty(hint, strategy, "ابدأ بتحديد المعطيات وما المطلوب قبل اختيار الإجابة.")
 	case ai.HelpStrongerHint:
-		return joinNonEmpty("تلميح أقوى:", hint, strategy, explanation)
+		return joinNonEmpty("تلميح أقوى:", hint, strategy)
 	case ai.HelpConcept:
 		return joinNonEmpty("راجع الفكرة الأساسية المرتبطة بالسؤال:", hint, strategy)
 	case ai.HelpSteps:

@@ -6,6 +6,7 @@ type QuestionRejectionDialogProps = {
   rejectionTarget: RejectionTarget;
   rejectionNotes: string;
   rejectionSubmitting: boolean;
+  error?: string | null;
   setRejectionTarget: (value: RejectionTarget | null) => void;
   setRejectionNotes: (value: string) => void;
   submitRejection: () => void | Promise<void>;
@@ -15,6 +16,7 @@ export function QuestionRejectionDialog({
   rejectionTarget,
   rejectionNotes,
   rejectionSubmitting,
+  error,
   setRejectionTarget,
   setRejectionNotes,
   submitRejection,
@@ -37,6 +39,11 @@ export function QuestionRejectionDialog({
             <X size={18} />
           </button>
         </div>
+        {error ? (
+          <div role="alert" data-testid="question-rejection-dialog-error" className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-800">
+            {error}
+          </div>
+        ) : null}
         <label className="mt-4 block text-sm font-black text-gray-800" htmlFor="question-rejection-notes">
           اشرح المطلوب تعديله للمؤلف
         </label>

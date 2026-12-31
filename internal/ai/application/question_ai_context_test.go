@@ -133,3 +133,42 @@ func TestReviewAIContextPartsOmitsUnclassifiedHistoricalScalars(t *testing.T) {
 		t.Fatal("canonical staff approved text must remain supported")
 	}
 }
+
+func TestQuestionTutorDoesNotLeakExplanationOnHintOrConcept(t *testing.T) {
+	q := reviewQuestion()
+	q.Hint = ""
+	q.SolvingStrategy = ""
+	q.Explanation = "SECRET_EXPLANATION_VALUE"
+	for _, level := range []ai.HelpLevel{ai.HelpHint, ai.HelpStrongerHint, ai.HelpConcept} {
+		board := buildFallbackStoryboard(q, ai.QuestionAssistInput{HelpLevel: level})
+		raw, _ := json.Marshal(board)
+		if strings.Contains(string(raw), "SECRET_EXPLANATION_VALUE") {
+			t.Fatalf("fallback storyboard leaked explanation for help level %s", level)
+		}
+		if strings.Contains(trustedFallback(q, level), "SECRET_EXPLANATION_VALUE") {
+			t.Fatalf("trustedFallback leaked explanation for help level %s", level)
+		}
+	}
+	hintPrompt := buildQuestionPrompt(reviewCard(), q, ai.QuestionAssistInput{HelpLevel: ai.HelpHint})
+	if strings.Contains(hintPrompt, "SECRET_EXPLANATION_VALUE") {
+		t.Fatal("hint prompt must not include full explanation")
+	}
+	stepsPrompt := buildQuestionPrompt(reviewCard(), q, ai.QuestionAssistInput{HelpLevel: ai.HelpSteps})
+	if !strings.Contains(stepsPrompt, "SECRET_EXPLANATION_VALUE") {
+		t.Fatal("steps prompt should retain explanation")
+	}
+}
+
+func TestReviewAIContextPartsIncludesSpeechTextAndOptionTexts(t *testing.T) {
+	ctx := map[string]any{
+		"readableText": "نص مقروء مختلف",
+		"speechText":   "نطق مختلف للشكل",
+		"optionTexts":  []string{"مثلث", "مربع"},
+	}
+	joined := strings.Join(reviewAIContextParts(encodeAIContext(t, ctx), "نص السؤال", "", ""), "\n\n")
+	for _, want := range []string{"نطق مختلف للشكل", "مثلث | مربع"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("aiContext missing %q in %q", want, joined)
+		}
+	}
+}

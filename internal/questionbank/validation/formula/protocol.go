@@ -17,6 +17,7 @@ const Protocol = 1
 const MaxInput = 128 * 1024
 const MaxOutput = 8192
 const maxField = 20000 // conservative byte bound; canonical TS independently limits UTF-16 length
+const maxExplanationField = 30000 // matches questionbank version_input.go Explanation byte limit
 var (
 	ErrInvalid     = errors.New("formula request invalid or incomplete")
 	ErrUnavailable = errors.New("formula verification unavailable; retry")
@@ -126,10 +127,13 @@ func validRequest(r Request) bool {
 			}
 		}
 	}
-	for _, v := range append([]string{q.Text, q.Passage, q.Explanation, q.Hint, q.SolvingStrategy}, q.Options...) {
+	for _, v := range append([]string{q.Text, q.Passage, q.Hint, q.SolvingStrategy}, q.Options...) {
 		if len(v) > maxField || !utf8.ValidString(v) {
 			return false
 		}
+	}
+	if len(q.Explanation) > maxExplanationField || !utf8.ValidString(q.Explanation) {
+		return false
 	}
 	return true
 }

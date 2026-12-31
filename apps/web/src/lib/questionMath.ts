@@ -45,22 +45,85 @@ const LTR_PLAIN_NOTATION = new RegExp(`${BARE_POWER}|${REPEATING_DECIMAL}|${LTR_
 const RTL_PLAIN_NOTATION = new RegExp(`${BARE_POWER}|${REPEATING_DECIMAL}|${slashFractionPattern(RTL_DIGIT)}|${BARE_RADICAL}|${LATIN_ARROW_SEQUENCE}`, 'gu');
 const SEQUENCE_END = new RegExp(String.raw`^(?:[${WORD_CHARACTER}]|[ \t]*→)`, 'u');
 const SINGLE_DIGIT_FAMILY = /^(?:[0-9]+|[\u0660-\u0669]+|[\u06F0-\u06F9]+)$/;
-const MATH_PATTERN = /(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|(?<!\\)\\\[([\s\S]+?)\\\]|(?<!\\)\\\(([\s\S]+?)\\\)|(?<!\\)\$((?:\\\$|[^$\n])+?)(?<!\\)\$/g;
+
+function isEscaped(text: string, index: number): boolean {
+  let backslashes = 0;
+  for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) backslashes++;
+  return backslashes % 2 === 1;
+}
+
+function findUnescapedDelimiter(text: string, delimiter: string, from: number, allowNewline: boolean): number {
+  for (let i = from; i <= text.length - delimiter.length; i++) {
+    if (!allowNewline && text[i] === '\n') return -1;
+    if (text.startsWith(delimiter, i) && !isEscaped(text, i)) {
+      return i;
+    }
+  }
+  return -1;
+}
 
 /** Tokenizes one text node only. HTML never enters this function. */
 export function splitMathSegments(text: string): QuestionTextSegment[] {
   const segments: QuestionTextSegment[] = [];
-  let last = 0;
-  MATH_PATTERN.lastIndex = 0;
-  for (let match = MATH_PATTERN.exec(text); match; match = MATH_PATTERN.exec(text)) {
-    if (match.index > last) segments.push({ kind: 'text', value: text.slice(last, match.index) });
-    const raw = match[0];
-    const value = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').trim();
-    const display = match[1] !== undefined || match[2] !== undefined;
-    segments.push(value ? { kind: 'math', value, display, raw } : { kind: 'text', value: raw });
-    last = match.index + raw.length;
+  const pushText = (value: string) => {
+    if (!value) return;
+    const prev = segments[segments.length - 1];
+    if (prev && prev.kind === 'text') prev.value += value;
+    else segments.push({ kind: 'text', value });
+  };
+
+  let cursor = 0;
+  while (cursor < text.length) {
+    if (text[cursor] === '$' && !isEscaped(text, cursor)) {
+      if (text[cursor + 1] === '$') {
+        // Leave an extra leading `$` (e.g. `$$$x$$$`) as literal text instead of capturing `$x`.
+        if (text[cursor + 2] === '$') {
+          pushText('$');
+          cursor += 1;
+          continue;
+        }
+        const close = findUnescapedDelimiter(text, '$$', cursor + 2, true);
+        if (close > cursor + 2) {
+          const raw = text.slice(cursor, close + 2);
+          const value = text.slice(cursor + 2, close).trim();
+          segments.push(value ? { kind: 'math', value, display: true, raw } : { kind: 'text', value: raw });
+          cursor = close + 2;
+          continue;
+        }
+      } else {
+        const close = findUnescapedDelimiter(text, '$', cursor + 1, false);
+        if (close > cursor + 1) {
+          const raw = text.slice(cursor, close + 1);
+          const value = text.slice(cursor + 1, close).trim();
+          segments.push(value ? { kind: 'math', value, display: false, raw } : { kind: 'text', value: raw });
+          cursor = close + 1;
+          continue;
+        }
+      }
+    } else if (text[cursor] === '\\' && !isEscaped(text, cursor)) {
+      if (text[cursor + 1] === '[') {
+        const close = findUnescapedDelimiter(text, '\\]', cursor + 2, true);
+        if (close > cursor + 2) {
+          const raw = text.slice(cursor, close + 2);
+          const value = text.slice(cursor + 2, close).trim();
+          segments.push(value ? { kind: 'math', value, display: true, raw } : { kind: 'text', value: raw });
+          cursor = close + 2;
+          continue;
+        }
+      } else if (text[cursor + 1] === '(') {
+        const close = findUnescapedDelimiter(text, '\\)', cursor + 2, true);
+        if (close > cursor + 2) {
+          const raw = text.slice(cursor, close + 2);
+          const value = text.slice(cursor + 2, close).trim();
+          segments.push(value ? { kind: 'math', value, display: false, raw } : { kind: 'text', value: raw });
+          cursor = close + 2;
+          continue;
+        }
+      }
+    }
+    pushText(text[cursor]);
+    cursor += 1;
   }
-  if (last < text.length) segments.push({ kind: 'text', value: text.slice(last) });
   return segments;
 }
 

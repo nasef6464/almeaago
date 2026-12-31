@@ -17,9 +17,9 @@ func (r *Repository) GetPublished(ctx context.Context, id string) (question.Ques
 	err := r.db.QueryRow(ctx, `
 		SELECT p.id::text,p.question_code,p.version,p.path_id::text,p.subject_id::text,
 			v.question_type,v.text_content,COALESCE(v.image_asset_id::text,''),COALESCE(a.public_url,''),
-			v.image_alt,v.options_embedded_in_image,COALESCE(v.video_url,''),
+			v.image_alt,v.options_embedded_in_image,'',
 			COALESCE(v.difficulty,''),COALESCE(v.exam_type,''),v.ai_context,
-			jsonb_build_object('learnerPresentation',v.source_meta->'learnerPresentation'),
+			jsonb_strip_nulls(jsonb_build_object('learnerPresentation',v.source_meta->'learnerPresentation','passage',v.source_meta->'passage')),
 			COALESCE((SELECT jsonb_agg(jsonb_build_object('Index',o.option_index,'Text',o.option_text,'AssetID',COALESCE(o.asset_id::text,'')) ORDER BY o.option_index)
 				FROM question_options o WHERE (o.question_id,o.version)=(p.id,p.version)),'[]'::jsonb),
 			COALESCE((SELECT jsonb_agg(jsonb_build_object('SkillID',l.skill_id,'RelationType',l.relation_type) ORDER BY l.relation_type,l.skill_id)
