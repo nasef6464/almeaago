@@ -81,3 +81,13 @@ func TestStartupProbeDeadlineAndCancellation(t *testing.T) {
 		}
 	}
 }
+
+func TestStartupProbeMissingParentDoesNotStart(t *testing.T) {
+	v, err := NewApprovalValidator(filepath.Join(t.TempDir(), "missing"), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parent context.Context
+	v.StartStartupProbe(parent)
+	awaitStartup(t, v, "not_checked")
+}

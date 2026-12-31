@@ -62,7 +62,7 @@ async function mockBase(page:Page){
   await page.route('**/api/v1/questions?**',r=>json(r,{items:[summary()],page:1,limit:50,hasMore:false}));
 }
 
-for(const failure of ['csrf','conflict','denied','stale','lostReply','wrongSkills','lostAppend','server'] as const){
+for(const failure of ['csrf','conflict','denied','stale','lostReply','wrongSkills','lostAppend','server','appendCsrf','appendDenied','append400','workflow409'] as const){
   test('classification recovery without duplicate writes: '+failure,async({page})=>{
     await auth(page,admin);await mockBase(page);
     const row={...detail(),skillLinks:[]};
@@ -74,6 +74,9 @@ for(const failure of ['csrf','conflict','denied','stale','lostReply','wrongSkill
       const body=r.request().postDataJSON();
       writes.push(op);
       if(op==='versions'){
+        if(failure==='appendCsrf')return json(r,{message:'Invalid CSRF token'},403);
+        if(failure==='appendDenied')return json(r,{message:'Forbidden'},403);
+        if(failure==='append400')return json(r,{message:'Invalid'},400);
         if(failure==='conflict')return json(r,{message:'Question state conflicts with the requested operation'},409);
         if(failure==='server')return json(r,{},500);
         Object.assign(row,{currentVersion:2,version:{...body.version,version:2},skillLinks:body.version.skillLinks});
@@ -81,6 +84,7 @@ for(const failure of ['csrf','conflict','denied','stale','lostReply','wrongSkill
       }else{
         expect(body.expectedCurrentVersion).toBe(2);
         expect(body.status).toBe('pending_review');
+        if(writes.length===2&&failure==='workflow409')return json(r,{},409);
         if(writes.length===2&&failure==='csrf')return json(r,{message:'Invalid CSRF token'},403);
         if(writes.length===2&&['denied','stale'].includes(failure))return json(r,{message:'Forbidden'},403);
         row.workflowStatus='pending_review';
@@ -98,8 +102,17 @@ for(const failure of ['csrf','conflict','denied','stale','lostReply','wrongSkill
     const status=dialog.getByRole('status');
     const retry=dialog.getByRole('button',{name:/إرسال الإصدار المحفوظ/});
     await dialog.getByRole('button',{name:/حفظ التصنيف للمراجعة/}).click();
-    if(failure==='conflict'||failure==='server'){
-      await expect(status).toContainText(failure==='conflict'?'رُفض حفظ الإصدار':'لم يتأكد حفظ الإصدار');
+    if(failure==='workflow409'){
+      await expect(status).toContainText('رُفض إرسال الإصدار');
+      await expect(status).toContainText('تعارض');
+      expect(writes).toEqual(['versions','workflow']);
+      return;
+    }
+    if(failure==='conflict'||failure==='server'||failure.startsWith('append')){
+      if(failure==='conflict')await expect(status).toContainText('تعارض');
+      if(failure==='appendCsrf')await expect(status).toContainText('تعذر التحقق من الجلسة');
+      if(failure==='appendDenied')await expect(status).toContainText('العملية غير متاحة لصلاحيات الحساب');
+      await expect(status).toContainText(failure!=='server'?'رُفض حفظ الإصدار':'لم يتأكد حفظ الإصدار');
       await expect(status).not.toContainText('المحاولة مجددًا');
       await expect(retry).toHaveCount(0);
       expect(writes).toEqual(['versions']);
@@ -117,6 +130,7 @@ for(const failure of ['csrf','conflict','denied','stale','lostReply','wrongSkill
       await expect(status).toContainText(failure==='lostReply'?'لم يتأكد إرساله':'رُفض إرسال الإصدار');
     }
     if(failure==='csrf'||failure==='denied'){
+      if(failure==="csrf")await expect(status).not.toContainText("حدّث الصفحة");
       await expect(status).toContainText(failure==='csrf'?'تعذر التحقق من الجلسة':'العملية غير متاحة لصلاحيات الحساب');
       await expect(status).not.toContainText(/Invalid CSRF token|Forbidden/);
       expect(writes).toEqual(['versions','workflow']);
@@ -149,7 +163,7 @@ for(const failure of ['none','append','workflow','preflight','readLost'] as cons
       }
       writes.push(id+':'+operation);
       if(id==='q1'&&((operation==='versions'&&failure==='append')||(operation==='workflow'&&failure==='workflow')))return r.abort();
-      if(operation==='versions')Object.assign(row,{currentVersion:2,skillLinks:r.request().postDataJSON().version.skillLinks});
+      if(operation==='versions')Object.assign(row,{currentVersion:2,version:{...r.request().postDataJSON().version,version:2},skillLinks:r.request().postDataJSON().version.skillLinks});
       else row.workflowStatus='pending_review';
       return json(r,{question:row});
     });
@@ -879,8 +893,19 @@ test('teacher cannot start quick classification of platform questions',async({pa
   await auth(page,teacher);await mockBase(page);
   await page.route('**/api/v1/questions?**',r=>json(r,{items:[detail('approved'),{...detail('draft'),id:'q2',questionCode:'Q-002'}],page:1,limit:50,hasMore:false}));
   await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
   await expect(page.getByText('Q-002',{exact:true}).first()).toBeVisible({timeout:15000});
-  await expect(page.getByRole('button',{name:/تغيير تصنيف/})).toHaveCount(0);
+  for(const mode of ['عرض الجدول','عرض المراجعة المتتابعة']){
+    await page.getByRole('button',{name:mode,exact:true}).click();
+    for(const code of ['Q-001','Q-002']){
+      const row=page.getByLabel('تحديد السؤال '+code,{exact:true});
+      await row.check();
+      await expect(row).toBeChecked();
+    }
+    await expect(page.getByRole('button',{name:/تغيير تصنيف/})).toHaveCount(0);
+    await page.getByLabel('تحديد جميع الأسئلة المعروضة',{exact:true}).uncheck();
+  }
 });
 
 test('teacher mobile gets bounded authoring workspace without admin import controls',async({page})=>{
@@ -2236,3 +2261,80 @@ test('bank row archive cancels safely and only changes workflow, never deletes',
   await expect(archive).toHaveCount(0);
   expect(writes).toEqual(['archived']);
 });
+
+for(const scenario of ['invalid','batch','ownerId','assignedTeacherId','assignedReviewerId','questionCode','revisionNote','readRetry','permission',400,401,404,422,403,409] as const){
+  test('classification gate: '+scenario,async({page})=>{
+    await auth(page,admin);await mockBase(page);
+    const first=detail();
+    first.version.revisionNote='تعديل تصنيف المهارات فقط';
+    if(scenario==='invalid')first.skillLinks[1].skillId='removed';
+    const rows=scenario==='batch'?[first,{...detail(),id:'question-2',questionCode:'Q-002',skillLinks:[]}]:[first];
+    const writes:string[]=[];
+    let checking=false;
+    await page.route('**/api/v1/questions?**',r=>json(r,{items:rows,page:1,limit:50,hasMore:false}));
+    await page.route('**/api/v1/questions/question-*/*',r=>{
+      const [id,op]=r.request().url().split('/').slice(-2);
+      const row=rows.find(x=>x.id===id)!;
+      if(op==='staff'){
+        if(checking&&scenario==='readRetry'){checking=false;return r.abort();}
+        if(checking&&typeof scenario==='string'&&scenario!=='batch'&&scenario!=='permission'){
+          const change=scenario==='revisionNote'?{version:{...row.version,revisionNote:'edited'}}:{[scenario]:'changed'};
+          return json(r,{question:{...row,...change}});
+        }
+        return json(r,{question:row});
+      }
+      const body=r.request().postDataJSON();
+      writes.push(id+':'+op);
+      if(scenario==='permission')return json(r,{message:'Forbidden'},403);
+      if(typeof scenario==='number')return json(r,{message:scenario===403?'Invalid CSRF token':'Rejected'},scenario);
+      if(op==='versions')Object.assign(row,{currentVersion:2,version:{...body.version,version:2},skillLinks:body.version.skillLinks});
+      else{
+        expect(body.expectedCurrentVersion).toBe(row.currentVersion);
+        expect(body.status).toBe('pending_review');
+        row.workflowStatus='pending_review';
+      }
+      return json(r,{question:row});
+    });
+    await page.goto('/admin-dashboard/questions');
+    const dialog=page.getByRole('dialog',{name:'تغيير تصنيف المهارات'});
+    if(scenario==='batch'){
+      await page.getByLabel('تحديد جميع الأسئلة المعروضة',{exact:true}).check();
+      await page.getByRole('button',{name:'تغيير تصنيف المحدد (2)'}).click();
+      await dialog.getByLabel('تعديل المهارة الرئيسية للسؤال').selectOption('skill-main');
+      await dialog.getByRole('checkbox',{name:'النسب',exact:true}).check();
+      await dialog.getByRole('button',{name:/حفظ التصنيف للمراجعة/}).click();
+      await expect.poll(()=>rows.map(x=>x.workflowStatus)).toEqual(['pending_review','pending_review']);
+      expect(writes).toEqual(['question-1:workflow','question-2:versions','question-2:workflow']);
+      return;
+    }
+    await page.getByRole('button',{name:'تغيير تصنيف Q-001',exact:true}).click();
+    const retry=dialog.getByRole('button',{name:/إرسال الإصدار المحفوظ/});
+    const status=dialog.getByRole('status');
+    if(scenario==='invalid'){
+      await expect(retry).toBeDisabled();
+      await expect(dialog).toContainText('غير صالح');
+      expect(writes).toEqual([]);
+      return;
+    }
+    await expect(retry).toBeEnabled();
+    checking=true;
+    await retry.click();
+    if(typeof scenario==='number'||scenario==='permission'){
+      if(scenario==='permission')await expect(status).toContainText('العملية غير متاحة لصلاحيات الحساب');
+      await expect(status).toContainText('رُفض');
+      if(scenario===403)await expect(status).toContainText('تعذر التحقق من الجلسة');
+      if(scenario===409)await expect(status).toContainText('تعارض');
+      expect(writes).toEqual(['question-1:workflow']);
+    }else if(scenario==='readRetry'){
+      await expect(dialog.getByLabel("تعديل المهارة الرئيسية للسؤال")).toBeEnabled();
+      await expect(status).toContainText(/تعذر|فشل|لم يت/);
+      expect(writes).toEqual([]);
+      await retry.click();
+      await expect(status).toContainText('بانتظار المراجعة');
+      expect(writes).toEqual(['question-1:workflow']);
+    }else{
+      await expect(status).toContainText('تغيّر');
+      expect(writes).toEqual([]);
+    }
+  });
+}

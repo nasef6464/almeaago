@@ -13,7 +13,7 @@ const (
 // slot, deadline and protocol as the approval path. It does not change
 // learner health or poll the worker. Production main invokes it once.
 func (v *ApprovalValidator) StartStartupProbe(parent context.Context) {
-	if v.adapter == nil {
+	if parent == nil || v.adapter == nil {
 		return
 	}
 	v.startupProbe.Do(func() {

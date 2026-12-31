@@ -108,10 +108,11 @@ test.describe('real question reclassification through written update and admin e
     await quickDialog.getByRole('button',{name:'إغلاق',exact:true}).click();
     head=await staff();expect(head.currentVersion).toBe(4);expect(head.workflowStatus).toBe('pending_review');expect(sorted(head.skillLinks)).toEqual(sorted(target));
     expect(head.version.correctOptionIndex).toBe(1);expect(head.version.text).toBe(raw.text);await learner(2,target);
-    async function createExtra(extraCode:string,scopeSubject:string,links:QuestionSkillLink[]){
+    async function createExtra(extraCode:string,scopeSubject:string,links:QuestionSkillLink[],publish=true){
       const header=await csrf(page);
       const created=await page.request.post('/api/v1/questions',{headers:header,data:{questionCode:extraCode,ownerType:'platform',ownerId:'',assignedTeacherId:'',version:{...version,subjectId:scopeSubject,skillLinks:links}}});
       expect(created.status()).toBe(201);const result=(await created.json()).question as QuestionDetail;
+      if(!publish)return result.id;
       for(const status of ['pending_review','approved']){
         const response=await page.request.patch('/api/v1/questions/'+result.id+'/workflow',{headers:await csrf(page),data:{expectedCurrentVersion:1,status,reviewerNotes:''}});
         expect(response.status()).toBe(200);
@@ -241,6 +242,66 @@ test.describe('real question reclassification through written update and admin e
     await expect.poll(async()=>(await readDraft()).workflowStatus).toBe('archived');
     expect((await readDraft()).currentVersion).toBe(2);
     console.log('ACTUAL_BANK_RECOVERY: invalid appends rejected; draft v2 resumed without append; archive cancel and confirm retained v2');
+    // D1: the taxonomy changes between a successful save and the next review request.
+    const staleMain=await skill('STALE','main');
+    const staleCode='QFR-STALE-'+suffix;
+    const staleId=await createExtra(staleCode,subjectId,initial,false);
+    async function persistClassification(id:string,links:QuestionSkillLink[]){
+      const saved=await page.request.post('/api/v1/questions/'+id+'/versions',{headers:await csrf(page),data:{
+        expectedCurrentVersion:1,version:{...version,skillLinks:links,revisionNote:'تعديل تصنيف المهارات فقط'},
+      }});
+      expect(saved.ok()).toBeTruthy();
+      await checkHead(id,'draft',links);
+    }
+    async function checkHead(id:string,status:string,links:QuestionSkillLink[],hasPublished=false){
+      const response=await page.request.get('/api/v1/questions/'+id+'/staff');
+      expect(response.status()).toBe(200);
+      const current=(await response.json()).question;
+      expect(current.currentVersion).toBe(2);
+      expect(current.workflowStatus).toBe(status);
+      expect(sorted(current.skillLinks)).toEqual(sorted(links));
+      const published=await student.request.get('/api/v1/questions/'+id);
+      if(!hasPublished){expect([403,404]).toContain(published.status());return;}
+      expect(published.status()).toBe(200);
+      const visible=(await published.json()).question;
+      expect(visible.version).toBe(1);
+      expect(sorted(visible.skillLinks)).toEqual(sorted(initial));
+    }
+    const staleLinks=[main(staleMain),secondary(sec)];
+    await persistClassification(staleId,staleLinks);
+    await skill('STALE-SUB','sub',staleMain);
+    const staleAttempt=await page.request.patch('/api/v1/questions/'+staleId+'/workflow',{headers:await csrf(page),data:{
+      expectedCurrentVersion:2,status:'pending_review',reviewerNotes:'',
+    }});
+    expect(staleAttempt.status()).toBe(409);
+    expect((await staleAttempt.json()).message).toContain('تصنيف السؤال غير صالح');
+    await checkHead(staleId,'draft',staleLinks);
+    await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
+    await page.getByLabel('بحث بنك الأسئلة').fill(staleCode);
+    await page.getByRole('button',{name:'تغيير تصنيف '+staleCode,exact:true}).click();
+    await expect(quickDialog.getByRole('button',{name:/إرسال الإصدار المحفوظ/})).toBeDisabled();
+    await expect(quickDialog).toContainText('غير صالح');
+    console.log('D1: stale draft rejected by workflow and disabled on reopen; unpublished draft stays hidden');
+
+    // D2: reopen a mixed batch after the first append persisted but review was interrupted.
+    const mixedPrefix='QFR-MIX-'+suffix;
+    const savedId=await createExtra(mixedPrefix+'-SAVED',subjectId,initial,false);
+    const changedId=await createExtra(mixedPrefix+'-CHANGED',subjectId,initial);
+    await persistClassification(savedId,target);
+    await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
+    await page.getByLabel('بحث بنك الأسئلة').fill(mixedPrefix);
+    for(const tail of ['-SAVED','-CHANGED'])await page.getByLabel('تحديد السؤال '+mixedPrefix+tail,{exact:true}).check();
+    await page.getByRole('button',{name:'تغيير تصنيف المحدد (2)',exact:true}).click();
+    await quickDialog.getByLabel('تعديل المهارة الرئيسية للسؤال').selectOption(b);
+    await quickDialog.getByLabel('مهارة اختبار B1',{exact:true}).check();
+    const beforeMixed=appends;
+    await quickDialog.getByRole('button',{name:'حفظ التصنيف للمراجعة (2)',exact:true}).click();
+    await expect(quickDialog.getByText('حُفظ 2 سؤالًا للمراجعة. لا اعتماد تلقائيًا.',{exact:true})).toBeVisible();
+    expect(appends).toBe(beforeMixed+1);
+    await page.reload();
+    await checkHead(savedId,'pending_review',target);
+    await checkHead(changedId,'pending_review',target,true);
+    console.log('D2: mixed reopened batch sent both rows with one append; pending v2, published v1');
     await student.close();
     console.log('ACTUAL_WRITTEN_CLASSIFICATION: dry-run reads only; v1 old skills survive v2 pending; v2 approved; native v3 manual pending; v4 quick cell; continuous card quick dialog and v5 selected bulk; foreign untouched; newly required child rejected by dry-run and repaired through explicit batch classification; invalid hierarchy and student rejected');
   });
