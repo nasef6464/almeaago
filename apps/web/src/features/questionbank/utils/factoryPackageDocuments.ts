@@ -164,6 +164,7 @@ export const FACTORY_PACKAGE_VALIDATOR_CORE_SOURCE = [
   "    }",
   "    if (!(snapshot?.skillCodes instanceof Set) || !snapshot.skillCodes.has(q.skillCode)) add(i,'skillCode','unknown_skill');",
   "    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 12 || q.options.some(x => !validText(x,20000))) add(i,'options','invalid_options');",
+  "    else if (new Set(q.options.map(x => x.trim())).size !== q.options.length) add(i,'options','duplicate');",
   "    if (!Number.isInteger(q.correctOptionIndex) || q.correctOptionIndex < 0 || !Array.isArray(q.options) || q.correctOptionIndex >= q.options.length) add(i,'correctOptionIndex','invalid_index');",
   "    if (q.presentation !== undefined && (!record(q.presentation) || !keys(q.presentation,['optionLabelStyle','mathDirection','numericStyle']) || ('optionLabelStyle' in q.presentation && !['arabic','latin'].includes(q.presentation.optionLabelStyle)) || ('mathDirection' in q.presentation && !['rtl','ltr'].includes(q.presentation.mathDirection)) || ('numericStyle' in q.presentation && !['context','preserve','arabic-indic','western'].includes(q.presentation.numericStyle)))) add(i,'presentation','invalid_presentation');",
   "    if (!record(q.source) || !keys(q.source,['documentCode','sourceItemId','printedPageNumber','printedQuestionNumber']) || !validText(q.source.documentCode,128) || !validText(q.source.sourceItemId,256)) add(i,'source','invalid_source');",

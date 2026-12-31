@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
@@ -11,10 +12,18 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"gopkg.in/yaml.v3"
 
 	"github.com/nasef6464/almeaago/internal/platform/config"
+	rewardsapp "github.com/nasef6464/almeaago/internal/rewards/application"
 )
+
+// buildServer wires HTTP dependencies without starting listeners or the outbox worker.
+func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redisClient *redis.Client) (*http.Server, *rewardsapp.Service) {
+	return buildServerWithProbe(context.Background(), false, cfg, logger, db, redisClient)
+}
 
 var routeToken = regexp.MustCompile(`\{[^}]+\}`)
 

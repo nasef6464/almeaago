@@ -216,7 +216,11 @@ func (r *Repository) SetWorkflow(ctx context.Context, actorUserID, questionID st
 
 	var current int
 	var currentStatus question.WorkflowStatus
-	if err := tx.QueryRow(ctx, `SELECT current_version, workflow_status FROM questions WHERE id=$1::uuid FOR UPDATE`, questionID).Scan(&current, &currentStatus); err != nil {
+	var pathID, subjectID string
+	if err := tx.QueryRow(ctx, `
+		SELECT current_version, workflow_status, COALESCE(path_id::text,''), COALESCE(subject_id::text,'')
+		FROM questions WHERE id=$1::uuid FOR UPDATE
+	`, questionID).Scan(&current, &currentStatus, &pathID, &subjectID); err != nil {
 		return question.Question{}, mapError(err)
 	}
 	if current != expectedCurrentVersion {
@@ -227,6 +231,21 @@ func (r *Repository) SetWorkflow(ctx context.Context, actorUserID, questionID st
 	// stale approval cannot resurrect it.
 	if currentStatus != expectedStatus || currentStatus == question.WorkflowArchived {
 		return question.Question{}, question.ErrWorkflowTransition
+	}
+
+	// A resumed draft need not append a version. Check its persisted links
+	// under the same question lock, not the classification sent by the UI.
+	if status == question.WorkflowPendingReview || status == question.WorkflowApproved {
+		if pathID == "" || subjectID == "" {
+			return question.Question{}, question.ErrInvalidTaxonomy
+		}
+		links, err := loadSkillLinks(ctx, tx, questionID)
+		if err != nil {
+			return question.Question{}, err
+		}
+		if err := r.validateTaxonomyTx(ctx, tx, pathID, subjectID, links); err != nil {
+			return question.Question{}, err
+		}
 	}
 
 	_, err = tx.Exec(ctx, `
@@ -376,7 +395,7 @@ func (r *Repository) Get(ctx context.Context, questionID string) (question.Quest
 	if err != nil {
 		return question.Question{}, err
 	}
-	links, err := r.loadSkillLinks(ctx, questionID)
+	links, err := loadSkillLinks(ctx, r.db, questionID)
 	if err != nil {
 		return question.Question{}, err
 	}
@@ -449,6 +468,9 @@ func (r *Repository) validateTaxonomyTx(ctx context.Context, tx taxonomyQueryRow
 	subCount := 0
 	for _, link := range links {
 		if link.RelationType == question.RelationMain {
+			if mainID != "" {
+				return question.ErrInvalidTaxonomy
+			}
 			mainID = link.SkillID
 		}
 		if link.RelationType == question.RelationSub {
@@ -633,28 +655,6 @@ func (r *Repository) loadOptions(ctx context.Context, questionID string, version
 	for rows.Next() {
 		var item question.Option
 		if err := rows.Scan(&item.Index, &item.Text, &item.AssetID); err != nil {
-			return nil, err
-		}
-		result = append(result, item)
-	}
-	return result, rows.Err()
-}
-
-func (r *Repository) loadSkillLinks(ctx context.Context, questionID string) ([]question.SkillLink, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT skill_id::text, relation_type
-		FROM question_skill_links
-		WHERE question_id=$1::uuid
-		ORDER BY CASE relation_type WHEN 'main' THEN 0 WHEN 'sub' THEN 1 ELSE 2 END, skill_id
-	`, questionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := []question.SkillLink{}
-	for rows.Next() {
-		var item question.SkillLink
-		if err := rows.Scan(&item.SkillID, &item.RelationType); err != nil {
 			return nil, err
 		}
 		result = append(result, item)
