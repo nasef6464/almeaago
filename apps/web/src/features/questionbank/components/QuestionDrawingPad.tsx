@@ -1,8 +1,8 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, paintGeometry, drawCanvasGeometry, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point, type DrawingMode } from './questionCanvas';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, pasteCanvasImage, downloadScene, readScene, paintGeometry, drawCanvasGeometry, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point, type DrawingMode } from './questionCanvas';
 import React, { useEffect, useRef, useState } from 'react';
 import { DrawingLabelLayer } from './DrawingLabelLayer';
 import { QuestionFormulaComposer, QuestionTextTools } from './QuestionFormulaComposer';
-import { validateFigureLabel, serializeFigureScene, parseFigureScene, MAX_LABELS, MAX_SHAPES, type FigureShape, type FigureLabel } from '../utils/figureAuthoring/figureScene';
+import { validateFigureLabel, MAX_LABELS, MAX_SHAPES, type FigureShape, type FigureLabel } from '../utils/figureAuthoring/figureScene';
 import type { NumericStyle, QuestionMathDirection } from '../../../shared/questionPresentation';
 import {
     Activity,
@@ -22,10 +22,8 @@ import {
     TriangleRight,
     X,
 } from 'lucide-react';
-
-
-
 export interface QuestionDrawingPadProps {
+  optionNumber?: number;
   onInsertImage: (dataUrl: string) => void | Promise<void>;
   onClose?: () => void;
 }
@@ -48,7 +46,7 @@ const modes: Array<{ id: DrawingMode; label: string; Icon: React.ComponentType<{
   { id: 'text', label: 'رمز / كتابة', Icon: TextCursorInput },
 ];
 
-export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsertImage, onClose }) => {
+export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsertImage, onClose, optionNumber }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const background=useRef<HTMLCanvasElement|null>(null);
   const shapes=useRef<FigureShape[]>([]);
@@ -120,40 +118,8 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     setShowGrid(!showGrid);redraw(!showGrid);
   };
 
-  const drawImageToCanvas = (file: File) => {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext('2d');
-    if (!canvas || !context) return;
-
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      pushUndoSnapshot();
-      const scale = Math.min(canvas.width / img.width, canvas.height / img.height, 1);
-      const drawW = img.width * scale;
-      const drawH = img.height * scale;
-      const dx = (canvas.width - drawW) / 2;
-      const dy = (canvas.height - drawH) / 2;
-      copyBackground().drawImage(img,dx,dy,drawW,drawH);redraw();
-      URL.revokeObjectURL(url);
-      setPasteNotice('تم لصق الصورة على اللوحة — يمكنك الرسم أو إضافة الرموز فوقها.');
-      window.setTimeout(() => setPasteNotice(''), 3000);
-    };
-    img.onerror = () => URL.revokeObjectURL(url);
-    img.src = url;
-  };
-
-  const handlePasteOnCanvas = (event: React.ClipboardEvent) => {
-    const items = Array.from(event.clipboardData?.items || []);
-    const imageItem = items.find((item) => item.type.startsWith('image/'));
-    if (!imageItem) return;
-    const file = imageItem.getAsFile();
-    if (!file) return;
-    event.preventDefault();
-    event.stopPropagation();
-    drawImageToCanvas(file);
-  };
-
+  const handlePasteOnCanvas = (event: React.ClipboardEvent) =>
+    pasteCanvasImage(event,canvasRef.current,pushUndoSnapshot,copyBackground,redraw,setPasteNotice);
   const drawShape = (point: Point) => {
     const canvas = canvasRef.current;
     const start = startPoint;
@@ -275,24 +241,12 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     }catch(e){setSceneError(e instanceof Error?e.message:'تعذر تصدير الرسم.');}finally{setExportBusy(false);}
   };
   const saveScene=()=>{
-    const canvas=canvasRef.current;if(!canvas)return;
-    try{
-      const json=serializeFigureScene(background.current?.toDataURL('image/png')??'',labelsRef.current,shapes.current);
-      const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));const link=document.createElement('a');
-      link.href=url;link.download='almeaa-figure.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(e){setSceneError(e instanceof Error?e.message:'تعذر حفظ مصدر الرسم.');}
+    try{downloadScene(background.current,labelsRef.current,shapes.current);}
+    catch(e){setSceneError(e instanceof Error?e.message:'تعذر حفظ مصدر الرسم.');}
   };
   const loadScene=async (file:File)=>{
-    if(file.size>4_000_000){setSceneError('ملف الرسم أكبر من الحد المسموح.');return;}
     try{
-      const scene=parseFigureScene(await file.text());
-      let base:HTMLCanvasElement|null=null;
-      if(scene.basePng){
-        const image=new Image();image.src=scene.basePng;await image.decode();
-        if(image.naturalWidth!==CANVAS_WIDTH||image.naturalHeight!==CANVAS_HEIGHT)throw Error('أبعاد مصدر الرسم غير صحيحة.');
-        base=document.createElement('canvas');base.width=CANVAS_WIDTH;base.height=CANVAS_HEIGHT;
-        base.getContext('2d')!.drawImage(image,0,0);
-      }
+      const {scene,base}=await readScene(file);
       snapshot();background.current=base;shapes.current=scene.shapes??[];
       selectShape(shapes.current.length-1);redraw();setLabels(scene.labels);setSelected(null);setSceneError('');
     }catch(e){setSceneError(e instanceof Error?e.message:'تعذر فتح مصدر الرسم.');}
@@ -313,7 +267,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
           <div>
             <h4 className="text-sm font-black text-slate-900">محرر الرسم للرياضيات والفيزياء والكيمياء</h4>
             <p className="text-[11px] font-bold text-slate-500">
-              ارسم الأشكال أو المحاور أو الدوائر أو الصق صورة (Ctrl+V) للرسم فوقها ثم أدرجها للسؤال
+              ارسم الأشكال أو المحاور أو الدوائر أو الصق صورة (Ctrl+V) للرسم فوقها ثم أدرجها {optionNumber ? 'للخيار '+optionNumber : 'للسؤال'}
             </p>
           </div>
         </div>
@@ -420,7 +374,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
             data-testid="question-editor-insert-drawing"
           >
             <ImagePlus className="h-4 w-4" />
-            {exportBusy?'جارٍ إعداد الصورة…':'إدراج كصورة للسؤال'}
+            {exportBusy?'جارٍ إعداد الصورة…':optionNumber?'إدراج كصورة للخيار '+optionNumber:'إدراج كصورة للسؤال'}
           </button>
         </div>
       </div>

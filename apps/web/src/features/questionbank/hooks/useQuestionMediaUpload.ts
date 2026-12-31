@@ -155,7 +155,7 @@ export function useQuestionMediaUpload({
   async function uploadOptionImage(index: number, file: File) {
     if (!isAdmin || pending || optionRequest.current || (failedOptionUpload !== null && failedOptionUpload !== index) || !questionCode.trim()) {
       setError('أدخل كود السؤال أولاً وتأكد من انتهاء الرفع السابق.');
-      return;
+      return false;
     }
     optionRequest.current = true;
     setPending('media');
@@ -168,9 +168,11 @@ export function useQuestionMediaUpload({
       setCreate(prev => ({
         ...prev, optionAssetIds: prev.optionAssetIds.map((id, i) => i === index ? asset.id : id),
       }));
+      return true;
     } catch (error) {
       setFailedOptionUpload(index);
       setError(error instanceof Error ? error.message : 'تعذر رفع صورة الخيار.');
+      return false;
     } finally {
       optionRequest.current = false;
       setPending('');

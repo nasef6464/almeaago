@@ -1,5 +1,55 @@
 import type React from 'react';
-import type { FigureShape } from '../utils/figureAuthoring/figureScene';
+import { parseFigureScene, serializeFigureScene, type FigureLabel, type FigureShape } from '../utils/figureAuthoring/figureScene.ts';
+
+export function pasteCanvasImage(event:React.ClipboardEvent,canvas:HTMLCanvasElement|null,
+  pushUndoSnapshot:()=>void,copyBackground:()=>CanvasRenderingContext2D,redraw:()=>void,setPasteNotice:(notice:string)=>void){
+  const drawImageToCanvas = (file: File) => {
+    const context = canvas?.getContext('2d');
+    if (!canvas || !context) return;
+
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      pushUndoSnapshot();
+      const scale = Math.min(canvas.width / img.width, canvas.height / img.height, 1);
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const dx = (canvas.width - drawW) / 2;
+      const dy = (canvas.height - drawH) / 2;
+      copyBackground().drawImage(img,dx,dy,drawW,drawH);redraw();
+      URL.revokeObjectURL(url);
+      setPasteNotice('تم لصق الصورة على اللوحة — يمكنك الرسم أو إضافة الرموز فوقها.');
+      window.setTimeout(() => setPasteNotice(''), 3000);
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  };
+    const items = Array.from(event.clipboardData?.items || []);
+    const imageItem = items.find((item) => item.type.startsWith('image/'));
+    if (!imageItem) return;
+    const file = imageItem.getAsFile();
+    if (!file) return;
+    event.preventDefault();
+    event.stopPropagation();
+    drawImageToCanvas(file);
+  };
+export function downloadScene(base:HTMLCanvasElement|null,labels:FigureLabel[],shapes:FigureShape[]){
+  const json=serializeFigureScene(base?.toDataURL('image/png')??'',labels,shapes);
+      const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));const link=document.createElement('a');
+      link.href=url;link.download='almeaa-figure.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+export async function readScene(file:File){
+  if(file.size>4_000_000)throw Error('ملف الرسم أكبر من الحد المسموح.');
+      const scene=parseFigureScene(await file.text());
+      let base:HTMLCanvasElement|null=null;
+      if(scene.basePng){
+        const image=new Image();image.src=scene.basePng;await image.decode();
+        if(image.naturalWidth!==CANVAS_WIDTH||image.naturalHeight!==CANVAS_HEIGHT)throw Error('أبعاد مصدر الرسم غير صحيحة.');
+        base=document.createElement('canvas');base.width=CANVAS_WIDTH;base.height=CANVAS_HEIGHT;
+        base.getContext('2d')!.drawImage(image,0,0);
+      }
+  return {scene,base};
+}
 
 export function paintGeometry(ctx:CanvasRenderingContext2D,shapes:readonly FigureShape[]){
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';

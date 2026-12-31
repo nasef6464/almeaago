@@ -1,5 +1,26 @@
 import {expect,test} from '@playwright/test';
 import {PNG} from 'pngjs';
+test('retry keeps the editable shape and targets only the selected option',async({page})=>{
+  await page.goto('/tests/e2e/fixtures/drawing-labels.html?option');
+  await page.getByRole('button',{name:'رسم للخيار 2'}).click();
+  const dialog=page.getByRole('dialog',{name:'رسم الخيار 2'});
+  const canvas=dialog.getByTestId('question-editor-drawing-canvas');
+  await expect(canvas).toBeVisible();
+  await canvas.scrollIntoViewIfNeeded();
+  const box=await canvas.boundingBox();if(!box)throw Error('canvas');
+  await page.mouse.move(box.x+40,box.y+40);
+  await page.mouse.down();
+  await page.mouse.move(box.x+160,box.y+110,{steps:5});
+  await page.mouse.up();
+  const insert=dialog.getByRole('button',{name:'إدراج كصورة للخيار 2'});
+  await insert.click();
+  await expect(dialog.getByRole('alert')).toContainText('تعذّر إدراج الرسم');
+  await expect(dialog.getByLabel('الشكل المطلوب تعديله')).toHaveValue('0');
+  await insert.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-target','1');
+  await expect(page.locator('body')).toHaveAttribute('data-image','image/png');
+});
 test('author draws and edits a real Arabic root and Latin fraction before exporting a 3x figure',async({page},testInfo)=>{
   await page.setViewportSize({width:1100,height:900});
   await page.goto('/tests/e2e/fixtures/drawing-labels.html');

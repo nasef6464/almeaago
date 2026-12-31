@@ -13,6 +13,7 @@ import { separateFigureSourceMeta, separateFigurePreview } from '../utils/separa
 import { editableQuestionSource } from '../../../lib/questionMath';
 import { userFacingError } from '../../../shared/api/http';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
+import { OptionDrawing } from './LazyQuestionDrawingPad';
 import { prepareDraftStemFigure } from '../utils/prepareDraftStemFigure';
 import { checkQuestionAuthoringSave } from '../utils/questionAuthoringSaveCheck';
 
@@ -111,7 +112,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
   }
 
   async function uploadOption(index: number, file: File) {
-    if (!canReplaceStem || busy || preparing || optionUploading || versionConflict || (failedOption !== null && failedOption !== index)) return;
+    if (!canReplaceStem || busy || preparing || optionUploading || versionConflict || (failedOption !== null && failedOption !== index)) return false;
     setOptionUploading(true);
     setMessage('');
     try {
@@ -121,10 +122,12 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
       setOptionAssetIds(previous => previous.map((asset, i) => i === index ? id : asset));
       setPreviewConfirmed(false);
       setFailedOption(previous => previous === index ? null : previous);
+      return true;
     } catch (error) {
       if (error instanceof QuestionBankRequestError && error.status === 409) setVersionConflict(true);
       setFailedOption(index);
       setMessage(userFacingError(error, 'تعذر رفع صورة الخيار.'));
+      return false;
     } finally {
       setOptionUploading(false);
     }
@@ -403,6 +406,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
                   {canReplaceStem && !embedded ? (
                     <div className="space-y-1">
                       {optionAssetIds[idx] ? <QuestionAssetImage assetId={optionAssetIds[idx]} alt={`صورة الخيار ${idx + 1}`} className="max-h-24 max-w-full object-contain" /> : null}
+                      <OptionDrawing index={idx} upload={uploadOption} disabled={versionConflict||(failedOption!==null&&failedOption!==idx)}/>
                       <input type="file" aria-label={`تعديل صورة الخيار ${idx + 1}`} accept="image/webp,image/png,image/jpeg" disabled={failedOption !== null && failedOption !== idx} onChange={event => {
                         const file = event.currentTarget.files?.[0];
                         event.currentTarget.value = '';

@@ -42,7 +42,7 @@ type QuestionAuthoringPanelProps = {
   selectImage: (file: File) => void;
   removeImage: () => void;
   uploadMedia: () => Promise<void>;
-  uploadOptionImage: (index: number, file: File) => Promise<void>;
+  uploadOptionImage: (index: number, file: File) => Promise<boolean>;
   failedOptionUpload: number | null;
   cancelFailedOptionUpload: () => void;
   resetPrivateMedia: () => void;

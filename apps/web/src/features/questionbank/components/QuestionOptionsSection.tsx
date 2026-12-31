@@ -3,6 +3,7 @@ import type { FormulaControls } from '../hooks/useRichQuestionFields';
 import type { QuestionFormulaField } from '../utils/questionFormulaComposer';
 import type { ClipboardEvent, Dispatch, FocusEvent, SetStateAction } from 'react';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
+import { OptionDrawing } from './LazyQuestionDrawingPad';
 import type { QuestionCreateState } from '../questionCreate';
 import { hasTrueFalseExtraOptions } from '../utils/questionCreateBuilder';
 
@@ -11,7 +12,7 @@ type RichFocus = (field: TargetField) => (event: FocusEvent<HTMLTextAreaElement 
 type RichPaste = (field: TargetField) => (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => void;
 type CommonProps = { create: QuestionCreateState; setCreate: Dispatch<SetStateAction<QuestionCreateState>> };
 
-type Props = CommonProps & { formula: FormulaControls<TargetField>; allowArtwork: boolean; pending: string; failedOptionUpload: number | null; cancelFailedOptionUpload: () => void; uploadOptionImage: (index: number, file: File) => Promise<void>; updateOption: (index: number, value: string) => void; registerFocus: RichFocus; handleRichPaste: RichPaste };
+type Props = CommonProps & { formula: FormulaControls<TargetField>; allowArtwork: boolean; pending: string; failedOptionUpload: number | null; cancelFailedOptionUpload: () => void; uploadOptionImage: (index: number, file: File) => Promise<boolean>; updateOption: (index: number, value: string) => void; registerFocus: RichFocus; handleRichPaste: RichPaste };
 
 export function QuestionOptionsSection({ create, setCreate, formula, updateOption, registerFocus, handleRichPaste, allowArtwork, pending, uploadOptionImage, failedOptionUpload, cancelFailedOptionUpload }: Props) {
   return (
@@ -82,6 +83,7 @@ export function QuestionOptionsSection({ create, setCreate, formula, updateOptio
                   {allowArtwork && !create.optionsEmbeddedInImage ? (
                     <div className="mt-2 space-y-1">
                       {create.optionAssetIds[i] ? <QuestionAssetImage assetId={create.optionAssetIds[i]} alt={`صورة الخيار ${i + 1}`} className="max-h-24 max-w-full object-contain" /> : null}
+                      <OptionDrawing index={i} upload={uploadOptionImage} disabled={Boolean(pending)||(failedOptionUpload!==null&&failedOptionUpload!==i)}/>
                       <input type="file" aria-label={`ملف صورة الخيار ${i + 1}`} accept="image/jpeg,image/png,image/webp" disabled={Boolean(pending) || (failedOptionUpload !== null && failedOptionUpload !== i)} onChange={event => {
                         const file = event.currentTarget.files?.[0];
                         event.currentTarget.value = '';
