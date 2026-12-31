@@ -136,6 +136,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
 
   const { registerFocus, insertAtCursor, handleRichPaste, formula, formulaTarget, formulaError, confirmFormula, cancelFormula } = useRichQuestionFields<EditField>({
     defaultField: 'text',
+    presentation: effectivePresentation,
     contextKey: JSON.stringify([question.id,question.currentVersion,effectivePresentation?.mathDirection]),
     disabled: !open || busy || preparing || optionUploading || versionConflict || saving.current,
     getValue: (field) => {

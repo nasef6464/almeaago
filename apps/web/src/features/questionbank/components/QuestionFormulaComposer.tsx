@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+import { resolveNumericStyles, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+import { formatDigitsForRtl } from '../../../lib/rtlMath/arabicRtlMath';
 import {resolveFormulaNotation,type QuestionMathDirection} from '../../../lib/questionMath';
 import { type TextFormat, createTemplateLatex, detectFormulaTemplate, validateFormulaLatex, type FormulaRange, type FormulaTemplate } from '../utils/questionFormulaComposer';
 import type { FormulaControls } from '../hooks/useRichQuestionFields';
@@ -52,6 +53,7 @@ export function QuestionFormulaComposer({field,range,mathDirection='ltr',present
   const [chosenDirection,setChosenDirection]=useState<QuestionMathDirection>(initial?.direction??mathDirection);
   const [kind,setKind]=useState<FormulaTemplate|'latex'>(range.initialLatex?'latex':'expression');
   const [slots,setSlots]=useState<string[]>(['']);
+  const digits=resolveNumericStyles({numericStyle:presentation?.numericStyle??'context'},undefined,chosenDirection).math;
   const [raw,setRaw]=useState(initial?.latex??range.initialLatex);
   const [parts,setParts]=useState<string[]>([]);
   const selected=templates.find(template=>template.id===kind);
@@ -77,7 +79,7 @@ export function QuestionFormulaComposer({field,range,mathDirection='ltr',present
     className="w-[calc(100%-1.5rem)] max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-indigo-200 bg-white p-4 text-slate-900 shadow-xl backdrop:bg-slate-950/50 sm:p-6">
     <h2 id={titleId} className="text-lg font-black">محرر المعادلات البصري</h2>
     <p className="mb-3 text-sm text-slate-600">موضع الإدراج: <b>{questionFormulaFieldLabel(field)}</b></p>
-    <label className="mb-3 block text-sm font-bold">اتجاه هذه المعادلة<select aria-label="اتجاه هذه المعادلة" value={chosenDirection} onChange={e=>setChosenDirection(e.target.value as QuestionMathDirection)} className="ms-2 rounded-lg border p-2"><option value="rtl">عربي</option><option value="ltr">إنجليزي / علمي</option></select></label>
+    <label className="mb-3 block text-sm font-bold">اتجاه هذه المعادلة<select aria-label="اتجاه هذه المعادلة" value={chosenDirection} onChange={e=>setChosenDirection(e.target.value as QuestionMathDirection)} className="ms-2 rounded-lg border p-2"><option value="rtl">العربية — ١٢٣</option><option value="ltr">English — 123</option></select></label>
     <div className="flex flex-wrap gap-2" role="group" aria-label="قوالب المعادلات">
       {templates.map(template=><button key={template.id} type="button" aria-pressed={kind===template.id} onClick={()=>choose(template.id)}
         className={`rounded-lg border px-3 py-2 text-xs font-bold ${kind===template.id?'bg-indigo-600 text-white':'bg-white text-indigo-800'}`}>{template.name}</button>)}
@@ -88,7 +90,11 @@ export function QuestionFormulaComposer({field,range,mathDirection='ltr',present
       {kind==='latex'?<label className="text-sm font-bold">صيغة LaTeX<textarea id="latex-code" dir="ltr" value={raw} maxLength={512} onChange={event=>setRaw(event.target.value)} rows={3} className="mt-1 block w-full rounded-lg border p-2 font-mono"/></label>:
         selected?.slots.map((label,index)=><label key={label} className="text-sm font-bold">{label}
           {kind==='comparison'&&index===1?<select value={slots[index]||'='} onChange={event=>setSlots(old=>old.map((value,i)=>i===index?event.target.value:value))} className="mt-1 block w-full rounded-lg border p-2">{['=','<','>','\\le','\\ge','\\neq','\\approx'].map(symbol=><option key={symbol}>{symbol}</option>)}</select>:
-          <input dir="auto" maxLength={512} value={slots[index]||''} onChange={event=>setSlots(old=>old.map((value,i)=>i===index?event.target.value:value))} className="mt-1 block w-full rounded-lg border p-2"/>}</label>)}
+          <input dir="auto" maxLength={512} value={formatDigitsForRtl(slots[index]||'',digits)} onChange={event=>{
+            const input=event.target.value;
+            const next=digits==='preserve'?input:formatDigitsForRtl(input,'western');
+            setSlots(old=>old.map((value,i)=>i===index?next:value));
+          }} className="mt-1 block w-full rounded-lg border p-2"/>}</label>)}
     </div>
     {kind!=='latex'?<div className="mb-3 flex flex-wrap items-center gap-2">
       <button type="button" disabled={Boolean(invalidSegment||invalid)||parts.length>=24} onClick={appendSegment} className="rounded-lg border border-indigo-300 px-2 py-1 text-xs font-bold text-indigo-800 disabled:opacity-50">إضافة جزء للمعادلة</button>

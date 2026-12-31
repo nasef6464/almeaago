@@ -63,6 +63,21 @@ export function formatDigitsForRtl(value: string, mode: RtlMathDigitsMode = 'pre
     .replace(/\u066B/g, '.').replace(/٪/g,'%');
 }
 
+// Limit conversion to the new keystroke. Leave pasted markup, TeX and identifiers intact.
+export function localizeTypedDigit(event: Event, mode: RtlMathDigitsMode) {
+  const el = event.target;
+  if (mode === 'preserve' || !(event instanceof InputEvent) || event.isComposing ||
+      event.inputType !== 'insertText' || !event.data || !/^[0-9٠-٩۰-۹]$/.test(event.data) ||
+      !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+  const end = el.selectionStart;
+  if (!end || el.value[end - 1] !== event.data) return;
+  const before = el.value.slice(0, end - 1);
+  if (before.split('$').length % 2 === 0 || /<\/?[a-zA-Z][^<>]*$/.test(before) ||
+      /[a-zA-Z\\]/.test(before.split(/\s/).pop() || '') || /[a-zA-Z]/.test(el.value[end] || '')) return;
+  const digit = formatDigitsForRtl(event.data, mode);
+  if (digit !== event.data) el.setRangeText(digit, end - 1, end, 'end');
+}
+
 /** Display numeric runs in prose, not mixed Latin identifiers, URLs or
  * scientific text such as H2O. The actual authored string is never changed. */
 export function localizeStandaloneNumerals(value: string, mode: RtlMathDigitsMode = 'preserve'): string {

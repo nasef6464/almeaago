@@ -1,6 +1,8 @@
 import { useRef, useState, type ClipboardEvent, type FocusEvent } from 'react';
 import { editQuestionTable, type TableAction, formatQuestionSelection, type TextFormat, applyFormulaRange, captureFormulaRange, type FormulaRange } from '../utils/questionFormulaComposer';
 import { protectLatexForHtmlSanitizer } from '../../../lib/questionMath';
+import { localizeTypedDigit } from '../../../lib/rtlMath/arabicRtlMath';
+import { resolveNumericStyles, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { hasRichQuestionMarkup, normalizePastedQuestionText, normalizeWordPlainText } from '../utils/wordPasteNormalize';
 
 type FieldElement = HTMLInputElement | HTMLTextAreaElement;
@@ -16,6 +18,7 @@ export type FormulaControls<TField extends string> = {
 type FormulaTarget<TField extends string> = {field:TField; range:FormulaRange; element:FieldElement; contextKey:string};
 export interface UseRichQuestionFieldsOptions<TField extends string> {
   defaultField: TField;
+  presentation?: LearnerQuestionPresentation | null;
   contextKey: string;
   disabled?: boolean;
   getValue: (field: TField) => string;
@@ -29,6 +32,7 @@ export interface UseRichQuestionFieldsOptions<TField extends string> {
  */
 export function useRichQuestionFields<TField extends string>({
   defaultField,
+  presentation,
   contextKey,
   disabled = false,
   getValue,
@@ -65,9 +69,16 @@ export function useRichQuestionFields<TField extends string>({
   latest.current = {getValue,setValue:commit,contextKey,disabled};
   const [formulaTarget,setFormulaTarget] = useState<FormulaTarget<TField>|null>(null);
   const [formulaError,setFormulaError] = useState('');
-  const registerField = (field:TField) => (element:FieldElement|null) => {
-    if(element)elements.current.set(field,element);
-    else elements.current.delete(field);
+  const mode = resolveNumericStyles({numericStyle:presentation?.numericStyle ?? 'context'}, undefined, presentation?.mathDirection ?? 'ltr').text;
+  const registerField = (field:TField) => {
+    const onInput = (event:Event) => localizeTypedDigit(event, mode);
+    return (element:FieldElement|null) => {
+      elements.current.get(field)?.removeEventListener('input', onInput);
+      if (element) {
+        elements.current.set(field,element);
+        element.addEventListener('input', onInput);
+      } else elements.current.delete(field);
+    };
   };
   const openFormula = (field=activeField) => {
     if(latest.current.disabled)return;

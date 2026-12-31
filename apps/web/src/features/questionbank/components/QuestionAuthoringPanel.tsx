@@ -87,6 +87,7 @@ export function QuestionAuthoringPanel({
   });
   const { registerFocus, insertAtCursor, handleRichPaste, formula, formulaTarget, formulaError, confirmFormula, cancelFormula } = useRichQuestionFields<TargetField>({
     defaultField: 'text',
+    presentation: {mathDirection:create.mathDirection, numericStyle:create.numericStyle},
     contextKey: JSON.stringify([create.questionCode,create.pathId,create.subjectId,create.type,create.mathDirection]),
     disabled: Boolean(pending),
     getValue: (field) => {

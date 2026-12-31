@@ -64,5 +64,10 @@ export async function rasterizeFigure(base:HTMLCanvasElement|null,labels:HTMLEle
     if(!hasInk)throw Error('لم تُرسم النصوص؛ احتفظ بالرسم وحاول مجددًا.');
     ctx.drawImage(layer,0,0,out.width,out.height);
   }
-  return out.toDataURL('image/png');
+  // Check the final pixels, including erased strokes and white-on-white shapes.
+  const pixels=ctx.getImageData(0,0,out.width,out.height).data;
+  for(let i=0;i<pixels.length;i+=4){
+    if(pixels[i]<250||pixels[i+1]<250||pixels[i+2]<250)return out.toDataURL('image/png');
+  }
+  throw Error('الرسم فارغ أو غير ظاهر. أضف خطًا بلون واضح قبل الإدراج.');
 }

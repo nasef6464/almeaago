@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { DrawingLabelLayer } from './DrawingLabelLayer';
 import { QuestionFormulaComposer, QuestionTextTools } from './QuestionFormulaComposer';
 import { validateFigureLabel, MAX_LABELS, MAX_SHAPES, type FigureShape, type FigureLabel } from '../utils/figureAuthoring/figureScene';
-import type { NumericStyle, QuestionMathDirection } from '../../../shared/questionPresentation';
+import { resolveNumericStyles, type NumericStyle, type QuestionMathDirection } from '../../../shared/questionPresentation';
+import { localizeTypedDigit } from '../../../lib/rtlMath/arabicRtlMath';
 import {
     Activity,
     Circle,
@@ -406,7 +407,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
       {mode === 'text' && (
         <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-100 bg-white p-2">
           <label className="text-xs font-bold">نوع النص<select aria-label="نوع النص على الرسم" value={labelKind} onChange={e=>{setLabelKind(e.target.value as 'text'|'math');setTextLabel('');}}><option value="text">نص</option><option value="math">معادلة</option></select></label>
-          <label className="text-xs font-bold">اتجاه<select aria-label="اتجاه معادلة الرسم" value={labelDirection} onChange={e=>setLabelDirection(e.target.value as QuestionMathDirection)}><option value="rtl">عربي</option><option value="ltr">English</option></select></label>
+          <label className="text-xs font-bold">اتجاه<select aria-label="اتجاه معادلة الرسم" value={labelDirection} onChange={e=>setLabelDirection(e.target.value as QuestionMathDirection)}><option value="rtl">العربية — ١٢٣</option><option value="ltr">English — 123</option></select></label>
           <label className="text-xs font-bold">الأرقام<select aria-label="أرقام الرسم" value={numericStyle} onChange={e=>setNumericStyle(e.target.value as NumericStyle)}><option value="context">حسب السياق</option><option value="arabic-indic">١٢٣</option><option value="western">123</option><option value="preserve">كما كُتبت</option></select></label>
           <label className="text-xs font-bold">الحجم<input type="number" aria-label="حجم نص الرسم" min={12} max={56} value={labelSize} onChange={e=>setLabelSize(Number(e.target.value))} className="w-14"/></label>
           {labelKind==='math'&&<button type="button" onClick={()=>setFormulaOpen(true)} className="rounded-lg border px-2 py-1 font-bold text-indigo-800">محرر معادلة الرسم ∑</button>}
@@ -417,6 +418,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
           <input dir={labelKind==='text'?labelDirection:'auto'}
             style={labelKind==='text'?{fontWeight:textStyle.bold?700:400,fontStyle:textStyle.italic?'italic':'normal',textDecoration:textStyle.underline?'underline':'none'}:undefined}
             value={textLabel}
+            onInputCapture={e=>{if(labelKind==='text')localizeTypedDigit(e.nativeEvent,resolveNumericStyles({numericStyle},labelDirection,labelDirection).text);}}
             onChange={(event) => setTextLabel(event.target.value)}
             maxLength={512}
             className="h-8 w-28 rounded-lg border border-indigo-300 bg-indigo-50/40 px-2 text-center text-xs font-black text-indigo-900 outline-none focus:ring-2 focus:ring-indigo-400"
