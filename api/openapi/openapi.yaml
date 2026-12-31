@@ -6103,11 +6103,12 @@ paths:
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { in: query, name: pathId, schema: { type: string } }
         - { in: query, name: subjectId, schema: { type: string } }
+        - { in: query, name: lessonType, description: "Restrict to live sessions before pagination (zoom, teams, google_meet and live_youtube).", schema: { type: string, enum: [live] } }
         - { in: query, name: skillId, description: Optional exact skill UUID linked to the lesson, schema: { type: string, format: uuid } }
         - { in: query, name: search, schema: { type: string, maxLength: 160 } }
         - { in: query, name: workflowStatus, schema: { type: string, enum: [draft, pending_review, approved, rejected, archived] } }
       responses:
-        "200": { description: Bounded staff lesson page }
+        "200": { description: "Bounded staff lesson page. When lessonType=live is applied the response includes lessonType=live, even for empty results. Omitted otherwise." }
         "400": { description: "Invalid pagination, filters, or skill UUID" }
         "403": { description: Staff scope required }
     post:

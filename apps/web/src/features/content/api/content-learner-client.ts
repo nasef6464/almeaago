@@ -111,9 +111,9 @@ export const learnerContentClient = {
     );
   },
 
-  lessons(filters: ContentListFilters, signal?: AbortSignal) {
-    return request<PageResult<LessonSummary>>(
-      `/api/v1/lessons?${listQuery(filters)}${filters.skillId ? `&skillId=${encodeURIComponent(filters.skillId)}` : ''}`,
+  lessons(filters: ContentListFilters & { lessonType?: 'live' }, signal?: AbortSignal) {
+    return request<PageResult<LessonSummary> & { lessonType?: 'live' }>(
+      `/api/v1/lessons?${listQuery(filters)}${filters.lessonType ? '&lessonType=live' : ''}${filters.skillId ? `&skillId=${encodeURIComponent(filters.skillId)}` : ''}`,
       { signal, cache: 'no-store' },
     );
   },

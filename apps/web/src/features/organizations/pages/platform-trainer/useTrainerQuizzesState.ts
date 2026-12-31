@@ -4,6 +4,7 @@ import type { AssessmentDetail, AssessmentSummary, AssessmentWorkflowStatus } fr
 import type { TrainerUiState } from './useTrainerUi';
 import type { TrainerScopeState } from './useTrainerScopeState';
 import { resolveTrainerAssessmentScope } from './trainerAssessmentScope';
+import { useTrainerDirectory } from './useTrainerDirectory';
 import { useAuth } from '../../../auth/state/AuthProvider';
 
 export type TrainerQuizzesState = ReturnType<typeof useTrainerQuizzesState>;
@@ -13,12 +14,12 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
   const { setSubmitting, setPreviewLoading, showToast, showError } = ui;
   const { selectedPathId, selectedSubjectId, trainerScope, taxonomy } = scope;
 
-  const [quizzes, setQuizzes] = useState<AssessmentSummary[]>([]);
-
-  const [quizzesLoading, setQuizzesLoading] = useState(false);
+  const [editingQuiz, setEditingQuiz] = useState<AssessmentSummary | null>(null);
+  const directory = useTrainerDirectory(!!user?.id && !editingQuiz && ui.activeTab === 'quizzes', assessmentClient.list);
+  const { items: quizzes, controls: quizDirectory } = directory;
+  const loadQuizzes = quizDirectory.refresh;
 
   const [previewQuiz, setPreviewQuiz] = useState<AssessmentDetail | null>(null);
-  const [editingQuiz, setEditingQuiz] = useState<AssessmentSummary | null>(null);
 
   const [quizFormError, setQuizFormError] = useState('');
 
@@ -59,21 +60,6 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
     if (newQuizKind === 'mock' && !canCreateMock) setNewQuizKind('exam');
   }, [showCreateQuizModal, canCreateMock, newQuizKind]);
 
-
-  const loadQuizzes = (signal?: AbortSignal) => {
-      setQuizzesLoading(true);
-      assessmentClient
-        .list({ page: 1, limit: 50 }, signal)
-        .then((res) => {
-          if (!signal?.aborted) setQuizzes(res.items || []);
-        })
-        .catch((err) => {
-          if (!signal?.aborted) showError(err, 'تعذر تحميل قائمة الاختبارات.');
-        })
-        .finally(() => {
-          if (!signal?.aborted) setQuizzesLoading(false);
-        });
-    };
 
   const handleCreateQuiz = async (e: React.FormEvent) => {
       e.preventDefault();
@@ -159,7 +145,7 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
         setNewQuizTitle('');
         setShowCreateQuizModal(false);
         setEditingQuiz(assessment);
-        loadQuizzes();
+        directory.reset();
         showToast(`✅ تم إنشاء الاختبار "${newQuizTitle.trim()}" كمسودة في الخادم.`);
       } catch (err) {
         showError(err, 'تعذر إنشاء الاختبار.');
@@ -211,7 +197,7 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
       try {
         const csrf = await getCsrfToken();
         await assessmentClient.deleteAssessment(quiz.id, csrf);
-        setQuizzes((prev) => prev.filter((item) => item.id !== quiz.id));
+        loadQuizzes();
         showToast(`🗑️ تم حذف الاختبار "${quiz.title}".`);
       } catch (err) {
         showError(err, 'تعذر حذف الاختبار.');
@@ -220,9 +206,7 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
 
   return {
     quizzes,
-    setQuizzes,
-    quizzesLoading,
-    setQuizzesLoading,
+    quizDirectory,
     previewQuiz,
     setPreviewQuiz,
     editingQuiz,
