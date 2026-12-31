@@ -111,8 +111,7 @@ func (h *Handler) figureSource(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]bool{"saved": true})
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	_, _ = w.Write(data)
+	writeJSON(w, http.StatusOK, json.RawMessage(data))
 }
 
 func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
