@@ -20,6 +20,9 @@ test('retry keeps the editable shape and targets only the selected option',async
   await expect(dialog).toBeHidden();
   await expect(page.locator('body')).toHaveAttribute('data-target','1');
   await expect(page.locator('body')).toHaveAttribute('data-image','image/png');
+  await page.getByRole('button',{name:'رسم للخيار 2'}).click();
+  await dialog.getByRole('button',{name:'استعادة رسم هذه الجلسة'}).click();
+  await expect(dialog.getByLabel('الشكل المطلوب تعديله')).toHaveValue('0');
 });
 test('author draws and edits a real Arabic root and Latin fraction before exporting a 3x figure',async({page},testInfo)=>{
   await page.setViewportSize({width:1100,height:900});

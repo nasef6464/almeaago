@@ -139,6 +139,22 @@ export function extractRichTextFromWordHtml(html: string, protectLatex: (value: 
       previous.textContent += `${script.localName === 'sup' ? '^' : '_'}{${content}}`;
       script.remove();
     }
+    // Preserve only semantic Word formatting. Never copy CSS into stored content.
+    for(const el of template.content.querySelectorAll<HTMLElement>('p,span,div,td,th')){
+      const style=el.style;
+      if(!el.hasAttribute('dir') && /^(rtl|ltr)$/.test(style.direction))el.dir=style.direction;
+      if(!el.hasAttribute('dir') && el.matches('p,td,th'))el.dir='auto';
+      if(el.matches('td,th') && /^(left|right|center)$/.test(style.textAlign))el.setAttribute('align',style.textAlign);
+      if(!el.matches('span')||!el.textContent?.trim())continue;
+      const tags:string[]=[];
+      if(style.fontWeight==='bold'||Number(style.fontWeight)>=600)tags.push('strong');
+      if(style.fontStyle==='italic')tags.push('em');
+      if(style.textDecorationLine.includes('underline')||style.textDecoration.includes('underline'))tags.push('u');
+      for(const tag of tags){
+        const wrapper=document.createElement(tag);
+        wrapper.append(...Array.from(el.childNodes));el.append(wrapper);
+      }
+    }
     template.content.normalize();
     const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {

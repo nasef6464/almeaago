@@ -33,6 +33,25 @@ export function pasteCanvasImage(event:React.ClipboardEvent,canvas:HTMLCanvasEle
     event.stopPropagation();
     drawImageToCanvas(file);
   };
+// Per-tab, bounded cache. Only a confirmed upload can associate a source with an asset.
+const editableScenes=new Map<string,File>();
+export function cachedScene(id?:string){return id?editableScenes.get(id):undefined;}
+export function rememberScene(base:HTMLCanvasElement|null,labels:FigureLabel[],shapes:FigureShape[]){
+  let file:File;
+  try{
+    file=new File([serializeFigureScene(base?.toDataURL('image/png')??'',labels,shapes)],'figure.json',{type:'application/json'});
+    if(file.size>4_000_000)return;
+  }catch{return;}
+  return (id:string)=>{
+    if(!id)return;
+    editableScenes.delete(id);
+    editableScenes.set(id,file);
+    while(editableScenes.size>32||Array.from(editableScenes.values()).reduce((sum,f)=>sum+f.size,0)>8_000_000){
+      editableScenes.delete(editableScenes.keys().next().value!);
+    }
+  };
+}
+
 export function downloadScene(base:HTMLCanvasElement|null,labels:FigureLabel[],shapes:FigureShape[]){
   const json=serializeFigureScene(base?.toDataURL('image/png')??'',labels,shapes);
       const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));const link=document.createElement('a');

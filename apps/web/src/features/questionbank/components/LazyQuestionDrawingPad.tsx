@@ -2,15 +2,15 @@ import { lazy, useRef, useState, Suspense } from 'react';
 import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import type { QuestionDrawingPadProps } from './QuestionDrawingPad';
 
-export function OptionDrawing({index,disabled,upload}:{
-  index:number;disabled:boolean;upload:(index:number,file:File)=>Promise<boolean>;
+export function OptionDrawing({index,disabled,upload,assetId}:{
+  assetId?:string;index:number;disabled:boolean;upload:(index:number,file:File,remember?:(id:string)=>void)=>Promise<boolean>;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   const [open,setOpen]=useState(false);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const close=()=>{dialog.current?.close();setOpen(false);setError('');};
-  async function insert(dataUrl:string){
+  async function insert(dataUrl:string,remember?:(id:string)=>void){
     if(saving||disabled)return;
     setSaving(true);setError('');
     try{
@@ -18,7 +18,7 @@ export function OptionDrawing({index,disabled,upload}:{
       if(!dataUrl.startsWith(prefix))throw Error();
       const bytes=Uint8Array.from(atob(dataUrl.slice(prefix.length)),c=>c.charCodeAt(0));
       const file=new File([bytes], 'option-'+(index+1)+'.png',{type:'image/png'});
-      if(await upload(index,file))close();
+      if(await upload(index,file,remember))close();
       else setError('تعذّر إدراج الرسم. راجع كود السؤال وحالة الرفع ثم أعد المحاولة.');
     }catch{setError('تعذّر تجهيز رسم الخيار. احتفظ بالمصدر وأعد المحاولة.');}
     finally{setSaving(false);}
@@ -32,7 +32,7 @@ export function OptionDrawing({index,disabled,upload}:{
       {open && <>
         <button type="button" disabled={saving} onClick={close}>إغلاق لوحة الخيار {index+1}</button>
         {error && <p role="alert" className="text-red-700">{error}</p>}
-        <LazyQuestionDrawingPad optionNumber={index+1} onInsertImage={insert}/>
+        <LazyQuestionDrawingPad assetId={assetId} optionNumber={index+1} onInsertImage={insert}/>
       </>}
     </dialog>
   </>;

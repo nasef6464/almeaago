@@ -1,4 +1,4 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, pasteCanvasImage, downloadScene, readScene, paintGeometry, drawCanvasGeometry, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point, type DrawingMode } from './questionCanvas';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, cachedScene, rememberScene, pasteCanvasImage, downloadScene, readScene, paintGeometry, drawCanvasGeometry, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point, type DrawingMode } from './questionCanvas';
 import React, { useEffect, useRef, useState } from 'react';
 import { DrawingLabelLayer } from './DrawingLabelLayer';
 import { QuestionFormulaComposer, QuestionTextTools } from './QuestionFormulaComposer';
@@ -24,7 +24,8 @@ import {
 } from 'lucide-react';
 export interface QuestionDrawingPadProps {
   optionNumber?: number;
-  onInsertImage: (dataUrl: string) => void | Promise<void>;
+  assetId?: string;
+  onInsertImage: (dataUrl: string, remember?:(id:string)=>void) => void | Promise<void>;
   onClose?: () => void;
 }
 
@@ -46,7 +47,7 @@ const modes: Array<{ id: DrawingMode; label: string; Icon: React.ComponentType<{
   { id: 'text', label: 'رمز / كتابة', Icon: TextCursorInput },
 ];
 
-export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsertImage, onClose, optionNumber }) => {
+export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsertImage, onClose, optionNumber, assetId }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const background=useRef<HTMLCanvasElement|null>(null);
   const shapes=useRef<FigureShape[]>([]);
@@ -237,7 +238,9 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     setExportBusy(true);setSceneError('');
     try{
       const {rasterizeFigure}=await import('../utils/figureAuthoring/figureRaster');
-      await onInsertImage(await rasterizeFigure(background.current,layerRef.current,labelsRef.current.length,shapes.current));
+      const remember=rememberScene(background.current,labelsRef.current,shapes.current);
+      const png=await rasterizeFigure(background.current,layerRef.current,labelsRef.current.length,shapes.current);
+      await onInsertImage(png,remember);
     }catch(e){setSceneError(e instanceof Error?e.message:'تعذر تصدير الرسم.');}finally{setExportBusy(false);}
   };
   const saveScene=()=>{
@@ -406,9 +409,9 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
           <label className="text-xs font-bold">الأرقام<select aria-label="أرقام الرسم" value={numericStyle} onChange={e=>setNumericStyle(e.target.value as NumericStyle)}><option value="context">حسب السياق</option><option value="arabic-indic">١٢٣</option><option value="western">123</option><option value="preserve">كما كُتبت</option></select></label>
           <label className="text-xs font-bold">الحجم<input type="number" aria-label="حجم نص الرسم" min={12} max={56} value={labelSize} onChange={e=>setLabelSize(Number(e.target.value))} className="w-14"/></label>
           {labelKind==='math'&&<button type="button" onClick={()=>setFormulaOpen(true)} className="rounded-lg border px-2 py-1 font-bold text-indigo-800">محرر معادلة الرسم ∑</button>}
-          {labelKind==='text' && <QuestionTextTools label="نص الرسم" disabled={exportBusy} onFormat={format=>{
+          {labelKind==='text' && <QuestionTextTools drawing label="نص الرسم" disabled={exportBusy} onFormat={format=>{
             if(format==='rtl'||format==='ltr')setLabelDirection(format);
-            else setTextStyle(prev=>({...prev,[format]:!prev[format]}));
+            else if(format==='bold'||format==='italic'||format==='underline')setTextStyle(prev=>({...prev,[format]:!prev[format]}));
           }}/>}
           <input dir={labelKind==='text'?labelDirection:'auto'}
             style={labelKind==='text'?{fontWeight:textStyle.bold?700:400,fontStyle:textStyle.italic?'italic':'normal',textDecoration:textStyle.underline?'underline':'none'}:undefined}
@@ -439,6 +442,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
       {formulaOpen&&<QuestionFormulaComposer field="الرسم" range={{source:'',start:0,end:0,initialLatex:labelKind==='math'?textLabel:'',delimiters:['$','$']}} mathDirection={labelDirection} presentation={{mathDirection:labelDirection,numericStyle}} error="" onCancel={()=>setFormulaOpen(false)} onConfirm={latex=>{setTextLabel(latex);setLabelKind('math');if(selected)applyLabel(latex,'math');setFormulaOpen(false);}}/>}
       <div className="mb-2 flex flex-wrap gap-2">
         <button type="button" onClick={saveScene} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">تنزيل مصدر الرسم القابل للتعديل</button>
+        {cachedScene(assetId)&&<button type="button" disabled={exportBusy} onClick={()=>void loadScene(cachedScene(assetId)!)} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">استعادة رسم هذه الجلسة</button>}
         <button type="button" onClick={()=>sceneInput.current?.click()} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">فتح مصدر رسم سابق</button>
         <input ref={sceneInput} type="file" accept=".json,application/json" hidden onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void loadScene(file);}}/>
       </div>

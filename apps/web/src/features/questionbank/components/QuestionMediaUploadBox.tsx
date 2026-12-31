@@ -14,7 +14,7 @@ export interface QuestionMediaUploadBoxProps {
   showDrawingPad: boolean;
   setShowDrawingPad: Dispatch<SetStateAction<boolean>>;
   handlePasteImage: (event: ClipboardEvent) => void;
-  handleInsertDrawing: (dataUrl: string) => void | Promise<void>;
+  handleInsertDrawing: (dataUrl: string, remember?:(id:string)=>void) => void | Promise<void>;
   selectImage: (file: File) => void;
   removeImage: () => void;
   uploadMedia: () => Promise<void>;
@@ -77,7 +77,7 @@ export function QuestionMediaUploadBox({
       {showDrawingPad && (
         <div className="mt-3">
           <LazyQuestionDrawingPad
-            onInsertImage={handleInsertDrawing}
+            assetId={imageAssetId} onInsertImage={handleInsertDrawing}
             onClose={() => setShowDrawingPad(false)}
           />
         </div>

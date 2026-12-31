@@ -111,7 +111,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
     }
   }
 
-  async function uploadOption(index: number, file: File) {
+  async function uploadOption(index: number, file: File, remember?:(id:string)=>void) {
     if (!canReplaceStem || busy || preparing || optionUploading || versionConflict || (failedOption !== null && failedOption !== index)) return false;
     setOptionUploading(true);
     setMessage('');
@@ -121,7 +121,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
       const id = await questionBankClient.uploadDraftStemFigure(question.id, question.currentVersion, bytes, csrf);
       setOptionAssetIds(previous => previous.map((asset, i) => i === index ? id : asset));
       setPreviewConfirmed(false);
-      setFailedOption(previous => previous === index ? null : previous);
+      remember?.(id);setFailedOption(previous => previous === index ? null : previous);
       return true;
     } catch (error) {
       if (error instanceof QuestionBankRequestError && error.status === 409) setVersionConflict(true);
@@ -406,7 +406,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
                   {canReplaceStem && !embedded ? (
                     <div className="space-y-1">
                       {optionAssetIds[idx] ? <QuestionAssetImage assetId={optionAssetIds[idx]} alt={`صورة الخيار ${idx + 1}`} className="max-h-24 max-w-full object-contain" /> : null}
-                      <OptionDrawing index={idx} upload={uploadOption} disabled={versionConflict||(failedOption!==null&&failedOption!==idx)}/>
+                      <OptionDrawing index={idx} assetId={optionAssetIds[idx]} upload={uploadOption} disabled={versionConflict||(failedOption!==null&&failedOption!==idx)}/>
                       <input type="file" aria-label={`تعديل صورة الخيار ${idx + 1}`} accept="image/webp,image/png,image/jpeg" disabled={failedOption !== null && failedOption !== idx} onChange={event => {
                         const file = event.currentTarget.files?.[0];
                         event.currentTarget.value = '';
