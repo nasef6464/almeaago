@@ -1,11 +1,26 @@
 import { useRef, useState, type ClipboardEvent, type FocusEvent } from 'react';
 import { editQuestionTable, type TableAction, formatQuestionSelection, type TextFormat, applyFormulaRange, captureFormulaRange, type FormulaRange } from '../utils/questionFormulaComposer';
 import { protectLatexForHtmlSanitizer } from '../../../lib/questionMath';
-import { localizeTypedDigit } from '../../../lib/rtlMath/arabicRtlMath';
+import { formatDigitsForRtl, type RtlMathDigitsMode } from '../../../lib/rtlMath/arabicRtlMath';
 import { resolveNumericStyles, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { hasRichQuestionMarkup, normalizePastedQuestionText, normalizeWordPlainText } from '../utils/wordPasteNormalize';
 
 type FieldElement = HTMLInputElement | HTMLTextAreaElement;
+// Limit conversion to the new keystroke. Leave pasted markup, TeX and identifiers intact.
+export function localizeTypedDigit(event: Event, mode: RtlMathDigitsMode) {
+  const el = event.target;
+  if (mode === 'preserve' || !(event instanceof InputEvent) || event.isComposing ||
+      event.inputType !== 'insertText' || !event.data || !/^[0-9٠-٩۰-۹]$/.test(event.data) ||
+      !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+  const end = el.selectionStart;
+  if (!end || el.value[end - 1] !== event.data) return;
+  const before = el.value.slice(0, end - 1);
+  if (before.split(/\$\$?/).length % 2 === 0 || /<\/?[a-zA-Z][^<>]*$/.test(before) ||
+      /[a-zA-Z\\]/.test(before.split(/\s/).pop() || '') || /[a-zA-Z]/.test(el.value[end] || '')) return;
+  const digit = formatDigitsForRtl(event.data, mode);
+  if (digit !== event.data) el.setRangeText(digit, end - 1, end, 'end');
+}
+
 export type FormulaControls<TField extends string> = {
   registerField: (field: TField) => (element: FieldElement | null) => void;
   openFormula: (field?: TField) => void;

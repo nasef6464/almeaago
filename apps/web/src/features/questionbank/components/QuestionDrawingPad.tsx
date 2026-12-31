@@ -4,7 +4,7 @@ import { DrawingLabelLayer } from './DrawingLabelLayer';
 import { QuestionFormulaComposer, QuestionTextTools } from './QuestionFormulaComposer';
 import { validateFigureLabel, MAX_LABELS, MAX_SHAPES, type FigureShape, type FigureLabel } from '../utils/figureAuthoring/figureScene';
 import { resolveNumericStyles, type NumericStyle, type QuestionMathDirection } from '../../../shared/questionPresentation';
-import { localizeTypedDigit } from '../../../lib/rtlMath/arabicRtlMath';
+import { localizeTypedDigit } from '../hooks/useRichQuestionFields';
 import {
     Activity,
     Circle,

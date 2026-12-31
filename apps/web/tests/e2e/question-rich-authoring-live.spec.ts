@@ -38,6 +38,18 @@ test.describe('real rich authoring acceptance',()=>{
     await login(page);
     const stem=page.getByLabel('نص السؤال الجديد');
     const preview=page.getByTestId('question-draft-preview');
+    const direction=page.getByLabel('اتجاه الرياضيات الافتراضي');
+    await page.getByLabel('شكل الأرقام',{exact:true}).selectOption('context');
+    await direction.selectOption('rtl');
+    await stem.pressSequentially('12 H2O $x+3$ $$y+4$$ ');
+    await expect(stem).toHaveValue('١٢ H2O $x+3$ $$y+4$$ ');
+    await direction.selectOption('ltr');
+    await stem.focus();
+    await stem.evaluate((el:HTMLTextAreaElement)=>el.setSelectionRange(el.value.length,el.value.length));
+    await stem.pressSequentially('56');
+    await expect(stem).toHaveValue('١٢ H2O $x+3$ $$y+4$$ 56');
+    await stem.fill('');
+    await direction.selectOption('rtl');
     expect(await pasteHtml(stem,WORD,'احسب ٢٥ و25\nCompute 25/5')).toBe(true);
     const pasted=await stem.inputValue();
     expect(pasted).toContain('٢٥');
