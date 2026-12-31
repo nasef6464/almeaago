@@ -44,23 +44,89 @@ const LTR_PLAIN_NOTATION = new RegExp(`${BARE_POWER}|${REPEATING_DECIMAL}|${LTR_
 const RTL_PLAIN_NOTATION = new RegExp(`${BARE_POWER}|${REPEATING_DECIMAL}|${slashFractionPattern(RTL_DIGIT)}|${BARE_RADICAL}|${LATIN_ARROW_SEQUENCE}`, 'gu');
 const SEQUENCE_END = new RegExp(String.raw `^(?:[${WORD_CHARACTER}]|[ \t]*→)`, 'u');
 const SINGLE_DIGIT_FAMILY = /^(?:[0-9]+|[\u0660-\u0669]+|[\u06F0-\u06F9]+)$/;
-const MATH_PATTERN = /(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|(?<!\\)\\\[([\s\S]+?)\\\]|(?<!\\)\\\(([\s\S]+?)\\\)|(?<!\\)\$((?:\\\$|[^$\n])+?)(?<!\\)\$/g;
+function isEscaped(text, index) {
+    let backslashes = 0;
+    for (let i = index - 1; i >= 0 && text[i] === '\\'; i--)
+        backslashes++;
+    return backslashes % 2 === 1;
+}
+function findUnescapedDelimiter(text, delimiter, from, allowNewline) {
+    for (let i = from; i <= text.length - delimiter.length; i++) {
+        if (!allowNewline && text[i] === '\n')
+            return -1;
+        if (text.startsWith(delimiter, i) && !isEscaped(text, i)) {
+            return i;
+        }
+    }
+    return -1;
+}
 /** Tokenizes one text node only. HTML never enters this function. */
 function splitMathSegments(text) {
     const segments = [];
-    let last = 0;
-    MATH_PATTERN.lastIndex = 0;
-    for (let match = MATH_PATTERN.exec(text); match; match = MATH_PATTERN.exec(text)) {
-        if (match.index > last)
-            segments.push({ kind: 'text', value: text.slice(last, match.index) });
-        const raw = match[0];
-        const value = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').trim();
-        const display = match[1] !== undefined || match[2] !== undefined;
-        segments.push(value ? { kind: 'math', value, display, raw } : { kind: 'text', value: raw });
-        last = match.index + raw.length;
+    const pushText = (value) => {
+        if (!value)
+            return;
+        const prev = segments[segments.length - 1];
+        if (prev && prev.kind === 'text')
+            prev.value += value;
+        else
+            segments.push({ kind: 'text', value });
+    };
+    let cursor = 0;
+    while (cursor < text.length) {
+        if (text[cursor] === '$' && !isEscaped(text, cursor)) {
+            if (text[cursor + 1] === '$') {
+                // Leave an extra leading `$` (e.g. `$$$x$$$`) as literal text instead of capturing `$x`.
+                if (text[cursor + 2] === '$') {
+                    pushText('$');
+                    cursor += 1;
+                    continue;
+                }
+                const close = findUnescapedDelimiter(text, '$$', cursor + 2, true);
+                if (close > cursor + 2) {
+                    const raw = text.slice(cursor, close + 2);
+                    const value = text.slice(cursor + 2, close).trim();
+                    segments.push(value ? { kind: 'math', value, display: true, raw } : { kind: 'text', value: raw });
+                    cursor = close + 2;
+                    continue;
+                }
+            }
+            else {
+                const close = findUnescapedDelimiter(text, '$', cursor + 1, false);
+                if (close > cursor + 1) {
+                    const raw = text.slice(cursor, close + 1);
+                    const value = text.slice(cursor + 1, close).trim();
+                    segments.push(value ? { kind: 'math', value, display: false, raw } : { kind: 'text', value: raw });
+                    cursor = close + 1;
+                    continue;
+                }
+            }
+        }
+        else if (text[cursor] === '\\' && !isEscaped(text, cursor)) {
+            if (text[cursor + 1] === '[') {
+                const close = findUnescapedDelimiter(text, '\\]', cursor + 2, true);
+                if (close > cursor + 2) {
+                    const raw = text.slice(cursor, close + 2);
+                    const value = text.slice(cursor + 2, close).trim();
+                    segments.push(value ? { kind: 'math', value, display: true, raw } : { kind: 'text', value: raw });
+                    cursor = close + 2;
+                    continue;
+                }
+            }
+            else if (text[cursor + 1] === '(') {
+                const close = findUnescapedDelimiter(text, '\\)', cursor + 2, true);
+                if (close > cursor + 2) {
+                    const raw = text.slice(cursor, close + 2);
+                    const value = text.slice(cursor + 2, close).trim();
+                    segments.push(value ? { kind: 'math', value, display: false, raw } : { kind: 'text', value: raw });
+                    cursor = close + 2;
+                    continue;
+                }
+            }
+        }
+        pushText(text[cursor]);
+        cursor += 1;
     }
-    if (last < text.length)
-        segments.push({ kind: 'text', value: text.slice(last) });
     return segments;
 }
 function followsIncompleteAttachment(text, offset) {
@@ -962,30 +1028,58 @@ function renderRtlLatexExpression(latex, options = {}) {
         ? `<div class="almeaa-rtl-math-block" dir="rtl">${inner}</div>`
         : `<span class="almeaa-rtl-math" dir="rtl">${inner}</span>`;
 }
-/**
- * Escapes all prose safely (preserving inequalities such as < and > without HTML tag truncation)
- * and renders inline/display LaTeX segments ($...$, $$...$$, \(...\), \[...\]) in RTL.
- */
+const isEsc = (s, i) => { let n = 0; while (i - 1 - n >= 0 && s[i - 1 - n] === '\\')
+    n++; return n % 2 === 1; };
+const findEnd = (s, d, from, nl) => {
+    for (let i = from; i <= s.length - d.length; i++) {
+        if (!nl && s[i] === '\n')
+            return -1;
+        if (s.startsWith(d, i) && !isEsc(s, i))
+            return i;
+    }
+    return -1;
+};
+/** Escapes prose safely and renders LaTeX delimiters in RTL, respecting `\$`, `\\$$`, and H2O. */
 function renderRtlMathText(rawText, options = {}) {
     if (!rawText)
         return '';
     const digits = options.digits ?? 'preserve';
-    const mathSegmentRe = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g;
     const parts = [];
-    let cursor = 0;
-    for (const match of rawText.matchAll(mathSegmentRe)) {
-        const start = match.index ?? 0;
-        if (start > cursor) {
-            parts.push(escapeHtml(formatDigitsForRtl(rawText.slice(cursor, start), digits)));
+    let textStart = 0, i = 0;
+    const flush = (end) => { if (end > textStart)
+        parts.push(escapeHtml(localizeStandaloneNumerals(rawText.slice(textStart, end), digits))); };
+    while (i < rawText.length) {
+        let open = '', close = '', display = false;
+        if (!isEsc(rawText, i)) {
+            if (rawText[i] === '$') {
+                if (rawText[i + 1] === '$' && rawText[i + 2] !== '$') {
+                    open = '$$';
+                    close = '$$';
+                    display = true;
+                }
+                else if (rawText[i + 1] !== '$') {
+                    open = '$';
+                    close = '$';
+                }
+            }
+            else if (rawText[i] === '\\' && (rawText[i + 1] === '[' || rawText[i + 1] === '(')) {
+                display = rawText[i + 1] === '[';
+                open = display ? '\\[' : '\\(';
+                close = display ? '\\]' : '\\)';
+            }
         }
-        const isDisplay = match[1] !== undefined || match[2] !== undefined;
-        const expr = match[1] ?? match[2] ?? match[3] ?? match[4] ?? '';
-        parts.push(renderRtlLatexExpression(expr, { digits, displayMode: isDisplay }));
-        cursor = start + match[0].length;
+        if (open) {
+            const end = findEnd(rawText, close, i + open.length, open !== '$');
+            if (end > i + open.length) {
+                flush(i);
+                parts.push(renderRtlLatexExpression(rawText.slice(i + open.length, end), { digits, displayMode: display }));
+                i = textStart = end + close.length;
+                continue;
+            }
+        }
+        i++;
     }
-    if (cursor < rawText.length) {
-        parts.push(escapeHtml(formatDigitsForRtl(rawText.slice(cursor), digits)));
-    }
+    flush(rawText.length);
     return `<span class="almeaa-rtl-text" dir="rtl">${parts.join('')}</span>`;
 }
 
@@ -1008,13 +1102,15 @@ const MAX_EXPRESSION_LENGTH = 2000;
 // These are the escaped characters emitted by the existing question rich-text
 // pipeline. Decode only once, only inside an explicit formula, not whole HTML.
 function mathEntities(value) {
-    return value.replace(/&(?:amp|lt|gt|apos|#0*39|#[xX]0*27);/g, (entity) => {
+    return value.replace(/&(?:amp|lt|gt|apos|quot|QUOT|#0*39|#[xX]0*27|#0*34|#[xX]0*22);/g, (entity) => {
         if (entity === '&amp;')
             return '&';
         if (entity === '&lt;')
             return '<';
         if (entity === '&gt;')
             return '>';
+        if (entity === '&quot;' || entity === '&QUOT;' || /^&#(?:0*34|[xX]0*22);$/.test(entity))
+            return '"';
         return "'";
     });
 }

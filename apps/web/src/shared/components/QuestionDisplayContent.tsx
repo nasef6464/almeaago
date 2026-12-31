@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { assessmentOptionLabel,pathPresentation,showOptionLabels,showOptionText,stripDuplicateOptionLabel,type LearnerQuestionPresentation } from '../questionPresentation';
+import { resolveEffectiveEmbeddedOptions } from '../questionModel';
 import { AutomaticChoiceGrid } from './AutomaticChoiceGrid';
 import { QuestionRichContent } from './QuestionRichContent';
 import { QuestionStemLayout } from './QuestionStemLayout';
@@ -25,7 +26,7 @@ export function QuestionDisplayContent({
   question,figure,renderArtwork,renderChoice,className='',stemClassName='text-base sm:text-lg font-bold leading-relaxed',
   gridClassName='gap-2.5',choiceTextClassName='',testId='question-display-content',title,independentEmbeddedContent=false,
 }:Props) {
-  const embedded=Boolean(question.optionsEmbeddedInImage);
+  const embedded=resolveEffectiveEmbeddedOptions(question.optionsEmbeddedInImage,Boolean(figure));
   const presentation=pathPresentation(question.learnerPresentation,question.pathCode);
   const options=question.options;
   const hasImages=!embedded&&options.some(o=>Boolean(o.assetId));
@@ -35,7 +36,7 @@ export function QuestionDisplayContent({
   return <div className={`min-w-0 space-y-3 ${className}`} data-testid={testId}>
     {canShowStem&&question.passage?<QuestionRichContent as="div" value={question.passage} presentation={presentation} className="rounded-xl border bg-slate-50 p-3 text-sm font-bold leading-7 dark:bg-slate-900"/>:null}
     <QuestionStemLayout text={canShowStem&&question.text?<QuestionRichContent as="div" value={question.text} presentation={presentation} className={stemClassName}/>:null} figure={figure}/>
-    {options.length>0?<AutomaticChoiceGrid stemText={!embedded?question.text:null} presentation={presentation} className={gridClassName} count={options.length} hasImages={hasImages} separatesStemArtwork={hasImages&&Boolean(figure)} changeKey={JSON.stringify([question.id,question.version,options,presentation])}>
+    {options.length>0?<AutomaticChoiceGrid stemText={canShowStem?question.text:null} presentation={presentation} className={gridClassName} count={options.length} hasImages={hasImages} separatesStemArtwork={hasImages&&Boolean(figure)} changeKey={JSON.stringify([question.id,question.version,options,presentation])}>
       {options.map((option,displayIndex)=>{
         const {index}=option;
         const label=assessmentOptionLabel(title,{...question,learnerPresentation:presentation,optionsEmbeddedInImage:embedded},option,displayIndex);

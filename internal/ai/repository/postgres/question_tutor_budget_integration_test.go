@@ -93,7 +93,8 @@ func TestQuestionTutorDurableBudgetPostgres(t *testing.T) {
 		{"INSERT INTO questions(id,question_code,path_id,subject_id) VALUES($1,'TUTORQ',$2,$3)", []any{qid, path, subject}},
 		{"INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES($1,1,'mcq','trusted question',0)", []any{qid}},
 		{"INSERT INTO question_options(question_id,version,option_index,option_text) VALUES($1,1,0,'yes')", []any{qid}},
-		{"INSERT INTO review_cards(id,student_id,question_id,question_version,path_id,subject_id) VALUES($1,$2,$3,1,$4,$5),($6,$7,$3,1,$4,$5)", []any{cardA, a, qid, path, subject, cardB, b}},
+		// Future next_review_at models cards eligible for full HelpSteps explanation; due-card blocking is covered in application tests.
+		{"INSERT INTO review_cards(id,student_id,question_id,question_version,path_id,subject_id,next_review_at) VALUES($1,$2,$3,1,$4,$5,now() + interval '2 days'),($6,$7,$3,1,$4,$5,now() + interval '2 days')", []any{cardA, a, qid, path, subject, cardB, b}},
 	} {
 		if _, err = tx.Exec(ctx, seed.sql, seed.args...); err != nil {
 			t.Fatal(err)

@@ -18,17 +18,17 @@ func (r *Repository) SearchPublicQuestions(ctx context.Context, query string, li
 		return nil, fmt.Errorf("invalid public search query")
 	}
 	rows, err := r.db.Query(ctx, `WITH RECURSIVE public_paths AS (
- SELECT id FROM paths WHERE parent_path_id IS NULL AND status='active'
- UNION ALL SELECT p.id FROM paths p JOIN public_paths parent ON parent.id=p.parent_path_id WHERE p.status='active'
+ SELECT id FROM paths WHERE parent_path_id IS NULL AND status='active' AND COALESCE(presentation->>'isVisible','true')<>'false'
+ UNION ALL SELECT p.id FROM paths p JOIN public_paths parent ON parent.id=p.parent_path_id WHERE p.status='active' AND COALESCE(p.presentation->>'isVisible','true')<>'false'
  )
  SELECT q.id::text,left(qv.text_content,120),COALESCE(qv.difficulty,''),q.path_id::text,q.subject_id::text
  FROM published_question_revisions q
  JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.version
  JOIN public_paths p ON p.id=q.path_id
- JOIN subjects s ON s.id=q.subject_id AND s.path_id=p.id AND s.status='active'
+ JOIN subjects s ON s.id=q.subject_id AND s.path_id=p.id AND s.status='active' AND COALESCE(s.presentation->>'isVisible','true')<>'false'
  LEFT JOIN levels level ON level.id=s.level_id AND level.path_id=p.id
  WHERE q.owner_type='platform' AND q.owner_id IS NULL
- AND (s.level_id IS NULL OR level.status='active')
+ AND (s.level_id IS NULL OR (level.status='active' AND COALESCE(level.presentation->>'isVisible','true')<>'false'))
  AND qv.text_content ILIKE $1 ESCAPE '\'
  ORDER BY q.updated_at DESC,q.id DESC LIMIT $2`, literalLikePattern(query), limit)
 	if err != nil {

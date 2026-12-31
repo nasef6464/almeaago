@@ -323,14 +323,17 @@ export function AssessmentResultsPage({
               displayQuestion={buildSmartTeacherCardQuestion(vm.activeSmartTeacherQuestion, vm.detail.title, vm.detail.showAnswers)}
               questionId={vm.activeSmartTeacherQuestion.questionId}
               questionText={vm.activeSmartTeacherQuestion.text}
-              hideQuestionTextFromDisplay={hasReviewImage(vm.activeSmartTeacherQuestion)}
+              hideQuestionTextFromDisplay={Boolean(
+                vm.activeSmartTeacherQuestion.optionsEmbeddedInImage &&
+                  hasReviewImage(vm.activeSmartTeacherQuestion),
+              )}
               imageUrl={vm.activeSmartTeacherQuestion.imageUrl}
               imageAssetId={vm.activeSmartTeacherQuestion.imageAssetId}
               imageAlt={vm.activeSmartTeacherQuestion.imageAlt}
               explanation={vm.activeSmartTeacherQuestion.explanation}
               solvingStrategy={vm.activeSmartTeacherQuestion.solvingStrategy}
               options={vm.activeSmartTeacherQuestion.options?.map((opt, idx) => ({
-                index: idx,
+                index: opt.index,
                 label: optionLabel(
                   resolveOptionLabelIndex(
                     vm.activeSmartTeacherQuestion?.learnerPresentation,
