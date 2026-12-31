@@ -13,6 +13,31 @@ import (
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 )
 
+// Sources follow immutable asset IDs. Retrying the same upload is harmless.
+func (r *Repository) FigureSource(ctx context.Context, id string, data []byte) ([]byte, error) {
+	if data == nil {
+		var source []byte
+		err := r.db.QueryRow(ctx, "SELECT source_json FROM question_figure_sources WHERE asset_id=$1", id).Scan(&source)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, media.ErrNotFound
+		}
+		return source, err
+	}
+	result, err := r.db.Exec(ctx, `INSERT INTO question_figure_sources(asset_id,source_json)
+   SELECT id,$2 FROM assets WHERE id=$1 AND status='active' AND verified_at IS NOT NULL
+   ON CONFLICT (asset_id) DO NOTHING`, id, data)
+	if err != nil {
+		return nil, err
+	}
+	if result.RowsAffected() == 0 {
+		var same bool
+		if err = r.db.QueryRow(ctx, "SELECT source_json=$2 FROM question_figure_sources WHERE asset_id=$1", id, data).Scan(&same); err != nil || !same {
+			return nil, media.ErrConflict
+		}
+	}
+	return data, nil
+}
+
 type AuditWriter interface {
 	WriteTx(ctx context.Context, tx pgx.Tx, event operations.AuditEvent) error
 }

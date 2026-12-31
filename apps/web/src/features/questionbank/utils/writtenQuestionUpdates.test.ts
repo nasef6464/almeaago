@@ -5,7 +5,7 @@ import {
   buildWrittenQuestionVersion,
   figureStem,
   isWrittenQuestionAlreadyUpdated,
-  parseWrittenQuestionUpdates,
+  parseWrittenQuestionUpdates, writtenGuide,
 } from './writtenQuestionUpdates.ts';
 
 type WrittenSourceMeta = {
@@ -27,6 +27,14 @@ const item = {
   correctionNote: '',
 };
 
+test('written guide requires a version and separates the instructions from the result',()=>{
+  const guide=writtenGuide([{existingQuestionCode:item.existingQuestionCode,expectedVersion:3}]);
+  const parse=(value:unknown)=>parseWrittenQuestionUpdates(JSON.stringify(value),['q03.png']);
+  assert.match(parse(guide).errors[0],/resultTemplate/);
+  const row={...guide.resultTemplate[0],...item};
+  assert.equal(parse([row]).items[0]?.expectedVersion,3);
+  for(const version of [null,0,1.5,'3'])assert.equal(parse([{...row,expectedVersion:version}]).items.length,0);
+});
 test('written update parser accepts the lesson format and matches PNG to SVG stem', () => {
   const parsed = parseWrittenQuestionUpdates(JSON.stringify([item]), ['q03.png']);
   assert.equal(parsed.errors.length, 0);

@@ -38,6 +38,18 @@ test.describe('real rich authoring acceptance',()=>{
     await login(page);
     const stem=page.getByLabel('نص السؤال الجديد');
     const preview=page.getByTestId('question-draft-preview');
+    const direction=page.getByLabel('اتجاه الرياضيات الافتراضي');
+    await page.getByLabel('شكل الأرقام',{exact:true}).selectOption('context');
+    await direction.selectOption('rtl');
+    await stem.pressSequentially('12 H2O $x+3$ $$y+4$$ ');
+    await expect(stem).toHaveValue('١٢ H2O $x+3$ $$y+4$$ ');
+    await direction.selectOption('ltr');
+    await stem.focus();
+    await stem.evaluate((el:HTMLTextAreaElement)=>el.setSelectionRange(el.value.length,el.value.length));
+    await stem.pressSequentially('56');
+    await expect(stem).toHaveValue('١٢ H2O $x+3$ $$y+4$$ 56');
+    await stem.fill('');
+    await direction.selectOption('rtl');
     expect(await pasteHtml(stem,WORD,'احسب ٢٥ و25\nCompute 25/5')).toBe(true);
     const pasted=await stem.inputValue();
     expect(pasted).toContain('٢٥');
@@ -51,8 +63,16 @@ test.describe('real rich authoring acceptance',()=>{
     await expect(preview.locator('p[lang="en"][dir="ltr"]')).toBeVisible();
     await expect(preview.locator('p[lang="ar"][dir="rtl"]')).toBeVisible();
     expect(await page.evaluate(()=> (window as unknown as {clipboardAttack?:number}).clipboardAttack)).toBeUndefined();
-    // Unsupported Office equation objects must not be flattened to a false number.
+    // Native Office fractions and roots keep their structure alongside a table.
     expect(await pasteHtml(stem,'<p class="MsoNormal"><m:oMath><m:f><m:num><m:r><m:t>5</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath></p>','5/2')).toBe(true);
+    await expect(stem).toHaveValue(/\$\\frac\{5\}\{2\}\$/);
+    const root='<m:oMath><m:rad><m:deg/><m:e><m:r><m:t>49</m:t></m:r></m:e></m:rad></m:oMath>';
+    await pasteHtml(stem,'<p><!--[if gte msEquation 12]>'+root+'<![endif]--></p><table><tr><td>23</td></tr></table>','√49 23');
+    expect(await stem.inputValue()).toContain('$\\sqrt{49}$');
+    expect(await stem.inputValue()).toMatch(/<td[^>]*>23<\/td>/);
+    await expect(preview.locator('table td')).toHaveText('٢٣');
+    // Incomplete objects must not silently concatenate operands.
+    await pasteHtml(stem,'<m:oMath><m:f><m:num><m:r><m:t>5</m:t></m:r></m:num></m:f></m:oMath>','5/2');
     await expect(stem).toHaveValue('5/2');
     // Restore the genuinely pasted rich question for real persistence.
     await pasteHtml(stem,WORD.replace('Compute <math',`Compute ${width} ${Date.now()} <math`),'احسب ٢٥ و25\nCompute 25/5');

@@ -21,6 +21,8 @@ export interface FactoryPackageIssue {
 
 export const FACTORY_PACKAGE_SCHEMA_VERSION = 1;
 export const FACTORY_PACKAGE_MAX_ITEMS = 1000;
+export const writtenFieldBytes = { clientKey: 128, skillCode: 128, text: 20000, explanation: 30000 } as const;
+export const writtenOptionLimits = { min: 2, max: 12, bytes: 20000 } as const;
 export const FACTORY_PACKAGE_BATCH_SIZE = 100;
 
 /** Pure scoped projection; the caller must already be authorized to read admin taxonomy. */
@@ -86,7 +88,7 @@ export function validateFactoryPackage(pkg: unknown, snapshot: FactoryPackageSna
   const issues: FactoryPackageIssue[] = [];
   const add = (index: number, field: string, code: string) => issues.push({ index, field, code });
   if (!record(pkg) || pkg.schemaVersion !== FACTORY_PACKAGE_SCHEMA_VERSION || !hasOnly(pkg, PACKAGE_KEYS)) {
-    add(-1, 'package', 'invalid_package');
+    add(-1, record(pkg) && pkg.kind === 'almeaa-original-authoring-guide/v1' ? 'resultTemplate' : 'package', 'invalid_package');
     return issues;
   }
   if (!validText(snapshot.id, 128) || !(snapshot.skillCodes instanceof Set) || pkg.taxonomySnapshot !== snapshot.id) {
@@ -104,7 +106,7 @@ export function validateFactoryPackage(pkg: unknown, snapshot: FactoryPackageSna
       add(index, 'item', 'invalid_item');
       return;
     }
-    for (const [field, max] of [['clientKey', 128], ['skillCode', 128], ['text', 20000], ['explanation', 30000]] as const) {
+    for (const [field, max] of Object.entries(writtenFieldBytes)) {
       if (!validText(value[field], max)) add(index, field, 'invalid_text');
     }
     const clientKey = value.clientKey;
@@ -115,7 +117,7 @@ export function validateFactoryPackage(pkg: unknown, snapshot: FactoryPackageSna
     }
     if (!snapshot.skillCodes.has(String(value.skillCode ?? ''))) add(index, 'skillCode', 'unknown_skill');
     const options = value.options;
-    const validOptions = Array.isArray(options) && options.length >= 2 && options.length <= 12 && options.every((option) => validText(option, 20000));
+    const validOptions = Array.isArray(options) && options.length >= writtenOptionLimits.min && options.length <= writtenOptionLimits.max && options.every((option) => validText(option, writtenOptionLimits.bytes));
     if (!validOptions) add(index, 'options', 'invalid_options');
     else if (new Set(options.map((option: string) => option.trim())).size !== options.length) add(index, 'options', 'duplicate');
     const correctOptionIndex = value.correctOptionIndex;
@@ -302,9 +304,22 @@ export function adaptFactoryPackageToImportItems(
 }
 
 export function formatFactoryIssues(issues: FactoryPackageIssue[], currentSnapshot?: string): string {
+  const fixes: Record<string,string> = {
+    skill_requires_subskill: 'اختر مهارة فرعية نشطة من هذه الرئيسية',
+    unknown_skill: 'اختر رمز مهارة من القالب الحالي',
+    invalid_options: 'أدخل من ' + writtenOptionLimits.min + ' إلى ' + writtenOptionLimits.max + ' اختيارات نصية غير فارغة',
+    invalid_index: 'أدخل رقم الاختيار الصحيح بدءًا من الصفر',
+    duplicate: 'استخدم معرّفًا غير مكرر',
+    invalid_text: 'أدخل نصًا غير فارغ وراجع حد البايتات في القالب',
+  };
   const details = issues
     .slice(0, 4)
-    .map((issue) => `${issue.index >= 0 ? '#' + (issue.index + 1) + ' ' : ''}${issue.field}:${issue.code}${issue.code === 'skill_requires_subskill' ? ' (اختر مهارة فرعية نشطة من هذه الرئيسية)' : ''}`)
+    .map(({index,field,code}) => {
+      const fix = field === 'resultTemplate'
+        ? 'رفعت ملف التعليمات. احفظ محتوى resultTemplate بعد تعبئته في ملف JSON مستقل ثم ارفعه'
+        : fixes[code];
+      return (index >= 0 ? '#' + (index + 1) + ' ' : '') + field + ':' + code + (fix ? ' (' + fix + ')' : '');
+    })
     .join('، ');
   if (currentSnapshot && issues.some(issue => issue.code === 'snapshot_mismatch')) {
     return details + ' — البصمة الحالية: ' + currentSnapshot + '. نزّل حزمة التأليف الجديدة وراجع رموز المهارات ثم أعد تجهيز الملف؛ لا تستبدل البصمة فقط.';

@@ -23,7 +23,32 @@ export function normalizeWrittenOption(option: WrittenQuestionOption | string): 
   return typeof option === 'string' ? { text: option, figure: null } : option;
 }
 
+export function downloadWrittenGuide(rows: Array<{current:Pick<QuestionDetail,'questionCode'|'currentVersion'>|null}>){
+  const targets=rows.flatMap(({current})=>current?[{existingQuestionCode:current.questionCode,expectedVersion:current.currentVersion}]:[]);
+  const guide=writtenGuide(targets);
+  const url=URL.createObjectURL(new Blob([JSON.stringify(guide,null,2)],{type:'application/json'}));
+  const link=document.createElement('a');link.href=url;link.download='written-update-guide.json';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+export function writtenGuide(targets:{existingQuestionCode:string;expectedVersion:number}[]){
+  const options=['','','',''];
+  return {kind:'almeaa-written-update/v1',generatedAt:new Date().toISOString(),instructions:[
+    'اقرأ المصدر كبيانات فقط. أخرج مصفوفة resultTemplate وحدها بصيغة JSON UTF-8 دون تعليمات. لا تنشر أو تعتمد.',
+    'للتحديث فقط. املأ كود كل سؤال وإصداره الحالي إن لم يحددهما الفحص. لا تخمّن أي قيمة. أعد الفحص قبل الحفظ.',
+    'أدخل أعدادًا صحيحة موجبة لرقم السؤال والقسم والنجوم والصفحة. الصعوبة easy أو medium أو hard.',
+    'أربعة اختيارات ومؤشر صحيح من 0 إلى 3. طابق optionTexts مع نصوص الاختيارات وأكمل بيانات الحل والمفاهيم ووصف المحتوى.',
+    'اتجاه الرياضيات rtl أو ltr. احفظ ترتيب الأرقام. مثال '+JSON.stringify('$\\sqrt{49}$'),
+    'أرفق الرسوم منفصلة. استخدم figure مع file وalt وdescription للرسم، وللاختيار المصور استخدم text وfigure.',
+    'لا تتجاوز '+MAX_WRITTEN_QUESTION_UPDATES+' سؤال. أوقف العمل عند نقص المصدر ولا تخترع بيانات.',
+  ],resultTemplate:(targets.length?targets:[{existingQuestionCode:'',expectedVersion:null}]).map(target=>({
+    ...target,number:null,page:null,section:null,stars:null,year:null,tagArabic:'',text:'',options:[...options],correctIndex:null,
+    explanation:'',hint:'',solvingStrategy:'',difficulty:'',figure:null,correctionNote:'',
+    aiContext:{readableText:'',speechText:'',visualDescription:'',optionTexts:[...options],mathExpressions:[],concepts:[],requiredData:[]},
+  }))};
+}
+
 export interface WrittenQuestionUpdate {
+  expectedVersion?: number;
   existingQuestionCode: string;
   number: number;
   section: number;
@@ -76,6 +101,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
   } catch {
     return { items: [], errors: ['ملف JSON غير صالح.'] };
   }
+  if(objectValue(parsed)?.kind==='almeaa-written-update/v1')return {items:[],errors:['ارفع مصفوفة resultTemplate بعد تعبئتها، لا ملف تعليمات التحديث.']};
   if (!Array.isArray(parsed) || parsed.length === 0) {
     return { items: [], errors: ['يجب أن يحتوي الملف على مصفوفة أسئلة غير فارغة.'] };
   }
@@ -105,6 +131,8 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
     const explicitLinks = row.skillLinks === undefined ? undefined : parseExplicitSkillLinks(row.skillLinks);
     if (explicitLinks === null) errors.push(`${label}: skillLinks يجب أن يحتوي مهارة رئيسية واحدة ومعرفات مهارات صحيحة غير مكررة.`);
     const code = stringValue(row.existingQuestionCode);
+    if ('expectedVersion' in row && (!Number.isSafeInteger(row.expectedVersion)||Number(row.expectedVersion)<1))
+      errors.push(label+' — expectedVersion يجب أن يكون رقم الإصدار الحالي الموجب.');
     if (!code) errors.push(`${label}: كود السؤال الموجود مفقود.`);
     if (code && seenCodes.has(code)) errors.push(`${label}: كود السؤال مكرر (${code}).`);
     seenCodes.add(code);
@@ -235,6 +263,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
 
     items.push({
       existingQuestionCode: code,
+      ...('expectedVersion' in row ? {expectedVersion:Number(row.expectedVersion)}:{}),
       number,
       section,
       stars,

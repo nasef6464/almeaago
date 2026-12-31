@@ -39,8 +39,8 @@ export function QuestionDisplaySettingsSection({ create, setCreate }: CommonProp
                   <option value="latin">A, B, C, D</option>
                 </select>
               </label>
-              <label className="text-xs font-bold text-slate-700">اتجاه الرياضيات<select aria-label="اتجاه الرياضيات الافتراضي" value={create.mathDirection ?? 'ltr'} onChange={(e) => setCreate({ ...create, mathDirection: e.target.value as 'ltr' | 'rtl' })} className="mt-1 w-full rounded-xl border bg-white p-2"><option value="ltr">LTR — KaTeX</option><option value="rtl">RTL — arabicRtlMath</option></select></label>
-              <label className="text-xs font-bold text-slate-700">شكل الأرقام<select aria-label="شكل الأرقام" value={create.numericStyle ?? 'context'} onChange={e=>setCreate({...create,numericStyle:e.target.value as NumericStyle})} className="mt-1 w-full rounded-xl border bg-white p-2"><option value="context">حسب السياق (عربي / إنجليزي)</option><option value="arabic-indic">١٢٣ — هندية</option><option value="western">123 — عربية غربية</option><option value="preserve">كما كُتبت</option></select></label>
+              <label className="text-xs font-bold text-slate-700">اتجاه الرياضيات<select aria-label="اتجاه الرياضيات الافتراضي" value={create.mathDirection ?? 'ltr'} onChange={(e) => setCreate({ ...create, mathDirection: e.target.value as 'ltr' | 'rtl' })} className="mt-1 w-full rounded-xl border bg-white p-2"><option value="ltr">English — 123</option><option value="rtl">العربية — ١٢٣</option></select></label>
+              <label className="text-xs font-bold text-slate-700">شكل الأرقام<select aria-label="شكل الأرقام" value={create.numericStyle ?? 'context'} onChange={e=>setCreate({...create,numericStyle:e.target.value as NumericStyle})} className="mt-1 w-full rounded-xl border bg-white p-2"><option value="context">حسب السياق (عربي / إنجليزي)</option><option value="arabic-indic">١٢٣ — عربية هندية</option><option value="western">123 — إنجليزية</option><option value="preserve">كما كُتبت</option></select></label>
             </div>
             <div className="flex flex-wrap gap-4 text-xs font-bold text-slate-700">
               <label>

@@ -1,3 +1,5 @@
+import { formatFactoryIssues } from './factoryContract.ts';
+import { buildAuthoringGuide } from './factoryAuthoringGuide.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildFactoryAuthoringRequest, allocateAuthoringRequest } from './factoryAuthoringRequest.ts';
@@ -10,6 +12,28 @@ const scope:FactoryTaxonomyScope={snapshot:'TAX-TEST',path:{id:'path-1',code:'QD
 ]};
 const kit=buildQuestionFactoryKit({scope,taxonomySnapshot:'TAX-TEST',presentationDefault:{optionLabelStyle:'arabic',mathDirection:'rtl'}});
 const options={skillCodes:['NUM','ALG','GEO'],language:'ar' as const,mathDirection:'rtl' as const,optionLabelStyle:'arabic' as const,requestId:'0123456789ABCDEF0123456789ABCDEF'};
+test('single JSON guide isolates the template, scope and synthetic MCQ result',()=>{
+  const snapshot={id:kit.taxonomySnapshot,skillCodes:new Set(['ALG'])};
+  for(const language of ['ar','en'] as const){
+    const request=buildFactoryAuthoringRequest(kit,{...options,count:1,skillCodes:['ALG'],language,
+      mathDirection:language==='ar'?'rtl':'ltr',optionLabelStyle:language==='ar'?'arabic':'latin',
+      sourceDeclaration:{mode:'authorized_reference',rights:'unknown',title:'book',reference:'private-reference'}});
+    const encoded=JSON.stringify(buildAuthoringGuide(kit,request));
+    assert.ok(!encoded.includes('private-reference'));
+    const guide=JSON.parse(encoded);
+    assert.deepEqual(guide.skills.map((s:{code:string})=>s.code),['ALG']);
+    assert.match(formatFactoryIssues(validateFactoryPackage(guide,snapshot)),/resultTemplate/);
+    const pkg=guide.resultTemplate;
+    assert.ok(validateFactoryPackage(pkg,snapshot).length);
+    const text=language==='ar'?'احسب $\\sqrt{49}$':'Evaluate $\\sqrt{49}$';
+    Object.assign(pkg.items[0],{text,options:['7','8'],correctOptionIndex:0,explanation:'$7^2=49$'});
+    assert.deepEqual(validateFactoryPackage(pkg,snapshot),[]);
+    const result=adaptFactoryPackageToImportItems(pkg,scope,kit.presentationDefault);
+    assert.deepEqual(result.issues,[]);
+    assert.equal(result.items[0].version.text,text);
+    assert.throws(()=>buildAuthoringGuide({...kit,taxonomySnapshot:'other'},request));
+  }
+});
 test('20 and 100 original request slots preserve scope, exact allocation, stable identifiers, and no invented questions or answers',()=>{
  for(const count of [20,100]){
   const request=buildFactoryAuthoringRequest(kit,{...options,count});
