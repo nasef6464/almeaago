@@ -57,7 +57,8 @@ test.describe('real rich authoring acceptance',()=>{
     const root='<m:oMath><m:rad><m:deg/><m:e><m:r><m:t>49</m:t></m:r></m:e></m:rad></m:oMath>';
     await pasteHtml(stem,'<p><!--[if gte msEquation 12]>'+root+'<![endif]--></p><table><tr><td>23</td></tr></table>','√49 23');
     expect(await stem.inputValue()).toContain('$\\sqrt{49}$');
-    await expect(preview.locator('table td')).toHaveText('23');
+    expect(await stem.inputValue()).toMatch(/<td[^>]*>23<\/td>/);
+    await expect(preview.locator('table td')).toHaveText('٢٣');
     // Incomplete objects must not silently concatenate operands.
     await pasteHtml(stem,'<m:oMath><m:f><m:num><m:r><m:t>5</m:t></m:r></m:num></m:f></m:oMath>','5/2');
     await expect(stem).toHaveValue('5/2');
