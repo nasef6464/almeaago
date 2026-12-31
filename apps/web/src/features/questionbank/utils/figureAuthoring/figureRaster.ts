@@ -1,7 +1,8 @@
 import { toCanvas } from 'html-to-image';
 import {externalFetch} from '../../../../shared/api/http';
 import { loadTajawalFontFaceCss } from '../tajawalFontEmbed';
-import { FIGURE_WIDTH, FIGURE_HEIGHT } from './figureScene';
+import { FIGURE_WIDTH, FIGURE_HEIGHT, type FigureShape } from './figureScene';
+import { paintGeometry } from '../../components/questionCanvas';
 
 const fonts=import.meta.glob('/node_modules/katex/dist/fonts/*.woff2',{query:'?url',import:'default'}) as Record<string,()=>Promise<string>>;
 const cssCache=new Map<string,Promise<string>>();
@@ -32,13 +33,15 @@ export function figureFontCss(layer:HTMLElement):Promise<string> {
 
 /** Only the controlled local scene layer is captured. This never rasterizes
  * uploaded SVG/HTML, never calls a service, and uploads only the final PNG. */
-export async function rasterizeFigure(base:HTMLCanvasElement,labels:HTMLElement|null,labelCount:number):Promise<string>{
+export async function rasterizeFigure(base:HTMLCanvasElement|null,labels:HTMLElement|null,labelCount:number,shapes:readonly FigureShape[]=[]):Promise<string>{
   const scale=3;
   const out=document.createElement('canvas');
   out.width=FIGURE_WIDTH*scale;out.height=FIGURE_HEIGHT*scale;
   const ctx=out.getContext('2d');
   if(!ctx)throw Error('تعذر إعداد صورة الرسم.');
-  ctx.drawImage(base,0,0,out.width,out.height);
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);
+  if(base)ctx.drawImage(base,0,0,out.width,out.height);
+  ctx.save();ctx.scale(scale,scale);paintGeometry(ctx,shapes);ctx.restore();
   if(labelCount){
     if(!labels)throw Error('تعذر معاينة النصوص فوق الرسم.');
     await document.fonts.ready;

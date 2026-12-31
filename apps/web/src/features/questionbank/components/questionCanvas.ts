@@ -1,4 +1,14 @@
 import type React from 'react';
+import type { FigureShape } from '../utils/figureAuthoring/figureScene';
+
+export function paintGeometry(ctx:CanvasRenderingContext2D,shapes:readonly FigureShape[]){
+  ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+  for(const s of shapes){
+    ctx.beginPath();ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.lineWidth=s.width;
+    drawCanvasGeometry(ctx,s.mode,{x:s.x1,y:s.y1},{x:s.x2,y:s.y2});
+  }
+  ctx.restore();
+}
 
 export interface Point {
   x: number;
@@ -8,11 +18,11 @@ export interface Point {
 export const CANVAS_WIDTH = 720;
 export const CANVAS_HEIGHT = 360;
 
-export const getCanvasPoint = (canvas: HTMLCanvasElement, event: React.PointerEvent<HTMLCanvasElement>): Point => {
+export const getCanvasPoint = (canvas: HTMLCanvasElement, event: Pick<React.PointerEvent,'clientX'|'clientY'>): Point => {
   const rect = canvas.getBoundingClientRect();
   return {
-    x: ((event.clientX - rect.left) / rect.width) * canvas.width,
-    y: ((event.clientY - rect.top) / rect.height) * canvas.height,
+    x: Math.round(Math.max(0,Math.min(1,(event.clientX-rect.left)/(rect.width||1)))*canvas.width),
+    y: Math.round(Math.max(0,Math.min(1,(event.clientY-rect.top)/(rect.height||1)))*canvas.height),
   };
 };
 

@@ -17,7 +17,17 @@ export type FigureLabel = {
   direction: QuestionMathDirection;
   numericStyle: NumericStyle;
 };
-export type FigureScene = {version:1; width:720; height:360; basePng:string; labels:FigureLabel[]};
+const geometry=['line','arrow','axes','triangle','rectangle','circle','angle','resistor','hexagon'] as const;
+export type FigureShape = {mode:typeof geometry[number];x1:number;y1:number;x2:number;y2:number;color:string;width:number};
+export const MAX_SHAPES=500;
+export type FigureScene = {version:1|2; width:720; height:360; basePng:string; labels:FigureLabel[]; shapes?:FigureShape[]};
+
+function validShape(shape:unknown):shape is FigureShape {
+  return record(shape) && exact(shape,['mode','x1','y1','x2','y2','color','width']) &&
+    geometry.some(mode=>mode===shape.mode) && finite(shape.x1,0,FIGURE_WIDTH) && finite(shape.x2,0,FIGURE_WIDTH) &&
+    finite(shape.y1,0,FIGURE_HEIGHT) && finite(shape.y2,0,FIGURE_HEIGHT) &&
+    finite(shape.width,1,24) && typeof shape.color==='string' && /^#[a-f0-9]{6}$/i.test(shape.color);
+}
 
 const finite = (value:unknown,min:number,max:number):value is number =>
   typeof value==='number' && Number.isFinite(value) && value>=min && value<=max;
@@ -53,8 +63,11 @@ function basePngHasExpectedHeader(value:string):boolean {
 export function parseFigureScene(source:string):FigureScene {
   if(source.length>MAX_SCENE_BYTES)throw Error('ملف الرسم أكبر من الحد المسموح.');
   const v:unknown=JSON.parse(source);
-  if(!record(v)||!exact(v,['version','width','height','basePng','labels'])||v.version!==1||
-    v.width!==FIGURE_WIDTH||v.height!==FIGURE_HEIGHT||typeof v.basePng!=='string'||!basePngHasExpectedHeader(v.basePng)||
+  if(!record(v)||!exact(v,['version','width','height','basePng','labels',...(v.version===2?['shapes']:[])])||
+    (v.version!==1 && v.version!==2)||
+    (v.version===2 && (!Array.isArray(v.shapes)||v.shapes.length>MAX_SHAPES||!v.shapes.every(validShape)))||
+    v.width!==FIGURE_WIDTH||v.height!==FIGURE_HEIGHT||typeof v.basePng!=='string'||
+    (!(v.version===2 && v.basePng==='') && !basePngHasExpectedHeader(v.basePng))||
     !Array.isArray(v.labels)||v.labels.length>MAX_LABELS||!v.labels.every(validateFigureLabel)||
     new Set(v.labels.map(l=>l.id)).size!==v.labels.length)throw Error('ملف الرسم غير صالح.');
   return v as FigureScene;
@@ -62,8 +75,8 @@ export function parseFigureScene(source:string):FigureScene {
 
 export function figureLabelPosition(x:number,y:number){return {x:Math.max(0,Math.min(FIGURE_WIDTH,x)),y:Math.max(0,Math.min(FIGURE_HEIGHT,y))};}
 
-export function serializeFigureScene(basePng:string,labels:FigureLabel[]):string {
-  const result=JSON.stringify({version:1,width:FIGURE_WIDTH,height:FIGURE_HEIGHT,basePng,labels});
+export function serializeFigureScene(basePng:string,labels:FigureLabel[],shapes?:FigureShape[]):string {
+  const result=JSON.stringify({version:shapes?2:1,width:FIGURE_WIDTH,height:FIGURE_HEIGHT,basePng,labels,shapes});
   parseFigureScene(result);
   return result;
 }

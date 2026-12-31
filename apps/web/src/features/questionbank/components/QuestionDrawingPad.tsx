@@ -1,8 +1,8 @@
-import { CANVAS_HEIGHT, CANVAS_WIDTH, drawCanvasGeometry, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point, type DrawingMode } from './questionCanvas';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, paintGeometry, drawCanvasGeometry, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point, type DrawingMode } from './questionCanvas';
 import React, { useEffect, useRef, useState } from 'react';
 import { DrawingLabelLayer } from './DrawingLabelLayer';
 import { QuestionFormulaComposer, QuestionTextTools } from './QuestionFormulaComposer';
-import { validateFigureLabel, serializeFigureScene, parseFigureScene, MAX_LABELS, type FigureLabel } from '../utils/figureAuthoring/figureScene';
+import { validateFigureLabel, serializeFigureScene, parseFigureScene, MAX_LABELS, MAX_SHAPES, type FigureShape, type FigureLabel } from '../utils/figureAuthoring/figureScene';
 import type { NumericStyle, QuestionMathDirection } from '../../../shared/questionPresentation';
 import {
     Activity,
@@ -50,8 +50,11 @@ const modes: Array<{ id: DrawingMode; label: string; Icon: React.ComponentType<{
 
 export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsertImage, onClose }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const snapshotRef = useRef<ImageData | null>(null);
-  const undoStackRef = useRef<{ pixels:ImageData; labels:FigureLabel[] }[]>([]);
+  const background=useRef<HTMLCanvasElement|null>(null);
+  const shapes=useRef<FigureShape[]>([]);
+  const [shapeIndex,selectShape]=useState(-1);
+  const [adjusting,setAdjusting]=useState(false);
+  const undoStackRef=useRef<{base:HTMLCanvasElement|null;shapes:FigureShape[];labels:FigureLabel[]}[]>([]);
   const labelsRef=useRef<FigureLabel[]>([]);
   const [labels,setLabelsState]=useState<FigureLabel[]>([]);
   const setLabels=(next:FigureLabel[])=>{labelsRef.current=next;setLabelsState(next);};
@@ -72,7 +75,7 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
   const [startPoint, setStartPoint] = useState<Point | null>(null);
   const [textLabel, setTextLabel] = useState('س');
   const [strokeColor, setStrokeColor] = useState('#0f172a');
-  const [strokeWidth, setStrokeWidth] = useState(4);
+  const [strokeWidth, setStrokeWidth] = useState(2);
   const [showGrid, setShowGrid] = useState(false);
   const [pasteNotice, setPasteNotice] = useState('');
 
@@ -82,11 +85,24 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     prepareCanvas(canvas, false);
   }, []);
 
-  const pushUndoSnapshot = (canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) => {
-    const snap = context.getImageData(0, 0, canvas.width, canvas.height);
-    const next = [...undoStackRef.current, {pixels:snap,labels:labelsRef.current}].slice(-MAX_UNDO_STEPS);
-    undoStackRef.current = next;
-    setUndoCount(next.length);
+  const redraw=(grid=showGrid) => {
+    const canvas=canvasRef.current,ctx=canvas?.getContext('2d');
+    if(!canvas||!ctx)return;
+    prepareCanvas(canvas,false);
+    if(background.current)ctx.drawImage(background.current,0,0);
+    if(grid)drawBackgroundGrid(ctx,canvas.width,canvas.height);
+    paintGeometry(ctx,shapes.current);
+  };
+  const copyBackground=()=>{
+    const layer=document.createElement('canvas');layer.width=CANVAS_WIDTH;layer.height=CANVAS_HEIGHT;
+    const ctx=layer.getContext('2d')!;
+    if(background.current)ctx.drawImage(background.current,0,0);
+    background.current=layer;
+    return ctx;
+  };
+  const pushUndoSnapshot = () => {
+    undoStackRef.current=[...undoStackRef.current,{base:background.current,shapes:shapes.current,labels:labelsRef.current}].slice(-MAX_UNDO_STEPS);
+    setUndoCount(undoStackRef.current.length);
   };
 
   const handleUndo = () => {
@@ -96,22 +112,12 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     const previous = undoStackRef.current[undoStackRef.current.length - 1];
     undoStackRef.current = undoStackRef.current.slice(0, -1);
     setUndoCount(undoStackRef.current.length);
-    context.putImageData(previous.pixels, 0, 0);
-    setLabels(previous.labels);setSelected(null);
+    background.current=previous.base;shapes.current=previous.shapes;
+    setLabels(previous.labels);setSelected(null);selectShape(-1);redraw();
   };
 
   const handleToggleGrid = () => {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext('2d');
-    if (!canvas || !context) return;
-    const nextGrid = !showGrid;
-    setShowGrid(nextGrid);
-    if (undoStackRef.current.length === 0) {
-      prepareCanvas(canvas, nextGrid);
-    } else if (nextGrid) {
-      pushUndoSnapshot(canvas, context);
-      drawBackgroundGrid(context, canvas.width, canvas.height);
-    }
+    setShowGrid(!showGrid);redraw(!showGrid);
   };
 
   const drawImageToCanvas = (file: File) => {
@@ -122,13 +128,13 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      pushUndoSnapshot(canvas, context);
+      pushUndoSnapshot();
       const scale = Math.min(canvas.width / img.width, canvas.height / img.height, 1);
       const drawW = img.width * scale;
       const drawH = img.height * scale;
       const dx = (canvas.width - drawW) / 2;
       const dy = (canvas.height - drawH) / 2;
-      context.drawImage(img, dx, dy, drawW, drawH);
+      copyBackground().drawImage(img,dx,dy,drawW,drawH);redraw();
       URL.revokeObjectURL(url);
       setPasteNotice('تم لصق الصورة على اللوحة — يمكنك الرسم أو إضافة الرموز فوقها.');
       window.setTimeout(() => setPasteNotice(''), 3000);
@@ -152,9 +158,8 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     const canvas = canvasRef.current;
     const start = startPoint;
     const context = canvas?.getContext('2d');
-    if (!canvas || !context || !start || !snapshotRef.current) return;
-
-    context.putImageData(snapshotRef.current, 0, 0);
+    if (!canvas || !context || !start) return;
+    redraw();
     context.strokeStyle = strokeColor;
     context.fillStyle = strokeColor;
     context.lineWidth = strokeWidth;
@@ -164,6 +169,8 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if(exportBusy||isDrawing)return;
+    setAdjusting(false);
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
@@ -177,20 +184,20 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
       if(labelsRef.current.length>=MAX_LABELS){setSceneError('بلغ الرسم الحد الأقصى للنصوص.');return;}
       const label:FigureLabel={id:crypto.randomUUID(),kind:labelKind,source:textLabel.trim(),x:point.x,y:point.y,size:labelSize,color:strokeColor,direction:labelDirection,numericStyle,...(labelKind==="text"?{textStyle}:{})};
       if(!validateFigureLabel(label)){setSceneError('أدخل نصًا أو معادلة صالحة أولًا.');return;}
-      pushUndoSnapshot(canvas, context);
+      pushUndoSnapshot();
       setLabels([...labelsRef.current,label]);setSelected(label.id);setSceneError('');
       return;
     }
 
-    pushUndoSnapshot(canvas, context);
+    if(mode!=='freehand' && shapes.current.length>=MAX_SHAPES){setSceneError('بلغ الرسم الحد الأقصى للأشكال.');return;}
+    pushUndoSnapshot();
     setIsDrawing(true);
     setStartPoint(point);
-    snapshotRef.current = context.getImageData(0, 0, canvas.width, canvas.height);
     canvas.setPointerCapture(event.pointerId);
-
-    if (mode === 'freehand') {
-      context.beginPath();
-      context.moveTo(point.x, point.y);
+    if(mode==='freehand'){
+      const ink=copyBackground();
+      ink.strokeStyle=strokeColor;ink.lineWidth=strokeWidth;ink.lineCap='round';ink.lineJoin='round';
+      ink.beginPath();ink.moveTo(point.x,point.y);
     }
   };
 
@@ -202,8 +209,8 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
 
     const point = getCanvasPoint(canvas, event);
     if (mode === 'freehand') {
-      context.lineTo(point.x, point.y);
-      context.stroke();
+      const ink=background.current?.getContext('2d');
+      ink?.lineTo(point.x,point.y);ink?.stroke();redraw();
       return;
     }
 
@@ -215,21 +222,34 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     if (canvas?.hasPointerCapture(event.pointerId)) {
       canvas.releasePointerCapture(event.pointerId);
     }
-    setIsDrawing(false);
-    setStartPoint(null);
-    snapshotRef.current = null;
+    if(canvas && isDrawing && startPoint && mode!=='freehand' && mode!=='text' && event.type==='pointerup'){
+      const {x,y}=getCanvasPoint(canvas,event);
+      if(x!==startPoint.x||y!==startPoint.y){
+        shapes.current=[...shapes.current,{mode,x1:startPoint.x,y1:startPoint.y,x2:x,y2:y,width:strokeWidth,color:strokeColor}];
+        selectShape(shapes.current.length-1);
+      }
+    }
+    redraw();setIsDrawing(false);setStartPoint(null);
   };
 
   const handleClear = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const context=canvas.getContext('2d');if(!context)return;
-    pushUndoSnapshot(canvas,context);
+    pushUndoSnapshot();background.current=null;shapes.current=[];selectShape(-1);
     setLabels([]);setSelected(null);
     prepareCanvas(canvas, showGrid);
   };
 
-  const snapshot=()=>{const canvas=canvasRef.current,context=canvas?.getContext('2d');if(canvas&&context)pushUndoSnapshot(canvas,context);};
+  const snapshot=pushUndoSnapshot;
+  const shape=shapes.current[shapeIndex];
+  const editShape=(patch:Partial<FigureShape>|null,remember=true)=>{
+    if(!shape)return;
+    if(remember)snapshot();
+    shapes.current=patch?shapes.current.map((s,i)=>i===shapeIndex?{...s,...patch}:s):shapes.current.filter((_,i)=>i!==shapeIndex);
+    if(!patch)selectShape(-1);
+    redraw();
+  };
   const selectLabel=(id:string)=>{
     const label=labelsRef.current.find(l=>l.id===id);if(!label)return;
     setSelected(id);setMode('text');setTextLabel(label.source);setLabelKind(label.kind);setLabelDirection(label.direction);
@@ -251,13 +271,13 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     setExportBusy(true);setSceneError('');
     try{
       const {rasterizeFigure}=await import('../utils/figureAuthoring/figureRaster');
-      await onInsertImage(await rasterizeFigure(canvas,layerRef.current,labelsRef.current.length));
+      await onInsertImage(await rasterizeFigure(background.current,layerRef.current,labelsRef.current.length,shapes.current));
     }catch(e){setSceneError(e instanceof Error?e.message:'تعذر تصدير الرسم.');}finally{setExportBusy(false);}
   };
   const saveScene=()=>{
     const canvas=canvasRef.current;if(!canvas)return;
     try{
-      const json=serializeFigureScene(canvas.toDataURL('image/png'),labelsRef.current);
+      const json=serializeFigureScene(background.current?.toDataURL('image/png')??'',labelsRef.current,shapes.current);
       const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));const link=document.createElement('a');
       link.href=url;link.download='almeaa-figure.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }catch(e){setSceneError(e instanceof Error?e.message:'تعذر حفظ مصدر الرسم.');}
@@ -266,10 +286,15 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
     if(file.size>4_000_000){setSceneError('ملف الرسم أكبر من الحد المسموح.');return;}
     try{
       const scene=parseFigureScene(await file.text());
-      const image=new Image();image.src=scene.basePng;await image.decode();
-      if(image.naturalWidth!==CANVAS_WIDTH||image.naturalHeight!==CANVAS_HEIGHT)throw Error('أبعاد مصدر الرسم غير صحيحة.');
-      const canvas=canvasRef.current,context=canvas?.getContext('2d');if(!canvas||!context)return;
-      snapshot();context.clearRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0);setLabels(scene.labels);setSelected(null);setSceneError('');
+      let base:HTMLCanvasElement|null=null;
+      if(scene.basePng){
+        const image=new Image();image.src=scene.basePng;await image.decode();
+        if(image.naturalWidth!==CANVAS_WIDTH||image.naturalHeight!==CANVAS_HEIGHT)throw Error('أبعاد مصدر الرسم غير صحيحة.');
+        base=document.createElement('canvas');base.width=CANVAS_WIDTH;base.height=CANVAS_HEIGHT;
+        base.getContext('2d')!.drawImage(image,0,0);
+      }
+      snapshot();background.current=base;shapes.current=scene.shapes??[];
+      selectShape(shapes.current.length-1);redraw();setLabels(scene.labels);setSelected(null);setSceneError('');
     }catch(e){setSceneError(e instanceof Error?e.message:'تعذر فتح مصدر الرسم.');}
   };
 
@@ -400,6 +425,26 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
         </div>
       </div>
 
+      {shapes.current.length>0 && <fieldset disabled={isDrawing||exportBusy} className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+        <legend>تعديل الشكل</legend>
+        <select aria-label="الشكل المطلوب تعديله" value={shapeIndex} onChange={e=>selectShape(Number(e.target.value))}>
+          <option value={-1}>اختر شكلًا</option>
+          {shapes.current.map((s,i)=><option key={i} value={i}>{i+1} · {modes.find(m=>m.id===s.mode)?.label}</option>)}
+        </select>
+        {shape && <>
+          {(['x1','y1','x2','y2'] as const).map(key=><label key={key} dir="ltr">{key}
+            <input type="number" className="w-16 rounded border p-1" min={0} max={key.startsWith('x')?CANVAS_WIDTH:CANVAS_HEIGHT}
+              key={shapeIndex+'-'+key+'-'+shape[key]} defaultValue={shape[key]} onBlur={e=>{
+                const input=e.currentTarget;
+                if(!input.validity.valid||!Number.isFinite(input.valueAsNumber))input.value=String(shape[key]);
+                else if(input.valueAsNumber!==shape[key])editShape({[key]:input.valueAsNumber});
+              }}/>
+          </label>)}
+          <button type="button" aria-pressed={adjusting} onClick={()=>setAdjusting(!adjusting)}>{adjusting?'إنهاء التعديل':'تعديل بالسحب'}</button>
+          <button type="button" onClick={()=>editShape({color:strokeColor,width:strokeWidth})}>تطبيق اللون والسُّمك</button>
+          <button type="button" onClick={()=>editShape(null)}>حذف الشكل</button>
+        </>}
+      </fieldset>}
       {mode === 'text' && (
         <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-100 bg-white p-2">
           <label className="text-xs font-bold">نوع النص<select aria-label="نوع النص على الرسم" value={labelKind} onChange={e=>{setLabelKind(e.target.value as 'text'|'math');setTextLabel('');}}><option value="text">نص</option><option value="math">معادلة</option></select></label>
@@ -466,6 +511,18 @@ export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsert
           onPointerCancel={handlePointerUp}
         />
         <DrawingLabelLayer labels={labels} selected={selected} layerRef={layerRef} onSelect={selectLabel} onBeginMove={snapshot} onMove={(id,x,y)=>setLabels(labelsRef.current.map(l=>l.id===id?{...l,x,y}:l))}/>
+        {adjusting && shape && ([1,2] as const).map(n=><button key={n} type="button" disabled={exportBusy}
+          aria-label={n===1?'تحريك بداية الشكل':'تحريك نهاية الشكل'}
+          className="absolute z-10 h-5 w-5 touch-none rounded-full border-2 border-indigo-700 bg-white shadow"
+          style={{left:shape[n===1?'x1':'x2']/CANVAS_WIDTH*100+'%',top:shape[n===1?'y1':'y2']/CANVAS_HEIGHT*100+'%',transform:'translate(-50%,-50%)'}}
+          onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);snapshot();}}
+          onPointerMove={e=>{
+            const canvas=canvasRef.current;
+            if(!canvas||!e.currentTarget.hasPointerCapture(e.pointerId))return;
+            const {x,y}=getCanvasPoint(canvas,e);
+            editShape(n===1?{x1:x,y1:y}:{x2:x,y2:y},false);
+          }}
+        />)}
       </div>
 
       <div className="mt-2.5 flex items-center gap-2 text-xs font-bold text-slate-500">
