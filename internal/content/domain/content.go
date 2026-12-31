@@ -242,6 +242,7 @@ type LibraryItem struct {
 }
 
 type ListQuery struct {
+	LiveLessonsOnly          bool
 	Page                     int
 	Limit                    int
 	PathID                   string

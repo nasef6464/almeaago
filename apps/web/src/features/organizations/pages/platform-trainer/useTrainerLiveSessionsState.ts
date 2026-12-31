@@ -4,18 +4,28 @@ import type { LessonSummary, LessonType } from '../../../content/api/content-typ
 import type { TrainerScopeState } from './useTrainerScopeState';
 import type { TrainerUiState } from './useTrainerUi';
 import { LIVE_LESSON_TYPES } from './trainerDashboardUtils';
+import { useTrainerDirectory } from './useTrainerDirectory';
 import { useAuth } from '../../../auth/state/AuthProvider';
+
+async function fetchLiveLessons(filters: Parameters<typeof contentClient.lessons>[0], signal: AbortSignal) {
+  const result = await contentClient.lessons({ ...filters, lessonType: 'live' }, signal);
+  // An older API may ignore lessonType. Do not present a mixed page as a live directory.
+  if (result.lessonType !== 'live' || !Array.isArray(result.items) || result.items.some(item => !LIVE_LESSON_TYPES.has(item.type as LessonType))) {
+    throw new Error('Unexpected lesson type');
+  }
+  return result;
+}
 
 export type TrainerLiveSessionsState = ReturnType<typeof useTrainerLiveSessionsState>;
 
 export function useTrainerLiveSessionsState(scope: TrainerScopeState, ui: TrainerUiState) {
-  const { getCsrfToken } = useAuth();
+  const { getCsrfToken, user } = useAuth();
   const { trainerScope, taxonomy, selectedPathId, selectedSubjectId, scopedPaths } = scope;
   const { setSubmitting, showToast, showError } = ui;
 
-  const [liveLessons, setLiveLessons] = useState<LessonSummary[]>([]);
-
-  const [liveLoading, setLiveLoading] = useState(false);
+  const directory = useTrainerDirectory(!!user?.id && ui.activeTab === 'live-sessions', fetchLiveLessons);
+  const { items: liveLessons, controls: liveDirectory } = directory;
+  const loadLiveLessons = liveDirectory.refresh;
 
   const [showScheduleLiveModal, setShowScheduleLiveModal] = useState(false);
 
@@ -74,23 +84,6 @@ export function useTrainerLiveSessionsState(scope: TrainerScopeState, ui: Traine
 
   const [newSessionDuration, setNewSessionDuration] = useState(60);
 
-  const loadLiveLessons = (signal?: AbortSignal) => {
-      setLiveLoading(true);
-      contentClient
-        .lessons({ page: 1, limit: 50 }, signal)
-        .then((res) => {
-          if (!signal?.aborted) {
-            setLiveLessons((res.items || []).filter((l) => LIVE_LESSON_TYPES.has(l.type as LessonType)));
-          }
-        })
-        .catch((err) => {
-          if (!signal?.aborted) showError(err, 'تعذر تحميل اللقاءات المباشرة.');
-        })
-        .finally(() => {
-          if (!signal?.aborted) setLiveLoading(false);
-        });
-    };
-
   const handleScheduleLiveSession = async (e: React.FormEvent) => {
       e.preventDefault();
       if (!newSessionTitle.trim()) return;
@@ -129,7 +122,7 @@ export function useTrainerLiveSessionsState(scope: TrainerScopeState, ui: Traine
         setNewSessionMeetingUrl('');
         setNewSessionMeetingAt('');
         setShowScheduleLiveModal(false);
-        loadLiveLessons();
+        directory.reset();
         showToast(`✅ تم جدولة اللقاء "${lesson.title}" وحفظه كمسودة.`);
       } catch (err) {
         showError(err, 'تعذر جدولة اللقاء المباشر.');
@@ -169,7 +162,7 @@ export function useTrainerLiveSessionsState(scope: TrainerScopeState, ui: Traine
       try {
         const csrf = await getCsrfToken();
         await contentClient.deleteRecord('lesson', lesson.id, csrf);
-        setLiveLessons((prev) => prev.filter((item) => item.id !== lesson.id));
+        loadLiveLessons();
         showToast(`🗑️ تم حذف اللقاء "${lesson.title}".`);
       } catch (err) {
         showError(err, 'تعذر حذف اللقاء المباشر.');
@@ -178,9 +171,7 @@ export function useTrainerLiveSessionsState(scope: TrainerScopeState, ui: Traine
 
   return {
     liveLessons,
-    setLiveLessons,
-    liveLoading,
-    setLiveLoading,
+    liveDirectory,
     showScheduleLiveModal,
     setShowScheduleLiveModal,
     sessionPathId,

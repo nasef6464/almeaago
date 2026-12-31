@@ -1,9 +1,10 @@
+import { TrainerDirectoryToolbar } from '../TrainerDirectoryToolbar';
 import { Loader2, Trash2, Video } from 'lucide-react';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
 import { statusLabel } from '../trainerDashboardUtils';
 
 export function TrainerLiveSessionsTab() {
-  const { liveLessons, liveLoading, setShowScheduleLiveModal, handleLessonWorkflow, handleDeleteLesson } = useTrainerDashboard();
+  const { liveLessons, liveDirectory, setShowScheduleLiveModal, handleLessonWorkflow, handleDeleteLesson } = useTrainerDashboard();
 
   return (
     <div className="mt-6 space-y-6">
@@ -21,20 +22,21 @@ export function TrainerLiveSessionsTab() {
         </button>
       </div>
 
-      {liveLoading ? (
+      <TrainerDirectoryToolbar label="اللقاءات المباشرة" controls={liveDirectory} />
+      {liveDirectory.failed || liveDirectory.tooLong ? null : liveDirectory.loading ? (
         <div className="flex items-center justify-center p-10 text-slate-500 text-xs font-bold gap-2">
           <Loader2 size={16} className="animate-spin" /> جارٍ تحميل اللقاءات المباشرة...
         </div>
       ) : liveLessons.length === 0 ? (
         <div className="rounded-3xl border border-slate-100 bg-white p-8 text-center text-xs font-bold text-slate-500">
-          لا توجد لقاءات مباشرة مجدولة حالياً.
+          {liveDirectory.search.trim() ? 'لا توجد نتائج مطابقة للبحث.' : 'لا توجد لقاءات مباشرة مجدولة حالياً.'}
         </div>
       ) : (
         <div className="space-y-4">
           {liveLessons.map((ls) => (
             <div
               key={ls.id}
-              className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
+              className="min-w-0 [overflow-wrap:anywhere] rounded-3xl border border-slate-100 bg-white p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
             >
               <div className="flex items-start gap-4">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-700 font-black">

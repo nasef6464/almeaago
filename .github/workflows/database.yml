@@ -81,6 +81,14 @@ jobs:
           DATABASE_URL: postgres://almeaa@127.0.0.1:5432/almeaa?sslmode=disable
         run: go test ./internal/organizations/repository/postgres -run '^TestParentUndoRespectsAdminRelinkPostgresIntegration$' -count=1 -v
 
+      - name: Verify trainer live filters before pagination
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          set -o pipefail
+          go test ./internal/content/transport/http -run '^TestLiveLessonListPostgres$' -count=1 -v | tee /tmp/live-filter.log
+          grep -q '^--- PASS: TestLiveLessonListPostgres ' /tmp/live-filter.log
+
       - name: Verify school draft publication and class assignment against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable

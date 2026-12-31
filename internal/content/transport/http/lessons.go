@@ -32,6 +32,14 @@ func (h *Handler) listLessons(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query.SkillID = r.URL.Query().Get("skillId")
+	switch r.URL.Query().Get("lessonType") {
+	case "":
+	case "live":
+		query.LiveLessonsOnly = true
+	default:
+		writeError(w, contentapp.ErrInvalidInput)
+		return
+	}
 	page, err := h.service.ListLessons(r.Context(), auth.User, query)
 	if err != nil {
 		writeError(w, err)
@@ -41,7 +49,11 @@ func (h *Handler) listLessons(w http.ResponseWriter, r *http.Request) {
 	for _, row := range page.Items {
 		items = append(items, presentLessonSummary(row))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "page": page.Page, "limit": page.Limit, "hasMore": page.HasMore})
+	result := map[string]any{"items": items, "page": page.Page, "limit": page.Limit, "hasMore": page.HasMore}
+	if query.LiveLessonsOnly {
+		result["lessonType"] = "live"
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) createLesson(w http.ResponseWriter, r *http.Request) {

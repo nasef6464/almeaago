@@ -1,3 +1,4 @@
+import { TrainerDirectoryToolbar } from '../TrainerDirectoryToolbar';
 import { Copy, Eye, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { useAuth } from '../../../../auth/state/AuthProvider';
@@ -6,7 +7,7 @@ import { useTrainerDashboard } from '../TrainerDashboardContext';
 const AssessmentEditorPanel = lazy(() => import('../../../../assessment/components/AssessmentEditorPanel').then(module => ({ default: module.AssessmentEditorPanel })));
 
 export function TrainerQuizzesTab() {
-  const { showToast, showError, quizzes, quizzesLoading, setShowCreateQuizModal, toggleQuizStatus, handleOpenQuizPreview, handleDeleteQuiz, editingQuiz, setEditingQuiz, taxonomy, trainerScope, canCreateQuiz, loadQuizzes } = useTrainerDashboard();
+  const { showToast, showError, quizzes, quizDirectory, setShowCreateQuizModal, toggleQuizStatus, handleOpenQuizPreview, handleDeleteQuiz, editingQuiz, setEditingQuiz, taxonomy, trainerScope, canCreateQuiz, loadQuizzes } = useTrainerDashboard();
   const { getCsrfToken } = useAuth();
 
   if (editingQuiz && taxonomy && trainerScope) {
@@ -45,18 +46,19 @@ export function TrainerQuizzesTab() {
         </button>
       </div>
 
-      {quizzesLoading ? (
+      <TrainerDirectoryToolbar label="الاختبارات" controls={quizDirectory} />
+      {quizDirectory.failed || quizDirectory.tooLong ? null : quizDirectory.loading ? (
         <div className="flex items-center justify-center p-10 text-slate-500 text-xs font-bold gap-2">
           <Loader2 size={16} className="animate-spin" /> جارٍ تحميل الاختبارات...
         </div>
       ) : quizzes.length === 0 ? (
         <div className="rounded-3xl border border-slate-100 bg-white p-8 text-center text-xs font-bold text-slate-500">
-          لا توجد اختبارات مسجلة لك حتى الآن.
+          {quizDirectory.search.trim() ? 'لا توجد نتائج مطابقة للبحث.' : 'لا توجد اختبارات مسجلة لك حتى الآن.'}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {quizzes.map((quiz) => (
-            <div key={quiz.id} className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs flex flex-col justify-between">
+            <div key={quiz.id} className="min-w-0 [overflow-wrap:anywhere] rounded-3xl border border-slate-100 bg-white p-5 shadow-xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <div className="flex items-center gap-1.5">

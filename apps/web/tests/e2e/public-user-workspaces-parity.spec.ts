@@ -508,7 +508,7 @@ test('trainer workspace persists created course drafts and scheduled sessions ac
       lessons.unshift(created);
       return json(route, { lesson: created }, 201);
     }
-    return json(route, { items: lessons, page: 1, limit: 50, total: lessons.length, hasMore: false });
+    return json(route, { lessonType: new URL(route.request().url()).searchParams.get('lessonType'), items: lessons, page: 1, limit: 20, total: lessons.length, hasMore: false });
   });
   await page.goto('/trainer-dashboard');
 

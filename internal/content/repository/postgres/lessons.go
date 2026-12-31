@@ -191,6 +191,10 @@ func (r *Repository) ListLessons(ctx context.Context, query content.ListQuery) (
 
 func buildLessonListWhere(query content.ListQuery) (string, []any) {
 	where, args := buildListWhere(query, "l")
+	if query.LiveLessonsOnly {
+		args = append(args, []string{string(content.LessonLiveYouTube), string(content.LessonZoom), string(content.LessonGoogleMeet), string(content.LessonTeams)})
+		where += fmt.Sprintf(" AND l.lesson_type = ANY($%d::text[])", len(args))
+	}
 	if query.SkillID != "" {
 		args = append(args, query.SkillID)
 		where += fmt.Sprintf(" AND EXISTS (SELECT 1 FROM lesson_skill_links lsl WHERE lsl.lesson_id=l.id AND lsl.skill_id=$%d::uuid)", len(args))

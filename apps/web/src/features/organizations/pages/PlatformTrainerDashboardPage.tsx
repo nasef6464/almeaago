@@ -16,6 +16,11 @@ import { TrainerDashboardModals } from './platform-trainer/TrainerDashboardModal
 
 export function PlatformTrainerDashboardPage() {
   const { user } = useAuth();
+  return <TrainerDashboard key={user?.id} />;
+}
+
+function TrainerDashboard() {
+  const { user } = useAuth();
   const ui = useTrainerUi();
   const scope = useTrainerScopeState();
   const overview = useTrainerOverviewState();
@@ -41,9 +46,7 @@ export function PlatformTrainerDashboardPage() {
       })
       .catch(() => {});
     overview.loadOverview(ctrl.signal);
-    quizzes.loadQuizzes(ctrl.signal);
     questions.loadQuestions(ctrl.signal);
-    live.loadLiveLessons(ctrl.signal);
     qa.loadQa(ctrl.signal);
     return () => ctrl.abort();
   }, [user?.id]);
