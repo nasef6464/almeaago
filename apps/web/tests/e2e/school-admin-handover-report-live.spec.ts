@@ -64,6 +64,9 @@ test('actual school handover report exports current facts instead of placeholder
  await page.emulateMedia({media:'print'});
  const paper=page.locator('#school-handover-print');
  await expect(paper).toBeVisible();
+ await expect(paper).toHaveCSS('overflow-wrap','anywhere');
+ await expect(paper.locator('button,input,select,textarea')).toHaveCount(0);
+ await expect(page.locator('body > :visible')).toHaveCount(1);
  await expect(report).toBeHidden();
  await expect(paper).toContainText(schoolName);
  await expect(paper.locator('time')).toHaveAttribute('datetime',preparedAt!);

@@ -156,6 +156,9 @@ test('report print discloses bounded evidence and does not invent a measured zer
  await page.emulateMedia({media:'print'});
  const paper=page.locator('#professional-report-print');
  await expect(paper).toBeVisible();
+ await expect(paper).toHaveCSS('overflow-wrap','anywhere');
+ await expect(paper.locator('button,input,select,textarea')).toHaveCount(0);
+ await expect(page.locator('body > :visible')).toHaveCount(1);
  await expect(preview).toBeHidden();
  await expect(page.locator('h1').filter({hasText:'التقارير والتحليلات'})).toHaveCount(1);
  await expect(page.locator('h1').filter({hasText:'التقارير والتحليلات'})).toBeHidden();
@@ -262,3 +265,41 @@ test('director scope change aborts old detail read and preserves new aggregate s
   expect(requestedSchools).toEqual(['school-1']);
  }finally{releaseDetail()}
 });
+
+for(const role of ['teacher','supervisor','school_admin']){
+ test(`${role} without export permission sees authorized details on screen but prints aggregates only`,async({page})=>{
+  await auth(page,{...admin,id:`${role}-1`,role,roles:[role]});
+  await page.route('**/api/v1/schools/context',route=>json(route,{contexts:[
+   {schoolId:'school-1',schoolName:'مدرسة اختبار',role,permissions:['SCHOOL_REPORTS_AGGREGATE_VIEW','SCHOOL_REPORTS_DETAILED_VIEW'],modules:['SCHOOL_CORE'],source:'membership'},
+  ]}));
+  await page.route('**/api/v1/schools/*/classes*',route=>json(route,{classes:[],pagination:{page:1,limit:100,total:0,totalPages:1}}));
+  await page.route('**/api/v1/reports/overview**',route=>json(route,{
+   scope:{kind:role==='school_admin'?'school':role,schoolId:'school-1',studentCount:10,sampledStudentCount:10,isTruncated:false,limits:{students:500,results:2000,attempts:3000},canDetail:true,canExport:false},
+   assessment:{resultCount:5,sampledResultCount:5,resultsTruncated:false,attemptCount:5,sampledAttemptCount:5,attemptsTruncated:false,averageScore:75,passed:4,failed:1,passRate:80},
+   weakestSkills:[],
+  }));
+  await page.route('**/api/v1/reports/results?**',route=>json(route,{
+   items:[{attemptId:'private-attempt',title:'تقييم فردي سري',studentName:'طالب اختبار سري',score:47,correctAnswers:1,wrongAnswers:1,unanswered:0,finalizedAt:'2026-09-27T08:00:00Z'}],
+   page:1,limit:20,total:1,hasMore:false,
+  }));
+  await page.goto('/reports');
+  await expect(page.getByText('طالب اختبار سري',{exact:false})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Excel (XLSX)'})).toHaveCount(0);
+  // Browser print shortcut, outside of the preview.
+  await page.emulateMedia({media:'print'});
+  await expect(page.getByText('طالب اختبار سري',{exact:false})).toBeHidden();
+  await expect(page.getByText('47%',{exact:true})).toBeHidden();
+  await page.emulateMedia({media:'screen'});
+  await page.getByTestId('report-print-preview-btn').click();
+  await expect(page.getByTestId('report-print-preview')).not.toContainText('طالب اختبار سري');
+  await page.emulateMedia({media:'print'});
+  const paper=page.locator('#professional-report-print');
+  await expect(paper).toBeVisible();
+  await expect(paper).toContainText('75%');
+  await expect(paper).toContainText('80%');
+  await expect(paper).not.toContainText('طالب اختبار سري');
+  await expect(paper).not.toContainText('47%');
+  await expect(paper).not.toContainText('تقييم فردي سري');
+  await page.pdf({path:test.info().outputPath('aggregate-only.pdf'),format:'A4',preferCSSPageSize:true});
+ });
+}
