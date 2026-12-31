@@ -3,7 +3,7 @@ import { classroomClient } from '../../api/classroom-client';
 import type { ClassroomReport,ClassroomSession } from '../../api/classroom-types';
 import { ClassroomStudentEvidence } from './ClassroomStudentEvidence';
 import { studentEvidence } from './studentReportEvidence';
-import { professionalEvidence } from './classroomProfessionalEvidence';
+import { professionalEvidence } from './classroomProfessionalEvidenceModel';
 import { ClassroomProfessionalEvidence } from './ClassroomProfessionalEvidence';
 import { contentClient } from '../../../content/api/content-client';
 

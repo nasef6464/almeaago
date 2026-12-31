@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import type { ProfessionalEvidence } from './classroomProfessionalEvidence';
+import type { ProfessionalEvidence } from './classroomProfessionalEvidenceModel';
 
 const printId='classroom-professional-evidence-print';
 const dateLabel=(value:string|null)=>value?new Intl.DateTimeFormat('ar-SA',{calendar:'gregory',dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'}).format(new Date(value)):'غير مسجل';

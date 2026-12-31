@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ClassroomReport, ClassroomSession } from '../../api/classroom-types';
-import { professionalEvidence } from './classroomProfessionalEvidence.ts';
+import { professionalEvidence } from './classroomProfessionalEvidenceModel.ts';
 
 const start='2026-12-28T08:00:00Z',end='2026-12-28T08:30:00Z',finalizedAt='2026-12-28T08:30:01Z';
 const session={id:'s',schoolId:'school',classId:'class',subjectId:'math',teacherId:'teacher',status:'ended',startedAt:start,endedAt:end,totalQuestions:2} as ClassroomSession;
