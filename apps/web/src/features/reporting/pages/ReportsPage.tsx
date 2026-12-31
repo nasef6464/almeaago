@@ -151,6 +151,9 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
  const overview=activeReport?.overview??null;
  const {exporting,exportFormat,exportResults}=useReportExport(reportKey,query,overview?.scope.canExport===true,setError);
  const results=activeReport?.results??null;
+ // Reading per-student results does not grant export permission. Browser print
+ // follows the same server scope policy even outside the dedicated preview.
+ const individualPrintClass=overview?.scope.canExport===true&&overview.scope.canDetail===true?'':'print:hidden';
  // Null means no page has been read; only an actual empty page proves zero recent results.
  const detailMessage=overview&&!overview.scope.canDetail?'تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.':
   activeReport?.detailUnavailable?'تعذر تحميل تفاصيل النتائج. استخدم تحديث لإعادة المحاولة.':
@@ -414,7 +417,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
       </div>
      )}
 
-    <section className="overflow-hidden rounded-3xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
+    <section className={`overflow-hidden rounded-3xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm ${individualPrintClass}`}>
      <div className="flex items-center justify-between gap-3 border-b border-gray-100 dark:border-slate-800 p-5"><div><h2 className="text-lg font-black text-gray-900 dark:text-white">أحدث النتائج</h2></div><Link to={embedded ? "/dashboard?tab=results" : "/assessment-results"} className="rounded-xl bg-indigo-50 dark:bg-indigo-950/60 px-3 py-2 text-xs font-black text-indigo-700 dark:text-indigo-300">اختباراتي</Link></div>
      {results?.items.length?<div className="divide-y divide-gray-100 dark:divide-slate-800">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black text-gray-900 dark:text-white">{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500 dark:text-slate-400">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><Link to={`/assessment-results/${row.attemptId}`} className="rounded-xl bg-indigo-50 dark:bg-indigo-950/60 px-4 py-2 text-center text-xl font-black text-indigo-700 dark:text-indigo-300">{score(row.score)}</Link></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500 dark:text-slate-400" role="status">{detailMessage}</div>}
     </section>
@@ -462,10 +465,11 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
 
    {overview.scope.isTruncated||overview.assessment.resultsTruncated||overview.assessment.attemptsTruncated?<div className="rounded-2xl bg-amber-50 p-4 text-sm font-bold leading-7 text-amber-900">هذا التقرير يستخدم حدود قراءة معلنة لحماية الأداء. إجمالي الطلاب محفوظ منفصلًا عن العينة، وأرقام النتائج/المتوسط في النظرة العامة تخص عينة الطلاب المعلنة عند اتساع النطاق؛ قائمة النتائج والتصدير يعيدان تطبيق صلاحية النطاق كاملة بشكل مستقل.</div>:null}
 
+   {individualPrintClass?<p className="hidden print:block text-xs font-bold">تقتصر الطباعة على المؤشرات الإجمالية؛ صلاحيات هذا النطاق لا تسمح بتصدير النتائج الفردية.</p>:null}
    <section className="grid gap-5 xl:grid-cols-[.8fr_1.2fr]">
     <div className="rounded-3xl border bg-white p-5 shadow-sm"><h2 className="text-lg font-black">أضعف المهارات في العينة</h2>{overview.weakestSkills.length?<div className="mt-4 space-y-3">{overview.weakestSkills.map(row=><article key={row.skillId} className="rounded-2xl border bg-slate-50 p-4"><div className="flex items-start justify-between gap-3"><div><div className="font-black">{row.skillName}</div><div className="mt-1 text-xs font-bold text-gray-500">{row.evidenceCount} دليل · {row.affectedStudents} طالب</div></div><span className="rounded-xl bg-rose-50 px-3 py-2 font-black text-rose-700">{score(row.mastery)}</span></div></article>)}</div>:<div className="mt-4 rounded-2xl bg-emerald-50 p-5 text-sm font-bold text-emerald-700">لا توجد مهارة تحقق شرط الأدلة والضعف في العينة الحالية.</div>}</div>
 
-    <div className="overflow-hidden rounded-3xl border bg-white shadow-sm"><div className="border-b p-5"><h2 className="text-lg font-black">أحدث النتائج</h2><p className="mt-1 text-xs font-bold text-gray-500">تفاصيل نتيجة مختصرة فقط؛ لا إجابات طالب أو answer keys.</p></div>{results?.items.length?<div className="divide-y">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black">{row.studentName?row.studentName+' · ':''}{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><div className="rounded-xl bg-indigo-50 px-4 py-2 text-xl font-black text-indigo-700">{score(row.score)}</div></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500" role="status">{detailMessage}</div>}</div>
+    <div className={`overflow-hidden rounded-3xl border bg-white shadow-sm ${individualPrintClass}`}><div className="border-b p-5"><h2 className="text-lg font-black">أحدث النتائج</h2><p className="mt-1 text-xs font-bold text-gray-500">تفاصيل نتيجة مختصرة فقط؛ لا إجابات طالب أو answer keys.</p></div>{results?.items.length?<div className="divide-y">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black">{row.studentName?row.studentName+' · ':''}{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><div className="rounded-xl bg-indigo-50 px-4 py-2 text-xl font-black text-indigo-700">{score(row.score)}</div></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500" role="status">{detailMessage}</div>}</div>
    </section>
   </>:null}
   </div>

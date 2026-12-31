@@ -1,3 +1,4 @@
+import { ReportPrintSheet } from '../../../shared/components/ReportPrintSheet';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer } from 'lucide-react';
@@ -37,6 +38,7 @@ export function ReportPrintPreviewModal({
   function close(){dialog.current?.close();onClose();}
   const { scope, assessment } = overview;
   const hasMeasuredResults = assessment.sampledResultCount > 0;
+  const canPrintDetails = scope.canDetail === true && scope.canExport === true;
   const bounded = scope.isTruncated || assessment.resultsTruncated || assessment.attemptsTruncated;
   const reportContent = (showControls: boolean) => (
       <div className={showControls ? "max-h-[90vh] w-full max-w-4xl space-y-5 overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl" : "w-full space-y-5"}>
@@ -128,7 +130,7 @@ export function ReportPrintPreviewModal({
           )}
         </div>
 
-        <div className="space-y-2">
+        {canPrintDetails ? <div className="space-y-2">
           <h3 className="text-sm font-black text-slate-900">سجل النتائج الأخيرة (بدون مفاتيح الإجابة)</h3>
           {results && <p className="text-xs text-slate-600">{`الصفحة الحالية تعرض ${results.items.length} من ${results.total} نتيجة ضمن النطاق المصرح`}{results.hasMore ? '؛ توجد نتائج أخرى خارج الصفحة.' : '.'}</p>}
           {results?.items.length ? (
@@ -161,7 +163,13 @@ export function ReportPrintPreviewModal({
           ) : (
             <p className="rounded-xl bg-slate-50 p-3 text-xs font-bold text-slate-500">{detailMessage}</p>
           )}
-        </div>
+        </div> : (
+          <p className="rounded-xl bg-slate-50 p-3 text-xs font-bold text-slate-700">
+            {!scope.canDetail
+              ? 'تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.'
+              : 'تقتصر الطباعة على المؤشرات الإجمالية؛ صلاحيات هذا النطاق لا تسمح بتصدير النتائج الفردية.'}
+          </p>
+        )}
       </div>
   );
   return createPortal(<>
@@ -174,21 +182,6 @@ export function ReportPrintPreviewModal({
       dir="rtl"
       className="fixed inset-0 z-50 m-0 flex h-full w-full max-h-none max-w-none items-center justify-center overflow-hidden bg-slate-900/60 p-4 backdrop:bg-slate-900/60"
     >{reportContent(true)}</dialog>
-    <div id="professional-report-print" className="hidden" aria-hidden="true" dir="rtl">
-      <style>{`@media print {
-        @page {size:A4;margin:12mm}
-        html,html.dark,body,html.dark body{color-scheme:light!important;background:#fff!important;color:#111!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important}
-        body > :not(#professional-report-print){display:none!important}
-        dialog::backdrop{display:none!important}
-        #professional-report-print{display:block!important;position:static!important;width:100%!important;height:auto!important;max-width:none!important;max-height:none!important;overflow:visible!important;margin:0!important;padding:0!important;border:0!important;background:#fff!important}
-        #professional-report-print,#professional-report-print *{color:#111!important;background-color:#fff!important;border-color:#d1d5db!important;box-shadow:none!important}
-        #professional-report-print .overflow-x-auto{overflow:visible!important;border-radius:0!important}
-        #professional-report-print table{width:100%!important;table-layout:fixed}
-        #professional-report-print td,#professional-report-print th{overflow-wrap:anywhere}
-        #professional-report-print tr{break-inside:avoid}
-        #professional-report-print thead{display:table-header-group}
-      }`}</style>
-      {reportContent(false)}
-    </div>
+    <ReportPrintSheet id="professional-report-print">{reportContent(false)}</ReportPrintSheet>
   </>,document.body);
 }
