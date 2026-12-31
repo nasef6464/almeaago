@@ -439,6 +439,10 @@ func (s *ImportService) normalizeImportItem(
 	versionInput.SourceMeta = normalizeImportSourceMeta(item.Version.SourceMeta, source, batchID)
 	version, err := normalizeVersion(versionInput)
 	if err != nil {
+		if errors.Is(err, ErrRevisionNoteTooLong) {
+			issue := importIssue(index, code, "REVISION_NOTE_TOO_LONG", fmt.Sprintf("revisionNote exceeds %d UTF-8 bytes", RevisionNoteMaxBytes))
+			return question.ImportCommand{}, &issue
+		}
 		issue := importIssue(index, code, "INVALID_QUESTION", "question version validation failed")
 		return question.ImportCommand{}, &issue
 	}

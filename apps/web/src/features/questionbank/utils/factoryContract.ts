@@ -117,6 +117,7 @@ export function validateFactoryPackage(pkg: unknown, snapshot: FactoryPackageSna
     const options = value.options;
     const validOptions = Array.isArray(options) && options.length >= 2 && options.length <= 12 && options.every((option) => validText(option, 20000));
     if (!validOptions) add(index, 'options', 'invalid_options');
+    else if (new Set(options.map((option: string) => option.trim())).size !== options.length) add(index, 'options', 'duplicate');
     const correctOptionIndex = value.correctOptionIndex;
     if (typeof correctOptionIndex !== 'number' || !Number.isInteger(correctOptionIndex) || correctOptionIndex < 0 || !Array.isArray(options) || correctOptionIndex >= options.length) {
       add(index, 'correctOptionIndex', 'invalid_index');

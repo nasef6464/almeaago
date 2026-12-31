@@ -210,7 +210,27 @@ func TestPublishedQuestionScopeWorkflowAndRollbackPostgres(t *testing.T) {
 	if _, err = repo.GetPublished(ctx, id); !errors.Is(err, question.ErrNotFound) {
 		t.Fatalf("never published: %v", err)
 	}
+	// An otherwise unchanged draft may outlive an active taxonomy link.
+	// Submission and approval must each revalidate, leaving the prior state intact.
+	assertStaleSkillBlocked := func(from, to question.WorkflowStatus) {
+		t.Helper()
+		if _, err := db.Exec(ctx, "UPDATE skills SET status='inactive' WHERE id=$1", skill); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.SetWorkflow(ctx, admin, id, 1, from, to, ""); !errors.Is(err, question.ErrInvalidTaxonomy) {
+			t.Fatalf("stale skill %s -> %s: got %v, want invalid taxonomy", from, to, err)
+		}
+		var state question.WorkflowStatus
+		if err := db.QueryRow(ctx, "SELECT workflow_status FROM questions WHERE id=$1", id).Scan(&state); err != nil || state != from {
+			t.Fatalf("blocked transition changed state: %s, %v", state, err)
+		}
+		if _, err := db.Exec(ctx, "UPDATE skills SET status='active' WHERE id=$1", skill); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertStaleSkillBlocked(question.WorkflowDraft, question.WorkflowPendingReview)
 	publish(1, question.WorkflowDraft, question.WorkflowPendingReview)
+	assertStaleSkillBlocked(question.WorkflowPendingReview, question.WorkflowApproved)
 	publish(1, question.WorkflowPendingReview, question.WorkflowApproved)
 	bank, err := repo.SaveCollection(ctx, admin, question.Collection{PathID: path, SubjectID: subject, Name: "Published fixture bank", Color: "blue", ShowPractice: true, Rule: &question.CollectionRule{Source: v1.Source}})
 	if err != nil {
