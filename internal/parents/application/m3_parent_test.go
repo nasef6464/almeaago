@@ -30,7 +30,7 @@ func (s stubStudents) ParentStudentProfiles(context.Context, []string) ([]identi
 
 type stubAssess struct{}
 
-func (stubAssess) ParentStudentAssessmentSnapshots(context.Context, []string, time.Time, int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
+func (stubAssess) ParentStudentAssessmentSnapshots(context.Context, []string, time.Time, time.Time, int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
 	return map[string]assessment.ParentStudentAssessmentSnapshot{
 		"child-1": {WeeklyAssessmentCount: 2, WeeklyAverageScore: 84, WeeklyStudySeconds: 600},
 	}, nil
@@ -103,7 +103,7 @@ func (s *stubSender) SendParentWeeklySummary(_ context.Context, _, _, title, bod
 
 type weeklyAssess struct{ stubAssess }
 
-func (weeklyAssess) ParentStudentAssessmentSnapshots(context.Context, []string, time.Time, int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
+func (weeklyAssess) ParentStudentAssessmentSnapshots(context.Context, []string, time.Time, time.Time, int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
 	return map[string]assessment.ParentStudentAssessmentSnapshot{
 		"taken": {WeeklyAssessmentCount: 1, WeeklyAverageScore: 0},
 	}, nil

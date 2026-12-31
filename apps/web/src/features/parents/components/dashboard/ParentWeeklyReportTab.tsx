@@ -68,7 +68,7 @@ export function ParentWeeklyReportTab({
         <ParentLoadingState />
       ) : (
         <div className="mt-5 space-y-4">
-          {weekly?.hasMore && <p className="rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-900">يعرض هذا التقرير الأبناء في الصفحة الحالية فقط.</p>}
+          {(weekly && (weekly.hasMore || weekly.page > 1)) && <p className="rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-900">يعرض هذا التقرير الأبناء في الصفحة الحالية فقط.</p>}
           {weekly?.children.length ? (
             weekly.children.map((row) => (
               <article key={row.studentId} className="rounded-2xl border border-slate-100 bg-slate-50/50 p-5">

@@ -28,7 +28,10 @@ export function useParentDashboard() {
   const [copied, setCopied] = useState(false);
   const [copiedCoach, setCopiedCoach] = useState(false);
   const [reload, setReload] = useState(0);
-  const dashboardKey = JSON.stringify([user?.id || '', reload]);
+  const [cursor, setCursor] = useState({ owner: '', page: 1 });
+  const owner = user?.id || '';
+  const childPage = cursor.owner === owner ? cursor.page : 1;
+  const dashboardKey = JSON.stringify([owner, reload, childPage]);
   const data = !authLoading && user?.roles.includes('parent') && dataOwnerKey === dashboardKey ? rawData : null;
   const busy = dashboardBusy || dataOwnerKey !== dashboardKey;
 
@@ -81,16 +84,13 @@ export function useParentDashboard() {
     setError('');
     setData(null);
     setWeekly(null);
-    parentsClient.recentlyUnlinked(controller.signal)
-      .then((row) => { if (!controller.signal.aborted) setRecentlyUnlinked(row.items); })
-      .catch(() => { if (!controller.signal.aborted) setRecentlyUnlinked([]); });
-    parentsClient.dashboard(1, 20, controller.signal)
+    parentsClient.dashboard(childPage, 20, controller.signal)
       .then((row) => {
-        if (!controller.signal.aborted) {
-          setData(row);
-          setDataOwnerKey(dashboardKey);
-          setSelectedId((current) => row.children.some((x) => x.studentId === current) ? current : (row.children[0]?.studentId || ''));
-        }
+        if (controller.signal.aborted) return;
+        if (row.page !== childPage) throw new Error('تعذر التحقق من صفحة الأبناء');
+        setData(row);
+        setDataOwnerKey(dashboardKey);
+        setSelectedId((current) => row.children.some((x) => x.studentId === current) ? current : (row.children[0]?.studentId || ''));
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
@@ -103,7 +103,17 @@ export function useParentDashboard() {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [authLoading, reload, user, dashboardKey]);
+  }, [authLoading, user, dashboardKey, childPage]);
+
+  useEffect(() => {
+    if (authLoading || !user?.roles.includes('parent')) return;
+    const controller = new AbortController();
+    setRecentlyUnlinked([]);
+    parentsClient.recentlyUnlinked(controller.signal)
+      .then((row) => { if (!controller.signal.aborted) setRecentlyUnlinked(row.items); })
+      .catch(() => { if (!controller.signal.aborted) setRecentlyUnlinked([]); });
+    return () => controller.abort();
+  }, [authLoading, reload, user]);
 
   useEffect(() => {
     if (authLoading || !user || !user.roles.includes('parent')) return;
@@ -141,9 +151,13 @@ export function useParentDashboard() {
     setDetailBusy(true);
     setError('');
     setWeekly(null);
-    parentsClient.weeklyReport(1, 20, controller.signal)
+    parentsClient.weeklyReport(childPage, 20, controller.signal)
       .then((row) => {
-        if (!controller.signal.aborted) setWeekly(row);
+        if (controller.signal.aborted) return;
+        if (row.page !== childPage || row.children.some(child => !data.children.some(c => c.studentId === child.studentId))) {
+          throw new Error('تغيّر ارتباط الأبناء. حدّث اللوحة لعرض التقرير.');
+        }
+        setWeekly(row);
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'تعذر تحميل التقرير الأسبوعي');
@@ -152,7 +166,7 @@ export function useParentDashboard() {
         if (!controller.signal.aborted) setDetailBusy(false);
       });
     return () => controller.abort();
-  }, [tab, data]);
+  }, [tab, data, childPage]);
 
   useEffect(() => {
     if (tab !== 'approvals' || !data) return;
@@ -255,8 +269,6 @@ export function useParentDashboard() {
     try {
       const csrf = await getCsrfToken();
       const sent = await parentsClient.sendWeeklyReport(csrf);
-      const rep = await parentsClient.weeklyReport(1, 20);
-      setWeekly(rep);
       setTab('report');
       setFeedback(sent.message || '✅ تم إرسال التقرير الأسبوعي إلى صندوق الإشعارات بنجاح.');
     } catch (e) {
@@ -328,6 +340,15 @@ export function useParentDashboard() {
     data,
     tab,
     setTab,
+    childPage,
+    changeChildPage: (page: number) => {
+      setCursor({ owner, page });
+      setUnlinkTarget(null);
+      setUnlinkConfirmName('');
+      setLinkError('');
+      setCopied(false);
+      setCopiedCoach(false);
+    },
     selectedId,
     setSelectedId,
     weekly,

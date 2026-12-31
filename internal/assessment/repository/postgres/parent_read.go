@@ -10,7 +10,7 @@ import (
 func (r *Repository) ParentStudentAssessmentSnapshots(
 	ctx context.Context,
 	studentIDs []string,
-	since time.Time,
+	since, through time.Time,
 	recentPerStudent int,
 ) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
 	out := make(map[string]assessment.ParentStudentAssessmentSnapshot, len(studentIDs))
@@ -33,9 +33,9 @@ func (r *Repository) ParentStudentAssessmentSnapshots(
 		       COALESCE(SUM(time_spent_seconds),0)::bigint
 		FROM assessment_results
 		WHERE student_id=ANY($1::uuid[])
-		  AND finalized_at >= $2
+		  AND finalized_at BETWEEN $2 AND $3
 		GROUP BY student_id
-	`, studentIDs, since)
+	`, studentIDs, since, through)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +86,7 @@ func (r *Repository) ParentStudentAssessmentSnapshots(
 			JOIN assessment_versions v
 			  ON v.assessment_id=r.assessment_id
 			 AND v.version=r.assessment_version
-			WHERE r.student_id=ANY($1::uuid[])
+			WHERE r.student_id=ANY($1::uuid[]) AND r.finalized_at <= $3
 		)
 		SELECT student_id::text,attempt_id::text,assessment_id::text,assessment_version,title,
 		       attempt_number,score::float8,total_questions,correct_answers,wrong_answers,unanswered,
@@ -94,7 +94,7 @@ func (r *Repository) ParentStudentAssessmentSnapshots(
 		FROM ranked
 		WHERE rn <= $2
 		ORDER BY student_id,finalized_at DESC,attempt_id DESC
-	`, studentIDs, recentPerStudent)
+	`, studentIDs, recentPerStudent, through)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +152,7 @@ func (r *Repository) ParentStudentResults(
 		JOIN assessment_versions v
 		  ON v.assessment_id=r.assessment_id
 		 AND v.version=r.assessment_version
-		WHERE r.student_id=$1::uuid
+		WHERE r.student_id=$1::uuid AND r.finalized_at <= CURRENT_TIMESTAMP
 		ORDER BY r.finalized_at DESC,r.attempt_id DESC
 		LIMIT $2 OFFSET $3
 	`, studentID, limit+1, (page-1)*limit)
