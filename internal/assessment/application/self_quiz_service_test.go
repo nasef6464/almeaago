@@ -30,7 +30,7 @@ func (r *selfQuizRepoStub) CreateSelfQuizSnapshot(_ context.Context, _ string, _
 func (r *selfQuizRepoStub) ResolveSelfQuizSkills(context.Context, []string) ([]assessment.SelfQuizSkillScope, error) {
 	return r.scopes, nil
 }
-func (r *selfQuizRepoStub) ListSelfQuizCandidates(context.Context, assessment.SelfQuizInput) ([]assessment.EligibleSelfQuizQuestion, error) {
+func (r *selfQuizRepoStub) ListSelfQuizCandidates(context.Context, assessment.SelfQuizInput, []assessment.SelfQuizSkillScope) ([]assessment.EligibleSelfQuizQuestion, error) {
 	r.candidateCalls++
 	return r.candidates, nil
 }

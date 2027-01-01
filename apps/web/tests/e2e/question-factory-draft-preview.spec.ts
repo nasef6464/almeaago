@@ -209,8 +209,9 @@ test('manual authoring checks exact stem once per save intent and duplicate canc
   await page.getByLabel('كود السؤال الجديد').fill('Q-PREFLIGHT');
   expect(checked).toEqual([]);
   const save=page.getByRole('button',{name:'حفظ السؤال كمسودة',exact:true});
-  page.once('dialog',dialog=>{expect(dialog.message()).toContain('متكرر');return dialog.dismiss();});
   await save.click();
+  await expect(page.getByTestId('confirm-dialog')).toContainText('متكرر');
+  await page.getByTestId('confirm-dialog-cancel').click();
   await expect.poll(()=>checked.length).toBe(1);
   expect(created).toBe(0);
   await expect(save).toBeEnabled();

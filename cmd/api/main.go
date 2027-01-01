@@ -32,6 +32,8 @@ import (
 	communicationapp "github.com/nasef6464/almeaago/internal/communication/application"
 	communication "github.com/nasef6464/almeaago/internal/communication/domain"
 	communicationredis "github.com/nasef6464/almeaago/internal/communication/infrastructure/redis"
+	communicationprovider "github.com/nasef6464/almeaago/internal/communication/provider"
+	emailprovider "github.com/nasef6464/almeaago/internal/communication/provider/identityemail"
 	communicationrepo "github.com/nasef6464/almeaago/internal/communication/repository/postgres"
 	communicationhttp "github.com/nasef6464/almeaago/internal/communication/transport/http"
 	contentapp "github.com/nasef6464/almeaago/internal/content/application"
@@ -49,6 +51,7 @@ import (
 	learningrepo "github.com/nasef6464/almeaago/internal/learning/repository/postgres"
 	learninghttp "github.com/nasef6464/almeaago/internal/learning/transport/http"
 	mediaapp "github.com/nasef6464/almeaago/internal/media/application"
+	localprovider "github.com/nasef6464/almeaago/internal/media/provider/local"
 	r2provider "github.com/nasef6464/almeaago/internal/media/provider/r2"
 	mediarepo "github.com/nasef6464/almeaago/internal/media/repository/postgres"
 	mediahttp "github.com/nasef6464/almeaago/internal/media/transport/http"
@@ -65,6 +68,7 @@ import (
 	"github.com/nasef6464/almeaago/internal/platform/cache"
 	"github.com/nasef6464/almeaago/internal/platform/config"
 	"github.com/nasef6464/almeaago/internal/platform/database"
+	"github.com/nasef6464/almeaago/internal/platform/httpguard"
 	"github.com/nasef6464/almeaago/internal/platform/httpserver"
 	"github.com/nasef6464/almeaago/internal/platform/observability"
 	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
@@ -95,8 +99,10 @@ func main() {
 	}
 
 	logger := observability.NewLogger(cfg.LogLevel)
+	observability.LogMemoryBudget(logger, "api")
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	observability.StartMemoryReturner(ctx, logger)
 
 	db, err := database.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -116,7 +122,7 @@ func main() {
 	}
 	defer redisClient.Close()
 
-	server, rewardsService := buildServer(cfg, logger, db, redisClient)
+	server, rewardsService := buildServerWithProbe(ctx, true, cfg, logger, db, redisClient)
 	go func() {
 		processRewardsOutbox := func() {
 			stats, err := rewardsService.ProcessPendingOutbox(ctx, 50)
@@ -150,16 +156,26 @@ func main() {
 	_ = server.Shutdown(shutdownCtx)
 }
 
-// buildServer wires HTTP dependencies without starting listeners or the outbox worker.
-func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redisClient *redis.Client) (*http.Server, *rewardsapp.Service) {
+func buildServerWithProbe(probeContext context.Context, startProbe bool, cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redisClient *redis.Client) (*http.Server, *rewardsapp.Service) {
+	// Keep the admission validator shared between the questionbank and operations.
+	validator, err := questionformula.NewApprovalValidator(cfg.FormulaApprovalWorkerPath, 5*time.Second)
+	if err != nil {
+		logger.Error("formula_approval_config_invalid")
+		os.Exit(1)
+	}
+	if startProbe {
+		validator.StartStartupProbe(probeContext)
+	}
+
 	auditWriter := operationsrepo.NewAuditWriter()
 	operationsReadRepository := operationsrepo.NewRepository(db, redisClient, auditWriter)
 	operationsService := operationsapp.NewService(operationsReadRepository, operationsapp.Config{
+		FormulaStartupProbe: validator.StartupProbeStatus,
 		Integrations: []operations.IntegrationCheck{
-			{ID: "r2", Configured: cfg.R2AccountID != "" && cfg.R2Bucket != "" && cfg.R2AccessKeyID != "" && cfg.R2SecretAccessKey != "", Detail: "Cloudflare R2 media storage"},
+			{ID: "r2", Configured: cfg.R2AccountID != "" && cfg.R2Bucket != "" && cfg.R2PrivateBucket != "" && !strings.EqualFold(cfg.R2PrivateBucket, cfg.R2Bucket) && cfg.R2AccessKeyID != "" && cfg.R2SecretAccessKey != "", Detail: "Cloudflare R2 media storage"},
 			{ID: "cloudinary", Configured: cfg.CloudinaryCloudName != "" && cfg.CloudinaryAPIKey != "" && cfg.CloudinaryAPISecret != "", Detail: "Cloudinary media storage"},
 			{ID: "tap", Configured: strings.TrimSpace(os.Getenv("TAP_SECRET_KEY")) != "" || strings.TrimSpace(os.Getenv("TAP_API_KEY")) != "", Detail: "Tap payment provider"},
-			{ID: "email", Configured: strings.TrimSpace(cfg.EmailProvider) != "", Detail: "Notification email provider"},
+			{ID: "email", Configured: cfg.EmailConfigured(), Detail: "Notification email provider"},
 			{ID: "whatsapp", Configured: strings.TrimSpace(cfg.WhatsAppProvider) != "", Detail: "Notification WhatsApp provider"},
 			{ID: "ai_remote", Configured: cfg.GeminiAPIKey != "" || cfg.OpenRouterAPIKey != "" || cfg.QwenAPIKey != "" || cfg.DeepSeekAPIKey != "" || cfg.OpenAIAPIKey != "", Detail: "Remote AI provider credentials"},
 			{ID: "google_oauth", Configured: cfg.GoogleClientID != "" && cfg.GoogleClientSecret != "" && cfg.GoogleRedirectURI != "", Detail: "Google OAuth"},
@@ -236,11 +252,6 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	// Always enforce admission, including when the optional worker is not
 	// provisioned. Candidate formulas stay pending, plain questions do not
 	// allocate a process, and published revisions are not rewritten.
-	validator, err := questionformula.NewApprovalValidator(cfg.FormulaApprovalWorkerPath, 5*time.Second)
-	if err != nil {
-		logger.Error("formula_approval_config_invalid")
-		os.Exit(1)
-	}
 	questionService.WithApprovalMathValidator(validator)
 	classroomQuestionReader := questionapp.NewClassroomReader(questionRepository)
 	contentService.WithCheckpointBank(questionService)
@@ -323,8 +334,19 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 		AccessKeyID:     cfg.R2AccessKeyID,
 		SecretAccessKey: cfg.R2SecretAccessKey,
 	})
-	// Question media uploads are unified exclusively on Cloudflare R2.
+	// Uploads use one quarantine contract. R2 is production; the local
+	// filesystem provider is development-only (config refuses it elsewhere).
 	var mediaProvider mediaapp.Provider = r2Client
+	var devMediaHandler http.Handler
+	if cfg.MediaStorageProvider == "local" {
+		localClient := localprovider.New(localprovider.Config{
+			Dir: cfg.MediaLocalDir, BaseURL: cfg.MediaLocalBaseURL,
+			Secret: cfg.MediaLocalSecret,
+		})
+		mediaProvider = localClient
+		devMediaHandler = localClient.Handler()
+		logger.Warn("dev_media_local_provider_enabled", "dir", cfg.MediaLocalDir)
+	}
 	mediaService := mediaapp.NewService(
 		mediaRepository,
 		mediaProvider,
@@ -344,6 +366,13 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 		cfg.WhatsAppOTPToken,
 	)
 	identityService := application.NewServiceWithOptions(identityRepository, application.ServiceOptions{
+		EmailDelivery: emailprovider.New(communicationprovider.Config{
+			EmailProvider:     cfg.EmailProvider,
+			EmailFrom:         cfg.EmailFrom,
+			ResendAPIKey:      cfg.ResendAPIKey,
+			EmailWebhookURL:   cfg.EmailWebhookURL,
+			EmailWebhookToken: cfg.EmailWebhookToken,
+		}, cfg.WebOrigin, cfg.EmailConfigured()),
 		WhatsAppDelivery: whatsAppDelivery,
 		OTPPepper:        cfg.OTPPepper,
 	})
@@ -412,10 +441,11 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	mediaHandler := mediahttp.New(mediaService, identityService)
 	organizationsHandler := organizationshttp.New(organizationsService, identityService, schoolInquiryService)
 	schoolContractsHandler := organizationshttp.NewSchoolContractHandler(schoolContractService, identityService)
-	classroomHandler := realtimehttp.New(realtimeService, identityService, realtimeBroker, cfg.WebOrigin)
+	classroomHandler := realtimehttp.New(realtimeService, identityService, realtimeBroker, cfg.WebOrigin, redisClient)
 	parentRepository := parentrepo.NewWithApprovalGateways(db, organizationsRepository, commerceRepository)
 	parentService := parentapp.NewService(organizationsService, identityRepository, assessmentRepository, learningRepository).
-		WithExtras(parentRepository, parentRepository, parentWeeklySender{comm: communicationService})
+		WithExtras(parentRepository, parentRepository, parentWeeklySender{comm: communicationService}).
+		WithWeeklyReportOperationStore(parentRepository)
 	parentsHandler := parentshttp.New(parentService, identityService)
 	legacySchoolAccessHandler := organizationshttp.NewLegacy(organizationsService, identityService)
 
@@ -434,13 +464,18 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 		WebOrigin:      cfg.WebOrigin,
 		CookieSecure:   &cfg.CookieSecure,
 		RateLimitRedis: redisClient,
+		DevAuthEnabled: cfg.DevAuthEnabled,
 	})
+	if cfg.DevAuthEnabled {
+		logger.Warn("dev_auth_enabled_development_only")
+	}
 
 	server := httpserver.New(cfg.HTTPAddr, httpserver.Dependencies{
 		Logger:                   logger,
 		Metrics:                  observability.DefaultHTTPMetrics,
 		AllowedOrigins:           cfg.WebOrigin,
 		ProxyPolicy:              cfg.ProxyPolicy,
+		CSRFVerifier:             sessionCSRFVerifier{svc: identityService},
 		DB:                       db,
 		Redis:                    redisClient,
 		Identity:                 identityHandler,
@@ -460,6 +495,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 		AssessmentSessions:       assessmentSessionsHandler,
 		PublicAssessmentSessions: publicAssessmentSessionsHandler,
 		Media:                    mediaHandler,
+		DevMedia:                 devMediaHandler,
 		Courses:                  coursesHandler,
 		Lessons:                  lessonsHandler,
 		Foundation:               foundationHandler,
@@ -584,4 +620,27 @@ func (a rewardsProducerAdapter) OnAttemptFinalized(ctx context.Context, studentI
 			"accuracyPct": accuracyPct,
 		},
 	})
+}
+
+// sessionCSRFVerifier adapts the identity service to the global CSRF
+// backstop. An unknown, expired, or disabled session is not enforced: there
+// is no ambient authority, and the handler owns the 401/public decision. A
+// live session with a mismatched token is blocked; infrastructure errors
+// fail closed in the middleware.
+type sessionCSRFVerifier struct {
+	svc *application.Service
+}
+
+func (v sessionCSRFVerifier) VerifySessionCSRF(ctx context.Context, sessionToken, csrfToken string) (bool, error) {
+	auth, err := v.svc.Authenticate(ctx, sessionToken)
+	if errors.Is(err, application.ErrUnauthenticated) || errors.Is(err, application.ErrAccountDisabled) {
+		return false, nil
+	}
+	if err != nil {
+		return true, err
+	}
+	if err := v.svc.VerifyCSRF(auth, csrfToken); err != nil {
+		return true, httpguard.ErrCSRFBlocked
+	}
+	return true, nil
 }

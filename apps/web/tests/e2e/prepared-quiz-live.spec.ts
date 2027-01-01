@@ -300,7 +300,7 @@ test('محاكي صارم بمادتين من الدخول إلى النتيجة
   await page.getByRole('button', { name: 'إنهاء القسم والانتقال' }).click();
   await page.getByRole('button', { name: 'تأكيد الانتقال' }).click();
   await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible();
-  await expect(page.getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
+  await expect(page.locator('#root').getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
   await expect(page.getByText(/ليست درجة قياس الرسمية أو ترتيبًا مئينيًا/)).toBeVisible();
   await expect(page.getByText('جاهز لتحدٍ جديد')).toHaveCount(0);
   const subjects = page.getByRole('region', { name: 'أداؤك لكل مادة' });
@@ -385,7 +385,7 @@ test('انتهاء وقت قسم المحاكي يحفظ غير المجاب و�
   await page.getByRole('button', { name: 'إنهاء القسم والانتقال' }).click();
   await page.getByRole('button', { name: 'تأكيد الانتقال' }).click();
   await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('50%', { exact: true })).toBeVisible();
+  await expect(page.locator('#root').getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('50%', { exact: true })).toBeVisible();
 });
 
 test('محاكي مرن يستعيد الإجابة بعد انقطاع حفظ مؤقت', async ({ page }) => {
@@ -414,7 +414,7 @@ test('محاكي مرن يستعيد الإجابة بعد انقطاع حفظ �
   await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
   await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
   await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible();
-  await expect(page.getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
+  await expect(page.locator('#root').getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
 });
 
 test('انقطاع الشبكة الفعلي ثم استعادتها أثناء المحاكي المرن', async ({ page, context }) => {
@@ -440,7 +440,7 @@ test('انقطاع الشبكة الفعلي ثم استعادتها أثناء 
   await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
   await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
   await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
+  await expect(page.locator('#root').getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
 });
 
 test('فقد رد التسليم لا ينشئ نتيجة ثانية عند إعادة المحاولة', async ({ page }) => {
@@ -463,7 +463,7 @@ test('فقد رد التسليم لا ينشئ نتيجة ثانية عند إع
   await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
   await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
   await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible();
-  await expect(page.getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('50%', { exact: true })).toBeVisible();
+  await expect(page.locator('#root').getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('50%', { exact: true })).toBeVisible();
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);
@@ -1641,7 +1641,7 @@ test('full timed mock structure draft validation and publication actual', async 
   expect(review.skillAnalysis.items).toEqual(expect.arrayContaining([expect.objectContaining({skillId:'00000000-0000-0000-0000-000000000021',questionCount:1,answeredCount:0,correctCount:0,status:'insufficient'})]));
   await expect(page.getByText('مهارات بأدلة غير كافية',{exact:true})).toBeVisible();
   await expect(page.getByRole('heading',{name:/خطة تحسين لمهارة/})).toHaveCount(0);
-  await expect(page.getByText('نقاط المحاكي',{exact:true})).toBeVisible();
+  await expect(page.locator('#root').getByText('نقاط المحاكي',{exact:true})).toBeVisible();
   await expect(page.getByText('4.2%',{exact:true}).first()).toBeVisible();
   for(const [width,height] of [[390,844],[820,1180],[1440,900]]){
     await page.setViewportSize({width,height});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
@@ -1964,8 +1964,10 @@ test('Student report scope, evidence copy and remedial controls on real Go and P
   await expect(page.getByRole('button',{name:'تفاصيل وحجز'})).toBeVisible();
   const readiness=await page.request.get('/api/v1/mastery/readiness?pathId='+path+'&subjectId='+sub);
   expect(readiness.status()).toBe(200);
-  expect((await readiness.json()).readiness).toMatchObject({mastery:0,reliableSkills:1,totalEvidence:3});
-  await expect(page.getByText('مهارات بأدلة كافية للقياس: 1 من 1 مهارة',{exact:true})).toBeVisible();
+  // MEAS v2 denominator is every skill in scope (fixture subject has
+  // LIVE-MAIN, LIVE-SUB and LIVE-RETAG), including skills with no evidence.
+  expect((await readiness.json()).readiness).toMatchObject({mastery:0,reliableSkills:1,totalSkills:3,totalEvidence:3});
+  await expect(page.getByText('مهارات بأدلة كافية للقياس: 1 من 3 مهارة',{exact:true})).toBeVisible();
   await expect(page.getByText(/الجاهزية الحالية:.*متقنة/)).toHaveCount(0);
   await page.getByRole('button',{name:'هذا الشهر'}).click();
   const custom=page.getByRole('button',{name:'فترة مخصصة'});
@@ -1999,7 +2001,8 @@ test('Student report scope, evidence copy and remedial controls on real Go and P
   expect(new URL(scoped.url()).searchParams.has('skillId')).toBe(false);
   const empty=await changedProgress;expect(empty.status()).toBe(200);
   expect((await empty.json()).items??[]).toEqual([]);
-  await expect(page.getByText('لا توجد نتائج في النطاق الحالي.')).toBeVisible();
+  // Scope past the print-preview duplicate of the same empty-state copy.
+  await expect(page.getByRole('status').filter({hasText:'لا توجد نتائج في النطاق الحالي.'})).toBeVisible();
   await expect(panel).toHaveCount(0);
   expect(new URL(page.url()).searchParams.has('skillId')).toBe(false);
   await page.reload();
@@ -2496,7 +2499,9 @@ test('Continuous staff question review uses paged exact options without per-row 
   }
   await card.getByRole('checkbox').check();
   await expect(page.getByRole('button',{name:'اعتماد جماعي (1)'})).toBeVisible();
-  await expect(page.getByRole('button',{name:'حذف نهائي (1)'})).toBeVisible();
+  // Archive-only by design: bulk removal is archiving, never permanent deletion.
+  await expect(page.getByRole('button',{name:'أرشفة جماعية (1)'})).toBeVisible();
+  await expect(page.getByRole('button',{name:/حذف نهائي/})).toHaveCount(0);
   expect(detailRequests).toEqual([]);
   const student=await browser.newContext({baseURL});const learner=await student.newPage();
   try{await login(learner,process.env.PREPARED_OWNER_EMAIL!);expect((await learner.request.get(list+'&includeOptions=true')).status()).toBe(403);}finally{await student.close();}
@@ -2545,6 +2550,7 @@ test('Continuous trainer review and admin partial workflow retain exact failed s
   await card('LIVE-TRAINER-REVIEW-1').getByRole('checkbox').check();
   await card('LIVE-TRAINER-REVIEW-2').getByRole('checkbox').check();
   await expect(review.getByRole('button',{name:'اعتماد جماعي (2)'})).toBeDisabled();
+  await expect(review.getByRole('button',{name:'أرشفة جماعية (2)'})).toBeVisible();
   await expect(review.getByRole('button',{name:/حذف نهائي/})).toHaveCount(0);
   await card('LIVE-TRAINER-REVIEW-1').getByRole('checkbox').uncheck();
   const read=await page.request.get(`/api/v1/questions?pathId=${path}&subjectId=${subject}&search=LIVE-TRAINER-REVIEW-2&includeOptions=true`);
@@ -2615,23 +2621,40 @@ test('Continuous trainer review and admin partial workflow retain exact failed s
     const persisted=await p.request.get(`/api/v1/questions?pathId=${path}&subjectId=${subject}&search=LIVE-STAFF-BULK-`);
     expect(persisted.status()).toBe(200);
     expect((await persisted.json()).items.map((q:{questionCode:string;workflowStatus:string})=>[q.questionCode,q.workflowStatus])).toEqual(expect.arrayContaining([['LIVE-STAFF-BULK-PENDING','approved'],['LIVE-STAFF-BULK-ARCHIVED','archived']]));
+    // The retained failed selection is already archived: bulk archive must
+    // skip it truthfully instead of claiming a second archival.
+    await p.getByRole('button',{name:'أرشفة جماعية (1)'}).click();
+    await p.getByTestId('confirm-dialog-confirm').click();
+    await expect(p.getByText('تمت أرشفة 0 سؤال، وتعذر تنفيذ الإجراء على 0. تم تخطي 1 سؤال لظهوره بالحالة المطلوبة قبل التنفيذ؛ جارٍ تحديث القائمة للتحقق.',{exact:true})).toBeVisible();
     await p.getByLabel('بحث بنك الأسئلة').fill('LIVE-Q');
+    await expect(region.locator('article')).toHaveCount(2);
     const independent=region.getByLabel('تحديد السؤال LIVE-Q-DISPOSABLE',{exact:true});
     const linked=region.getByLabel('تحديد السؤال LIVE-Q',{exact:true});
     await independent.check(); await linked.check();
-    p.once('dialog',dialog=>dialog.accept());
-    const deletion=p.waitForResponse(r=>r.url().endsWith('/api/v1/questions/bulk-delete')&&r.request().method()==='POST');
-    await p.getByRole('button',{name:'حذف نهائي (2)'}).click();
-    const removed=await deletion;expect(removed.status()).toBe(200);
-    const outcome=await removed.json();
-    expect(outcome.deletedIds).toEqual(['00000000-0000-4000-8000-000000005001']);
-    expect(outcome.blocked).toEqual([{id:'00000000-0000-0000-0000-000000000005',reason:'السؤال مرتبط باختبارات أو محاولات نشطة'}]);
-    await expect(independent).toHaveCount(0);
-    await expect(linked).toBeChecked();
-    expect((await p.request.get('/api/v1/questions/00000000-0000-4000-8000-000000005001/staff')).status()).toBe(404);
+    await expect(p.getByRole('button',{name:/حذف نهائي/})).toHaveCount(0);
+    const archiveResponses:Promise<number>[]=[];
+    const collectArchive=(r:{url():string;request():{method():string};status():number})=>{
+      if(/\/api\/v1\/questions\/[^/]+\/workflow$/.test(new URL(r.url()).pathname)&&r.request().method()==='PATCH')archiveResponses.push(Promise.resolve(r.status()));
+    };
+    p.on('response',collectArchive);
+    await p.getByRole('button',{name:'أرشفة جماعية (2)'}).click();
+    await p.getByTestId('confirm-dialog-confirm').click();
+    await expect(p.getByText('تمت أرشفة 2 سؤال، وتعذر تنفيذ الإجراء على 0.',{exact:true})).toBeVisible();
+    p.off('response',collectArchive);
+    expect(await Promise.all(archiveResponses)).toEqual([200,200]);
+    // Archiving preserves both questions, their versions and the
+    // assessment-pinned reference; only the workflow status changes.
+    await expect(region.getByText('مؤرشف · النسخة 2',{exact:true})).toBeVisible();
+    await expect(region.getByText('مؤرشف · النسخة 1',{exact:true})).toBeVisible();
+    await expect(independent).not.toBeChecked();
+    await expect(linked).not.toBeChecked();
+    const archived=await p.request.get(`/api/v1/questions?pathId=${path}&subjectId=${subject}&search=LIVE-Q`);
+    expect(archived.status()).toBe(200);
+    expect((await archived.json()).items.map((q:{questionCode:string;workflowStatus:string})=>[q.questionCode,q.workflowStatus])).toEqual(expect.arrayContaining([['LIVE-Q-DISPOSABLE','archived'],['LIVE-Q','archived']]));
+    expect((await p.request.get('/api/v1/questions/00000000-0000-4000-8000-000000005001/staff')).status()).toBe(200);
     expect((await p.request.get('/api/v1/questions/00000000-0000-0000-0000-000000000005/staff')).status()).toBe(200);
   } finally {await admin.close();}
-  console.log('ACTUAL_CONTINUOUS_REVIEW: scoped trainer 50/2, full exact choices three widths, self-approval disabled, no delete grant, assigned approval persisted and learner-safe, unassigned denied, assigned no-grant options omitted, author exact options, delete permission denied, admin partial approval retains archived failed selection, mixed bulk delete removes only independent two-version question and retains assessment-linked selection, trainer list refresh');
+  console.log('ACTUAL_CONTINUOUS_REVIEW: scoped trainer 50/2, full exact choices three widths, self-approval disabled, archive-only bulk actions with no delete button, assigned approval persisted and learner-safe, unassigned denied, assigned no-grant options omitted, author exact options, bulk-delete API permission denied, admin partial approval retains archived failed selection, already-archived selection truthfully skipped, mixed bulk archive archives independent two-version and assessment-linked questions while preserving both, trainer list refresh');
 });
 
 test('subject path visibility and learner access policies are persisted and reversible', async ({page,browser,baseURL})=>{

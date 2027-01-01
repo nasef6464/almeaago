@@ -203,15 +203,14 @@ test('ambiguous LTR numeric argument warns before authoring but a confirmed draf
     return json(r,{question:{...summary,version:{...payload.version,version:1},options:payload.version.options.map((o:unknown,index:number)=>({...o as object,index})),skillLinks:payload.version.skillLinks}},201);
   });
   const save=page.getByRole('button',{name:'حفظ السؤال كمسودة',exact:true});
-  let warning='';
-  page.once('dialog',async dialog=>{warning=dialog.message();await dialog.dismiss();});
   await save.click();
-  await expect.poll(()=>warning).toContain('ضع الأقواس المعقوفة لتحديد المقصود');
+  await expect(page.getByTestId('confirm-dialog')).toContainText('ضع الأقواس المعقوفة لتحديد المقصود');
+  await page.getByTestId('confirm-dialog-cancel').click();
   await expect(save).toBeEnabled();
   expect(posts).toHaveLength(0);
   await expect(stem).toHaveValue(original);
-  page.once('dialog',async dialog=>{warning=dialog.message();await dialog.accept();});
   await save.click();
+  await page.getByTestId('confirm-dialog-confirm').click();
   await expect.poll(()=>posts.length).toBe(1);
   expect(posts[0].version.text).toBe(original);
   expect(posts[0].version.correctOptionIndex).toBe(1);

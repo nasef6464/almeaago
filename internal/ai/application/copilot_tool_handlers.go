@@ -148,9 +148,13 @@ func (s *Service) copilotToolAIQuotasSummary(ctx context.Context, input ai.Admin
 	if len(input.Params) > 0 {
 		return "", nil, ErrInvalidInput
 	}
-	quotas, err := s.repo.ListSchoolQuotas(ctx)
+	quotas, err := s.repo.ListSchoolQuotas(ctx, 1, 100)
 	if err != nil {
 		return "", nil, err
+	}
+	truncated := len(quotas) > 100
+	if truncated {
+		quotas = quotas[:100]
 	}
 	nearLimit := 0
 	for _, q := range quotas {
@@ -158,8 +162,12 @@ func (s *Service) copilotToolAIQuotasSummary(ctx context.Context, input ai.Admin
 			nearLimit++
 		}
 	}
-	text = fmt.Sprintf("إجمالي المدارس بحصص AI: %d | مدارس تجاوزت 80%% من حصة التوكنز: %d.", len(quotas), nearLimit)
-	toolData = map[string]any{"totalSchools": len(quotas), "nearLimitCount": nearLimit, "quotas": quotas}
+	if truncated {
+		text = fmt.Sprintf("مدارس بحصص AI: أكثر من 100 (الفحص مقيد بأحدث 100) | مدارس تجاوزت 80%% من حصة التوكنز ضمن المفحوص: %d.", nearLimit)
+	} else {
+		text = fmt.Sprintf("إجمالي المدارس بحصص AI: %d | مدارس تجاوزت 80%% من حصة التوكنز: %d.", len(quotas), nearLimit)
+	}
+	toolData = map[string]any{"totalSchools": len(quotas), "truncated": truncated, "nearLimitCount": nearLimit, "quotas": quotas}
 
 	return text, toolData, nil
 }

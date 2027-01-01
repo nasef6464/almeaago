@@ -286,7 +286,7 @@ test('actual school teacher composes from a skill and publishes, learner receive
   const csv=await readFile(await(await download).path(),'utf8');
   expect(csv).toContain(studentEmail);expect(csv).toContain(student2Email);
   await expect(page.getByRole('heading',{name:'الملخص التشغيلي للمدرسة'})).toBeVisible();
-  await expect(page.getByText('لقطة تشغيلية عند العرض، وليست تقريرًا شهريًا أو مقارنة زمنية.')).toBeVisible();
+  await expect(page.locator('#director-executive-report').getByText('لقطة تشغيلية عند العرض، وليست تقريرًا شهريًا أو مقارنة زمنية.')).toBeVisible();
   console.log('ACTUAL_SCHOOL_SUPERVISOR_SCOPED_PUBLISH_DIRECTOR_WORKSPACE');
 });
 

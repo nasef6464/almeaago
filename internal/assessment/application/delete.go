@@ -40,6 +40,10 @@ func (s *Service) canDeleteAssessment(ctx context.Context, actor identity.User, 
 	if !actor.HasRole(identity.RoleTeacher) {
 		return ErrForbidden
 	}
+	// Ownership in addition to permission+scope.
+	if !((a.OwnerType == assessment.OwnerTeacher && a.OwnerUserID == actor.ID) || a.AssignedTeacherID == actor.ID) {
+		return ErrForbidden
+	}
 	if checker, ok := s.repo.(trainerAssessmentDeleteAuthorizer); ok {
 		allowed, err := checker.CanTrainerDeleteAssessment(ctx, actor.ID, a.Version.PathID, a.Version.SubjectID)
 		if err != nil {

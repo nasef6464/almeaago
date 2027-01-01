@@ -77,3 +77,59 @@ test('a stale school search cannot replace a later request for the same query an
  await input.fill('م'.repeat(70));await expect(page.getByText('عبارة البحث طويلة؛ اختصرها.')).toBeVisible();
  await page.waitForTimeout(400);expect(totalReads).toBe(count);
 });
+
+test('archive pages 56 schools to the last page, survives network failure and shrinking, and bounds Arabic searches',async({page})=>{
+ await installBaselineMocks(page);
+ await page.route('**/api/v1/auth/me*',r=>json(r,{user:{id:'admin-1',email:'admin@example.invalid',name:'مدير المنصة',status:'active',avatarUrl:'',emailVerified:true,role:'admin',roles:['admin']}}));
+ const queries:string[]=[];
+ let total=56,failNextPage=false;
+ await page.route('**/api/v1/schools?**',r=>{
+  const q=new URL(r.request().url()).searchParams;
+  const n=Number(q.get('page')), search=q.get('search')||'';
+  queries.push(n+':'+search);
+  if(failNextPage){failNextPage=false;return r.abort('connectionreset');}
+  const matched=rows.slice(0,total).filter(row=>row.name.includes(search)||row.code.includes(search));
+  const schools=matched.slice((n-1)*50,n*50).map(row=>({...row,status:'archived'}));
+  return json(r,{schools,pagination:{page:n,limit:50,total:matched.length,totalPages:Math.ceil(matched.length/50)}});
+ });
+ await page.goto('/admin-dashboard/schools');
+ await page.getByRole('button',{name:'المدارس المؤرشفة'}).click();
+ const archive=page.getByRole('region',{name:'المدارس المؤرشفة'});
+ await expect(archive.getByText('مدرسة 50',{exact:true})).toBeVisible();
+ await expect(archive.getByText('مدرسة 51',{exact:true})).toHaveCount(0);
+ await expect(archive.getByText('1/2',{exact:true})).toBeVisible();
+ // Network failure on the last page: no stale paging controls, retry refetches page 2.
+ failNextPage=true;
+ await archive.getByRole('button',{name:'التالي'}).click();
+ await expect(archive.getByRole('alert')).toBeVisible();
+ await expect(archive.getByRole('button',{name:'التالي'})).toHaveCount(0);
+ await archive.getByRole('button',{name:'أعد المحاولة'}).click();
+ for(const name of ['مدرسة 51','مدرسة 56'])await expect(archive.getByText(name,{exact:true})).toBeVisible();
+ await expect(archive.getByText('مدرسة 50',{exact:true})).toHaveCount(0);
+ await expect(archive.getByText('2/2',{exact:true})).toBeVisible();
+ await expect(archive.getByRole('button',{name:'التالي'})).toBeDisabled();
+ expect(queries).toEqual(['1:','2:','2:']);
+ // Concurrent reopen shrinks the archive to one page while page 2 is requested:
+ // the client must land on the new last page instead of an empty page 2.
+ await archive.getByRole('button',{name:'السابق'}).click();
+ await expect(archive.getByText('1/2',{exact:true})).toBeVisible();
+ total=1;
+ await archive.getByRole('button',{name:'التالي'}).click();
+ await expect(archive.getByText('مدرسة 1',{exact:true})).toBeVisible();
+ await expect(archive.getByRole('button',{name:'التالي'})).toHaveCount(0);
+ expect(queries).toEqual(['1:','2:','2:','1:','2:','1:']);
+ // Search resets to page 1; an over-long Arabic search is never sent.
+ total=56;
+ const input=page.getByPlaceholder('ابحث بالاسم أو الرمز التعريفي للمدرسة...');
+ await input.fill('مدرسة 56');
+ await expect(archive.getByText('مدرسة 56',{exact:true})).toBeVisible();
+ expect(queries.at(-1)).toBe('1:مدرسة 56');
+ const sent=queries.length;
+ await input.fill('م'.repeat(61));
+ await expect(page.getByText('عبارة البحث طويلة؛ اختصرها.')).toBeVisible();
+ await page.waitForTimeout(400);
+ expect(queries).toHaveLength(sent);
+ await input.fill('مدرسة');
+ await expect(archive.getByText('مدرسة 1',{exact:true})).toBeVisible();
+ expect(queries.at(-1)).toBe('1:مدرسة');
+});

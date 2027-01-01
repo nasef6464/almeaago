@@ -19,6 +19,7 @@ type reviewAIContext struct {
 	ReadableText      string                 `json:"readableText"`
 	SpeechText        string                 `json:"speechText"`
 	VisualDescription string                 `json:"visualDescription"`
+	OptionTexts       []string               `json:"optionTexts"`
 	MathExpressions   []reviewMathExpression `json:"mathExpressions"`
 	Concepts          []string               `json:"concepts"`
 	RequiredData      []string               `json:"requiredData"`
@@ -38,11 +39,14 @@ func reviewAIContextParts(raw json.RawMessage, textContent, passage, imageAlt st
 	normalizedText := normalizedQuestionComparable(textContent)
 	normalizedPassage := normalizedQuestionComparable(passage)
 	normalizedImageAlt := normalizedQuestionComparable(imageAlt)
-	candidates := make([]string, 0, 5)
+	candidates := make([]string, 0, 7)
 
 	if visual := strings.TrimSpace(ctx.VisualDescription); visual != "" &&
 		!sameComparable(visual, normalizedImageAlt) && !sameComparable(visual, normalizedText) {
 		candidates = append(candidates, "وصف الرسم/الشكل (visualDescription): "+visual)
+	}
+	if values := compactNonEmpty(ctx.OptionTexts, 12); len(values) > 0 {
+		candidates = append(candidates, "نصوص الخيارات المصوّرة (optionTexts): "+strings.Join(values, " | "))
 	}
 	if len(ctx.MathExpressions) > 0 {
 		lines := make([]string, 0, len(ctx.MathExpressions))
@@ -81,6 +85,11 @@ func reviewAIContextParts(raw json.RawMessage, textContent, passage, imageAlt st
 		!sameComparable(readable, normalizedText) && !sameComparable(readable, normalizedPassage) &&
 		!sameComparable(readable, normalizedImageAlt) && !sameComparable(readable, ctx.VisualDescription) {
 		candidates = append(candidates, "النص المقروء من سياق الذكاء: "+readable)
+	}
+	if speech := strings.TrimSpace(ctx.SpeechText); speech != "" &&
+		!sameComparable(speech, normalizedText) && !sameComparable(speech, normalizedPassage) &&
+		!sameComparable(speech, normalizedImageAlt) && !sameComparable(speech, ctx.ReadableText) {
+		candidates = append(candidates, "النص المنطوق من سياق الذكاء (speechText): "+speech)
 	}
 	return fitReviewAIContext(candidates)
 }

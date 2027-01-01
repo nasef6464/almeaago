@@ -29,8 +29,9 @@ func (r *Repository) readLearnerQuestions(ctx context.Context, rows pgx.Rows, at
 	for rows.Next() {
 		var q assessment.LearnerQuestion
 		var presentation []byte
+		var videoURL string
 		var code string
-		if err := rows.Scan(&q.ID, &q.Version, &q.SectionID, &q.SortOrder, &q.Points, &q.Type, &q.Text, &code, &q.ImageAssetID, &q.ImageURL, &q.ImageAlt, &q.OptionsEmbeddedInImage, &q.VideoURL, &q.Passage, &q.Difficulty, &presentation, &q.Banks, &q.PathCode); err != nil {
+		if err := rows.Scan(&q.ID, &q.Version, &q.SectionID, &q.SortOrder, &q.Points, &q.Type, &q.Text, &code, &q.ImageAssetID, &q.ImageURL, &q.ImageAlt, &q.OptionsEmbeddedInImage, &videoURL, &q.Passage, &q.Difficulty, &presentation, &q.Banks, &q.PathCode); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -38,7 +39,7 @@ func (r *Repository) readLearnerQuestions(ctx context.Context, rows pgx.Rows, at
 		q.LearnerPresentation = learnerPresentation(presentation)
 		// video_url is the solution explanation, not question content.
 		// Never deliver it to an in-progress learner attempt.
-		q.VideoURL = ""
+		_ = videoURL
 		q.Options = []assessment.LearnerOption{}
 		questions = append(questions, q)
 	}

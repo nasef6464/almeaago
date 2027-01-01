@@ -501,7 +501,7 @@ book.close()
   const restrictedText = 'تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.';
   const emptyText = 'لا توجد نتائج في النطاق الحالي.';
   await directorPage.goto(`${WEB_URL}/reports?schoolId=${firstSchool}`, { waitUntil: 'domcontentloaded' });
-  await directorPage.getByText(restrictedText, { exact: true }).waitFor({ state: 'visible', timeout: 10000 });
+  await directorPage.getByRole('status').filter({ hasText: restrictedText }).waitFor({ state: 'visible', timeout: 10000 });
   if (detailRequests.length !== 0 || await directorPage.getByText(emptyText, { exact: true }).count() !== 0) {
     throw new Error('Restricted summary triggered unnecessary detail or claimed an empty result');
   }
@@ -512,7 +512,7 @@ book.close()
     throw new Error('Aggregate-only print claimed result-page data');
   }
   await directorPage.reload({ waitUntil: 'domcontentloaded' });
-  await directorPage.getByText(restrictedText, { exact: true }).waitFor({ state: 'visible' });
+  await directorPage.getByRole('status').filter({ hasText: restrictedText }).waitFor({ state: 'visible' });
   directorSQL(`
     INSERT INTO school_membership_permissions(membership_id,permission)
       SELECT id,'SCHOOL_REPORTS_DETAILED_VIEW' FROM school_memberships WHERE user_id='${directorId}' AND school_id='${secondSchool}';
@@ -525,7 +525,7 @@ book.close()
   await directorPage.getByText(emptyText, { exact: true }).waitFor({ state: 'visible', timeout: 10000 });
   if (detailRequests.length !== 1 || detailRequests[0] !== secondSchool) throw new Error(`Unexpected school detail reads: ${JSON.stringify(detailRequests)}`);
   await directorPage.getByLabel('مدرسة التقرير').selectOption(firstSchool);
-  await directorPage.getByText(restrictedText, { exact: true }).waitFor({ state: 'visible' });
+  await directorPage.getByRole('status').filter({ hasText: restrictedText }).waitFor({ state: 'visible' });
   if (detailRequests.length !== 1 || await directorPage.getByText(emptyText, { exact: true }).count()) {
     throw new Error('Switching to aggregate-only scope retained stale detail or issued an unauthorized request');
   }

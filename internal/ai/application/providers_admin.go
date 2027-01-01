@@ -179,14 +179,31 @@ func (s *Service) ResetCircuitBreakers(
 	return rows, nil
 }
 
+// AdminSchoolQuotas returns one page (probed with limit+1 rows by the
+// repository) so schools past the first 100 are reachable by page.
 func (s *Service) AdminSchoolQuotas(
 	ctx context.Context,
 	actor identity.User,
+	page, limit int,
 ) ([]ai.SchoolQuota, error) {
 	if !actor.HasRole(identity.RoleAdmin) {
 		return nil, ErrForbidden
 	}
-	return s.repo.ListSchoolQuotas(ctx)
+	// Platform-wide page cap: beyond 10000 the repository offset
+	// (page-1)*limit can overflow int into a negative OFFSET (500).
+	if page > 10000 {
+		return nil, ErrInvalidInput
+	}
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	return s.repo.ListSchoolQuotas(ctx, page, limit)
 }
 
 func (s *Service) ResetSchoolQuota(

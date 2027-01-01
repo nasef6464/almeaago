@@ -56,9 +56,9 @@ test('trainer courses use scoped API, retry, pagination and open the real editor
   });
   await page.goto('/trainer-dashboard',{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'دوراتي ومساراتي'}).click();
-  await expect(page.getByRole('alert')).toContainText('تعذر تحميل الدورات',{timeout:30_000});
+  await expect(page.getByRole('alert').filter({hasText:'تعذر تحميل الدورات'})).toBeVisible({timeout:30_000});
   failing = false;
-  await page.getByRole('button',{name:'إعادة المحاولة'}).click();
+  await page.getByRole('region',{name:'دوراتي الفعلية'}).getByRole('button',{name:'إعادة المحاولة'}).click();
   await expect(page.getByRole('heading',{name:'دورة حقيقية أولى'})).toBeVisible();
   await page.getByRole('button',{name:'التالي',exact:true}).click();
   await expect(page.getByRole('heading',{name:'دورة حقيقية ثانية'})).toBeVisible();
