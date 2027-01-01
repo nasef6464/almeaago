@@ -12,10 +12,11 @@ const MAX_EXPRESSION_LENGTH = 2000;
 // These are the escaped characters emitted by the existing question rich-text
 // pipeline. Decode only once, only inside an explicit formula, not whole HTML.
 function mathEntities(value: string): string {
-  return value.replace(/&(?:amp|lt|gt|apos|#0*39|#[xX]0*27);/g, (entity) => {
+  return value.replace(/&(?:amp|lt|gt|apos|quot|QUOT|#0*39|#[xX]0*27|#0*34|#[xX]0*22);/g, (entity) => {
     if (entity === '&amp;') return '&';
     if (entity === '&lt;') return '<';
     if (entity === '&gt;') return '>';
+    if (entity === '&quot;' || entity === '&QUOT;' || /^&#(?:0*34|[xX]0*22);$/.test(entity)) return '"';
     return "'";
   });
 }

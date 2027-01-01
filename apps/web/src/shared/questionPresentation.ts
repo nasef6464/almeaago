@@ -103,7 +103,7 @@ const HTML_ENTITY = /&(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#[xX][0-9a-fA-F]+);/g;
  * content with no letters at all (a bare number, symbol or formula) inherits
  * it. Math segments are ignored so LaTeX commands never decide direction.
  */
-export function resolveContentDirection(value?: string | null): QuestionMathDirection | undefined {
+export function resolveContentDirection(value?: string | null, preferEnglishLead = false): QuestionMathDirection | undefined {
   if (!value) return undefined;
   const prose = splitMathSegments(value)
     .filter(segment => segment.kind !== 'math')
@@ -111,6 +111,9 @@ export function resolveContentDirection(value?: string | null): QuestionMathDire
     .join(' ')
     .replace(HTML_TAG, ' ')
     .replace(HTML_ENTITY, ' ');
+  // A trailing Arabic note must not reverse coordinates in an English prompt.
+  if (preferEnglishLead && prose.search(LATIN_LETTER) >= 0 &&
+      prose.search(LATIN_LETTER) < prose.search(ARABIC_LETTER)) return 'ltr';
   if (ARABIC_LETTER.test(prose)) return 'rtl';
   return LATIN_LETTER.test(prose) ? 'ltr' : undefined;
 }
@@ -142,7 +145,7 @@ export function resolveQuestionDirection(
   value?: string | null,
   presentation?: LearnerQuestionPresentation | null,
 ): QuestionMathDirection | undefined {
-  return resolveContentDirection(value) ?? resolveDeclaredDirection(presentation);
+  return resolveContentDirection(value, presentation?.mathDirection === 'ltr') ?? resolveDeclaredDirection(presentation);
 }
 
 /**

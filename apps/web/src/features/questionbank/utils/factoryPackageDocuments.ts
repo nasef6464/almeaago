@@ -164,6 +164,7 @@ export const FACTORY_PACKAGE_VALIDATOR_CORE_SOURCE = [
   "    }",
   "    if (!(snapshot?.skillCodes instanceof Set) || !snapshot.skillCodes.has(q.skillCode)) add(i,'skillCode','unknown_skill');",
   "    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 12 || q.options.some(x => !validText(x,20000))) add(i,'options','invalid_options');",
+  "    else if (new Set(q.options.map(x => x.trim())).size !== q.options.length) issues.push({index:i,field:'options',code:'duplicate_options',severity:'warning'});",
   "    if (!Number.isInteger(q.correctOptionIndex) || q.correctOptionIndex < 0 || !Array.isArray(q.options) || q.correctOptionIndex >= q.options.length) add(i,'correctOptionIndex','invalid_index');",
   "    if (q.presentation !== undefined && (!record(q.presentation) || !keys(q.presentation,['optionLabelStyle','mathDirection','numericStyle']) || ('optionLabelStyle' in q.presentation && !['arabic','latin'].includes(q.presentation.optionLabelStyle)) || ('mathDirection' in q.presentation && !['rtl','ltr'].includes(q.presentation.mathDirection)) || ('numericStyle' in q.presentation && !['context','preserve','arabic-indic','western'].includes(q.presentation.numericStyle)))) add(i,'presentation','invalid_presentation');",
   "    if (!record(q.source) || !keys(q.source,['documentCode','sourceItemId','printedPageNumber','printedQuestionNumber']) || !validText(q.source.documentCode,128) || !validText(q.source.sourceItemId,256)) add(i,'source','invalid_source');",
@@ -203,12 +204,12 @@ export const FACTORY_PACKAGE_VALIDATOR_SOURCE = FACTORY_PACKAGE_VALIDATOR_CORE_S
   "      skillCodes: selectableSkillCodes(taxonomy.skills),",
   "    };",
   "    const issues = validatePackage(pkg, snapshot);",
-  "    if (issues.length > 0) {",
+  "    if (issues.some(issue => issue.severity !== 'warning')) {",
   "      console.log(JSON.stringify({ ok: false, issues }, null, 2));",
   "      process.exitCode = 1;",
   "      return;",
   "    }",
-  "    console.log(JSON.stringify({ ok: true, itemCount: pkg.items.length, batches: splitBatches(pkg.items).length }, null, 2));",
+  "    console.log(JSON.stringify({ ok: true, warnings: issues, itemCount: pkg.items.length, batches: splitBatches(pkg.items).length }, null, 2));",
   "  } catch (error) {",
   "    console.error('Could not read or validate the package:', error instanceof Error ? error.message : String(error));",
   "    process.exitCode = 2;",
@@ -428,7 +429,7 @@ async function main() {
   });
   const pkg={schemaVersion:1,taxonomySnapshot:snap,items};
   const issues=validatePackage(pkg,{id:snap,skillCodes:codes});
-  check(issues.length === 0,'package_validation_failed');
+  check(!issues.some(issue=>issue.severity!=='warning'),'package_validation_failed');
   // The adapter's default P001/Qnn is a synthetic ordinal, not a printed
   // page or an authentic book/exam. No synthetic questions are auto-published.
   const data=JSON.stringify(pkg,null,2)+'\n';

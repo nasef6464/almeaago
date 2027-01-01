@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../../shared/upload/unifiedUpload';
 import { useQuizGeneration } from './useQuizGeneration';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { ArrowRight, FileUp, Loader2, Pencil, Sparkles } from 'lucide-react';
@@ -169,11 +171,10 @@ return (
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-black text-slate-700 hover:bg-slate-100">
                 <FileUp size={15} />
                 <span>{file ? file.name : 'إرفاق صورة أو ملف مرجعي (اختياري)'}</span>
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
+                <UnifiedFileInput
+                  policy={UPLOAD_POLICIES.quizReference}
                   className="hidden"
-                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  onFile={({ file }) => setFile(file)}
                 />
               </label>
 

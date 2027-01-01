@@ -65,3 +65,13 @@ test('ambiguous LTR authoring is localized to the exact field and blocks approva
   assert.equal(base.version.explanation,original);
   assert.doesNotThrow(()=>assertQuestionMathApprovalReady({...base,version:{...base.version,explanation:'$\\almeaaLTR{\\sqrt[3]{12}}$'}},'sample',2));
 });
+
+test('math warning confirm is injected async: cancel blocks, no warnings never asks', async () => {
+  const {confirmAuthoringMathWarnings}=await import('./questionAuthoringMathWarnings.ts');
+  const warnings=[{label:'نص السؤال',warning:'invalid_tex' as const}];
+  let asked='';
+  assert.equal(await confirmAuthoringMathWarnings(warnings,async(message)=>{asked=message;return false;}),false);
+  assert.match(asked,/تنبيه قبل الحفظ/);
+  assert.equal(await confirmAuthoringMathWarnings(warnings,async()=>true),true);
+  assert.equal(await confirmAuthoringMathWarnings([],async()=>{throw Error('must not ask');}),true);
+});

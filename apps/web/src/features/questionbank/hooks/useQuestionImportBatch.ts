@@ -21,6 +21,7 @@ import {
 import type { ImportPendingKind } from './useQuestionImportUpload';
 import { confirmAuthoringMathWarnings, inspectImportAuthoringMath } from '../utils/questionAuthoringMathWarnings';
 import type { MathAuthoringFieldWarning } from '../../../lib/questionMathAuthoring';
+import { useConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import {
   applyQuestionPresentationDefaultsToImportItems,
   type QuestionPresentationPreset,
@@ -67,6 +68,7 @@ export function useQuestionImportBatch({
   taxonomySnapshot,
   taxonomySkills,
 }: UseQuestionImportBatchOptions) {
+  const { askConfirm, confirmDialog } = useConfirmDialog();
   const [allowRepeatedImages, setAllowRepeatedImages] = useState(false);
   const [reportRecord, setReportRecord] = useState<{ report: ImportResult; binding: object; snapshot?: string } | null>(null);
   const [mathWarnings, setMathWarnings] = useState<MathAuthoringFieldWarning[]>([]);
@@ -432,7 +434,9 @@ export function useQuestionImportBatch({
       const warnings = await inspectImportAuthoringMath(items.map(item => item !== null && typeof item === 'object' && 'version' in item ? item.version : {}), current);
       if (!warnings || !current()) return;
       setMathWarnings(warnings);
-      if (!dryRun && !confirmAuthoringMathWarnings(warnings)) return;
+      if (!dryRun && !(await confirmAuthoringMathWarnings(warnings, (message) =>
+        askConfirm({ title: 'تنبيه قبل الحفظ', description: message, confirmLabel: 'متابعة الحفظ', variant: 'primary' })))) return;
+      if (!current()) return;
       clearReport();
       setMathWarnings(warnings);
       const csrf=await requireCsrf();
@@ -476,5 +480,6 @@ export function useQuestionImportBatch({
     rowAssignments, setRowAssignments, assignBusyId, parsedItems, previewError: preview.error, canImport, clearReport,
     checkBankSimilarity, runQuestionWorkflow, applyBulkDifficulty, applyBulkMainSkill,
     updateItem, removeItem, lookupBatch, rollbackBatch, saveRowAssignment, submit,
+    confirmDialog,
   };
 }

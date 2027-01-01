@@ -326,3 +326,21 @@ test('flashcards distinguish failed load from empty and retry safely', async({pa
   await page.getByRole('button',{name:'إعادة تحميل البطاقات'}).click();
   await expect(page.getByTestId('flashcard-question')).toBeVisible();
 });
+
+test('due flashcard without answer key grades server-side and reveals explanation only after submit', async ({ page }) => {
+  await mockStudent(page); await mockMedia(page);
+  const withheldQuestion = { ...sparseReviewQuestion, correctOptionIndex: undefined, explanation: '', hint: '', solvingStrategy: '', videoUrl: '' };
+  let submittedOption: number | null = null;
+  await page.route('**/api/v1/review/library?**', route => json(route, { items: [{ card: sparseCard, question: withheldQuestion }], page: 1, limit: 20, hasMore: false }));
+  await page.route('**/api/v1/review/cards/*/answer', route => {
+    submittedOption = route.request().postDataJSON().selectedOptionIndex;
+    return json(route, { result: { correct: true, correctOptionIndex: 3, explanation: 'الشرح بعد التصحيح الخادمي' } });
+  });
+  await page.goto('/dashboard?tab=flashcards');
+  await expect(page.getByText('الشرح بعد التصحيح الخادمي')).toHaveCount(0);
+  await page.getByRole('radio').first().click();
+  await page.getByRole('button', { name: 'تحقق من إجابتي' }).click();
+  await expect(page.getByTestId('flashcard-answer')).toContainText('إجابة صحيحة!');
+  await expect(page.getByTestId('flashcard-answer')).toContainText('الشرح بعد التصحيح الخادمي');
+  expect(submittedOption).toBe(3);
+});

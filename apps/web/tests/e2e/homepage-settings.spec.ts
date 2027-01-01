@@ -28,7 +28,7 @@ for(const width of [390,820,1440]) test(`homepage saves original editor to publi
 });
 test('non-admin cannot access restored homepage save controls',async({page})=>{
  await page.route('**/api/v1/auth/me',r=>r.fulfill({json:{user:{...admin,roles:['student'],role:'student'}}}));
- await page.goto('/admin-dashboard?tab=homepage');await expect(page.getByText('لا تملك صلاحية إدارة الصفحة الرئيسية.',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'حفظ التعديلات',exact:true})).toHaveCount(0);await expect(page.getByRole('link',{name:'إدارة الصفحة الرئيسية',exact:true})).toHaveCount(0);
+ await page.goto('/admin-dashboard?tab=homepage');await expect(page.getByText('هذه الصفحة مخصصة لمدير المنصة.',{exact:true})).toBeVisible();await expect(page.getByTestId('admin-dashboard-sidebar')).toHaveCount(0);await expect(page.getByRole('button',{name:'حفظ التعديلات',exact:true})).toHaveCount(0);await expect(page.getByRole('link',{name:'إدارة الصفحة الرئيسية',exact:true})).toHaveCount(0);
 });
 test('failed initial settings load cannot save fallback defaults over persisted settings',async({page})=>{
  await page.route('**/api/v1/auth/me',r=>r.fulfill({json:{user:admin}}));

@@ -71,16 +71,17 @@ test('supervisor transfers a student between delegated classes and reads the sav
   await page.getByRole('button', { name: 'إعادة تحميل الفصول' }).click();
   await expect(select).toHaveValue(source.id);
   await expect(select.getByRole('option')).toHaveCount(2);
-  page.once('dialog', confirmation => confirmation.dismiss());
   await select.selectOption(target.id);
+  await page.getByTestId('confirm-dialog-cancel').click();
   expect(writes).toBe(0);
   await expect(select).toHaveValue(source.id);
-  page.on('dialog', confirmation => confirmation.accept());
   await select.selectOption(target.id);
+  await page.getByTestId('confirm-dialog-confirm').click();
   await expect(page.getByRole('alert')).toContainText('تعذر نقل الطالب');
   await expect(select).toHaveValue(source.id);
   const before = rosterReads;
   await select.selectOption(target.id);
+  await page.getByTestId('confirm-dialog-confirm').click();
   await expect(select).toHaveValue(target.id);
   expect(rosterReads).toBeGreaterThan(before);
   await page.reload({ waitUntil: 'commit' });
@@ -354,8 +355,14 @@ test('supervisor overview and selected-school report show scoped results without
  await page.getByRole('button', { name: 'معاينة الطباعة / PDF', exact: true }).click();
  const preview = page.getByRole('dialog', { name: 'تقرير التقييم والأداء المهني', exact: true });
  await expect(preview).toContainText('مدرسة الثانية');
- await expect(preview.getByRole('row').filter({ hasText: 'طالب الثانية' }).getByText('0%', { exact: true })).toBeVisible();
- await expect(preview.getByRole('row').filter({ hasText: 'طالب آخر في المدرسة الثانية' }).getByText('100%', { exact: true })).toBeVisible();
+ for (const report of [preview, page.locator('#professional-report-print')]) {
+  await expect(report).toContainText('تقتصر الطباعة على المؤشرات الإجمالية');
+  await expect(report).toContainText('50%');
+  await expect(report).not.toContainText('طالب الثانية');
+  await expect(report).not.toContainText('طالب آخر في المدرسة الثانية');
+  await expect(report).not.toContainText('تقييم تركيبي للمدرسة الثانية');
+  await expect(report.locator('tbody tr')).toHaveCount(0);
+ }
  await test.info().attach('supervisor-selected-school-report', { body: await preview.screenshot(), contentType: 'image/png' });
  expect(csvRequests).toEqual([]);
  expect(downloads).toEqual([]);

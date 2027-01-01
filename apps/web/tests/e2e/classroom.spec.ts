@@ -140,7 +140,17 @@ test('teacher runs QR lobby roster attendance challenge reveal and immutable rep
  await expect(page.getByText('لأن ٢ + ٢ = ٤')).toBeVisible();
  await page.getByRole('button',{name:'إنهاء الحصة وحفظ التقرير'}).click();
  await expect(page.getByRole('heading',{name:'التقرير النهائي'})).toBeVisible();
- await expect(page.getByText('بعذر')).toBeVisible();
+ await expect(page.getByText('بعذر',{exact:true}).first()).toBeVisible();
+ await page.emulateMedia({media:'print'});
+ const sessionSheet=page.locator('body > #classroom-session-report-print');
+ await expect(sessionSheet).toBeVisible();
+ await expect(sessionSheet).toContainText('سجل الحضور الرسمي للحصة (130)');
+ await expect(sessionSheet).toContainText('طالب رقم 121');
+ await expect(sessionSheet.locator('button')).toHaveCount(0);
+ await expect(page.locator('body > :visible')).toHaveCount(1);
+ const sessionPdf=await page.pdf({format:'A4',preferCSSPageSize:true});
+ expect(sessionPdf.length).toBeGreaterThan(1000);
+ await page.emulateMedia({media:'screen'});
  expect(headers.every(x=>x==='csrf-token')).toBeTruthy();
  await page.screenshot({path:'test-results/classroom-teacher-desktop.png',fullPage:true});
 });

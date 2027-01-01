@@ -13,7 +13,7 @@ test('a certificate can be printed only after the matching code is verified', as
 
   await page.goto('/certificate/verified');
   await expect(page.getByRole('heading',{name:'طالب تجريبي'})).toBeVisible();
-  await expect(page.getByRole('button',{name:'طباعة الشهادة الرسمية'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'طباعة الشهادة',exact:true})).toBeVisible();
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -28,13 +28,13 @@ test('a certificate can be printed only after the matching code is verified', as
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
   await expect(page.getByRole('alert')).toContainText('لم يتم العثور على شهادة');
-  await expect(page.getByRole('button',{name:'طباعة الشهادة الرسمية'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'طباعة الشهادة',exact:true})).toHaveCount(0);
 
   await page.goto('/verify/cert/unavailable');
   await expect(page.getByRole('alert')).toContainText('تعذر التحقق');
-  await expect(page.getByRole('button',{name:'طباعة الشهادة الرسمية'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'طباعة الشهادة',exact:true})).toHaveCount(0);
 
   await page.goto('/verify/mismatch');
   await expect(page.getByRole('alert')).toContainText('تعذر التحقق');
-  await expect(page.getByRole('button',{name:'طباعة الشهادة الرسمية'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'طباعة الشهادة',exact:true})).toHaveCount(0);
 });

@@ -11,9 +11,10 @@ import{organizationsClient,type SchoolClass,type SchoolContext}from'../../organi
 import type{ReportingQuery}from'../api/reporting-types';
 import{useScopedReportRead}from'../hooks/useScopedReportRead';
 import{useReportExport}from'../hooks/useReportExport';
-import{ReportPrintPreviewModal}from'../components/ReportPrintPreviewModal';
+import{ProfessionalReportPrintSheet,ReportPrintPreviewModal}from'../components/ReportPrintPreviewModal';
 import{StudentSelectedSkillPanel}from'../student/StudentSelectedSkillPanel';
 import type{StudentAggregatedSkill}from'../student/studentReportTypes';
+import{resolveSelectedSkillData}from'./ReportsPageSelectedSkill';
 
 const EMPTY_SKILL_ROWS:SkillProgress[]=[];
 function score(value:number){return `${Math.round(value)}%`}
@@ -107,7 +108,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
   if(!needsSchool||!schoolId){setClasses([]);setClassId('');setClassesError('');return}
   const controller=new AbortController();
   setClasses([]);setClassesError('');
-  organizationsClient.classes(schoolId,controller.signal).then(out=>{
+  organizationsClient.allActiveClasses(schoolId,controller.signal).then(out=>{
    setClasses(out.classes);
    setClassId(current=>{const next=current||requestedClassId;return next&&out.classes.some(x=>x.id===next)?next:''});
   }).catch(e=>{if(!controller.signal.aborted)setClassesError(e instanceof Error?e.message:'تعذر تحميل الفصول')});
@@ -149,8 +150,14 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
  useEffect(()=>{setPrintPreviewKey(key=>key===reportKey?key:'')},[reportKey]);
  const activeReport=useScopedReportRead(reportKey,query,setError);
  const overview=activeReport?.overview??null;
- const {exporting,exportFormat,exportResults}=useReportExport(reportKey,query,overview?.scope.canExport===true,setError);
+ // Individual rows disclose named results: export permission alone must not
+ // bypass a missing detail permission, in files or in browser print.
+ const canExportIndividual=overview?.scope.canDetail===true&&overview.scope.canExport===true;
+ const {exporting,exportFormat,exportResults}=useReportExport(reportKey,query,canExportIndividual,setError);
  const results=activeReport?.results??null;
+ // Reading per-student results does not grant export permission. Browser print
+ // follows the same server scope policy even outside the dedicated preview.
+ const individualPrintClass=canExportIndividual?'':'print:hidden';
  // Null means no page has been read; only an actual empty page proves zero recent results.
  const detailMessage=overview&&!overview.scope.canDetail?'تفاصيل النتائج غير متاحة لصلاحيات هذا النطاق.':
   activeReport?.detailUnavailable?'تعذر تحميل تفاصيل النتائج. استخدم تحديث لإعادة المحاولة.':
@@ -166,53 +173,24 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
 
 
 
- const selectedSkillData: StudentAggregatedSkill | null = useMemo(() => {
-  if (!isStudent || !selectedSkillId) return null;
-  const fromProgress = skillProgressRows.find((s) => s.skillId === selectedSkillId);
-  if (fromProgress) {
-   const subjName = taxonomy.subjects.find((sub) => sub.id === fromProgress.subjectId)?.name;
-   const mappedStatus: StudentAggregatedSkill['status'] =
-    fromProgress.status === 'mastered' || fromProgress.status === 'good'
-     ? 'strong'
-     : fromProgress.status === 'average'
-      ? 'average'
-      : 'weak';
-   return {
-    skillId: fromProgress.skillId,
-    skill:
-     fromProgress.skillTitle ||
-     overview?.weakestSkills.find((w) => w.skillId === selectedSkillId)?.skillName ||
-     fromProgress.skillId,
-    parentSkill: subjName || undefined,
-    mastery: Math.round(fromProgress.mastery),
-    attempts: fromProgress.attempts,
-    correctAttempts: Math.round((fromProgress.attempts * fromProgress.mastery) / 100),
-    totalEvidence: fromProgress.evidenceCount,
-    isReliable: fromProgress.evidenceCount >= 3,
-    topicId: fromProgress.topicId,
-    topicTitle: fromProgress.topicTitle,
-    status: mappedStatus,
-    pathId: fromProgress.pathId,
-    subjectId: fromProgress.subjectId,
-   };
-  }
-  const fromWeak = overview?.weakestSkills.find((w) => w.skillId === selectedSkillId);
-  if (fromWeak) {
-   return {
-    skillId: fromWeak.skillId,
-    skill: fromWeak.skillName,
-    mastery: Math.round(fromWeak.mastery),
-    attempts: fromWeak.evidenceCount,
-    correctAttempts: Math.round((fromWeak.evidenceCount * fromWeak.mastery) / 100),
-    totalEvidence: fromWeak.evidenceCount,
-    isReliable: fromWeak.evidenceCount >= 3,
-    status: fromWeak.mastery >= 80 ? 'strong' : fromWeak.mastery >= 60 ? 'average' : 'weak',
-    pathId: pathId || undefined,
-    subjectId: subjectId || undefined,
-   };
-  }
-  return null;
- }, [isStudent, overview?.weakestSkills, pathId, selectedSkillId, skillProgressRows, subjectId, taxonomy.subjects]);
+ const selectedSkillData: StudentAggregatedSkill | null = useMemo(() => resolveSelectedSkillData({
+  isStudent, selectedSkillId, skillProgressRows, subjects: taxonomy.subjects,
+  weakestSkills: overview?.weakestSkills, pathId, subjectId,
+ }), [isStudent, overview?.weakestSkills, pathId, selectedSkillId, skillProgressRows, subjectId, taxonomy.subjects]);
+
+ // Ctrl+P must print the unified A4 sheet alone, so the sheet is mounted as
+ // soon as report data is ready instead of only inside the preview modal.
+ // Keyed by reportKey so its prepared-at time and scope follow the filters.
+ const printSheet=overview?<ProfessionalReportPrintSheet
+  key={reportKey}
+  title={isStudent?'تقرير الأداء التوثيقي للطالب':'تقرير التقييم والأداء المهني'}
+  scopeLabel={isStudent?`${taxonomy.paths.find(r=>r.id===pathId)?.name||'كل المسارات'}${subjectId?` · ${studentSubjects.find(r=>r.id===subjectId)?.name||''}`:''}${selectedSkillId?` · المهارة: ${selectedSkillData?.skill ?? selectedSkillId}`:''}`:(schoolId?`${contexts.find(c=>c.schoolId===schoolId)?.schoolName||'مدرسة محددة'}${classId?` · ${classes.find(c=>c.id===classId)?.name||''}`:''}`:'نطاق المنصة المصرّح')}
+  dateFrom={dateFrom}
+  dateTo={dateTo}
+  overview={overview}
+  results={results}
+  detailMessage={detailMessage}
+ />:null;
 
  if(authLoading)return <main dir="rtl" className="p-10 text-center font-black">جاري التحقق من الحساب...</main>;
  if(!user)return <main dir="rtl" className="p-10 text-center font-black text-rose-700">سجّل الدخول لعرض التقارير.</main>;
@@ -264,7 +242,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
     <div className="flex flex-wrap gap-2 print:hidden">
      <button type="button" onClick={refreshReport} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-slate-700 dark:text-slate-200 shadow-sm"><RefreshCcw size={15}/>تحديث</button>
      {overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewKey(reportKey)} className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-indigo-700 dark:text-indigo-300 shadow-sm"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}
-     {overview?.scope.canExport?<button type="button" onClick={()=>void exportResults('csv')} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-100 dark:border-emerald-800 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-emerald-700 dark:text-emerald-300 shadow-sm disabled:opacity-50">{exporting&&exportFormat==='csv'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}{overview?.scope.canExport?<button type="button" onClick={()=>void exportResults('xlsx')} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">{exporting&&exportFormat==='xlsx'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}Excel (XLSX)</button>:null}
+     {canExportIndividual?<button type="button" onClick={()=>void exportResults('csv')} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-100 dark:border-emerald-800 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-emerald-700 dark:text-emerald-300 shadow-sm disabled:opacity-50">{exporting&&exportFormat==='csv'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}{canExportIndividual?<button type="button" onClick={()=>void exportResults('xlsx')} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">{exporting&&exportFormat==='xlsx'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}Excel (XLSX)</button>:null}
     </div>
    </header>
 
@@ -414,11 +392,12 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
       </div>
      )}
 
-    <section className="overflow-hidden rounded-3xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
+    <section className={`overflow-hidden rounded-3xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm ${individualPrintClass}`}>
      <div className="flex items-center justify-between gap-3 border-b border-gray-100 dark:border-slate-800 p-5"><div><h2 className="text-lg font-black text-gray-900 dark:text-white">أحدث النتائج</h2></div><Link to={embedded ? "/dashboard?tab=results" : "/assessment-results"} className="rounded-xl bg-indigo-50 dark:bg-indigo-950/60 px-3 py-2 text-xs font-black text-indigo-700 dark:text-indigo-300">اختباراتي</Link></div>
      {results?.items.length?<div className="divide-y divide-gray-100 dark:divide-slate-800">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black text-gray-900 dark:text-white">{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500 dark:text-slate-400">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><Link to={`/assessment-results/${row.attemptId}`} className="rounded-xl bg-indigo-50 dark:bg-indigo-950/60 px-4 py-2 text-center text-xl font-black text-indigo-700 dark:text-indigo-300">{score(row.score)}</Link></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500 dark:text-slate-400" role="status">{detailMessage}</div>}
     </section>
    </>:null}
+   {printSheet}
    {printPreviewKey && printPreviewKey===reportKey && overview ? (
     <ReportPrintPreviewModal
      title="تقرير الأداء التوثيقي للطالب"
@@ -436,9 +415,10 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
 
  return <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-gray-50 px-3 py-5 sm:px-6"><div className="mx-auto max-w-7xl space-y-5">
   <header className="rounded-3xl bg-gradient-to-br from-indigo-700 to-slate-950 p-5 text-white shadow-lg sm:p-7">
-   <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="text-xs font-black text-indigo-200">REPORTING</div><h1 className="mt-2 text-2xl font-black sm:text-3xl">{isStudent?'تقريري':'التقارير والتحليلات'}</h1><p className="mt-2 max-w-3xl text-sm leading-7 text-indigo-100">قراءات bounded من الحقائق المملوكة للدومينات. الأرقام المعروضة لا تنشئ حالة تعليمية جديدة ولا تغيّر نتيجة أو إتقان.</p></div><div className="flex flex-wrap gap-2 print:hidden"><button type="button" onClick={refreshReport} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-black"><RefreshCcw size={15}/>تحديث</button>{overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewKey(reportKey)} className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-sm font-black text-white hover:bg-white/20"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}{overview?.scope.canExport?<button type="button" onClick={()=>void exportResults('csv')} disabled={exporting} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-black text-slate-900 disabled:opacity-50">{exporting&&exportFormat==='csv'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}{overview?.scope.canExport?<button type="button" onClick={()=>void exportResults('xlsx')} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">{exporting&&exportFormat==='xlsx'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}Excel (XLSX)</button>:null}</div></div>
+   <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="text-xs font-black text-indigo-200">REPORTING</div><h1 className="mt-2 text-2xl font-black sm:text-3xl">{isStudent?'تقريري':'التقارير والتحليلات'}</h1><p className="mt-2 max-w-3xl text-sm leading-7 text-indigo-100">قراءات bounded من الحقائق المملوكة للدومينات. الأرقام المعروضة لا تنشئ حالة تعليمية جديدة ولا تغيّر نتيجة أو إتقان.</p></div><div className="flex flex-wrap gap-2 print:hidden"><button type="button" onClick={refreshReport} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-black"><RefreshCcw size={15}/>تحديث</button>{overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewKey(reportKey)} className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-sm font-black text-white hover:bg-white/20"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}{canExportIndividual?<button type="button" onClick={()=>void exportResults('csv')} disabled={exporting} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-black text-slate-900 disabled:opacity-50">{exporting&&exportFormat==='csv'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}{canExportIndividual?<button type="button" onClick={()=>void exportResults('xlsx')} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">{exporting&&exportFormat==='xlsx'?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}Excel (XLSX)</button>:null}</div></div>
   </header>
 
+  {overview?.scope.canExport&&!overview.scope.canDetail?<p className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-7 text-amber-900 print:hidden">التصدير الفردي (CSV وExcel والطباعة التفصيلية) يتطلب صلاحيتي عرض التفاصيل والتصدير معًا؛ لذلك تقتصر هذه الصفحة والطباعة على المؤشرات الإجمالية.</p>:null}
   {needsSchool?<section className="grid gap-3 rounded-2xl border bg-white p-4 shadow-sm md:grid-cols-2"><label className="min-w-0 text-sm font-black text-gray-700">المدرسة<select aria-label="مدرسة التقرير" value={schoolId} onChange={e=>{setSchoolId(e.target.value);setClassId('');setError('')}} className="mt-2 w-full rounded-xl border p-2.5 font-bold"><option value="">اختر مدرسة</option>{contexts.map(row=><option key={row.schoolId} value={row.schoolId}>{row.schoolName}</option>)}</select></label><label className="min-w-0 text-sm font-black text-gray-700">الفصل<select aria-label="فصل التقرير" value={classId} disabled={!schoolId} onChange={e=>setClassId(e.target.value)} className="mt-2 w-full rounded-xl border p-2.5 font-bold disabled:bg-gray-50"><option value="">كل النطاق المسموح</option>{classes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label></section>:null}
 
   <section className="rounded-2xl border bg-white p-4 shadow-sm">
@@ -462,13 +442,15 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
 
    {overview.scope.isTruncated||overview.assessment.resultsTruncated||overview.assessment.attemptsTruncated?<div className="rounded-2xl bg-amber-50 p-4 text-sm font-bold leading-7 text-amber-900">هذا التقرير يستخدم حدود قراءة معلنة لحماية الأداء. إجمالي الطلاب محفوظ منفصلًا عن العينة، وأرقام النتائج/المتوسط في النظرة العامة تخص عينة الطلاب المعلنة عند اتساع النطاق؛ قائمة النتائج والتصدير يعيدان تطبيق صلاحية النطاق كاملة بشكل مستقل.</div>:null}
 
+   {individualPrintClass?<p className="hidden print:block text-xs font-bold">تقتصر الطباعة على المؤشرات الإجمالية؛ صلاحيات هذا النطاق لا تسمح بتصدير النتائج الفردية.</p>:null}
    <section className="grid gap-5 xl:grid-cols-[.8fr_1.2fr]">
     <div className="rounded-3xl border bg-white p-5 shadow-sm"><h2 className="text-lg font-black">أضعف المهارات في العينة</h2>{overview.weakestSkills.length?<div className="mt-4 space-y-3">{overview.weakestSkills.map(row=><article key={row.skillId} className="rounded-2xl border bg-slate-50 p-4"><div className="flex items-start justify-between gap-3"><div><div className="font-black">{row.skillName}</div><div className="mt-1 text-xs font-bold text-gray-500">{row.evidenceCount} دليل · {row.affectedStudents} طالب</div></div><span className="rounded-xl bg-rose-50 px-3 py-2 font-black text-rose-700">{score(row.mastery)}</span></div></article>)}</div>:<div className="mt-4 rounded-2xl bg-emerald-50 p-5 text-sm font-bold text-emerald-700">لا توجد مهارة تحقق شرط الأدلة والضعف في العينة الحالية.</div>}</div>
 
-    <div className="overflow-hidden rounded-3xl border bg-white shadow-sm"><div className="border-b p-5"><h2 className="text-lg font-black">أحدث النتائج</h2><p className="mt-1 text-xs font-bold text-gray-500">تفاصيل نتيجة مختصرة فقط؛ لا إجابات طالب أو answer keys.</p></div>{results?.items.length?<div className="divide-y">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black">{row.studentName?row.studentName+' · ':''}{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><div className="rounded-xl bg-indigo-50 px-4 py-2 text-xl font-black text-indigo-700">{score(row.score)}</div></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500" role="status">{detailMessage}</div>}</div>
+    <div className={`overflow-hidden rounded-3xl border bg-white shadow-sm ${individualPrintClass}`}><div className="border-b p-5"><h2 className="text-lg font-black">أحدث النتائج</h2><p className="mt-1 text-xs font-bold text-gray-500">تفاصيل نتيجة مختصرة فقط؛ لا إجابات طالب أو answer keys.</p></div>{results?.items.length?<div className="divide-y">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black">{row.studentName?row.studentName+' · ':''}{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><div className="rounded-xl bg-indigo-50 px-4 py-2 text-xl font-black text-indigo-700">{score(row.score)}</div></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500" role="status">{detailMessage}</div>}</div>
    </section>
   </>:null}
   </div>
+  {printSheet}
   {printPreviewKey && printPreviewKey===reportKey && overview ? (
    <ReportPrintPreviewModal
     title="تقرير التقييم والأداء المهني"

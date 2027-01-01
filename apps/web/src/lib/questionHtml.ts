@@ -96,7 +96,7 @@ function appendRtlMath(parent: Node, value: string, display: boolean, raw: strin
  * math and blank markers are then built as DOM nodes from text-node content
  * only. There is deliberately no regex-sanitizer fallback for non-DOM runtimes.
  */
-export function normalizeQuestionHtml(value?: string | null, mathDirection: QuestionMathDirection = 'ltr', digits: RtlMathDigitsMode = 'preserve', mathDigits: RtlMathDigitsMode = digits, contextDigits = false): string {
+export function normalizeQuestionHtml(value?: string | null, mathDirection: QuestionMathDirection = 'ltr', digits: RtlMathDigitsMode = 'preserve', mathDigits: RtlMathDigitsMode = digits, contextDigits = false, explicitDirection?: QuestionMathDirection): string {
   if (!value) return '';
   if (typeof document === 'undefined' || typeof DOMPurify.sanitize !== 'function') return '';
   const fragment = DOMPurify.sanitize(protectLatexForHtmlSanitizer(value), {
@@ -106,6 +106,19 @@ export function normalizeQuestionHtml(value?: string | null, mathDirection: Ques
     FORBID_ATTR: ['style', 'id', 'name', 'tabindex', 'autofocus', 'contenteditable'],
   }) as DocumentFragment;
   if (!fragment) return '';
+  // Stored dir="auto" (e.g. from Word paste) must not override the explicit
+  // direction resolved for the whole value: its first-strong guess flips an
+  // English stem whose paragraph leads with a formula then an Arabic note.
+  // Authored dir="ltr"/"rtl" is deliberate and stays untouched.
+  if (explicitDirection) {
+    for (const element of fragment.querySelectorAll('[dir="auto" i]')) element.setAttribute('dir', explicitDirection);
+  }
+  for(const element of fragment.querySelectorAll('p,td,th')){
+    if(element.hasAttribute('dir')||element.parentElement?.closest('[dir]'))continue;
+    const prose=splitQuestionText(element.textContent??'',mathDirection).filter(s=>s.kind==='text').map(s=>s.value).join(' ');
+    const first=prose.match(/[\p{Script=Latin}\p{Script=Arabic}]/u)?.[0];
+    if(first&&/\p{Letter}/u.test(first))element.setAttribute('dir',/\p{Script=Arabic}/u.test(first)?'rtl':'ltr');
+  }
   const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);

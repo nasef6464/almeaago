@@ -152,15 +152,16 @@ test.describe('COM-01 Live Go/PostgreSQL Commerce Browser Journey (zero mocks)',
       ).toBe(403);
 
       // 7. Admin records full refund -> reloads -> refunded; Student 1 reloads course -> locked again!
-      const refundAnswers = ['re_live_7788', 'tap dashboard refund live 7788'];
-      const dialogHandler = (d: any) => void d.accept(refundAnswers.shift() || '');
-      adminPage.on('dialog', dialogHandler);
       const refundRes = adminPage.waitForResponse(
         (r) => r.url().includes('/api/v1/commerce/admin/payment-requests/') && r.url().endsWith('/reversal'),
       );
       await paidRow.getByRole('button', { name: 'تسجيل استرداد كامل' }).click();
+      // Evidence entry is the shared in-page InputDialog, not a browser prompt.
+      for (const answer of ['re_live_7788', 'tap dashboard refund live 7788']) {
+        await adminPage.getByTestId('input-dialog-field').fill(answer);
+        await adminPage.getByTestId('input-dialog-confirm').click();
+      }
       expect((await refundRes).status()).toBe(200);
-      adminPage.off('dialog', dialogHandler);
       await expect(adminPage.getByText('تم تسجيل الاسترداد الكامل وإلغاء الوصول المرتبط بالدفع.')).toBeVisible();
 
       await adminPage.reload({ waitUntil: 'domcontentloaded' });

@@ -22,6 +22,13 @@ const pending={
 };
 
 function json(r:Route,b:unknown,s=200){return r.fulfill({status:s,contentType:'application/json',body:JSON.stringify(b)})}
+// Commerce evidence entry is the shared in-page InputDialog, not a browser prompt.
+async function answerInputDialogs(page:Page,answers:string[]){
+ for(const answer of answers){
+  await page.getByTestId('input-dialog-field').fill(answer);
+  await page.getByTestId('input-dialog-confirm').click();
+ }
+}
 async function auth(page:Page,user:typeof admin|typeof student){
  await page.route('**/api/v1/commerce/catalog/payment-options',r=>json(r,{methods:['card','transfer','wallet'],gatewayMode:'manual_review'}));
  await page.route('**/api/v1/auth/me',r=>json(r,{user}));
@@ -116,8 +123,6 @@ test('admin creates discount and approves pending payment with evidence',async({
    return json(r,{request:requests[0]});
  });
 
- page.on('dialog',dialog=>dialog.accept('bank-ref-7788'));
-
  await page.goto('/admin-dashboard/commerce');
  await expect(page.getByRole('heading',{name:'المنتجات والخصومات وطلبات الدفع'})).toBeVisible();
  await expect(page.getByText('مرجع التحويل: REF-123')).toBeVisible();
@@ -132,6 +137,7 @@ test('admin creates discount and approves pending payment with evidence',async({
  const approve=page.getByRole('button',{name:'اعتماد',exact:true});
  await expect(approve).toBeVisible();
  await approve.click();
+ await answerInputDialogs(page,['bank-ref-7788']);
  await expect(page.getByText('تم اعتماد الطلب وإنشاء صلاحية الوصول من الخادم.')).toBeVisible();
  await expect(page.getByText('لا توجد طلبات معلقة.')).toBeVisible();
  await expect(page.getByText('مرجع التحويل: REF-123')).toBeVisible();
@@ -160,15 +166,15 @@ test('admin records factual trainer revenue allocation and payout evidence',asyn
    return json(r,{entry});
  });
 
- const answers=['300','3500','7000','settlement-7788','payout-7788'];
- page.on('dialog',dialog=>dialog.accept(answers.shift()||''));
  await page.goto('/admin-dashboard/commerce');
  await expect(page.getByText('سجل الإيراد الفعلي وحصص المدربين')).toBeVisible();
  await expect(page.getByText('نسبة السياسة 35%')).toBeVisible();
  await page.getByRole('button',{name:'تسجيل التسوية الفعلية'}).click();
+ await answerInputDialogs(page,['300','3500','7000','settlement-7788']);
  await expect(page.getByText('تم تسجيل التسوية الفعلية بدون تقدير آلي للإيراد.')).toBeVisible();
  await expect(page.getByText(/^رسوم المزود .* حصة المدرب .* حصة المنصة/)).toBeVisible();
  await page.getByRole('button',{name:'تسجيل صرف المدرب'}).click();
+ await answerInputDialogs(page,['payout-7788']);
  await expect(page.getByText('تم تسجيل صرف حصة المدرب في السجل.')).toBeVisible();
  await expect(page.getByText('الصرف paid', {exact:false})).toBeVisible();
  await page.screenshot({path:'test-results/commerce-revenue-ledger.png',fullPage:true});
@@ -220,11 +226,10 @@ test('admin records a factual full refund and revenue/access reversal state',asy
    return json(r,{result:{paymentRequest:paid,reversal:{id:'reverse-1',paymentRequestId:paid.id,reversalType:'refund',amountMinor:12000,currency:'SAR',providerCode:'tap',providerReference:'re_7788',source:'admin_evidence',evidence:body.evidence,occurredAt:null,createdAt:'2026-09-26T12:02:00Z'},duplicate:false}});
  });
 
- const answers=['re_7788','tap dashboard refund 7788'];
- page.on('dialog',dialog=>dialog.accept(answers.shift()||''));
  await page.goto('/admin-dashboard/commerce');
  await expect(page.getByText('المدفوعات والانعكاسات الموثقة')).toBeVisible();
  await page.getByRole('button',{name:'تسجيل استرداد كامل'}).click();
+ await answerInputDialogs(page,['re_7788','tap dashboard refund 7788']);
  await expect(page.getByText('تم تسجيل الاسترداد الكامل وإلغاء الوصول المرتبط بالدفع.')).toBeVisible();
  await expect(page.getByText('تم عكس البيع: refunded')).toBeVisible();
  await expect(page.getByText(/انعكاس كامل: refund/)).toBeVisible();

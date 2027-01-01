@@ -51,7 +51,17 @@ for(const role of ['admin','guest'])for(const width of [390,820,1440]){
       // Match loaded navigation, not static approximations of sibling controls.
       for(const view of [page,source])await expect(view.getByLabel('جارٍ تجهيز قائمة المنصة')).toHaveCount(0);
       const capture=async(p:typeof page,link:typeof brand,name:string)=>{
-        await p.mouse.move(0,999);await p.evaluate(()=>document.fonts.ready);
+        await p.mouse.move(0,999);
+        // Tajawal is self-hosted (@fontsource) on both pages; explicitly
+        // load and verify the brand weights so a fallback font can never
+        // silently enter the pixel comparison.
+        await p.evaluate(async()=>{
+          const specs=['700 10px "Tajawal"','900 18px "Tajawal"'];
+          await Promise.all(specs.map(font=>document.fonts.load(font)));
+          await document.fonts.ready;
+          const missing=specs.filter(font=>!document.fonts.check(font));
+          if(missing.length)throw new Error(`Brand font weights did not load: ${missing.join(', ')}`);
+        });
         // Both references have a scrollable page, like the real landing page.
         // Exercise sticky positioning before capture so both text runs use the
         // same compositing conditions; no CSS changes, masks or pixel tolerance.

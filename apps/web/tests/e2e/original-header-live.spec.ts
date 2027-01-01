@@ -31,7 +31,7 @@ async function ready(page:Page,url:string){
  if(width>=768)await expect(header.locator('nav').getByRole('link',{name:'قدرات',exact:true})).toHaveCount(1);
  else{await expect(header.getByRole('button',{name:'فتح القائمة',exact:true})).toBeVisible();await expect(header.locator('nav')).toBeHidden()}
  await expect(header.locator('a[href="/cart"] span')).toHaveText('1');
- await expect.poll(()=>page.locator('#platform-font-google-link').getAttribute('href')).toContain('Tajawal');
+ // Tajawal is self-hosted via @fontsource; the weight load/check below is the proof, no Google Fonts link exists for the default font.
  await page.evaluate(async()=>{const header=document.querySelector('[data-header-variant][data-visible="true"] header')||document.querySelector('header');const family=(header?getComputedStyle(header).fontFamily:'Tajawal').split(',')[0].replace(/["']/g,'').trim();const specs=[`400 16px "${family}"`,`500 14px "${family}"`,`700 14px "${family}"`,`700 12px "${family}"`,`800 12px "${family}"`,`900 12px "${family}"`];await Promise.all(specs.map(font=>document.fonts.load(font)));await document.fonts.ready;const missing=specs.filter(font=>!document.fonts.check(font));if(missing.length)throw new Error(`Header font weights did not load: ${missing.join(', ')}`);});
  await expect.poll(()=>header.locator('img').evaluateAll(images=>images.every(image=>(image as HTMLImageElement).complete&&(image as HTMLImageElement).naturalWidth>0))).toBe(true);
 }

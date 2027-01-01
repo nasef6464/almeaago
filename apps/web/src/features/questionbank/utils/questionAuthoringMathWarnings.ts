@@ -80,10 +80,13 @@ export function authoringMathWarningLabel(warning: MathAuthoringFieldWarning): s
 
 /** Never alter or silently reject legacy content; author must explicitly confirm
  * continuing with a draft when the syntax checker cannot certify it. */
-export function confirmAuthoringMathWarnings(warnings: readonly MathAuthoringFieldWarning[]): boolean {
+export async function confirmAuthoringMathWarnings(
+  warnings: readonly MathAuthoringFieldWarning[],
+  askConfirm: (message: string) => Promise<boolean>,
+): Promise<boolean> {
   const syntaxWarnings = warnings.filter(warning => warning.warning !== 'limit');
   if (!syntaxWarnings.length) return true;
   const summary = syntaxWarnings.slice(0,5).map(authoringMathWarningLabel).join('\n');
   const remainder = syntaxWarnings.length>5 ? `\nو${syntaxWarnings.length-5} تنبيهات أخرى.` : '';
-  return window.confirm(`تنبيه قبل الحفظ: الصياغة الرياضية تحتاج مراجعة.\n${summary}${remainder}\n\nهل تريد متابعة حفظ المسودة دون اعتمادها؟`);
+  return askConfirm(`تنبيه قبل الحفظ: الصياغة الرياضية تحتاج مراجعة.\n${summary}${remainder}\n\nهل تريد متابعة حفظ المسودة دون اعتمادها؟`);
 }

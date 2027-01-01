@@ -176,6 +176,17 @@ test('mobile review filters wrong unanswered and correct questions without leaki
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('button', { name: 'تحميل PDF' })).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  const resultSheet = page.locator('body > #assessment-result-print');
+  await expect(resultSheet).toBeVisible();
+  await expect(resultSheet).toContainText('محاكي كمي');
+  await expect(resultSheet).toContainText('الرياضيات');
+  await expect(resultSheet).not.toContainText('٢ + ٢ = ؟');
+  await expect(resultSheet.locator('button')).toHaveCount(0);
+  await expect(page.locator('body > :visible')).toHaveCount(1);
+  const resultPdf = await page.pdf({ format: 'A4', preferCSSPageSize: true });
+  expect(resultPdf.length).toBeGreaterThan(1000);
+  await page.emulateMedia({ media: 'screen' });
   await expect(page.getByText('٢ + ٢ = ؟')).toHaveCount(0);
   await page.getByRole('button', { name: 'عرض التقرير الكامل' }).click();
   await expect(page.getByRole('button', { name: 'العودة للملخص البسيط' })).toBeVisible();
