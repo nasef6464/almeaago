@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useAuth } from '../../auth/state/AuthProvider';
+import { hasPersona } from '../../auth/utils/role-guard';
 import { notificationClient } from '../../notifications/api/notification-client';
 import type { NotificationPreferences } from '../../notifications/api/notification-types';
 import { parentsClient } from '../api/parents-client';
+import {
+  clearWeeklyReportOperation,
+  weeklyReportOperationId,
+} from '../utils/weeklyReportOperation';
 import type {
   ParentDashboard,
   ParentPaymentApproval,
@@ -28,8 +33,11 @@ export function useParentDashboard() {
   const [copied, setCopied] = useState(false);
   const [copiedCoach, setCopiedCoach] = useState(false);
   const [reload, setReload] = useState(0);
-  const dashboardKey = JSON.stringify([user?.id || '', reload]);
-  const data = !authLoading && user?.roles.includes('parent') && dataOwnerKey === dashboardKey ? rawData : null;
+  const [cursor, setCursor] = useState({ owner: '', page: 1 });
+  const owner = user?.id || '';
+  const childPage = cursor.owner === owner ? cursor.page : 1;
+  const dashboardKey = JSON.stringify([owner, reload, childPage]);
+  const data = !authLoading && hasPersona(user, 'parent') && dataOwnerKey === dashboardKey ? rawData : null;
   const busy = dashboardBusy || dataOwnerKey !== dashboardKey;
 
   // WhatsApp & Digest Settings (persisted via /api/v1/notifications/me/preferences)
@@ -40,16 +48,35 @@ export function useParentDashboard() {
   const [requestReportLoading, setRequestReportLoading] = useState(false);
   const [feedback, setFeedback] = useState('');
 
-  // Parent Approvals State (populated from GET /api/v1/parents/approvals)
+  // Parent Approvals State (populated from GET /api/v1/parents/approvals).
+  // Loaded once per parent/reload alongside the dashboard so the tab counter
+  // is correct on first load; keyed like the dashboard so a previous
+  // parent's approvals never leak into another parent's counter.
+  const isParent = hasPersona(user, 'parent');
+  const approvalsKey = JSON.stringify([owner, reload]);
   const [approvals, setApprovals] = useState<ParentPaymentApproval[]>([]);
+  const [approvalsOwnerKey, setApprovalsOwnerKey] = useState('');
   const [approvalsLoading, setApprovalsLoading] = useState(false);
   const [approvalsError, setApprovalsError] = useState('');
+  // Load state for the tab counter only: until the fetch for the current
+  // parent/reload succeeds, the pending count is unknown, so the tab must
+  // show a loading/error indicator instead of a misleading (0). A failed
+  // approve/reject decision sets approvalsError but leaves this 'ready',
+  // because the already-loaded count is still known.
+  const [approvalsLoadState, setApprovalsLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const approvalsCurrent = approvalsOwnerKey === approvalsKey;
   const [approvalBusyId, setApprovalBusyId] = useState('');
   const [unlinkBusyId, setUnlinkBusyId] = useState('');
   const [linkError, setLinkError] = useState('');
   const [unlinkTarget, setUnlinkTarget] = useState<{ studentId: string; name: string } | null>(null);
   const [unlinkConfirmName, setUnlinkConfirmName] = useState('');
   const [recentlyUnlinked, setRecentlyUnlinked] = useState<RecentlyUnlinkedStudent[]>([]);
+  const pendingApprovalsRef = useRef<{
+    key: string;
+    controller: AbortController;
+    promise: Promise<{ items: ParentPaymentApproval[] }>;
+    subscriber: symbol;
+  } | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const copiedCoachTimerRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
@@ -75,22 +102,26 @@ export function useParentDashboard() {
   }, []);
 
   useEffect(() => {
-    if (authLoading || !user || !user.roles.includes('parent')) return;
+    if (authLoading || !hasPersona(user, 'parent')) return;
     const controller = new AbortController();
     setBusy(true);
     setError('');
     setData(null);
     setWeekly(null);
-    parentsClient.recentlyUnlinked(controller.signal)
-      .then((row) => { if (!controller.signal.aborted) setRecentlyUnlinked(row.items); })
-      .catch(() => { if (!controller.signal.aborted) setRecentlyUnlinked([]); });
-    parentsClient.dashboard(1, 20, controller.signal)
+    parentsClient.dashboard(childPage, 20, controller.signal)
       .then((row) => {
-        if (!controller.signal.aborted) {
-          setData(row);
-          setDataOwnerKey(dashboardKey);
-          setSelectedId((current) => row.children.some((x) => x.studentId === current) ? current : (row.children[0]?.studentId || ''));
+        if (controller.signal.aborted) return;
+        if (row.page !== childPage) throw new Error('تعذر التحقق من صفحة الأبناء');
+        // Unlinking (also in another session) can remove the last item on a later page.
+        // Never publish that empty page as a childless account; return to page one.
+        // If that refetch fails, the error state below offers a retry on page one.
+        if (childPage > 1 && row.children.length === 0) {
+          setCursor({ owner, page: 1 });
+          return;
         }
+        setData(row);
+        setDataOwnerKey(dashboardKey);
+        setSelectedId((current) => row.children.some((x) => x.studentId === current) ? current : (row.children[0]?.studentId || ''));
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
@@ -103,10 +134,20 @@ export function useParentDashboard() {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [authLoading, reload, user, dashboardKey]);
+  }, [authLoading, user, dashboardKey, childPage, owner]);
 
   useEffect(() => {
-    if (authLoading || !user || !user.roles.includes('parent')) return;
+    if (authLoading || !user?.roles.includes('parent')) return;
+    const controller = new AbortController();
+    setRecentlyUnlinked([]);
+    parentsClient.recentlyUnlinked(controller.signal)
+      .then((row) => { if (!controller.signal.aborted) setRecentlyUnlinked(row.items); })
+      .catch(() => { if (!controller.signal.aborted) setRecentlyUnlinked([]); });
+    return () => controller.abort();
+  }, [authLoading, reload, user]);
+
+  useEffect(() => {
+    if (authLoading || !hasPersona(user, 'parent')) return;
     const controller = new AbortController();
     setPrefLoading(true);
     setPrefError('');
@@ -133,7 +174,7 @@ export function useParentDashboard() {
   }, [tab, data, selectedId]);
 
   useEffect(() => {
-    if (tab !== 'report' || !data) {
+    if (tab !== 'report' || !data?.children.length) {
       setWeekly(null);
       return;
     }
@@ -141,9 +182,13 @@ export function useParentDashboard() {
     setDetailBusy(true);
     setError('');
     setWeekly(null);
-    parentsClient.weeklyReport(1, 20, controller.signal)
+    parentsClient.weeklyReport(childPage, 20, controller.signal)
       .then((row) => {
-        if (!controller.signal.aborted) setWeekly(row);
+        if (controller.signal.aborted) return;
+        if (row.page !== childPage || row.children.some(child => !data.children.some(c => c.studentId === child.studentId))) {
+          throw new Error('تغيّر ارتباط الأبناء. حدّث اللوحة لعرض التقرير.');
+        }
+        setWeekly(row);
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'تعذر تحميل التقرير الأسبوعي');
@@ -152,30 +197,63 @@ export function useParentDashboard() {
         if (!controller.signal.aborted) setDetailBusy(false);
       });
     return () => controller.abort();
-  }, [tab, data]);
+  }, [tab, data, childPage]);
 
+  // Fetch approvals once when the dashboard loads (and on explicit reload),
+  // not when the approvals tab opens: the tab label shows the pending count,
+  // so it must be right before the tab is ever opened. Tab visits and child
+  // paging reuse this result instead of refetching. A failure only sets the
+  // approvals-tab error; it never blanks the dashboard.
   useEffect(() => {
-    if (tab !== 'approvals' || !data) return;
-    const controller = new AbortController();
+    if (authLoading || !isParent || !owner) return;
+    const subscriber = Symbol('parent-approvals');
+    if (pendingApprovalsRef.current?.key !== approvalsKey) {
+      pendingApprovalsRef.current?.controller.abort();
+      const controller = new AbortController();
+      const promise = parentsClient.approvals(controller.signal);
+      pendingApprovalsRef.current = { key: approvalsKey, controller, promise, subscriber };
+    }
+    const request = pendingApprovalsRef.current;
+    request.subscriber = subscriber;
+    setApprovalsOwnerKey(approvalsKey);
+    setApprovals([]);
     setApprovalsLoading(true);
+    setApprovalsLoadState('loading');
     setApprovalsError('');
-    parentsClient.approvals(controller.signal)
+    let active = true;
+    request.promise
       .then((res) => {
-        if (!controller.signal.aborted) {
+        if (active && !request.controller.signal.aborted) {
           setApprovals(res.items || []);
+          setApprovalsLoadState('ready');
         }
       })
       .catch((e) => {
-        if (!controller.signal.aborted) {
+        if (active && !request.controller.signal.aborted) {
           setApprovals([]);
+          setApprovalsLoadState('error');
           setApprovalsError(e instanceof Error ? e.message : 'تعذر تحميل طلبات الموافقات الأبوية');
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setApprovalsLoading(false);
+        if (active && !request.controller.signal.aborted) setApprovalsLoading(false);
+        if (pendingApprovalsRef.current === request && request.subscriber === subscriber) {
+          pendingApprovalsRef.current = null;
+        }
       });
-    return () => controller.abort();
-  }, [tab, data, reload]);
+    return () => {
+      active = false;
+      // React StrictMode immediately re-subscribes to the same key. Share
+      // that in-flight GET instead of issuing a second one, but cancel on
+      // actual unmount or a changed parent/reload key.
+      queueMicrotask(() => {
+        if (pendingApprovalsRef.current === request && request.subscriber === subscriber) {
+          request.controller.abort();
+          pendingApprovalsRef.current = null;
+        }
+      });
+    };
+  }, [authLoading, isParent, owner, approvalsKey]);
 
   const selected = useMemo(
     () => data?.children.find((x) => x.studentId === selectedId) || data?.children[0] || null,
@@ -250,13 +328,19 @@ export function useParentDashboard() {
   };
 
   const handleRequestWeeklyReport = async () => {
+    if (requestReportLoading) return;
     setRequestReportLoading(true);
     setError('');
+    // One stable operation identity per send intent: kept in session
+    // storage across retries/reloads and cleared only after the server
+    // confirms completion, so a lost response resumes without duplicates.
+    const operationOwner = owner || 'parent';
+    let operationId = '';
     try {
+      operationId = weeklyReportOperationId(window.sessionStorage, operationOwner);
       const csrf = await getCsrfToken();
-      const sent = await parentsClient.sendWeeklyReport(csrf);
-      const rep = await parentsClient.weeklyReport(1, 20);
-      setWeekly(rep);
+      const sent = await parentsClient.sendWeeklyReport(csrf, operationId);
+      clearWeeklyReportOperation(window.sessionStorage, operationOwner);
       setTab('report');
       setFeedback(sent.message || '✅ تم إرسال التقرير الأسبوعي إلى صندوق الإشعارات بنجاح.');
     } catch (e) {
@@ -328,6 +412,15 @@ export function useParentDashboard() {
     data,
     tab,
     setTab,
+    childPage,
+    changeChildPage: (page: number) => {
+      setCursor({ owner, page });
+      setUnlinkTarget(null);
+      setUnlinkConfirmName('');
+      setLinkError('');
+      setCopied(false);
+      setCopiedCoach(false);
+    },
     selectedId,
     setSelectedId,
     weekly,
@@ -344,9 +437,12 @@ export function useParentDashboard() {
     requestReportLoading,
     feedback,
     setFeedback,
-    approvals,
-    approvalsLoading,
-    approvalsError,
+    approvals: approvalsCurrent ? approvals : [],
+    // Before the effect for the current key runs (first paint, parent switch)
+    // approvals are still unknown: report loading, never an empty result.
+    approvalsLoading: !approvalsCurrent || approvalsLoading,
+    approvalsStatus: approvalsCurrent ? approvalsLoadState : 'loading',
+    approvalsError: approvalsCurrent ? approvalsError : '',
     approvalBusyId,
     unlinkBusyId,
     linkError,

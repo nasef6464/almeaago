@@ -1,17 +1,30 @@
 import type {DirectorAssessmentMeasuredDimension,DirectorAssessmentReport} from '../api/organizations-client';
+import { DataTable } from '../../../shared/components/DataTable';
 
 function DimensionTable({label,items}:{label:string;items:DirectorAssessmentMeasuredDimension[]}){
   if(!items.length)return null;
   return <section className="space-y-2">
     <h5 className="text-sm font-black text-slate-800">{label}</h5>
-    <div className="overflow-x-auto rounded-xl border"><table className="w-full text-right text-xs">
-      <thead className="bg-slate-50"><tr>{['التصنيف','نتائج موثقة','أجاب','صحيح','خطأ','متروك','الدقة الخام'].map(x=><th key={x} className="p-2 whitespace-nowrap">{x}</th>)}</tr></thead>
-      <tbody>{items.map(item=><tr className="border-t" key={item.id}>
-        <th className="p-2 min-w-28">{item.name||'تصنيف غير مسمى'}</th>
-        <td>{item.evidenceAttempts}</td><td>{item.answered}</td><td>{item.correctAnswers}</td><td>{item.wrongAnswers}</td><td>{item.unanswered}</td>
-        <td>{item.accuracy===null?'—':Math.round(item.accuracy)+'%'}</td>
-      </tr>)}</tbody>
-    </table></div>
+    <DataTable
+      caption={label}
+      containerClassName=""
+      scrollClassName="overflow-x-auto rounded-xl border"
+      tableClassName="w-full text-right text-xs"
+      theadClassName="bg-slate-50"
+      tbodyClassName=""
+      rowClassName="border-t"
+      rows={items}
+      rowKey={(item)=>item.id}
+      columns={[
+        {id:'name',header:'التصنيف',headerClassName:'p-2 whitespace-nowrap',className:'p-2 min-w-28',rowHeader:true,cell:(item)=>item.name||'تصنيف غير مسمى'},
+        {id:'evidence',header:'نتائج موثقة',headerClassName:'p-2 whitespace-nowrap',className:'',cell:(item)=>item.evidenceAttempts},
+        {id:'answered',header:'أجاب',headerClassName:'p-2 whitespace-nowrap',className:'',cell:(item)=>item.answered},
+        {id:'correct',header:'صحيح',headerClassName:'p-2 whitespace-nowrap',className:'',cell:(item)=>item.correctAnswers},
+        {id:'wrong',header:'خطأ',headerClassName:'p-2 whitespace-nowrap',className:'',cell:(item)=>item.wrongAnswers},
+        {id:'unanswered',header:'متروك',headerClassName:'p-2 whitespace-nowrap',className:'',cell:(item)=>item.unanswered},
+        {id:'accuracy',header:'الدقة الخام',headerClassName:'p-2 whitespace-nowrap',className:'',cell:(item)=>item.accuracy===null?'—':Math.round(item.accuracy)+'%'},
+      ]}
+    />
   </section>;
 }
 export function DirectorAssessmentBreakdown({report}:{report:DirectorAssessmentReport}) {

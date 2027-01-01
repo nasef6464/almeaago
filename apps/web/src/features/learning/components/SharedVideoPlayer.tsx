@@ -28,7 +28,7 @@ export interface SharedVideoPlayerProps {
   onPause?: (seconds: number) => void;
   onLoaded?: (duration: number) => void;
   onEnded?: () => void;
-  gradeQuestion?: (questionId: string, selectedOptionIndex?: number) => Promise<{ correct: boolean; completed: boolean }>;
+  gradeQuestion?: (questionId: string, selectedOptionIndex?: number) => Promise<import('../../../shared/studentGrade').StudentGradeResult>;
   onQuestionAnswered?: (questionId: string, isCorrect: boolean, allAnsweredIds: string[]) => void;
   requireControllable?: boolean;
   locale?: 'ar';
@@ -75,7 +75,7 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
       () => new Set(initialAnsweredQuestionIds || []),
     );
     const [selectedOptionIndex, setSelectedOptionIndex] = useState<number | null>(null);
-    const [feedback, setFeedback] = useState<{ isCorrect: boolean; message: string } | null>(null);
+    const [feedback, setFeedback] = useState<{ isCorrect: boolean; message: string; correctOptionIndex?: number; explanation?: string } | null>(null);
     const [answerError, setAnswerError] = useState('');
     const [pending, setPending] = useState(false);
     const gate = useRef({ busy: false, epoch: 0, timer: 0 });
@@ -287,12 +287,8 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
       const epoch = lock.epoch;
       try {
         const grader = callbacks.current.gradeQuestion;
-        const localCorrect = index !== undefined && index === question.correctOptionIndex;
-        if (!grader && index !== undefined && question.correctOptionIndex === undefined) throw new Error('Server grading required');
-        const result = grader ? await grader(question.id, index) : {
-          correct: localCorrect,
-          completed: localCorrect || (index === undefined || (!question.mustPass && question.actionOnFail !== 'rewatch')),
-        };
+        if (!grader) throw new Error('Server grading required');
+        const result = await grader(question.id, index);
         if (lock.epoch !== epoch || activeQuestionRef.current?.id !== question.id) return;
         setSelectedOptionIndex(index ?? null);
         if (result.completed) {
@@ -308,14 +304,14 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
         }
         if (index === undefined) { resume(); return; }
         if (result.correct) {
-          setFeedback({ isCorrect: true, message: 'أحسنت! إجابة صحيحة وممتازة.' });
+          setFeedback({ isCorrect: true, message: result.explanation || 'أحسنت! إجابة صحيحة وممتازة.', correctOptionIndex: result.correctOptionIndex, explanation: result.explanation });
           lock.timer = window.setTimeout(() => resume(), 1300);
         } else if (question.actionOnFail === 'rewatch') {
           const rewatch = Math.max(0, question.rewatchTimestamp ?? (playerRef.current?.currentTime || 15) - 15);
-          setFeedback({ isCorrect: false, message: 'إجابة غير صحيحة. ستعود لمراجعة الشرح ثم تعيد المحاولة.' });
+          setFeedback({ isCorrect: false, message: 'إجابة غير صحيحة. ستعود لمراجعة الشرح ثم تعيد المحاولة.', correctOptionIndex: result.correctOptionIndex, explanation: result.explanation });
           lock.timer = window.setTimeout(() => resume(rewatch), 2200);
         } else {
-          setFeedback({ isCorrect: false, message: question.mustPass ? 'إجابة غير صحيحة. هذا السؤال إلزامي ويجب الإجابة عليه بصورة صحيحة للمتابعة.' : 'إجابة غير صحيحة. يمكنك إعادة المحاولة أو المتابعة.' });
+          setFeedback({ isCorrect: false, message: result.explanation || (question.mustPass ? 'إجابة غير صحيحة. هذا السؤال إلزامي ويجب الإجابة عليه بصورة صحيحة للمتابعة.' : 'إجابة غير صحيحة. يمكنك إعادة المحاولة أو المتابعة.'), correctOptionIndex: result.correctOptionIndex, explanation: result.explanation });
           lock.busy = false; setPending(false);
         }
       } catch {

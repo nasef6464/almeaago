@@ -1,4 +1,4 @@
-import { AlertCircle, Archive, CheckCircle2, Trash2, X } from 'lucide-react';
+import { AlertCircle, Archive, CheckCircle2, X } from 'lucide-react';
 import type { QuestionCollection } from '../api/questionbank-client';
 
 type QuestionBulkActionsProps = {
@@ -11,7 +11,6 @@ type QuestionBulkActionsProps = {
   pending: string;
   onApproveSelected: () => void | Promise<void>;
   onRejectSelected: () => void;
-  onDeleteSelected: () => void | Promise<void>;
   onArchiveSelected: () => void | Promise<void>;
   onBankMembershipChange: (operation: 'add' | 'remove') => void | Promise<void>;
   onClearSelection: () => void;
@@ -27,7 +26,6 @@ export function QuestionBulkActions({
   pending,
   onApproveSelected,
   onRejectSelected,
-  onDeleteSelected,
   onArchiveSelected,
   onBankMembershipChange,
   onClearSelection,
@@ -77,15 +75,6 @@ export function QuestionBulkActions({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition-colors shadow-xs cursor-pointer"
                 >
                   <AlertCircle size={15} /> رفض جماعي ({selectedCount})
-                </button>
-                <button
-                  type="button"
-                  disabled={Boolean(pending)}
-                  onClick={()=>void onDeleteSelected()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition-colors shadow-xs cursor-pointer"
-                  title="حذف نهائي للأسئلة غير المرتبطة"
-                >
-                  <Trash2 size={15} /> حذف نهائي ({selectedCount})
                 </button>
                 <button
                   type="button"

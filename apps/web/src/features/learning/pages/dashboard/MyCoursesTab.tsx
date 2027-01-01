@@ -89,7 +89,7 @@ export const MyCoursesTab: React.FC = () => {
               <div className="relative h-44 bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 {course.thumbnailUrl || course.thumbnailAssetId ? (
                   <img
-                    src={course.thumbnailUrl || `/api/v1/assets/${course.thumbnailAssetId}/raw`}
+                    src={course.thumbnailUrl || `/api/v1/media/assets/${course.thumbnailAssetId}`}
                     alt={course.title}
                     className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
                   />

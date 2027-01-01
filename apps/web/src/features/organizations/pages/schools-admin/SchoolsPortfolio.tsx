@@ -115,7 +115,9 @@ export function SchoolsPortfolio() {
       </div>
 
       {/* Schools Cards Grid */}
-      {showArchived ? <ArchivedSchools search={search} onReopened={()=>{setShowArchived(false);void loadSchools();}}/> : loading ? (
+      {searchTooLong ? (
+        <div role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">عبارة البحث طويلة؛ اختصرها.</div>
+      ) : showArchived ? <ArchivedSchools key={search.trim()} search={search.trim()} onReopened={()=>{setShowArchived(false);void loadSchools();}}/> : loading ? (
         <div
           className="grid gap-5 md:grid-cols-2 xl:grid-cols-3"
           role="status"
@@ -151,7 +153,7 @@ export function SchoolsPortfolio() {
           ))}
         </div>
       ) : pageError ? (
-        <div role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">{searchTooLong?'عبارة البحث طويلة؛ اختصرها.':<>تعذر تحميل صفحة المدارس <button type="button" onClick={retryPage} className="font-bold underline">إعادة تحميل الصفحة</button></>}</div>
+        <div role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">تعذر تحميل صفحة المدارس <button type="button" onClick={retryPage} className="font-bold underline">إعادة تحميل الصفحة</button></div>
       ) : filteredSchools.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-12 text-center">
           <Building2 size={40} className="mx-auto text-gray-300 mb-3" />

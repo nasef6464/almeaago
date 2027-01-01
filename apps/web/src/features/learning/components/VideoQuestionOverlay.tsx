@@ -10,7 +10,6 @@ export interface InteractiveQuestionItem {
   text: string;
   pathCode?: string;
   options: string[];
-  correctOptionIndex?: number;
   imageUrl?: string;
   imageAssetId?: string;
   imageAlt?: string;
@@ -26,7 +25,7 @@ export interface InteractiveQuestionItem {
 interface OverlayProps {
   activeQuestion: InteractiveQuestionItem;
   selectedOptionIndex: number | null;
-  feedback: { isCorrect: boolean; message: string } | null;
+  feedback: { isCorrect: boolean; message: string; correctOptionIndex?: number; explanation?: string } | null;
   protectedCheckpointLoginUrl?: string;
   pending?: boolean;
   error?: string;
@@ -71,7 +70,7 @@ export function VideoQuestionOverlay({
 
         <CheckpointQuestionContent question={activeQuestion} renderChoice={({index:idx,label,labelsVisible,text,artwork,hasImages})=>{
             const isSelected = selectedOptionIndex === idx;
-            const isCorrect = isSelected ? feedback?.isCorrect === true : idx === activeQuestion.correctOptionIndex;
+            const isCorrect = isSelected ? feedback?.isCorrect === true : idx === feedback?.correctOptionIndex;
 
             let optionStyle =
               'border-slate-200 bg-slate-50 text-slate-800 hover:border-indigo-400 hover:bg-indigo-50/70 hover:text-indigo-900 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-200';

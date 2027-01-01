@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Award, MessageCircle, Printer, Trophy, X, Sparkles } from 'lucide-react';
 import {useScopedStudentPage,type TeacherRosterClass} from '../hooks/useScopedStudentPage';
 import {ScopedRosterControls} from './ScopedRosterControls';
+import {ReportPrintSheet} from '../../../shared/components/ReportPrintSheet';
+import {canPrintDocument} from '../../../shared/printDocumentGate';
 
 type CertificateKind = 'excellence' | 'smart_classroom_hero' | 'persistence';
 interface Props {
@@ -16,7 +17,6 @@ const KIND_DETAILS: Record<CertificateKind, { title: string; subtitle: string; b
   smart_classroom_hero: { title: 'تقدير المشاركة الصفية', subtitle: 'تشجيعًا على المشاركة والتفاعل في الحصة والتحديات التعليمية.', badge: '⚡ تقدير المشاركة' },
   persistence: { title: 'تقدير المثابرة الدراسية', subtitle: 'تشجيعًا على المثابرة والتقدم في إتقان المهارات.', badge: '🌟 تقدير المثابرة' },
 };
-const printId='teacher-appreciation-print';
 
 /** Local teacher encouragement template, not an issued credential or award. */
 export function TeacherCertificateModal({onClose,schoolName,teacherName,actorId,schoolId,classes}:Props) {
@@ -28,7 +28,7 @@ export function TeacherCertificateModal({onClose,schoolName,teacherName,actorId,
   const [dateStr]=useState(()=>new Intl.DateTimeFormat('ar-SA',{calendar:'gregory',timeZone:'Asia/Riyadh',year:'numeric',month:'long',day:'numeric'}).format(new Date()));
   const selected=roster.loading||roster.error?undefined:roster.students.find(student=>student.id===selectedId);
   const current=KIND_DETAILS[kind];
-  const canPrint=Boolean(selected?.name.trim()&&schoolName.trim()&&teacherName.trim());
+  const canPrint=canPrintDocument({kind:'teacher-appreciation',studentName:selected?.name,schoolName,teacherName});
   useEffect(()=>{dialog.current?.showModal()},[]);
   // Revoke the selection if the current roster changes or becomes unavailable.
   useEffect(()=>{if(selectedId&&!selected){setSelectedId('');setCopyState('idle')}},[selectedId,selected]);
@@ -69,6 +69,6 @@ export function TeacherCertificateModal({onClose,schoolName,teacherName,actorId,
     <div id="printable-certificate" className="flex justify-center bg-slate-100 p-3 sm:p-5">{canvas}</div>
     {canPrint&&<section className="space-y-2 border-t p-4"><label htmlFor="appreciation-message" className="block text-sm font-bold">مسودة تهنئة لولي الأمر</label><textarea id="appreciation-message" dir="auto" readOnly rows={3} value={message} className="w-full rounded-lg border p-2 text-sm"/><p className="text-xs text-slate-600">انسخ النص والصقه في واتساب بنفسك بعد مراجعة المستلم. المنصة لا ترسل أي رسالة.</p>{copyState!=='idle'&&<p role="status" className="text-xs">{copyState==='copied'?'تم نسخ المسودة. لم تُرسل.':'تعذر النسخ الآلي. حدد النص وانسخه يدويًا.'}</p>}</section>}
     <div className="flex flex-wrap items-center justify-end gap-2 border-t p-4"><button type="button" onClick={onClose} className="rounded-xl border px-4 py-2 text-sm font-bold">إغلاق</button><button type="button" disabled={!canPrint} onClick={()=>void copy()} className="flex items-center gap-1 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"><MessageCircle size={16}/> نسخ نص تهنئة للواتساب</button><button type="button" disabled={!canPrint} onClick={()=>{if(canPrint)window.print()}} className="flex items-center gap-1 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"><Printer size={16}/> طباعة قالب التقدير</button></div>
-    {canPrint&&createPortal(<div id={printId} className="hidden"><style>{`@media print{@page{size:A4;margin:12mm}html,body,html.dark,html.dark body{color-scheme:light!important;background:#fff!important;color:#111!important}body > :not(#${printId}){display:none!important}#${printId}{display:block!important;background:#fff}#${printId} .teacher-appreciation{color:#111!important;background-color:#fff!important;max-width:none;box-shadow:none;break-inside:avoid}#${printId} .teacher-appreciation *{color:#111!important;background-color:transparent!important}}`}</style>{canvas}</div>,document.body)}
+    {canPrint&&<ReportPrintSheet id="teacher-appreciation-print" variant="document">{canvas}</ReportPrintSheet>}
   </dialog>;
 }

@@ -2,7 +2,7 @@ import { ArrowDown, ArrowLeft, Award, BarChart3, Book, BookOpen, Check, CheckCir
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useHomepageSettings } from '../../presentation/useHomepageSettings';
-import { heroGallery as buildHeroGallery, heroRotateSeconds, resolveHomepageHeroImage } from '../../presentation/homepageHero';
+import { heroGallery as buildHeroGallery, heroRotateSeconds, resolveHomepageHeroImage, heroThumbImage } from '../../presentation/homepageHero';
 import { defaultHomepageCoursesLink, homepageHref } from '../../presentation/homepageLinks';
 import { defaultHomepageStats } from '../../presentation/homepageStats';
 import { homepagePublicCopy } from '../../presentation/homepagePublicCopy';
@@ -105,6 +105,17 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
   const [publicCourses,setPublicCourses]=useState<PublicCourse[]>([]);
   const [courseLoadState,setCourseLoadState]=useState<'loading'|'ready'|'error'>('loading');
   const [currentHeroIndex,setCurrentHeroIndex]=useState(0);
+  // Hero slides stack in-viewport, so loading="lazy" does not defer them:
+  // mounting the whole gallery downloads every slide up front (~650KB).
+  // Mount only the active slide, the next one (ready before rotation), and
+  // slides already shown (keeps the crossfade); dots/thumbs stay complete.
+  const [mountedHeroIndices,setMountedHeroIndices]=useState<ReadonlySet<number>>(()=>new Set([0,1]));
+  useEffect(()=>{
+    if(!heroGallery.length)return;
+    const active=((currentHeroIndex%heroGallery.length)+heroGallery.length)%heroGallery.length;
+    const next=(active+1)%heroGallery.length;
+    setMountedHeroIndices(prev=>prev.has(active)&&prev.has(next)?prev:new Set([...prev,active,next]));
+  },[currentHeroIndex,heroGallery.length]);
   const [isHeroHovered,setIsHeroHovered]=useState(false);
   const [showcaseTab,setShowcaseTab]=useState<'daylight'|'neon'>('daylight');
   const [selectedArticle,setSelectedArticle]=useState<PublicArticle|null>(null);
@@ -224,8 +235,9 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
                   onMouseLeave={()=>setIsHeroHovered(false)}
                 >
                   {heroGallery.map((item,index)=>{
+                    if(!mountedHeroIndices.has(index))return null;
                     const active=index===currentHeroIndex%heroGallery.length;
-                    return <img key={item.url} src={resolveHomepageHeroImage(item.url)} alt={item.alt} loading={index===0?'eager':'lazy'} className={`absolute inset-0 h-full w-full object-cover transition-all duration-1000 ease-in-out ${active?'z-10 scale-100 opacity-100':'z-0 scale-105 opacity-0'}`}/>;
+                    return <img key={item.url} src={resolveHomepageHeroImage(item.url)} alt={item.alt} loading={index===0?'eager':'lazy'} fetchPriority={index===0?'high':undefined} decoding="async" className={`absolute inset-0 h-full w-full object-cover transition-all duration-1000 ease-in-out ${active?'z-10 scale-100 opacity-100':'z-0 scale-105 opacity-0'}`}/>;
                   })}
                   <div className="absolute bottom-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/20 bg-slate-950/60 px-3 py-1 shadow-lg backdrop-blur-md">
                     {heroGallery.map((_,index)=>(
@@ -239,7 +251,7 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
                 <div className="mt-3.5 flex items-center justify-center gap-2 overflow-x-auto px-1 pb-1">
                   {heroGallery.map((thumb,index)=>(
                     <button key={thumb.url} type="button" aria-label={`عرض صورة المعرض ${index + 1}`} onClick={()=>setCurrentHeroIndex(index)} className={`relative h-[38px] w-[56px] shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 shadow-sm transition-all duration-300 ${index===currentHeroIndex?'scale-105 border-amber-500 ring-2 ring-amber-400/50':'border-white/90 bg-white opacity-70 hover:border-indigo-300 hover:opacity-100'}`}>
-                      <img src={resolveHomepageHeroImage(thumb.url)} alt="" className="h-full w-full object-cover" loading="lazy"/>
+                      <img src={heroThumbImage(thumb.url)} alt="" width={56} height={38} className="h-full w-full object-cover" loading="lazy" decoding="async"/>
                     </button>
                   ))}
                 </div>

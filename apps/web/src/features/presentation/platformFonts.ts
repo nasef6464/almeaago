@@ -23,6 +23,8 @@ export const DEFAULT_PLATFORM_FONT_SETTINGS: PlatformFontSettings = {
 };
 
 export const PLATFORM_FONT_OPTIONS: Array<{ id: PlatformFontFamily; label: string; cssFamily: string; googleFamily?: string; note: string }> = [
+    // Tajawal is self-hosted via @fontsource in main.tsx; no googleFamily,
+    // so the default font never triggers an external Google Fonts request.
     { id: 'tajawal', label: 'Tajawal', cssFamily: "'Tajawal'", note: 'الافتراضي الحالي للمنصة.' },
     { id: 'cairo', label: 'Cairo', cssFamily: "'Cairo'", googleFamily: 'Cairo:wght@300;400;500;700;800;900', note: 'واضح ومناسب للوحات والإدارة.' },
     { id: 'almarai', label: 'Almarai', cssFamily: "'Almarai'", googleFamily: 'Almarai:wght@300;400;700;800', note: 'خفيف ومرتب للأزرار والقوائم.' },

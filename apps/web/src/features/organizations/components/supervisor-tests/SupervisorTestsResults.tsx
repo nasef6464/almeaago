@@ -1,5 +1,6 @@
 import { Award, BarChart3, ClipboardList, Clock, Dumbbell, Eye, FileText, Layers, Loader2, RefreshCw, Users, GraduationCap } from 'lucide-react';
 import { useSupervisorTestsModel } from './SupervisorTestsContext';
+import { DataTable } from '../../../../shared/components/DataTable';
 
 export function SupervisorTestsResults() {
   const { schoolId, openResultReport, taxonomyPaths, taxonomySubjects, loading, error, viewMode, filtered, resetFilters, previewLoading, handleOpenPreview, handleOpenAssign, workflowStatusBadge, workflowActionButton, schoolListReadOnly } = useSupervisorTestsModel();
@@ -29,95 +30,73 @@ export function SupervisorTestsResults() {
         </div>
       ) : viewMode === 'table' ? (
         /* COMPACT TABLE VIEW (عرض الجدول غير المكدس) */
-        <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-xs">
-              <thead>
-                <tr className="border-b border-gray-200 bg-gray-50/80 font-black text-gray-700">
-                  <th className="p-4">كود ونوع الاختبار</th>
-                  <th className="p-4">عنوان الاختبار</th>
-                  <th className="p-4">المسار والمادة</th>
-                  <th className="p-4">المرحلة والفصل</th>
-                  <th className="p-4">المدة والأسئلة</th>
-
-                  <th className="p-4 text-center">الحالة</th>
-                  <th className="p-4 text-center">الإجراءات</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 font-medium">
-                {filtered.map((quiz) => {
-                  const isMock = quiz.kind === 'mock';
-                  const isDrill = quiz.kind === 'drill';
-
-                  return (
-                    <tr key={quiz.id} className="hover:bg-indigo-50/30 transition-colors">
-                      <td className="p-4 whitespace-nowrap">
-                        <span className="font-mono text-[11px] font-bold text-gray-600 block">{quiz.code}</span>
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black mt-1 ${
-                          isMock ? 'bg-violet-100 text-violet-800' : isDrill ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'
-                        }`}>
-                          {isMock ? 'محاكي' : isDrill ? 'علاجي' : 'تخصصي'}
-                        </span>
-                      </td>
-                      <td className="p-4 max-w-xs">
-                        <span className="font-black text-gray-900 line-clamp-1 block" title={quiz.title}>{quiz.title}</span>
-                      </td>
-                      <td className="p-4 whitespace-nowrap">
-                        <span className="font-bold text-gray-800 block">
-                          {quiz.subjectName || taxonomySubjects.find((s) => s.id === quiz.subjectId)?.name || 'عام'}
-                        </span>
-                        <span className="text-[10px] text-gray-400 block">
-                          {quiz.pathName || taxonomyPaths.find((p) => p.id === quiz.pathId)?.name || 'عام'}
-                        </span>
-                      </td>
-                      <td className="p-4 whitespace-nowrap">
-                        <span className="font-bold text-gray-700 block">{quiz.className || 'غير مستهدف لفصل'}</span>
-                        <span className="text-[10px] text-gray-400 block">{quiz.gradeName || '—'}</span>
-                      </td>
-                      <td className="p-4 whitespace-nowrap text-gray-600">
-                        <span>{quiz.durationMinutes ?? 'غير محددة'} دقيقة</span> • <span>{quiz.totalQuestions ?? 'غير متاح'} سؤالاً</span>
-                      </td>
-                      <td className="p-4 text-center whitespace-nowrap">
-                        <div className="flex flex-col items-center gap-1.5">
-                          {workflowStatusBadge(quiz)}
-                          {workflowActionButton(quiz)}
-                        </div>
-                      </td>
-                      <td className="p-4 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            onClick={() => void handleOpenPreview(quiz)}
-                            disabled={previewLoading || schoolListReadOnly}
-                            className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 cursor-pointer disabled:opacity-50"
-                            title="معاينة"
-                          >
-                            <Eye size={13} />
-                          </button>
-                          <button
-                            onClick={() => openResultReport(quiz)}
-                            disabled={!schoolId || !quiz.isPublished}
-                            className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 cursor-pointer"
-                            title="تحليل النتائج"
-                          >
-                            <BarChart3 size={13} />
-                          </button>
-                          <button
-                            onClick={() => handleOpenAssign(quiz)}
-                            disabled={schoolListReadOnly || !quiz.isPublished}
-                            className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 cursor-pointer"
-                            title="توجيه / إعدادات"
-                          >
-                            <RefreshCw size={13} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <DataTable
+          caption="الاختبارات"
+          containerClassName="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-xs"
+          scrollClassName="overflow-x-auto"
+          tableClassName="w-full text-right text-xs"
+          theadClassName=""
+          headerRowClassName="border-b border-gray-200 bg-gray-50/80 font-black text-gray-700"
+          tbodyClassName="divide-y divide-gray-100 font-medium"
+          rowClassName="hover:bg-indigo-50/30 transition-colors"
+          emptyContent={null}
+          rows={filtered}
+          rowKey={(quiz)=>quiz.id}
+          columns={[
+            {id:'code',header:'كود ونوع الاختبار',headerClassName:'p-4',className:'p-4 whitespace-nowrap',cell:(quiz)=><>
+              <span className="font-mono text-[11px] font-bold text-gray-600 block">{quiz.code}</span>
+              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black mt-1 ${
+                quiz.kind === 'mock' ? 'bg-violet-100 text-violet-800' : quiz.kind === 'drill' ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'
+              }`}>
+                {quiz.kind === 'mock' ? 'محاكي' : quiz.kind === 'drill' ? 'علاجي' : 'تخصصي'}
+              </span>
+            </>},
+            {id:'title',header:'عنوان الاختبار',headerClassName:'p-4',className:'p-4 max-w-xs',cell:(quiz)=><span className="font-black text-gray-900 line-clamp-1 block" title={quiz.title}>{quiz.title}</span>},
+            {id:'pathSubject',header:'المسار والمادة',headerClassName:'p-4',className:'p-4 whitespace-nowrap',cell:(quiz)=><>
+              <span className="font-bold text-gray-800 block">
+                {quiz.subjectName || taxonomySubjects.find((s) => s.id === quiz.subjectId)?.name || 'عام'}
+              </span>
+              <span className="text-[10px] text-gray-400 block">
+                {quiz.pathName || taxonomyPaths.find((p) => p.id === quiz.pathId)?.name || 'عام'}
+              </span>
+            </>},
+            {id:'stageClass',header:'المرحلة والفصل',headerClassName:'p-4',className:'p-4 whitespace-nowrap',cell:(quiz)=><>
+              <span className="font-bold text-gray-700 block">{quiz.className || 'غير مستهدف لفصل'}</span>
+              <span className="text-[10px] text-gray-400 block">{quiz.gradeName || '—'}</span>
+            </>},
+            {id:'duration',header:'المدة والأسئلة',headerClassName:'p-4',className:'p-4 whitespace-nowrap text-gray-600',cell:(quiz)=><><span>{quiz.durationMinutes ?? 'غير محددة'} دقيقة</span> • <span>{quiz.totalQuestions ?? 'غير متاح'} سؤالاً</span></>},
+            {id:'status',header:'الحالة',headerClassName:'p-4 text-center',className:'p-4 text-center whitespace-nowrap',cell:(quiz)=><div className="flex flex-col items-center gap-1.5">
+              {workflowStatusBadge(quiz)}
+              {workflowActionButton(quiz)}
+            </div>},
+            {id:'actions',header:'الإجراءات',headerClassName:'p-4 text-center',className:'p-4 text-center whitespace-nowrap',cell:(quiz)=><div className="flex items-center justify-center gap-1.5">
+              <button
+                onClick={() => void handleOpenPreview(quiz)}
+                disabled={previewLoading || schoolListReadOnly}
+                className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 cursor-pointer disabled:opacity-50"
+                title="معاينة"
+              >
+                <Eye size={13} />
+              </button>
+              <button
+                onClick={() => openResultReport(quiz)}
+                disabled={!schoolId || !quiz.isPublished}
+                className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 cursor-pointer"
+                title="تحليل النتائج"
+              >
+                <BarChart3 size={13} />
+              </button>
+              <button
+                onClick={() => handleOpenAssign(quiz)}
+                disabled={schoolListReadOnly || !quiz.isPublished}
+                className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 cursor-pointer"
+                title="توجيه / إعدادات"
+              >
+                <RefreshCw size={13} />
+              </button>
+            </div>},
+          ]}
+        />
       ) : (
         /* CARDS VIEW (عرض البطاقات الذكية غير المكدسة) */
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">

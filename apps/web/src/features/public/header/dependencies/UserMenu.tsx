@@ -5,6 +5,7 @@ import { useAuth } from '../authAdapter';
 import { NotificationBell } from './NotificationBell';
 import { StudentMembershipBadge } from '../../../commerce/components/StudentMembershipBadge';
 import type { DashboardPathResolver, HeaderUser } from './header-types';
+import { hasPersona } from '../../../auth/utils/role-guard';
 
 interface UserMenuText {
   account: string;
@@ -41,7 +42,7 @@ export function UserMenu({
   const { logout } = useAuth();
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState('');
-  const isPrivilegedUser = user?.role === 'admin' || user?.role === 'teacher' || user?.role === 'supervisor' || user?.role === 'school_admin';
+  const isPrivilegedUser = hasPersona(user, 'admin') || hasPersona(user, 'teacher') || hasPersona(user, 'supervisor') || hasPersona(user, 'school_admin');
   return (
     <div className="relative">
       {user ? (
@@ -79,10 +80,10 @@ export function UserMenu({
               <div className="px-4 py-3 border-b border-gray-100 dark:border-slate-800 mb-2">
                 <p className="font-bold text-gray-800 dark:text-gray-100">{user.displayName || text.guest}</p>
                 <p className="text-xs text-gray-500 dark:text-gray-400">{user.email}</p>
-                {user.role === 'student' ? <div className="mt-2"><StudentMembershipBadge className="w-full [&>div]:max-h-[60dvh] [&>div]:overflow-y-auto [&>div]:max-w-[calc(100vw-2.5rem)]" /></div> : null}
+                {hasPersona(user, 'student') ? <div className="mt-2"><StudentMembershipBadge className="w-full [&>div]:max-h-[60dvh] [&>div]:overflow-y-auto [&>div]:max-w-[calc(100vw-2.5rem)]" /></div> : null}
               </div>
 
-              {user.role === 'teacher' ? (
+              {hasPersona(user, 'teacher') ? (
                 <>
                   {(user.schoolId || (user.groupIds && user.groupIds.length > 0) || !(user.managedPathIds?.length)) && (
                     <UserMenuItem to="/school-teacher-dashboard" icon={<LayoutGrid size={18} />} label="لوحة معلم المدرسة" />
@@ -103,7 +104,7 @@ export function UserMenu({
                 <UserMenuItem
                   to={getDashboardPathForRole(user.role)}
                   icon={<Shield size={18} />}
-                  label={user.role === 'admin' ? text.adminPanel : text.dashboard}
+                  label={hasPersona(user, 'admin') ? text.adminPanel : text.dashboard}
                 />
               ) : null}
 

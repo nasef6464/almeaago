@@ -16,11 +16,13 @@ import {
 } from 'lucide-react';
 import {
   SpeedDrillQuestion,
+  SpeedDrillGradeItem,
   DailyDrillRecord,
   speedDrillPresentation,
   saveDailyDrillRecord,
-  getTodayDateKey,
 } from './dailySpeedDrillData';
+import { speedDrillClient } from '../api/speed-drill-client';
+import { useAuth } from '../../auth/state/AuthProvider';
 import { ShareScorecard } from './ShareScorecard';
 import { QuestionDisplayContent } from '../../../shared/components/QuestionDisplayContent';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
@@ -28,6 +30,7 @@ import { QuestionRichContent } from '../../../shared/components/QuestionRichCont
 interface DailySpeedDrillModalProps {
   isOpen: boolean;
   onClose: () => void;
+  dateKey: string;
   questions: SpeedDrillQuestion[];
   userId: string;
   onDrillFinished?: (record: DailyDrillRecord) => void;
@@ -37,6 +40,7 @@ interface DailySpeedDrillModalProps {
 export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
   isOpen,
   onClose,
+  dateKey,
   questions,
   userId,
   onDrillFinished,
@@ -49,7 +53,14 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
   const [totalTimeSpent, setTotalTimeSpent] = useState(0);
   const [showTactics, setShowTactics] = useState(true);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [gradeItems, setGradeItems] = useState<SpeedDrillGradeItem[] | null>(null);
+  const [serverScore, setServerScore] = useState<number | null>(null);
+  const [grading, setGrading] = useState(false);
+  const [gradeFailed, setGradeFailed] = useState(false);
+  const [recorded, setRecorded] = useState(false);
+  const { getCsrfToken } = useAuth();
 
+  const gradingRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<number>(Date.now());
 
@@ -57,6 +68,10 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
     if (existingRecord && existingRecord.completed) {
       setSelectedAnswers(existingRecord.answers || []);
       setTotalTimeSpent(existingRecord.timeSpentSeconds || 60);
+      setGradeItems(existingRecord.items ?? null);
+      setServerScore(existingRecord.score);
+      setRecorded(existingRecord.recorded ?? false);
+      setGradeFailed(false);
       setDrillCompleted(true);
     } else {
       setCurrentIndex(0);
@@ -64,6 +79,10 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
       setSelectedAnswers([]);
       setDrillCompleted(false);
       setTotalTimeSpent(0);
+      setGradeItems(null);
+      setServerScore(null);
+      setRecorded(false);
+      setGradeFailed(false);
       startTimeRef.current = Date.now();
     }
   }, [isOpen, existingRecord]);
@@ -97,7 +116,7 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
   };
 
   const handleSelectOption = (optIndex: number) => {
-    if (drillCompleted) return;
+    if (drillCompleted || gradingRef.current || selectedAnswers.length >= questions.length) return;
     const updated = [...selectedAnswers, optIndex];
     setSelectedAnswers(updated);
     proceedToNext(updated);
@@ -112,32 +131,48 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
     }
   };
 
-  const finishDrill = (finalAnswers: number[]) => {
+  // Grading is server-side only: no key or trick exists on the client
+  // before this submission, and the score shown is the server's score.
+  const finishDrill = async (finalAnswers: number[]) => {
+    if (gradingRef.current) return;
+    gradingRef.current = true;
     if (timerRef.current) clearInterval(timerRef.current);
     const timeSpent = Math.max(15, Math.round((Date.now() - startTimeRef.current) / 1000));
     setTotalTimeSpent(timeSpent);
-
-    let score = 0;
-    finalAnswers.forEach((ans, idx) => {
-      if (ans === questions[idx]?.correctAnswerIndex) score += 1;
-    });
-
-    const record = saveDailyDrillRecord(userId, {
-      dateKey: getTodayDateKey(),
-      completed: true,
-      score,
-      totalQuestions: questions.length,
-      timeSpentSeconds: timeSpent,
-      answers: finalAnswers,
-    });
-
-    setDrillCompleted(true);
-    if (onDrillFinished) onDrillFinished(record);
+    setGrading(true);
+    setGradeFailed(false);
+    try {
+      const csrf = await getCsrfToken();
+      const { result } = await speedDrillClient.grade(dateKey, finalAnswers, csrf);
+      setGradeItems(result.items);
+      setServerScore(result.score);
+      setRecorded(result.recorded);
+      // A replay returns the original stored attempt: show its answers,
+      // not the ones just sent, and claim no new reward for it.
+      setSelectedAnswers(result.items.map((item) => item.selectedOptionIndex));
+      const record = saveDailyDrillRecord(userId, {
+        dateKey: result.dateKey,
+        completed: true,
+        score: result.score,
+        totalQuestions: result.totalQuestions,
+        timeSpentSeconds: timeSpent,
+        answers: result.items.map((item) => item.selectedOptionIndex),
+        items: result.items,
+        recorded: result.recorded,
+      });
+      setDrillCompleted(true);
+      if (onDrillFinished) onDrillFinished(record);
+    } catch {
+      // Never invent a score locally; keep the answers for a retry.
+      setGradeFailed(true);
+      setDrillCompleted(true);
+    } finally {
+      gradingRef.current = false;
+      setGrading(false);
+    }
   };
 
-  const currentScore = selectedAnswers.reduce((acc, ans, idx) => {
-    return ans === questions[idx]?.correctAnswerIndex ? acc + 1 : acc;
-  }, 0);
+  const currentScore = serverScore ?? 0;
 
   const avgSeconds = Math.round(totalTimeSpent / (questions.length || 1));
   const shareText = `⚡ أنهيت تحدي الـ 60 ثانية اليومي في منصة المئة بنتيجة ${currentScore}/5 في ${totalTimeSpent} ثانية! 🔥 هل تتحداني؟ جرب التحدي الآن: ${window.location.origin}`;
@@ -251,14 +286,14 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
                 {currentScore === 5 ? 'إنجاز أسطوري! 🏆' : currentScore >= 3 ? 'أداء رائع وسريع! ⚡' : 'محاولة جيدة، استمر! 💪'}
               </h4>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-bold mt-1">
-                تم تسجيل حضورك اليومي وتثبيت شريط الاستمرارية 🔥
+                {serverScore === null ? 'لم تُسجل محاولة بعد' : 'تم تسجيل حضورك اليومي وتثبيت شريط الاستمرارية 🔥'}
               </p>
 
               {/* Stats Grid */}
               <div className="grid grid-cols-3 gap-2 mt-4 max-w-sm mx-auto">
                 <div className="bg-white/80 dark:bg-slate-800/80 p-2.5 rounded-xl border border-amber-100 dark:border-slate-700">
                   <div className="text-xs text-slate-500 font-bold">النتيجة</div>
-                  <div className="text-lg font-black text-amber-600">{currentScore} / {questions.length}</div>
+                  <div className="text-lg font-black text-amber-600">{serverScore === null ? '...' : `${currentScore} / ${questions.length}`}</div>
                 </div>
                 <div className="bg-white/80 dark:bg-slate-800/80 p-2.5 rounded-xl border border-amber-100 dark:border-slate-700">
                   <div className="text-xs text-slate-500 font-bold">إجمالي الوقت</div>
@@ -266,13 +301,13 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
                 </div>
                 <div className="bg-white/80 dark:bg-slate-800/80 p-2.5 rounded-xl border border-amber-100 dark:border-slate-700">
                   <div className="text-xs text-slate-500 font-bold">مكافأة اليوم</div>
-                  <div className="text-lg font-black text-emerald-600">+25 نقطة</div>
+                  <div className="text-lg font-black text-emerald-600">{recorded ? '+25 نقطة' : '—'}</div>
                 </div>
               </div>
             </div>
 
-            {/* Royal Share Scorecard */}
-            <div className="py-2">
+            {/* Royal Share Scorecard: only for a server-recorded attempt */}
+            {serverScore !== null ? <div className="py-2">
               <ShareScorecard
                 result={{
                   score: Math.round((currentScore / (questions.length || 1)) * 100),
@@ -283,10 +318,10 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
                   badgeLabel: currentScore >= 4 ? 'نجم السرعة ⚡' : 'طالب مثابر',
                 }}
               />
-            </div>
+            </div> : null}
 
-            {/* Tactical Solutions Section */}
-            <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden bg-white dark:bg-slate-800">
+            {/* Tactical Solutions Section: server grade detail only */}
+            {gradeItems ? <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden bg-white dark:bg-slate-800">
               <button
                 onClick={() => setShowTactics(!showTactics)}
                 className="w-full flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 font-black text-sm text-slate-800 dark:text-slate-200 transition-colors"
@@ -302,7 +337,8 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
                 <div className="p-3.5 space-y-3 divide-y divide-slate-100 dark:divide-slate-700 text-xs sm:text-sm">
                   {questions.map((q, idx) => {
                     const studentAns = selectedAnswers[idx];
-                    const isCorrect = studentAns === q.correctAnswerIndex;
+                    const gradeItem = gradeItems?.[idx];
+                    const isCorrect = gradeItem?.correct ?? false;
                     const presentation = speedDrillPresentation(q);
                     return (
                       <div key={q.id} className={idx > 0 ? 'pt-3' : ''}>
@@ -319,11 +355,11 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
                                 إجابتك: {studentAns >= 0 ? <QuestionRichContent value={q.options[studentAns]} presentation={presentation}/> : 'انتهى الوقت'}
                               </span>
                               <span className="font-black text-emerald-600">
-                                الصحيحة: <QuestionRichContent value={q.options[q.correctAnswerIndex]} presentation={presentation}/>
+                                الصحيحة: <QuestionRichContent value={gradeItem ? q.options[gradeItem.correctOptionIndex] : ''} presentation={presentation}/>
                               </span>
                             </div>
                             <div className="mt-1.5 p-2 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 font-bold text-[11px] sm:text-xs">
-                              💡 <QuestionRichContent value={q.speedTrick} presentation={presentation}/>
+                              💡 <QuestionRichContent value={gradeItem?.speedTrick ?? ''} presentation={presentation}/>
                             </div>
                           </div>
                         </div>
@@ -332,7 +368,14 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
                   })}
                 </div>
               )}
-            </div>
+            </div> : null}
+
+            {grading ? <p role="status" className="text-center text-sm font-bold">جارٍ تصحيح التحدي على الخادم...</p> : null}
+            {gradeFailed ? <div role="alert" className="space-y-2 rounded-2xl border border-amber-200 p-3 text-center">
+              <p className="text-sm font-bold">تعذر تصحيح التحدي على الخادم، ولم تُسجل نتيجة. إجاباتك محفوظة هنا لإعادة المحاولة.</p>
+              <button type="button" disabled={grading} onClick={() => finishDrill(selectedAnswers)} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">إعادة التصحيح</button>
+            </div> : null}
+            {!gradeFailed && !grading && !gradeItems ? <p role="status" className="text-center text-sm font-bold">تفاصيل التصحيح والحيل غير متاحة لهذه المحاولة المسجلة سابقاً.</p> : null}
 
             {/* Close CTA */}
             <div className="pt-2">

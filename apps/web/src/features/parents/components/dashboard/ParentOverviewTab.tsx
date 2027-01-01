@@ -97,9 +97,9 @@ export function ParentOverviewTab({
               <FileText size={22} />
             </div>
             <div>
-              <h4 className="font-black text-slate-900 text-sm">طلب التقرير الشامل الفوري</h4>
+              <h4 className="font-black text-slate-900 text-sm">ملخص الأسبوع في الإشعارات</h4>
               <p className="text-xs text-slate-500 font-bold mt-0.5">
-                توليد ملف التقرير الأكاديمي المعتمد لجميع الأبناء الآن.
+                يرسل ملخصًا لكل الأبناء المرتبطين؛ وعند كثرتهم يصل في أكثر من إشعار مختصر. لقراءة التفاصيل افتح تقرير الأسبوع.
               </p>
             </div>
           </div>

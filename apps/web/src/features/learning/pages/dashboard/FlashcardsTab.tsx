@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Award, Check, Frown, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../../auth/state/AuthProvider';
-import { learningClient, type ReviewItem } from '../../api/learning-client';
+import { learningClient, type ReviewAnswerResult, type ReviewItem } from '../../api/learning-client';
 import { contentClient } from '../../../content/api/content-client';
+import { ChoiceArtwork } from '../../components/ChoiceArtwork';
 import { QuestionAssetImage } from '../../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import { assessmentOptionLabel, pathPresentation, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../../shared/questionPresentation';
@@ -22,6 +23,8 @@ export const FlashcardsTab: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(false);
   const [pendingSelection, setPendingSelection] = useState<number | null>(null);
+  const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
+  const [gradedResult, setGradedResult] = useState<ReviewAnswerResult | null>(null);
   const [refreshRevision, setRefreshRevision] = useState(0);
   const submissionKeys = useRef(new Map<string, string>());
   const active = useRef(false);
@@ -77,12 +80,15 @@ export const FlashcardsTab: React.FC = () => {
       const isDue = Number.isFinite(due) && due <= now;
       const q = item.question;
       const options = q?.options || [];
-      const correctOpt = options.find(o => o.index === q.correctOptionIndex);
-      const wrongOpt = options.find(o => o.index !== q.correctOptionIndex);
+      const hasServerKey = q?.correctOptionIndex !== undefined && q?.correctOptionIndex !== null;
+      const serverGradedDue = isDue && !hasServerKey && options.length > 0;
+      const correctOpt = hasServerKey ? options.find(o => o.index === q.correctOptionIndex) : undefined;
+      const wrongOpt = hasServerKey ? options.find(o => o.index !== q.correctOptionIndex) : undefined;
       return {
         id: item.card.cardId,
         pathCode: item.card.pathCode,
         isDue,
+        serverGradedDue,
         updatedAt: item.card.updatedAt,
         correctOptionIndex: correctOpt?.index,
         wrongOptionIndex: wrongOpt?.index,
@@ -95,7 +101,10 @@ export const FlashcardsTab: React.FC = () => {
 
   const current = flashcards[currentIndex];
   const currentPresentation = pathPresentation(current?.question?.learnerPresentation, current?.pathCode);
-  const answerOption = current?.answerOption;
+  const revealedCorrectIndex = gradedResult?.correctOptionIndex ?? current?.answerOption?.index;
+  const answerOption = revealedCorrectIndex !== undefined
+    ? current?.question.options.find(o => o.index === revealedCorrectIndex) ?? current?.answerOption ?? null
+    : current?.answerOption ?? null;
   const answerDisplayIndex = current?.question.options.findIndex(o => o.index === answerOption?.index) ?? -1;
   const answerLabel = current && answerOption && answerDisplayIndex >= 0 ? assessmentOptionLabel(undefined, {
     ...current.question, pathCode: current.pathCode, learnerPresentation: currentPresentation,
@@ -104,19 +113,11 @@ export const FlashcardsTab: React.FC = () => {
   const answerArtwork = Boolean(answerOption?.assetId && !current?.question.optionsEmbeddedInImage);
   const answerValue = answerOption && !current?.question.optionsEmbeddedInImage && showOptionText(currentPresentation, false)
     ? stripDuplicateOptionLabel(answerOption.text, answerLabel, answerArtwork, answerLabelVisible) : '';
+  const shownExplanation = gradedResult?.explanation || current?.explanation || '';
 
-  const handleNext = async (known: boolean) => {
+  const submitAnswer = async (selectedOptionIndex: number, revealOnly: boolean) => {
     if (!current || submitting) return;
-    const selectedOptionIndex = known ? current.correctOptionIndex : current.wrongOptionIndex;
-    if (current.correctOptionIndex === undefined || selectedOptionIndex === undefined ||
-      (pendingSelection !== null && pendingSelection !== selectedOptionIndex)) return;
-    if (!current.isDue) {
-      // Optional private self-review of a not-yet-due card never writes
-      // evidence or changes the server schedule.
-      setLocalReviewCount(n => n + 1);
-      advance();
-      return;
-    }
+    if (pendingSelection !== null && pendingSelection !== selectedOptionIndex) return;
     setPendingSelection(selectedOptionIndex);
     setSubmitting(true);
     setSubmitError(false);
@@ -126,29 +127,35 @@ export const FlashcardsTab: React.FC = () => {
     try {
       const csrf = await getCsrfToken();
       if (!active.current) return;
-      const {result} = await learningClient.answerReview(
-        current.id,
-        {
-          submissionKey,
-          expectedUpdatedAt: current.updatedAt,
-          selectedOptionIndex,
-        },
-        csrf,
-      );
+      const {result} = await learningClient.answerReview(current.id, { submissionKey, expectedUpdatedAt: current.updatedAt, selectedOptionIndex }, csrf);
       if (!active.current) return;
       if (result.correct) setKnownCount(k => k + 1);
       setSubmitError(false);
       setPendingSelection(null);
-      advance();
+      if (revealOnly) { setGradedResult(result); setIsFlipped(true); } else { advance(); }
     } catch {
-      // Do not report mastery or move on before the server acknowledges the result.
       if (active.current) setSubmitError(true);
     } finally {
       if (active.current) setSubmitting(false);
     }
   };
 
+  const handleNext = async (known: boolean) => {
+    if (!current || submitting) return;
+    const selectedOptionIndex = known ? current.correctOptionIndex : current.wrongOptionIndex;
+    if (current.correctOptionIndex === undefined || selectedOptionIndex === undefined) return;
+    if (!current.isDue) {
+      setLocalReviewCount(n => n + 1);
+      advance();
+      return;
+    }
+    await submitAnswer(selectedOptionIndex, false);
+  };
+
   function advance() {
+    setSelectedChoice(null);
+    setGradedResult(null);
+    setPendingSelection(null);
     if (currentIndex < flashcards.length - 1) {
       setCurrentIndex((idx) => idx + 1);
       setIsFlipped(false);
@@ -165,6 +172,8 @@ export const FlashcardsTab: React.FC = () => {
     setLocalReviewCount(0);
     setSubmitError(false);
     setPendingSelection(null);
+    setSelectedChoice(null);
+    setGradedResult(null);
     setCompleted(false);
     setLoading(true);
     // Refresh the server revision and due status before replay; never replay a
@@ -306,9 +315,45 @@ export const FlashcardsTab: React.FC = () => {
                 presentation={currentPresentation}
                 className="text-lg sm:text-2xl font-black text-gray-900 dark:text-white leading-relaxed"
               />
+              {current.serverGradedDue ? (
+                <div className="mt-4 grid gap-2 text-right" role="radiogroup" aria-label="اختر إجابتك">
+                  {current.question.options.map((opt, displayIndex) => {
+                    const label = assessmentOptionLabel(undefined, { ...current.question, pathCode: current.pathCode, learnerPresentation: currentPresentation }, opt, displayIndex);
+                    const labelVis = showOptionLabels(currentPresentation, current.question.optionsEmbeddedInImage);
+                    const hasArt = Boolean(opt.assetId && !current.question.optionsEmbeddedInImage);
+                    const optText = !current.question.optionsEmbeddedInImage && showOptionText(currentPresentation, false)
+                      ? stripDuplicateOptionLabel(opt.text, label, hasArt, labelVis) : '';
+                    const activeChoice = selectedChoice === opt.index;
+                    return (
+                      <button
+                        key={opt.index}
+                        type="button"
+                        role="radio"
+                        aria-checked={activeChoice}
+                        disabled={submitting || (pendingSelection !== null && pendingSelection !== opt.index)}
+                        onClick={() => setSelectedChoice(opt.index)}
+                        className={`flex min-w-0 items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-bold transition ${activeChoice ? 'border-indigo-500 bg-indigo-50 text-indigo-900' : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'} disabled:opacity-50`}
+                      >
+                        {labelVis ? <span className="shrink-0 font-black">{label}</span> : null}
+                        {optText ? <QuestionRichContent value={optText} presentation={currentPresentation} /> : null}
+                        {hasArt ? <ChoiceArtwork asset={opt.assetId} alt={`صورة الخيار ${label}`} /> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
+          ) : current.serverGradedDue && !gradedResult ? (
+            <p role="status" className="text-sm font-bold text-amber-800" data-testid="flashcard-answer">
+              اختر إجابتك واضغط «تحقق من إجابتي» لتصحيح البطاقة خادميًا وإظهار الحل.
+            </p>
           ) : (
             <div className="space-y-3" data-testid="flashcard-answer">
+              {gradedResult ? (
+                <p className={`text-sm font-black ${gradedResult.correct ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  {gradedResult.correct ? 'إجابة صحيحة!' : 'إجابة غير صحيحة — راجع الحل'}
+                </p>
+              ) : null}
               <div className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">
                 {answerLabelVisible ? (
                   <span className="me-2 inline-flex h-7 w-7 align-middle items-center justify-center rounded-lg bg-emerald-50 text-sm dark:bg-emerald-950/70">
@@ -321,7 +366,7 @@ export const FlashcardsTab: React.FC = () => {
               {answerArtwork && answerOption?.assetId ? <QuestionAssetImage assetId={answerOption.assetId} alt={`صورة الخيار ${answerLabel}`} className="mx-auto max-h-48 max-w-full object-contain" /> : null}
               <QuestionRichContent
                 as="p"
-                value={current.explanation}
+                value={shownExplanation}
                 presentation={currentPresentation}
                 className="text-xs sm:text-sm font-bold text-gray-500 dark:text-slate-300 leading-relaxed max-w-lg mx-auto"
               />
@@ -336,31 +381,50 @@ export const FlashcardsTab: React.FC = () => {
 
       {!current.isDue && current.correctOptionIndex !== undefined ? <p role="status" className="rounded-xl border border-slate-200 p-3 text-center font-bold">هذه البطاقة ليست مستحقة الآن؛ يمكنك مراجعتها دون تسجيل نتيجة.</p> : null}
       {submitError ? <p role="alert" className="rounded-xl border border-amber-200 p-3 text-center font-bold">تعذر تسجيل نتيجة البطاقة. أعد نفس الاختيار، أو أعد البدء لتحديث البطاقات.</p> : null}
-      {current.correctOptionIndex === undefined ? <div role="status" className="space-y-2 rounded-2xl border border-amber-200 p-3 text-center">
-        <p>مفتاح الإجابة غير متاح. لن تسجل هذه البطاقة نتيجة.</p>
-        <button type="button" className="rounded-xl bg-slate-900 px-4 py-2 font-bold text-white" onClick={() => {setSkippedCount(n=>n+1);advance();}}>تجاوز البطاقة غير المكتملة</button>
-      </div> : null}
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          disabled={submitting || current.correctOptionIndex === undefined || current.wrongOptionIndex === undefined || (pendingSelection !== null && pendingSelection !== current.wrongOptionIndex)}
-          onClick={() => handleNext(false)}
-          className="flex items-center justify-center gap-2 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/50 py-3.5 px-4 text-sm font-black text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition shadow-xs disabled:opacity-60"
-        >
-          <Frown size={18} />
-          أحتاج مراجعتها لاحقاً
-        </button>
+      {current.serverGradedDue ? (
+        gradedResult ? (
+          <button type="button" onClick={advance} className="w-full rounded-2xl bg-indigo-600 hover:bg-indigo-700 py-3.5 px-4 text-sm font-black text-white transition shadow-xs">
+            {currentIndex < flashcards.length - 1 ? 'البطاقة التالية' : 'إنهاء الجلسة'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={submitting || (selectedChoice === null && pendingSelection === null)}
+            onClick={() => void submitAnswer(pendingSelection ?? selectedChoice!, true)}
+            className="w-full rounded-2xl bg-indigo-600 hover:bg-indigo-700 py-3.5 px-4 text-sm font-black text-white transition shadow-xs disabled:opacity-60"
+          >
+            {submitting ? 'جارٍ التصحيح...' : 'تحقق من إجابتي'}
+          </button>
+        )
+      ) : (
+        <>
+          {current.correctOptionIndex === undefined ? <div role="status" className="space-y-2 rounded-2xl border border-amber-200 p-3 text-center">
+            <p>مفتاح الإجابة غير متاح. لن تسجل هذه البطاقة نتيجة.</p>
+            <button type="button" className="rounded-xl bg-slate-900 px-4 py-2 font-bold text-white" onClick={() => {setSkippedCount(n=>n+1);advance();}}>تجاوز البطاقة غير المكتملة</button>
+          </div> : null}
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={submitting || current.correctOptionIndex === undefined || current.wrongOptionIndex === undefined || (pendingSelection !== null && pendingSelection !== current.wrongOptionIndex)}
+              onClick={() => handleNext(false)}
+              className="flex items-center justify-center gap-2 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/50 py-3.5 px-4 text-sm font-black text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition shadow-xs disabled:opacity-60"
+            >
+              <Frown size={18} />
+              أحتاج مراجعتها لاحقاً
+            </button>
 
-        <button
-          type="button"
-          disabled={submitting || current.correctOptionIndex === undefined || (pendingSelection !== null && pendingSelection !== current.correctOptionIndex)}
-          onClick={() => handleNext(true)}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 py-3.5 px-4 text-sm font-black text-white transition shadow-xs disabled:opacity-60"
-        >
-          <Check size={18} />
-          أعرفها تماماً
-        </button>
-      </div>
+            <button
+              type="button"
+              disabled={submitting || current.correctOptionIndex === undefined || (pendingSelection !== null && pendingSelection !== current.correctOptionIndex)}
+              onClick={() => handleNext(true)}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 py-3.5 px-4 text-sm font-black text-white transition shadow-xs disabled:opacity-60"
+            >
+              <Check size={18} />
+              أعرفها تماماً
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 };

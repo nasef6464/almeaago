@@ -4,10 +4,10 @@ const readinessStatusLabel: Record<MasteryReadiness['status'], string> = {
   needs_measurement: 'نحتاج قياسًا إضافيًا',
   building: 'نبني الجاهزية',
   ready_for_recheck: 'جاهز لإعادة القياس',
-  ready_to_advance: 'جاهز للانتقال ضمن المهارات المسجّلة',
+  ready_to_advance: 'جاهز للانتقال',
 };
 
-// The review API measures recorded skills, not the published goal denominator.
+// Coverage denominator is every active skill in scope, measured or not.
 export function ReviewReadinessPanel({ readiness }: { readiness: MasteryReadiness }) {
   return (
     <section
@@ -26,7 +26,7 @@ export function ReviewReadinessPanel({ readiness }: { readiness: MasteryReadines
             {readiness.explanation}
           </h2>
           <p className="mt-2 text-xs font-bold text-sky-700">
-            أدلة موثوقة {readiness.reliableSkills}/{readiness.totalSkills} · إجمالي الأدلة {readiness.totalEvidence}
+            مهارات مقاسة بأدلة حديثة كافية {readiness.reliableSkills} من {readiness.totalSkills} مهارة في النطاق · إجمالي الأدلة {readiness.totalEvidence}
           </p>
         </div>
         <div className="min-w-24 rounded-2xl bg-white px-4 py-3 text-center shadow-sm">
@@ -45,7 +45,7 @@ export function ReviewReadinessPanel({ readiness }: { readiness: MasteryReadines
       <div className="mt-4 grid grid-cols-3 gap-2">
         <div className="rounded-2xl bg-white p-3 text-center shadow-sm">
           <div className="text-lg font-black text-sky-950">{Math.round(readiness.coverage * 100)}%</div>
-          <div className="text-[10px] font-black text-sky-600">التغطية ضمن المهارات المسجّلة</div>
+          <div className="text-[10px] font-black text-sky-600">تغطية كل مهارات النطاق</div>
         </div>
         <div className="rounded-2xl bg-white p-3 text-center shadow-sm">
           <div className="text-lg font-black text-sky-950">{Math.round(readiness.evidenceConfidence * 100)}%</div>
@@ -58,7 +58,7 @@ export function ReviewReadinessPanel({ readiness }: { readiness: MasteryReadines
       </div>
 
       <p className="mt-3 text-[11px] font-bold leading-6 text-sky-700">
-        هذا المؤشر يخص المهارات التي سُجّل فيها تقدم فقط. لا يشمل بالضرورة كل مهارات الهدف، وهو ليس توقعًا لدرجة اختبار خارجي.
+        التغطية محسوبة على كل مهارات النطاق بما فيها غير المقاسة بعد، وهو ليس توقعًا لدرجة اختبار خارجي. سياسة القياس {readiness.policyVersion} · قُيّم في {new Date(readiness.evaluatedAt).toLocaleString('ar-EG')}.
       </p>
     </section>
   );

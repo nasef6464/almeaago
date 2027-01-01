@@ -5,7 +5,7 @@ function Media({source,title,className,trailer}:{source:PassiveVideoSource;title
   const [failed,setFailed]=useState(false);
   if(failed)return <p role="alert" className="rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-900">تعذر تشغيل الفيديو. يرجى مراجعة الرابط أو المحاولة لاحقًا.</p>;
   if(source.kind==='iframe')return <iframe src={source.url} title={title} className={className}
-    allow={trailer?'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture':undefined}
+    loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow={trailer?'accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture':undefined}
     allowFullScreen onError={()=>setFailed(true)}/>;
   return <video src={source.url} aria-label={title} className={className} controls autoPlay={source.autoPlay}
     preload={source.preload} onError={()=>setFailed(true)}/>;

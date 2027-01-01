@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import {organizationsClient,type DirectorAssessmentLearnerPage,type DirectorAssessmentLearnerResult,type DirectorAssessmentLearnerStatus} from '../api/organizations-client';
+import { DataTable } from '../../../shared/components/DataTable';
 
 type Query={page:number;status:DirectorAssessmentLearnerStatus;search:string};
 const number=(value:number)=>value.toLocaleString('ar-SA',{maximumFractionDigits:2});
@@ -33,7 +34,7 @@ function LearnerResult({schoolId,assessmentId,attemptId,onClose}:{schoolId:strin
         {title:'تحليل أقسام الاختبار',rows:result.sectionResults},
         {title:'تحليل المهارات',rows:result.skillsAnalysis},
       ].map(group=><section key={group.title} className="space-y-2"><h5 className="font-bold text-slate-800">{group.title}</h5>
-        {group.rows.length?<ul className="grid gap-2 sm:grid-cols-2">{group.rows.map(row=><li key={row.id} className="min-w-0 rounded-xl border bg-white p-3 text-sm"><strong className="break-words">{row.name}</strong><p className="mt-1 text-slate-600">الإتقان: {number(row.score)}٪ · صحيح {number(row.correctAnswers)} من {number(row.totalQuestions)}</p></li>)}</ul>:<p className="text-sm text-slate-600">لا توجد بيانات محفوظة لهذا التفصيل.</p>}
+        {group.rows.length?<ul className="grid gap-2 sm:grid-cols-2">{group.rows.map(row=><li key={row.id} className="min-w-0 rounded-xl border bg-white p-3 text-sm"><strong className="break-words">{row.name}</strong><p className="mt-1 text-slate-600">درجة المحاولة: {number(row.score)}٪ · صحيح {number(row.correctAnswers)} من {number(row.totalQuestions)}</p></li>)}</ul>:<p className="text-sm text-slate-600">لا توجد بيانات محفوظة لهذا التفصيل.</p>}
       </section>)}
       <p className="text-xs text-slate-500">التفاصيل المعروضة مأخوذة من نتيجة مُرسلة محفوظة فقط؛ لا تُعرض مفاتيح الإجابات.</p>
     </>:null}
@@ -75,12 +76,24 @@ export function DirectorAssessmentLearnersPanel({schoolId,assessmentId,initialSt
     {error?<div role="alert"><p>{error}</p><button type="button" onClick={()=>setRevision(n=>n+1)} className="rounded-xl border px-3 py-2">إعادة المحاولة</button></div>:null}
     {data?<>
       <p role="status" className="text-sm text-slate-600">{number(data.pagination.total)} طالب مطابق · الصفحة {number(data.pagination.page)} من {number(Math.max(1,data.pagination.totalPages))}</p>
-      {data.learners.length===0?<p className="text-sm">لا يوجد طلاب مطابقون.</p>:<div className="max-w-full overflow-x-auto rounded-xl border">
-        <table className="w-full min-w-[540px] text-right text-sm"><caption className="sr-only">آخر نتائج الطلاب المستهدفين</caption>
-          <thead className="bg-slate-50"><tr><th className="p-3">الطالب</th><th className="p-3">الحالة</th><th className="p-3">الدرجة</th><th className="p-3">المحاولة</th><th className="p-3">التفاصيل</th></tr></thead>
-          <tbody>{data.learners.map(row=><tr key={row.studentId} className="border-t"><td className="p-3 font-semibold">{row.name||row.studentId}</td><td className="p-3">{row.result?(row.result.passed===false?'يحتاج دعمًا':'أكمل'):'لم يؤدِّ'}</td><td className="p-3">{row.result?`${number(row.result.score)}٪`:'—'}</td><td className="p-3">{row.result?number(row.result.attemptNumber):'—'}</td><td className="p-3">{row.result?<button type="button" onClick={()=>setSelected(row.result!.id)} className="whitespace-nowrap rounded-lg border border-indigo-300 px-2 py-1 font-bold text-indigo-700">عرض النتيجة</button>:'—'}</td></tr>)}</tbody>
-        </table>
-      </div>}
+      {data.learners.length===0?<p className="text-sm">لا يوجد طلاب مطابقون.</p>:<DataTable
+        caption="آخر نتائج الطلاب المستهدفين"
+        containerClassName=""
+        scrollClassName="max-w-full overflow-x-auto rounded-xl border"
+        tableClassName="w-full min-w-[540px] text-right text-sm"
+        theadClassName="bg-slate-50"
+        tbodyClassName=""
+        rowClassName="border-t"
+        rows={data.learners}
+        rowKey={(row)=>row.studentId}
+        columns={[
+          {id:'student',header:'الطالب',headerClassName:'p-3',className:'p-3 font-semibold',cell:(row)=>row.name||row.studentId},
+          {id:'status',header:'الحالة',headerClassName:'p-3',className:'p-3',cell:(row)=>row.result?(row.result.passed===false?'يحتاج دعمًا':'أكمل'):'لم يؤدِّ'},
+          {id:'score',header:'الدرجة',headerClassName:'p-3',className:'p-3',cell:(row)=>row.result?`${number(row.result.score)}٪`:'—'},
+          {id:'attempt',header:'المحاولة',headerClassName:'p-3',className:'p-3',cell:(row)=>row.result?number(row.result.attemptNumber):'—'},
+          {id:'details',header:'التفاصيل',headerClassName:'p-3',className:'p-3',cell:(row)=>row.result?<button type="button" onClick={()=>setSelected(row.result!.id)} className="whitespace-nowrap rounded-lg border border-indigo-300 px-2 py-1 font-bold text-indigo-700">عرض النتيجة</button>:'—'},
+        ]}
+      />}
       <nav aria-label="صفحات الطلاب" className="flex flex-wrap gap-2"><button type="button" disabled={query.page<=1} onClick={()=>change({page:query.page-1})} className="rounded-xl border px-3 py-2 text-sm disabled:opacity-40">السابق</button><button type="button" disabled={query.page>=data.pagination.totalPages} onClick={()=>change({page:query.page+1})} className="rounded-xl border px-3 py-2 text-sm disabled:opacity-40">التالي</button></nav>
     </>:null}
     {selected?<LearnerResult key={selected} schoolId={schoolId} assessmentId={assessmentId} attemptId={selected} onClose={()=>setSelected(null)}/>:null}

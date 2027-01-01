@@ -1,6 +1,12 @@
+import { readNoorRoster } from '../utils/noorRosterFile';
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { ImportCredentialItem, ImportSummary } from '../components/SchoolImportPanel';
-import { importDirectorRoster, type DirectorImportFailure } from '../utils/importDirectorRoster';
+import {
+  acknowledgeDownloadedCredentials,
+  importDirectorRoster,
+  newDirectorImportOperationIds,
+  type DirectorImportFailure,
+} from '../utils/importDirectorRoster';
 import {
   inspectImportData,
   normalizeRows,
@@ -33,8 +39,20 @@ export function useDirectorNoorImport({
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [importCredentials, setImportCredentials] = useState<ImportCredentialItem[]>([]);
+  // Generated passwords count as delivered only after the director downloads
+  // the credentials file and explicitly confirms saving it. Track which
+  // operations were in the last download and which are already acked.
+  const [downloadedOperationIds, setDownloadedOperationIds] = useState<string[]>([]);
+  const [ackedOperationIds, setAckedOperationIds] = useState<string[]>([]);
+  const [credentialAckStatus, setCredentialAckStatus] = useState<
+    'idle' | 'downloaded' | 'confirming' | 'confirmed' | 'error'
+  >('idle');
+  const pendingGeneratedCredentials = importCredentials.filter(
+    (c) => c.generated && c.operationId && !ackedOperationIds.includes(c.operationId),
+  );
   const [importFailures, setImportFailures] = useState<DirectorImportFailure[]>([]);
   const importedClassIds = useRef(new Set<string>());
+  const importOperationIds = useRef(newDirectorImportOperationIds());
   const importVersion = useRef(0);
   const importRunning = useRef(false);
   const [importError, setImportError] = useState<string | null>(null);
@@ -49,10 +67,14 @@ export function useDirectorNoorImport({
     ++importVersion.current;
     importRunning.current = false;
     importedClassIds.current.clear();
+    importOperationIds.current = newDirectorImportOperationIds();
     setIsImporting(false);
     setImportRows([]);
     setImportSummary(null);
     setImportCredentials([]);
+    setDownloadedOperationIds([]);
+    setAckedOperationIds([]);
+    setCredentialAckStatus('idle');
     setImportFailures([]);
     setImportError(null);
     setImportPreviewStats({
@@ -68,23 +90,20 @@ export function useDirectorNoorImport({
   }, [clearDirectorImport]);
 
   useEffect(() => () => { ++importVersion.current; importRunning.current = false; }, []);
+  const hasUnconfirmedCredentials = pendingGeneratedCredentials.length > 0;
   useEffect(() => {
-    if (!isImporting) return;
+    if (!isImporting && !hasUnconfirmedCredentials) return;
     const preventExit = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', preventExit);
     return () => window.removeEventListener('beforeunload', preventExit);
-  }, [isImporting]);
+  }, [isImporting, hasUnconfirmedCredentials]);
 
   const handleDirectorImportFile = async (file: File) => {
     if (importRunning.current) return;
     clearDirectorImport();
     const version = importVersion.current;
     try {
-      if (/\.xlsx?$/i.test(file.name)) {
-        setImportError('احفظ كشف Excel بصيغة CSV ثم ارفعه من جديد.');
-        return;
-      }
-      const text = await file.text();
+      const text = await readNoorRoster(file);
       if (version !== importVersion.current) return;
       const rawRows = parseTextToRows(text);
       if (rawRows.length < 2) {
@@ -104,6 +123,10 @@ export function useDirectorNoorImport({
         return;
       }
       const stats = inspectImportData(parsed);
+      if (stats.errors.length) {
+        setImportError(stats.errors[0].message + '. صحح الكشف ثم ارفعه من جديد.');
+        return;
+      }
       setImportRows(parsed);
       setImportPreviewStats({
         classNames: stats.classNames,
@@ -133,10 +156,18 @@ export function useDirectorNoorImport({
       setIsImporting(true);
       setImportError(null);
       const csrf = await getCsrfToken();
-      const result = await importDirectorRoster(targetSchool, rows, csrf, isCurrent, mode);
+      const result = await importDirectorRoster(targetSchool, rows, csrf, isCurrent, mode, importOperationIds.current);
       if (!isCurrent()) return;
       for (const classId of result.classIds) importedClassIds.current.add(classId);
-      setImportCredentials((current) => [...current, ...result.credentials]);
+      // Latest credential per student wins: a reissue supersedes any earlier
+      // password for the same student still sitting in the list.
+      setImportCredentials((current) => {
+        const byStudent = new Map<string, ImportCredentialItem>();
+        for (const credential of [...current, ...result.credentials]) {
+          byStudent.set(credential.studentId || credential.email.toLowerCase(), credential);
+        }
+        return [...byStudent.values()];
+      });
       setImportFailures(result.failures);
       setImportSummary({
         totalRows: importRows.length,
@@ -182,6 +213,38 @@ export function useDirectorNoorImport({
     link.download = `credentials-${schoolName || 'school'}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+    // Remember exactly which generated credentials this file carried; the
+    // confirmation below acks only those, never ones added afterwards.
+    const inFile = importCredentials
+      .filter((c) => c.generated && c.operationId && !ackedOperationIds.includes(c.operationId))
+      .map((c) => c.operationId as string);
+    setDownloadedOperationIds(inFile);
+    if (inFile.length > 0) setCredentialAckStatus('downloaded');
+  };
+
+  const confirmCredentialsSaved = async () => {
+    if (!schoolId || credentialAckStatus === 'confirming') return;
+    const toAck = importCredentials.filter(
+      (c) => c.generated && c.operationId && downloadedOperationIds.includes(c.operationId),
+    );
+    if (toAck.length === 0) return;
+    const targetSchool = schoolId;
+    const version = importVersion.current;
+    setCredentialAckStatus('confirming');
+    try {
+      const csrf = await getCsrfToken();
+      const result = await acknowledgeDownloadedCredentials(targetSchool, toAck, csrf, mode);
+      if (version !== importVersion.current || targetSchool !== activeSchoolIdRef.current) return;
+      const failedIds = new Set(result.failed.map((c) => c.operationId));
+      const acked = toAck
+        .map((c) => c.operationId as string)
+        .filter((id) => !failedIds.has(id));
+      setAckedOperationIds((current) => [...current, ...acked]);
+      setDownloadedOperationIds((current) => current.filter((id) => failedIds.has(id)));
+      setCredentialAckStatus(result.failed.length > 0 ? 'error' : 'confirmed');
+    } catch {
+      if (version === importVersion.current) setCredentialAckStatus('error');
+    }
   };
 
   return {
@@ -200,5 +263,8 @@ export function useDirectorNoorImport({
     handleDirectorStartImport,
     downloadDirectorTemplate,
     downloadDirectorCredentials,
+    credentialAckStatus,
+    pendingCredentialCount: pendingGeneratedCredentials.length,
+    confirmCredentialsSaved,
   };
 }

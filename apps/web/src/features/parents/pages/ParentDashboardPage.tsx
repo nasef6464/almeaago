@@ -1,5 +1,7 @@
+import { ParentPager } from '../components/dashboard/ParentPager';
 import React from 'react';
 import {
+  AlertTriangle,
   CalendarDays,
   FileText,
   Loader2,
@@ -15,10 +17,12 @@ import { RecentlyUnlinkedChildren } from '../components/RecentlyUnlinkedChildren
 import { ParentApprovalsTab } from '../components/dashboard/ParentApprovalsTab';
 import { ParentLinkChildTab } from '../components/dashboard/ParentLinkChildTab';
 import { ParentOverviewTab } from '../components/dashboard/ParentOverviewTab';
+import { ParentClassroomTab } from '../components/dashboard/ParentClassroomTab';
 import { ParentResultsTab } from '../components/dashboard/ParentResultsTab';
 import { ParentSkillsTab } from '../components/dashboard/ParentSkillsTab';
 import { ParentWeeklyReportTab } from '../components/dashboard/ParentWeeklyReportTab';
 import { useParentDashboard } from '../hooks/useParentDashboard';
+import { hasPersona } from '../../auth/utils/role-guard';
 import {
   describeParentWeeklyAverage,
   type ParentTab,
@@ -35,7 +39,7 @@ export function ParentDashboardPage() {
       </main>
     );
   }
-  if (!vm.user || !vm.user.roles.includes('parent')) {
+  if (!vm.user || !hasPersona(vm.user, 'parent')) {
     return <main dir="rtl" className="p-10 text-center font-black text-rose-700">هذه الصفحة مخصصة لولي الأمر.</main>;
   }
   if (vm.busy) {
@@ -47,13 +51,27 @@ export function ParentDashboardPage() {
     );
   }
 
-  const tabs: Array<{ id: ParentTab; label: string; Icon: typeof Users }> = [
+  // The pending count is only known after the approvals fetch succeeds.
+  // While it is loading or after it fails, show that state in the tab title
+  // instead of a misleading (0); a genuine zero still shows once loaded.
+  const approvalsTab = vm.approvalsStatus === 'loading'
+    ? { label: 'الموافقات (جاري التحميل)', Icon: Loader2, iconClassName: 'animate-spin' }
+    : vm.approvalsStatus === 'error'
+      ? { label: 'الموافقات (تعذر التحميل)', Icon: AlertTriangle, iconClassName: 'text-rose-600' }
+      : {
+          label: `الموافقات (${vm.approvals.filter((a) => a.status === 'pending').length})`,
+          Icon: ShieldCheck,
+          iconClassName: '',
+        };
+
+  const tabs: Array<{ id: ParentTab; label: string; Icon: typeof Users; iconClassName?: string }> = [
     { id: 'overview', label: 'متابعة الأبناء', Icon: Users },
     { id: 'results', label: 'نتائج الأبناء', Icon: FileText },
+    { id: 'classroom', label: 'حصص الفصل الذكي', Icon: Sparkles },
     { id: 'skills', label: 'المهارات الضعيفة', Icon: Target },
     { id: 'report', label: 'تقرير الأسبوع', Icon: CalendarDays },
     { id: 'link', label: 'ربط ابن جديد', Icon: UserPlus },
-    { id: 'approvals', label: `الموافقات (${vm.approvals.filter((a) => a.status === 'pending').length})`, Icon: ShieldCheck },
+    { id: 'approvals', ...approvalsTab },
   ];
 
   return (
@@ -112,7 +130,7 @@ export function ParentDashboardPage() {
         )}
 
         <nav aria-label="أقسام لوحة ولي الأمر" className="grid grid-cols-2 gap-2 rounded-3xl border border-slate-100 bg-white p-2 shadow-xs sm:grid-cols-6">
-          {tabs.map(({ id, label, Icon }) => (
+          {tabs.map(({ id, label, Icon, iconClassName }) => (
             <button
               key={id}
               type="button"
@@ -122,39 +140,30 @@ export function ParentDashboardPage() {
                 vm.tab === id ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20' : 'text-slate-600 hover:bg-slate-50 hover:text-emerald-700'
               }`}
             >
-              <Icon size={15} />
+              <Icon size={15} className={iconClassName} />
               <span>{label}</span>
             </button>
           ))}
         </nav>
+
+        {vm.tab !== 'approvals' && (vm.childPage > 1 || vm.data?.hasMore) && (
+          <div className="rounded-2xl bg-white">
+            <ParentPager label="صفحات الأبناء" page={vm.childPage} hasMore={!!vm.data?.hasMore}
+              busy={!!vm.unlinkBusyId || vm.requestReportLoading} onChange={vm.changeChildPage} />
+            <p className="pb-3 text-center text-sm">مؤشرات الأداء تخص أبناء الصفحة الحالية فقط.</p>
+          </div>
+        )}
 
         {!vm.data ? (
           <section className="rounded-3xl border bg-white p-10 text-center shadow-sm">
             <h2 className="text-xl font-black text-rose-700">تعذر تحميل بيانات الأبناء</h2>
             <p className="mt-2 text-sm text-gray-500">يمكن إعادة المحاولة دون عرض بيانات قديمة.</p>
           </section>
-        ) : vm.data.children.length === 0 ? (
-          vm.tab === 'link' ? (
-            <ParentLinkChildTab
-              children={vm.data.children}
-              linkError={vm.linkError}
-              unlinkBusyId={vm.unlinkBusyId}
-              unlinkTarget={vm.unlinkTarget}
-              unlinkConfirmName={vm.unlinkConfirmName}
-              recentlyUnlinked={vm.recentlyUnlinked}
-              onStartUnlink={(target) => {
-                vm.setUnlinkTarget(target);
-                vm.setUnlinkConfirmName('');
-                vm.setLinkError('');
-              }}
-              onConfirmNameChange={vm.setUnlinkConfirmName}
-              onConfirmUnlink={() => void vm.handleUnlinkStudent()}
-              onCancelUnlink={() => {
-                vm.setUnlinkTarget(null);
-                vm.setUnlinkConfirmName('');
-              }}
-              onUndoUnlink={vm.handleUndoUnlink}
-            />
+        ) : vm.data.children.length === 0 && vm.tab !== 'link' && vm.tab !== 'approvals' ? (
+          vm.data.summary.totalChildren > 0 ? (
+            <p role="status" className="rounded-3xl border bg-white p-10 text-center font-bold shadow-sm">
+              لا يوجد أبناء في هذه الصفحة. {vm.childPage > 1 ? 'ارجع للصفحة السابقة.' : 'حدّث اللوحة أو ارجع لاحقًا.'}
+            </p>
           ) : (
             <section className="rounded-3xl border bg-white p-10 text-center shadow-sm">
               <Users className="mx-auto text-gray-300" size={44} />
@@ -176,7 +185,7 @@ export function ParentDashboardPage() {
         ) : (
           <>
             {/* KPI Stat Cards */}
-            {(() => {
+            {vm.data.children.length > 0 && (() => {
               const weekly = describeParentWeeklyAverage(
                 vm.data.summary.weeklyAssessmentCount,
                 vm.data.summary.weeklyAverageScore,
@@ -194,7 +203,7 @@ export function ParentDashboardPage() {
                     <div className="mt-1 text-[11px] font-bold text-slate-600">محاولات مكتملة</div>
                   </div>
                   <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs">
-                    <div className="text-xs font-bold text-slate-500">متوسط الأسبوع العام</div>
+                    <div className="text-xs font-bold text-slate-500">{vm.childPage > 1 || vm.data.hasMore ? 'متوسط الأسبوع لهذه الصفحة' : 'متوسط الأسبوع العام'}</div>
                     <div className={`mt-2 text-2xl font-black ${weekly.valueClass}`}>{weekly.display}</div>
                     <div className={`mt-1 text-[11px] font-bold ${weekly.labelClass}`}>{weekly.label}</div>
                   </div>
@@ -241,6 +250,14 @@ export function ParentDashboardPage() {
               />
             )}
 
+            {vm.tab === 'classroom' && (
+              <ParentClassroomTab
+                children={vm.data.children}
+                selectedId={vm.selectedId}
+                onSelect={vm.setSelectedId}
+              />
+            )}
+
             {vm.tab === 'skills' && (
               <ParentSkillsTab
                 children={vm.data.children}
@@ -262,6 +279,7 @@ export function ParentDashboardPage() {
             {vm.tab === 'link' && (
               <ParentLinkChildTab
                 children={vm.data.children}
+                totalChildren={vm.data.summary.totalChildren}
                 linkError={vm.linkError}
                 unlinkBusyId={vm.unlinkBusyId}
                 unlinkTarget={vm.unlinkTarget}

@@ -1,12 +1,15 @@
 import { Loader2, Trash2, Video } from 'lucide-react';
+import { TruncationNotice } from '../../../../../shared/components/TruncationNotice';
+import { WindowedList } from '../../../../../shared/components/WindowedList';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
 import { statusLabel } from '../trainerDashboardUtils';
 
 export function TrainerLiveSessionsTab() {
-  const { liveLessons, liveLoading, setShowScheduleLiveModal, handleLessonWorkflow, handleDeleteLesson } = useTrainerDashboard();
+  const { liveLessons, liveLoading, liveTruncated, setShowScheduleLiveModal, handleLessonWorkflow, handleDeleteLesson } = useTrainerDashboard();
 
   return (
     <div className="mt-6 space-y-6">
+      {liveTruncated ? <TruncationNotice shown={liveLessons.length} label="الدروس" /> : null}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-xl font-black text-slate-900">اللقاءات التدريبية الحية</h2>
@@ -31,7 +34,7 @@ export function TrainerLiveSessionsTab() {
         </div>
       ) : (
         <div className="space-y-4">
-          {liveLessons.map((ls) => (
+          <WindowedList items={liveLessons}>{(ls) => (
             <div
               key={ls.id}
               className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -73,7 +76,7 @@ export function TrainerLiveSessionsTab() {
                 </button>
               </div>
             </div>
-          ))}
+          )}</WindowedList>
         </div>
       )}
     </div>

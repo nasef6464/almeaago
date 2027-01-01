@@ -17,10 +17,11 @@ export interface NotificationSnapshot {
   saving: boolean;
   savingId: string;
   loadedLimit: number;
+  loadedPages: number;
   hasMore: boolean;
 }
 export const emptyNotificationSnapshot = (): NotificationSnapshot => ({
-  notifications: [], unreadCount: null, loading: false, isConnected: false, error: '', saving: false, savingId: '', loadedLimit: 0, hasMore: false,
+  notifications: [], unreadCount: null, loading: false, isConnected: false, error: '', saving: false, savingId: '', loadedLimit: 0, loadedPages: 0, hasMore: false,
 });
 const mapDelivery = (row: NotificationDelivery): InAppNotification => ({
   id: row.id, title: row.title, body: row.body, createdAt: row.createdAt,
@@ -89,7 +90,7 @@ export function createNotificationSession({ client, getCsrfToken, createEventSou
     if (inbox.status === 'fulfilled') {
       const items = inbox.value?.items;
       if (Array.isArray(items) && items.length <= currentLimit && items.every(row => row && row.recipientUserId === accountId)) {
-        update({ notifications: items.map(mapDelivery), loadedLimit: currentLimit, hasMore: inbox.value.hasMore === true });
+        update({ notifications: items.map(mapDelivery), loadedLimit: currentLimit, loadedPages: 1, hasMore: inbox.value.hasMore === true });
       } else listFailure(new Error('تعذر التحقق من نطاق الإشعارات'));
     } else listFailure(inbox.reason);
     if (currentCount === countVersion) {
@@ -108,6 +109,33 @@ export function createNotificationSession({ client, getCsrfToken, createEventSou
       const response = await client.unread(controller.signal);
       if (current === countVersion) acceptCount(response?.unreadCount);
     } catch (error) { if (current === countVersion) countFailure(error); }
+  }
+  async function loadMore() {
+    if (disposed || state.loading || state.saving || !state.hasMore || state.loadedPages < 1) return;
+    const current = ++version;
+    const page = state.loadedPages + 1;
+    const currentLimit = limit;
+    request?.abort();
+    const controller = new AbortController();
+    request = controller;
+    listError = '';
+    update({ loading: true, error: errors() });
+    try {
+      const inbox = await client.inbox(page, currentLimit, controller.signal);
+      if (disposed || current !== version) return;
+      const items = inbox?.items;
+      if (!Array.isArray(items) || items.length > currentLimit || inbox.page !== page || !items.every(row => row && row.recipientUserId === accountId)) {
+        listFailure(new Error('تعذر التحقق من نطاق الإشعارات'));
+        return;
+      }
+      const seen = new Set(state.notifications.map(row => row.id));
+      const appended = items.map(mapDelivery).filter(row => !seen.has(row.id));
+      update({ notifications: [...state.notifications, ...appended], loadedPages: page, hasMore: inbox.hasMore === true });
+    } catch (error) {
+      if (!disposed && current === version) listFailure(error);
+    } finally {
+      if (!disposed && current === version) update({ loading: false });
+    }
   }
   async function save(id?: string) {
     if (disposed || state.saving || (id && !state.notifications.some(row => row.id === id && !row.readAt))) return;
@@ -175,6 +203,7 @@ export function createNotificationSession({ client, getCsrfToken, createEventSou
     snapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     refresh,
+    loadMore,
     setLimit(next: 20 | 50) {
       limit = next;
       if (!disposed && next > state.loadedLimit && next > requestedLimit) void refresh();

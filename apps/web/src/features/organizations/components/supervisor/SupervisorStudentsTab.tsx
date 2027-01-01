@@ -2,6 +2,7 @@ import { SupervisorEnrollmentPanel } from './SupervisorEnrollmentPanel';
 import { Loader2 } from 'lucide-react';
 import type { RosterMember, SchoolClass } from '../../api/organizations-client';
 import { SUPERVISOR_PAGE_SIZE } from '../../hooks/useSupervisorDashboard';
+import { DataTable, type DataTableColumn } from '../../../../shared/components/DataTable';
 
 interface SupervisorStudentsTabProps {
   schoolId: string;
@@ -46,6 +47,52 @@ export function SupervisorStudentsTab({
   onLoadMore,
   onResetPage,
 }: SupervisorStudentsTabProps) {
+  const columns: DataTableColumn<RosterMember>[] = [
+    { id: 'name', header: 'اسم الطالب', className: 'p-3 font-bold', cell: (member) => member.name },
+    { id: 'email', header: 'البريد الإلكتروني', className: 'p-3', cell: (member) => member.email },
+    {
+      id: 'action', header: 'الإجراء', className: 'p-3',
+      cell: (member) => {
+        const source =
+          member.classIds?.length === 1
+            ? classes.find((item) => item.id === member.classIds[0])
+            : undefined;
+        return (
+          <div className="flex flex-wrap items-center gap-2">
+            {source && classes.length > 1 ? (
+              <select
+                aria-label={`نقل الطالب ${member.name} إلى فصل آخر`}
+                value={source.id}
+                disabled={Boolean(transferPending) || rosterBusy}
+                onChange={(event) => {
+                  const destination = classes.find((item) => item.id === event.target.value);
+                  if (destination && destination.id !== source.id) {
+                    onMoveStudent(member, source.id, destination);
+                  }
+                }}
+                className="max-w-40 rounded-lg border border-gray-300 bg-gray-50 p-1.5 text-xs font-bold"
+              >
+                {classes.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                    {item.id === source.id ? ' (حالي)' : ''}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => onSelectStudent(member.userId)}
+              className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+            >
+              ملف الطالب
+            </button>
+          </div>
+        );
+      },
+    },
+  ];
+
   return (
     <div className="space-y-3">
       <h2 className="text-lg font-bold">تعلم الطلاب وجاهزيتهم</h2>
@@ -98,63 +145,19 @@ export function SupervisorStudentsTab({
         <p className="text-sm text-gray-500">لا يوجد طلاب ضمن نطاق الإشراف الحالي.</p>
       ) : null}
       {visibleRoster.length > 0 ? (
-        <div className="overflow-x-auto rounded-xl border">
-          <table className="w-full min-w-[320px] text-right text-sm">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="p-3">اسم الطالب</th>
-                <th className="p-3">البريد الإلكتروني</th>
-                <th className="p-3">الإجراء</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRoster.map((member) => {
-                const source =
-                  member.classIds?.length === 1
-                    ? classes.find((item) => item.id === member.classIds[0])
-                    : undefined;
-                return (
-                  <tr key={member.userId} className="border-t">
-                    <td className="p-3 font-bold">{member.name}</td>
-                    <td className="p-3">{member.email}</td>
-                    <td className="p-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {source && classes.length > 1 ? (
-                          <select
-                            aria-label={`نقل الطالب ${member.name} إلى فصل آخر`}
-                            value={source.id}
-                            disabled={Boolean(transferPending) || rosterBusy}
-                            onChange={(event) => {
-                              const destination = classes.find((item) => item.id === event.target.value);
-                              if (destination && destination.id !== source.id) {
-                                onMoveStudent(member, source.id, destination);
-                              }
-                            }}
-                            className="max-w-40 rounded-lg border border-gray-300 bg-gray-50 p-1.5 text-xs font-bold"
-                          >
-                            {classes.map((item) => (
-                              <option key={item.id} value={item.id}>
-                                {item.name}
-                                {item.id === source.id ? ' (حالي)' : ''}
-                              </option>
-                            ))}
-                          </select>
-                        ) : null}
-                        <button
-                          type="button"
-                          onClick={() => onSelectStudent(member.userId)}
-                          className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
-                        >
-                          ملف الطالب
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          caption="طلاب نطاق الإشراف"
+          scrollLabel="جدول الطلاب، مرّر أفقيًا لعرض كل الأعمدة"
+          columns={columns}
+          rows={visibleRoster}
+          rowKey={(member) => member.userId}
+          containerClassName="overflow-hidden rounded-xl border"
+          scrollClassName="overflow-x-auto"
+          tableClassName="w-full min-w-[320px] text-right text-sm"
+          theadClassName="bg-gray-50"
+          tbodyClassName=""
+          rowClassName="border-t"
+        />
       ) : null}
       {total > SUPERVISOR_PAGE_SIZE && !rosterError ? (
         <div role="group" aria-label="عرض الطلاب" className="flex flex-wrap items-center justify-center gap-3 py-3 text-sm">

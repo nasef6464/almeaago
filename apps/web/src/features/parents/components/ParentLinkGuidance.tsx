@@ -9,7 +9,7 @@ export function ParentLinkGuidance() {
       <div className="min-w-0">
         <h3 className="text-sm font-black text-slate-900 dark:text-slate-50">ربط حساب ولي الأمر</h3>
         <p className="mt-1 text-xs font-medium leading-relaxed text-slate-600 dark:text-slate-300">
-          تواصل مع إدارة المدرسة أو المشرف الأكاديمي التابع لها بخصوص ربط حساب ولي الأمر. لا يتوفر الربط باستخدام رمز.
+          تواصل مع إدارة المنصة لربط حساب ولي الأمر بأبنائه. لا يتوفر الربط الذاتي أو باستخدام رمز.
         </p>
       </div>
     </section>

@@ -4,16 +4,21 @@ import { Link } from 'react-router-dom';
 import { questionFactoryCreateHref } from '../../../../questionbank/utils/questionFactoryNavigation';
 import { TrainerQuestionReview } from './TrainerQuestionReview';
 import { Copy, Eye, Loader2, Plus, Trash2 } from 'lucide-react';
+import { TruncationNotice } from '../../../../../shared/components/TruncationNotice';
+import { WindowedList } from '../../../../../shared/components/WindowedList';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
 import { QuestionRichContent } from '../../../../../shared/components/QuestionRichContent';
 import { pathPresentation } from '../../../../../shared/questionPresentation';
 
 export function TrainerQuestionsTab() {
   const [continuous, setContinuous] = useState(false);
-  const { user, taxonomy, showToast, showError, trainerScope, questions, questionsLoading, reviewNotesById, setReviewNotesById, selectedPathId, selectedSubjectId, handleReviewerDecision, toggleQuestionStatus, handleOpenQuestionPreview, handleDeleteQuestion, loadQuestions } = useTrainerDashboard();
+  // The trainer bank can hold up to 1000 loaded summaries; WindowedList
+  // reveals rich-content cards in pages instead of mounting them all.
+  const { user, taxonomy, showToast, showError, trainerScope, questions, questionsLoading, questionsTruncated, reviewNotesById, setReviewNotesById, selectedPathId, selectedSubjectId, handleReviewerDecision, toggleQuestionStatus, handleOpenQuestionPreview, handleDeleteQuestion, loadQuestions } = useTrainerDashboard();
 
   return (
     <div className="mt-6 space-y-6">
+      {questionsTruncated ? <TruncationNotice shown={questions.length} label="الأسئلة" /> : null}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-xl font-black text-slate-900">بنك الأسئلة والتمارين للمدرب</h2>
@@ -41,7 +46,7 @@ export function TrainerQuestionsTab() {
         </div>
       ) : (
         <div className="space-y-3">
-          {questions.map((q) => (
+          <WindowedList items={questions}>{(q) => (
             <div
               key={q.id}
               className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -151,14 +156,14 @@ export function TrainerQuestionsTab() {
                     type="button"
                     onClick={() => handleDeleteQuestion(q)}
                     className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                    title="حذف"
+                    title="أرشفة"
                   >
                     <Trash2 size={15} />
                   </button>
                 </div>
               </div>
             </div>
-          ))}
+          )}</WindowedList>
         </div>
       )}
     </div>

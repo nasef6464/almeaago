@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowRightLeft, Loader2 } from 'lucide-react';
 import type { TaxonomySubject } from '../../content/api/content-types';
 import type { SchoolIntervention,InterventionStatus } from '../../learning/api/learning-client';
@@ -7,6 +8,7 @@ import { InterventionSchedulePreview } from '../../learning/components/Intervent
 import type { DirectorStudent, SchoolClass } from '../api/organizations-client';
 
 interface DirectorInterventionsSectionProps {
+  schoolId: string;
   interventions: SchoolIntervention[];
   interventionsLoading: boolean;
   interventionsError: string;
@@ -21,6 +23,7 @@ interface DirectorInterventionsSectionProps {
 }
 
 export function DirectorInterventionsSection({
+  schoolId,
   interventions,
   interventionsLoading,
   interventionsError,
@@ -46,6 +49,15 @@ export function DirectorInterventionsSection({
           <h2 className="text-xl font-black text-slate-900 mt-1">مركز التدخلات العلاجية ونقل الطلاب</h2>
           <p className="text-xs text-slate-500 mt-0.5">متابعة خطط التدخل المعتمدة من الخادم ونقل الطلاب بين الفصول مع تحديث العضوية فورًا</p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        {canManage ? (
+          <Link
+            to={`/school-director-dashboard/interventions?schoolId=${encodeURIComponent(schoolId)}`}
+            className="inline-flex min-h-11 items-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-black text-indigo-800 hover:bg-indigo-100"
+          >
+            إنشاء وقياس التدخلات
+          </Link>
+        ) : null}
         {canMoveClass && students.length > 0 ? (
           <button
             onClick={() => {
@@ -58,6 +70,7 @@ export function DirectorInterventionsSection({
             <ArrowRightLeft size={14} /> نقل طالب بين الفصول
           </button>
         ) : null}
+        </div>
       </div>
 
       <div className="rounded-3xl border bg-white p-5 shadow-sm sm:p-6">

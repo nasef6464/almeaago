@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Award, BarChart3, BookOpenCheck, LayoutDashboard, Presentation, Target, Trophy } from 'lucide-react';
 
 import { useAuth } from '../../auth/state/AuthProvider';
+import { hasPersona } from '../../auth/utils/role-guard';
 import { organizationsClient, type TeacherWorkspace, type TeacherWorkspaceSchool } from '../api/organizations-client';
 import { classroomClient } from '../../classroom/api/classroom-client';
 import type { ClassroomSession } from '../../classroom/api/classroom-types';
@@ -60,12 +61,7 @@ export function useTeacherWorkspace() {
   const activeRequest=useRef<AbortController|null>(null);
 
 
-  const isTeacher = Boolean(
-    user?.role === 'teacher' ||
-    user?.roles?.includes('teacher') ||
-    user?.role === 'admin' ||
-    user?.roles?.includes('admin')
-  );
+  const isTeacher = hasPersona(user, 'teacher') || hasPersona(user, 'admin');
 
   // Load teacher workspace
   const loadWorkspace = useCallback(async () => {

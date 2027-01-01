@@ -3,6 +3,7 @@ import { questionBankClient, QuestionBankRequestError, type ApprovedQuestionPrev
 import type { TrainerScopeState } from './useTrainerScopeState';
 import type { TrainerUiState } from './useTrainerUi';
 import { useAuth } from '../../../auth/state/AuthProvider';
+import { fetchAllPages } from '../../../../shared/fetchAllPages';
 
 export type TrainerQuestionPreview = {kind:"staff"; question:QuestionDetail}|{kind:"published";question:ApprovedQuestionPreview};
 
@@ -16,6 +17,7 @@ export function useTrainerQuestionsState(scope: TrainerScopeState, ui: TrainerUi
   const [questions, setQuestions] = useState<QuestionSummary[]>([]);
 
   const [questionsLoading, setQuestionsLoading] = useState(false);
+  const [questionsTruncated, setQuestionsTruncated] = useState(false);
   const [questionRefreshVersion,setQuestionRefreshVersion]=useState(0);
 
   const [reviewNotesById, setReviewNotesById] = useState<Record<string, string>>({});
@@ -36,10 +38,9 @@ export function useTrainerQuestionsState(scope: TrainerScopeState, ui: TrainerUi
 
   const loadQuestions = (signal?: AbortSignal) => {
       setQuestionsLoading(true);
-      questionBankClient
-        .list({ page: 1, limit: 50 }, signal)
+      fetchAllPages((page) => questionBankClient.list({ page, limit: 50 }, signal), { limit: 50 })
         .then((res) => {
-          if (!signal?.aborted) setQuestions(res.items || []);
+          if (!signal?.aborted) { setQuestions(res.items); setQuestionsTruncated(res.truncated); }
         })
         .catch((err) => {
           if (!signal?.aborted) showError(err, 'تعذر تحميل أسئلة المدرب.');
@@ -115,14 +116,15 @@ export function useTrainerQuestionsState(scope: TrainerScopeState, ui: TrainerUi
       } finally {if(isCurrent())setPreviewLoading(false);}
     };
 
+  // Archive-only (owner decision): no hard delete of questions from any UI.
   const handleDeleteQuestion = async (q: QuestionSummary) => {
       try {
         const csrf = await getCsrfToken();
-        await questionBankClient.deleteQuestion(q.id, csrf);
-        setQuestions((prev) => prev.filter((item) => item.id !== q.id));
-        showToast('🗑️ تم حذف السؤال من بنك المدرب.');
+        await questionBankClient.workflow(q.id, q.currentVersion, 'archived', '', csrf);
+        setQuestions((prev) => prev.map((item) => item.id === q.id ? { ...item, workflowStatus: 'archived' } : item));
+        showToast('تمت أرشفة السؤال؛ يبقى محفوظًا مع تاريخه.');
       } catch (err) {
-        showError(err, 'تعذر حذف السؤال.');
+        showError(err, 'تعذر أرشفة السؤال.');
       }
     };
 
@@ -130,6 +132,7 @@ export function useTrainerQuestionsState(scope: TrainerScopeState, ui: TrainerUi
     questions,
     setQuestions,
     questionsLoading,
+    questionsTruncated,
     setQuestionsLoading,
     reviewNotesById,
     setReviewNotesById,

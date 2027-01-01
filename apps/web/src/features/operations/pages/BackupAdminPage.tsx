@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../../shared/upload/unifiedUpload';
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -96,7 +98,10 @@ export function BackupAdminPage() {
       }
 
       const totalItems = result.exportRecord?.totalRecords ?? Object.values(result.payload.summary || {}).reduce((a, b) => a + b, 0);
-      setFeedback(`تم تصدير وتنزيل النسخة الاحتياطية بنجاح (${totalItems} عنصر) وتسجيلها في السجل الرسمي.`);
+      const sizeNote = result.payloadBytes && result.validateMaxBytes
+        ? ` حجم بيانات النسخة ${(result.payloadBytes / 1048576).toFixed(1)} ميجابايت من حد فحص الاستعادة ${(result.validateMaxBytes / 1048576).toFixed(0)} ميجابايت.`
+        : '';
+      setFeedback(`تم تصدير وتنزيل النسخة الاحتياطية بنجاح (${totalItems} عنصر) وتسجيلها في السجل الرسمي.${sizeNote}`);
     } catch (err: unknown) {
       setFeedback('');
       setError(err instanceof Error ? err.message : 'تعذر تصدير النسخة الاحتياطية');
@@ -292,11 +297,12 @@ export function BackupAdminPage() {
               {fileName ? fileName : 'انقر لاختيار ملف النسخة الاحتياطية (.json)'}
             </span>
             <span className="text-[10px] font-bold text-slate-400 mt-1">يجب أن يكون الملف مشتقًا من المنصة بنسخة Schema v1</span>
-            <input
-              type="file"
-              accept=".json"
+            <UnifiedFileInput
+              policy={UPLOAD_POLICIES.backupJson}
               className="hidden"
-              onChange={(e) => handleFileSelect(e.target.files?.[0])}
+              onError={setError}
+              hideInlineError
+              onFile={({ file }) => handleFileSelect(file)}
             />
           </label>
 

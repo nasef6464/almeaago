@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../shared/upload/unifiedUpload';
 import { Plus, Trash2, Upload } from 'lucide-react';
 import type { HomepageTestimonial } from './homepage-types';
 import { TextAreaField, TextField } from './HomepageManagerControls';
@@ -45,11 +47,10 @@ export function HomepageTestimonialsSection({
                   <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-bold text-blue-700 border border-blue-100 hover:bg-blue-50">
                     <Upload size={14} />
                     رفع صورة
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
+                    <UnifiedFileInput
+                      policy={UPLOAD_POLICIES.testimonialImage}
                       className="hidden"
-                      onChange={(event) => onUploadTestimonialImage(index, event.target.files?.[0])}
+                      onFile={({ file }) => onUploadTestimonialImage(index, file)}
                     />
                   </label>
                   {testimonial.image ? (

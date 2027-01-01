@@ -274,13 +274,13 @@ function QuestionImportPanelInner({
       if (!isCurrent()) return;
       try{authoringMatch.verifyPackage(parsed,scope,bank);}catch(cause){batch.clearReport();batch.setError(cause instanceof Error?cause.message:'تعذر مطابقة طلب التأليف.');return;}
       const adapted = adaptFactoryPackageToImportItems(parsed, scope, defaultPresentation);
-      if (adapted.issues.length > 0) {
+      if (adapted.issues.some((issue) => issue.severity !== 'warning')) {
         batch.setError('حزمة المصنع غير صالحة: ' + formatFactoryIssues(adapted.issues, buildFactoryTaxonomySnapshotId(scope)));
         return;
       }
       draft.setText(JSON.stringify(adapted.items, null, 2));
       batch.clearReport();
-      batch.setError('');
+      batch.setError(adapted.issues.length > 0 ? 'تحذير: ' + formatFactoryIssues(adapted.issues) : '');
     } catch {
       if (isCurrent()) batch.setError('تعذر التحقق من نطاق التصنيف أو تحويل حزمة المصنع. حدّث الصفحة وتأكد من المسار والمادة والصلاحيات.');
     }
@@ -292,6 +292,7 @@ function QuestionImportPanelInner({
       className="space-y-4 rounded-3xl border bg-white p-4 shadow-sm sm:p-5"
       dir="rtl"
     >
+      {batch.confirmDialog}
       <QuestionImportFileControls
         busy={pending !== null}
         requestState={authoringMatch.state}

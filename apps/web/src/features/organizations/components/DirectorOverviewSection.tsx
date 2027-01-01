@@ -11,6 +11,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { Skeleton, SkeletonMetricCard, SkeletonTable } from '../../../components/ui/Skeleton';
+import { DataTable } from '../../../shared/components/DataTable';
 import type { ClassroomSession } from '../../classroom/api/classroom-types';
 import type { ReportingOverview } from '../../reporting/api/reporting-types';
 import type { DirectorOverview, DirectorStudent, SchoolClass, SchoolContext } from '../api/organizations-client';
@@ -169,70 +170,52 @@ export function DirectorOverviewSection({
           </div>
           <span className="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-xl">{classes.length} فصول معتمدة</span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-right text-xs">
-            <thead className="bg-slate-50 text-slate-600 border-b">
-              <tr>
-                <th className="p-3 font-black">الفصل الدراسي</th>
-                <th className="p-3 font-black">المرحلة / الصف</th>
-                <th className="p-3 font-black">الطلاب</th>
-                <th className="p-3 font-black">الحصص المكتملة</th>
-                <th className="p-3 font-black">متوسط درجات الاختبارات</th>
-                <th className="p-3 font-black">الحالة</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {classes.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="p-4 text-center text-xs font-bold text-slate-500">
-                    لا توجد فصول مفعلة للعرض حاليًا.
-                  </td>
-                </tr>
+        <DataTable
+          caption="فصول المدرسة"
+          containerClassName=""
+          scrollClassName="overflow-x-auto"
+          tableClassName="w-full text-right text-xs"
+          theadClassName="bg-slate-50 text-slate-600 border-b"
+          tbodyClassName="divide-y divide-slate-100"
+          rowClassName="hover:bg-slate-50/70 transition-colors"
+          emptyContent="لا توجد فصول مفعلة للعرض حاليًا."
+          stateCellClassName="p-4 text-center text-xs font-bold text-slate-500"
+          rows={classes}
+          rowKey={(cls)=>cls.id}
+          columns={[
+            {id:'class',header:'الفصل الدراسي',headerClassName:'p-3 font-black',className:'p-3 font-bold text-slate-900',cell:(cls)=>cls.name},
+            {id:'stage',header:'المرحلة / الصف',headerClassName:'p-3 font-black',className:'p-3 text-slate-600',cell:(cls)=>cls.code || '—'},
+            {id:'students',header:'الطلاب',headerClassName:'p-3 font-black',className:'p-3 font-bold text-indigo-700',cell:(cls)=>{
+              const classOverview = classOverviews[cls.id];
+              const canCountStudentsLocally = !search.trim() && studentTotal <= students.length;
+              const classStudentsCount = classOverview ? classOverview.scope.studentCount : canCountStudentsLocally ? students.filter((s) => s.classId === cls.id).length : null;
+              return has('SCHOOL_STUDENTS_VIEW') && classStudentsCount !== null ? `${classStudentsCount} طلاب` : 'غير متاح';
+            }},
+            {id:'sessions',header:'الحصص المكتملة',headerClassName:'p-3 font-black',className:'p-3 text-slate-700',cell:(cls)=>{
+              const canSmart = has('SCHOOL_SMART_CLASSROOM_VIEW') && selectedSchool.modules.includes('SMART_CLASSROOM');
+              const completedCount = canSmart ? smartSessions.filter((s) => s.classId === cls.id && s.status === 'ended').length : null;
+              return completedCount !== null ? `${completedCount} حصة` : 'غير متاح';
+            }},
+            {id:'average',header:'متوسط درجات الاختبارات',headerClassName:'p-3 font-black',className:'p-3',cell:(cls)=>{
+              const classOverview = classOverviews[cls.id];
+              const hasAggregate = has('SCHOOL_REPORTS_AGGREGATE_VIEW');
+              const hasAttempts = Boolean(classOverview && classOverview.assessment.attemptCount > 0);
+              const averageScore = hasAggregate && hasAttempts ? Math.round(classOverview!.assessment.averageScore) : null;
+              return averageScore !== null ? (
+                <div className="flex items-center gap-2">
+                  <div className="h-2 w-20 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-full rounded-full bg-indigo-500" style={{ width: `${averageScore}%` }}></div>
+                  </div>
+                  <span className="font-black">{averageScore}%</span>
+                  <span className="text-slate-500">({classOverview.assessment.attemptCount} محاولة)</span>
+                </div>
               ) : (
-                classes.map((cls) => {
-                  const classOverview = classOverviews[cls.id];
-                  const canCountStudentsLocally = !search.trim() && studentTotal <= students.length;
-                  const classStudentsCount = classOverview
-                    ? classOverview.scope.studentCount
-                    : canCountStudentsLocally
-                    ? students.filter((s) => s.classId === cls.id).length
-                    : null;
-                  const canSmart = has('SCHOOL_SMART_CLASSROOM_VIEW') && selectedSchool.modules.includes('SMART_CLASSROOM');
-                  const completedCount = canSmart
-                    ? smartSessions.filter((s) => s.classId === cls.id && s.status === 'ended').length
-                    : null;
-                  const hasAggregate = has('SCHOOL_REPORTS_AGGREGATE_VIEW');
-                  const hasAttempts = Boolean(classOverview && classOverview.assessment.attemptCount > 0);
-                  const averageScore = hasAggregate && hasAttempts ? Math.round(classOverview!.assessment.averageScore) : null;
-                  return (
-                    <tr key={cls.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="p-3 font-bold text-slate-900">{cls.name}</td>
-                      <td className="p-3 text-slate-600">{cls.code || '—'}</td>
-                      <td className="p-3 font-bold text-indigo-700">{has('SCHOOL_STUDENTS_VIEW') && classStudentsCount !== null ? `${classStudentsCount} طلاب` : 'غير متاح'}</td>
-                      <td className="p-3 text-slate-700">{completedCount !== null ? `${completedCount} حصة` : 'غير متاح'}</td>
-                      <td className="p-3">
-                        {averageScore !== null ? (
-                          <div className="flex items-center gap-2">
-                            <div className="h-2 w-20 rounded-full bg-slate-100 overflow-hidden">
-                              <div className="h-full rounded-full bg-indigo-500" style={{ width: `${averageScore}%` }}></div>
-                            </div>
-                            <span className="font-black">{averageScore}%</span>
-                            <span className="text-slate-500">({classOverview.assessment.attemptCount} محاولة)</span>
-                          </div>
-                        ) : (
-                          <span className="text-slate-500 font-bold">{hasAggregate ? 'غير مقاس بعد' : 'غير متاح'}</span>
-                        )}
-                      </td>
-                      <td className="p-3">
-                        <span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700">نشط</span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                <span className="text-slate-500 font-bold">{hasAggregate ? 'غير مقاس بعد' : 'غير متاح'}</span>
+              );
+            }},
+            {id:'status',header:'الحالة',headerClassName:'p-3 font-black',className:'p-3',cell:()=><span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700">نشط</span>},
+          ]}
+        />
       </div>
 
       <section aria-label="مركز تشغيل مدير المدرسة" className="mt-7 rounded-3xl border bg-white p-5 shadow-sm">

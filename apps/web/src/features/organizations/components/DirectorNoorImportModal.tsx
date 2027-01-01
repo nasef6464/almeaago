@@ -1,5 +1,6 @@
 import { Upload, X } from 'lucide-react';
-import { SchoolImportPanel, type ImportCredentialItem, type ImportSummary } from './SchoolImportPanel';
+import { useConfirmDialog } from '../../../shared/components/ConfirmDialog';
+import { SchoolImportPanel, type CredentialAckStatus, type ImportCredentialItem, type ImportSummary } from './SchoolImportPanel';
 import type { DirectorImportFailure } from '../utils/importDirectorRoster';
 import type { ImportRow } from '../utils/importRowParsing';
 
@@ -22,6 +23,9 @@ interface DirectorNoorImportModalProps {
   onStartImport: () => Promise<void>;
   onDownloadTemplate: () => void;
   onDownloadCredentials: () => void;
+  credentialAckStatus?: CredentialAckStatus;
+  pendingCredentialCount?: number;
+  onConfirmCredentialsSaved?: () => void | Promise<void>;
   onReset: () => void;
 }
 
@@ -39,8 +43,12 @@ export function DirectorNoorImportModal({
   onStartImport,
   onDownloadTemplate,
   onDownloadCredentials,
+  credentialAckStatus,
+  pendingCredentialCount,
+  onConfirmCredentialsSaved,
   onReset,
 }: DirectorNoorImportModalProps) {
+  const { askConfirm, confirmDialog } = useConfirmDialog();
   if (!open) return null;
 
   return (
@@ -60,7 +68,17 @@ export function DirectorNoorImportModal({
             type="button"
             aria-label="إغلاق استيراد كشف نور"
             disabled={isImporting}
-            onClick={onClose}
+            onClick={async () => {
+              // Closing before download+confirmation leaves generated
+              // passwords undelivered; re-import will reissue them.
+              if ((pendingCredentialCount ?? 0) > 0 &&
+                !(await askConfirm({
+                  title: 'إغلاق دون تأكيد حفظ كلمات المرور؟',
+                  description: 'كلمات مرور مولدة لم يُؤكد حفظ ملفها بعد. الإغلاق الآن يعني إعادة إصدارها عند الاستيراد التالي.',
+                  confirmLabel: 'إغلاق',
+                }))) return;
+              onClose();
+            }}
             className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
           >
             <X size={20} />
@@ -79,12 +97,15 @@ export function DirectorNoorImportModal({
             handleStartImport={onStartImport}
             downloadTemplate={onDownloadTemplate}
             downloadCredentials={onDownloadCredentials}
+            credentialAckStatus={credentialAckStatus}
+            pendingCredentialCount={pendingCredentialCount}
+            onConfirmCredentialsSaved={onConfirmCredentialsSaved}
             onReset={onReset}
             failures={importFailures}
-            textFilesOnly
           />
         </div>
       </div>
+      {confirmDialog}
     </div>
   );
 }

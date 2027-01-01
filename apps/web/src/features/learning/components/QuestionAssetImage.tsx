@@ -13,6 +13,36 @@ type ImageState = {
 
 const DRAFT_FIGURE_PATH = /^\/api\/v1\/media\/question-figures\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+// One lookup per asset per session: a stem figure plus four choice artworks
+// otherwise fire five metadata requests per question, repeated on every
+// revisit. Only successes stay cached; failures evict so retry refetches.
+const assetUrlCache = new Map<string, Promise<string>>();
+
+function resolveAssetUrl(assetId: string): Promise<string> {
+  const cached = assetUrlCache.get(assetId);
+  if (cached) return cached;
+  const request = apiFetch(`/api/v1/media/assets/${encodeURIComponent(assetId)}`, {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+    .then(async (response) => {
+      if (!response.ok) throw new Error('Media lookup failed');
+      const payload = (await response.json()) as AssetResponse;
+      const asset = payload.asset;
+      const url = safeImageURL(asset?.publicUrl ?? '');
+      if (asset?.id !== assetId || asset.status !== 'active' || !asset.mimeType?.startsWith('image/') || !url) {
+        throw new Error('Media is not an active image');
+      }
+      return url;
+    })
+    .catch((error) => {
+      if (assetUrlCache.get(assetId) === request) assetUrlCache.delete(assetId);
+      throw error;
+    });
+  assetUrlCache.set(assetId, request);
+  return request;
+}
+
 function safeImageURL(value: string): string {
   // Always use the application origin so the preview request carries its
   // session cookie. Do not accept arbitrary relative media URLs.
@@ -53,27 +83,17 @@ export function QuestionAssetImage({
       setState({ assetId, url: assetId, loading: false, error: false });
       return;
     }
-    const controller = new AbortController();
+    // Shared/cached lookup: do not abort it when one consumer unmounts.
+    let cancelled = false;
     setState({ assetId, url: '', loading: true, error: false });
-    apiFetch(`/api/v1/media/assets/${encodeURIComponent(assetId)}`, {
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Media lookup failed');
-        const payload = (await response.json()) as AssetResponse;
-        const asset = payload.asset;
-        const url = safeImageURL(asset?.publicUrl ?? '');
-        if (asset?.id !== assetId || asset.status !== 'active' || !asset.mimeType?.startsWith('image/') || !url) {
-          throw new Error('Media is not an active image');
-        }
-        if (!controller.signal.aborted) setState({ assetId, url, loading: false, error: false });
+    resolveAssetUrl(assetId)
+      .then((url) => {
+        if (!cancelled) setState({ assetId, url, loading: false, error: false });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setState({ assetId, url: '', loading: false, error: true });
+        if (!cancelled) setState({ assetId, url: '', loading: false, error: true });
       });
-    return () => controller.abort();
+    return () => { cancelled = true; };
   }, [assetId, retry]);
 
   if (!assetId) return null;
@@ -111,7 +131,7 @@ export function QuestionAssetImage({
       className={`${className || 'mx-auto max-h-[min(320px,36dvh)] max-w-full rounded-xl object-contain'} ${
         onZoom ? 'cursor-zoom-in hover:opacity-90 transition' : ''
       }`}
-      onError={() => setState({ assetId, url: '', loading: false, error: true })}
+      onError={() => { assetUrlCache.delete(assetId); setState({ assetId, url: '', loading: false, error: true }); }}
     />
   );
 }

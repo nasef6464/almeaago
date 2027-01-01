@@ -5,11 +5,13 @@ import { questionBankClient, type QuestionSummary } from '../../../../questionba
 import { QuestionReviewContent } from '../../../../questionbank/components/QuestionReviewContent';
 import { questionStatusLabel } from '../../../../questionbank/questionLabels';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
+import { useConfirmDialog } from '../../../../../shared/components/ConfirmDialog';
 
 export function TrainerQuestionReview() {
   const { user, trainerScope, taxonomy, selectedPathId, setSelectedPathId, selectedSubjectId,
     setSelectedSubjectId, setQuestions, showError, showToast, handleOpenQuestionPreview, questionRefreshVersion } = useTrainerDashboard();
   const { getCsrfToken } = useAuth();
+  const { askConfirm, confirmDialog } = useConfirmDialog();
   // Match the existing path-or-subject scope, never display a global fallback.
   const grantedPaths = new Set(trainerScope?.pathIds || []);
   const grantedSubjects = new Set(trainerScope?.subjectIds || []);
@@ -69,17 +71,22 @@ export function TrainerQuestionReview() {
     trainerScope.permissions.canPublish && q.workflowStatus === 'pending_review' &&
     q.assignedReviewerId === user?.id && q.assignedTeacherId !== user?.id &&
     !(q.ownerType === 'teacher' && q.ownerId === user?.id) && q.options !== undefined);
-  const canDelete = Boolean(trainerScope?.permissions.manageQuestions && trainerScope.permissions.canDelete);
+  const canArchive = Boolean(trainerScope?.permissions.manageQuestions);
   const rows = current?.rows || [];
   const chosen = rows.filter(q => selected.has(q.id));
   const locked = busy || !current || current.error;
   const allSelected = rows.length > 0 && rows.every(q => selected.has(q.id));
 
-  async function applyBulk(operation: 'approve' | 'delete') {
+  async function applyBulk(operation: 'approve' | 'archive') {
     if (applying.current || locked || !chosen.length ||
       (operation === 'approve' && !chosen.every(canApprove)) ||
-      (operation === 'delete' && !canDelete)) return;
-    if (operation === 'delete' && !window.confirm(`هل أنت متأكد من الحذف النهائي لـ ${chosen.length} سؤال؟ لن تُحذف الأسئلة المرتبطة باختبارات أو محاولات نشطة.`)) return;
+      (operation === 'archive' && !canArchive)) return;
+    if (operation === 'archive') {
+      const generationBeforeConfirm = scopeGeneration.current;
+      const confirmed = await askConfirm({ title: 'تأكيد الأرشفة', description: `أرشفة ${chosen.length} سؤال؟ ستبقى محفوظة مع تاريخها ولا تظهر في الاستهلاك.`, confirmLabel: 'أرشفة' });
+      // Scope/account changed while the dialog was open: write nothing.
+      if (!confirmed || scopeGeneration.current !== generationBeforeConfirm || activeScope.current !== scopeKey) return;
+    }
     applying.current = true;
     setBusy(true);
     const generation = scopeGeneration.current;
@@ -88,9 +95,14 @@ export function TrainerQuestionReview() {
     try {
       const csrf = await getCsrfToken();
       if (!currentActor()) return;
-      if (operation === 'delete') {
-        const outcome = await questionBankClient.bulkDelete(chosen.map(q=>q.id), csrf);
-        outcome.deletedIds.forEach(id=>succeeded.add(id));
+      if (operation === 'archive') {
+        for (const q of chosen) {
+          if (!currentActor()) return;
+          try {
+            await questionBankClient.workflow(q.id, q.currentVersion, 'archived', '', csrf, currentActor);
+            succeeded.add(q.id);
+          } catch { /* Keep each failed selection; server stays authoritative. */ }
+        }
       } else {
         for (const q of chosen) {
           if (!currentActor()) return;
@@ -101,12 +113,10 @@ export function TrainerQuestionReview() {
         }
       }
       if (currentActor()) {
-        if (succeeded.size) setQuestions(prev => operation === 'delete'
-          ? prev.filter(q=>!succeeded.has(q.id))
-          : prev.map(q=>succeeded.has(q.id)&&chosen.some(item=>item.id===q.id&&item.currentVersion===q.currentVersion)
-            ? {...q,workflowStatus:'approved'} : q));
+        if (succeeded.size) setQuestions(prev => prev.map(q=>succeeded.has(q.id)&&chosen.some(item=>item.id===q.id&&item.currentVersion===q.currentVersion)
+            ? {...q,workflowStatus:operation==='archive'?'archived':'approved'} : q));
         setSelected(prev => new Set([...prev].filter(id=>!succeeded.has(id))));
-        showToast(`${operation === 'approve' ? 'تم اعتماد' : 'تم حذف'} ${succeeded.size} سؤال، وتعذر تنفيذ الإجراء على ${chosen.length-succeeded.size}.`);
+        showToast(`${operation === 'approve' ? 'تم اعتماد' : 'تمت أرشفة'} ${succeeded.size} سؤال، وتعذر تنفيذ الإجراء على ${chosen.length-succeeded.size}.`);
         setReload(v=>v+1);
       }
     } catch(err) {
@@ -144,7 +154,7 @@ export function TrainerQuestionReview() {
               <span className="text-sm font-bold">{chosen.length} سؤال محدد</span>
               {trainerScope?.permissions.manageQuestions && trainerScope.permissions.canPublish &&
                 <button type="button" disabled={busy||!chosen.every(canApprove)} onClick={()=>void applyBulk('approve')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">اعتماد جماعي ({chosen.length})</button>}
-              {canDelete && <button type="button" disabled={busy} onClick={()=>void applyBulk('delete')} className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">حذف نهائي ({chosen.length})</button>}
+              {canArchive && <button type="button" disabled={busy} onClick={()=>void applyBulk('archive')} className="rounded-lg bg-slate-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">أرشفة جماعية ({chosen.length})</button>}
               <button type="button" disabled={busy} onClick={()=>setSelected(new Set())} className="rounded-lg border px-3 py-2 text-xs font-bold">إلغاء التحديد</button>
             </>}
           </div>}
@@ -165,6 +175,7 @@ export function TrainerQuestionReview() {
           </div>
         </>}
       {zoom && <QuestionImageZoomModal imageUrl={zoom} onClose={()=>setZoom(null)}/>}
+      {confirmDialog}
     </section>
   );
 }

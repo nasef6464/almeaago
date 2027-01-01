@@ -56,6 +56,7 @@ export interface ClassroomPreparedTemplate {
   teacherId: string;
   title: string;
   questionIds: string[];
+  subjectIds?: string[];
   challengeIds: string[];
   createdAt: string;
   updatedAt: string;
@@ -189,7 +190,7 @@ export interface ImportResult{
   inserted:number;
   questionCodes:string[];
   issues:Array<{index:number;questionCode:string;code:string;message:string}>;
-  warnings?:Array<{index:number;existing:boolean;withinBatch:boolean}>;
+  warnings?:Array<{index:number;existing:boolean;withinBatch:boolean;duplicateChoices?:boolean}>;
   warningsUnavailable?:boolean;
   conflicts:Array<{ID:string;QuestionCode:string;ImportBatchID:string;SourceItemID:string}>;
   batch?:ImportBatchDetails;
@@ -294,6 +295,10 @@ function qs(filters:QuestionFilters){
 }
 function csrfHeaders(csrf:string){return {'Content-Type':'application/json','X-CSRF-Token':csrf}}
 export const questionBankClient={
+  getFigureSource(id:string){return request<unknown>('/api/v1/media/assets/'+encodeURIComponent(id)+'/figure-source');},
+  saveFigureSource(id:string,body:string,csrf:string){
+    return request<{saved:boolean}>('/api/v1/media/assets/'+encodeURIComponent(id)+'/figure-source',{method:'PUT',headers:csrfHeaders(csrf),body});
+  },
   changeCollectionMembers(id:string,questionIds:string[],operation:'add'|'remove',csrf:string){
     return request<{changed:number}>(`/api/v1/questions/collections/${encodeURIComponent(id)}/members`,{
       method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({questionIds,operation}),
@@ -408,12 +413,6 @@ export const questionBankClient={
   },
   assignQuestion(id:string,input:{assignedTeacherId:string;assignedReviewerId:string},csrf:string){
     return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/assignment`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify(input)});
-  },
-  deleteQuestion(id:string,csrf:string){
-    return request<{deleted:boolean}>(`/api/v1/questions/${encodeURIComponent(id)}`,{method:'DELETE',headers:{'X-CSRF-Token':csrf}});
-  },
-  bulkDelete(ids:string[],csrf:string){
-    return request<{deletedIds:string[];blocked:Array<{id:string;reason:string}>}>('/api/v1/questions/bulk-delete',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({ids})});
   },
   duplicateStemPreflight(items:Array<{pathId:string;subjectId:string;text:string;excludeQuestionId?:string}>,csrf:string,signal?:AbortSignal){
     return request<{warnings:Array<{index:number;existing:boolean;withinBatch:boolean}>;warningsUnavailable?:boolean}>('/api/v1/questions/duplicate-stem-preflight',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({items}),signal});

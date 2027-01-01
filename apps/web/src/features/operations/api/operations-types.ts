@@ -108,6 +108,10 @@ export interface BackupExportPayload {
 export interface BackupExportResult {
  exportRecord: BackupExportRecord;
  payload: BackupExportPayload;
+ // Compact-JSON payload size vs the validate endpoint ceiling, so the
+ // restore-inspection headroom is visible at export time.
+ payloadBytes?: number;
+ validateMaxBytes?: number;
 }
 
 export interface BackupValidateResult {

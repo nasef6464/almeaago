@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../../auth/state/AuthProvider';
 import { contentClient } from '../../../content/api/content-client';
 import { sessionBookingsClient, type SessionBooking } from '../../api/learning-client';
+import { fetchAllPages } from '../../../../shared/fetchAllPages';
+import { TruncationNotice } from '../../../../shared/components/TruncationNotice';
 
 type LiveFeed = Awaited<ReturnType<typeof contentClient.liveSessions>>;
 
@@ -18,6 +20,7 @@ export const SessionsTab: React.FC = () => {
   const { user, getCsrfToken } = useAuth();
   const [feed, setFeed] = useState<LiveFeed>({ lessons: [], classroomSessions: [] });
   const [bookings, setBookings] = useState<SessionBooking[]>([]);
+  const [bookingsTruncated, setBookingsTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [cancellingId, setCancellingId] = useState('');
@@ -29,10 +32,14 @@ export const SessionsTab: React.FC = () => {
     try {
       const [liveRes, bookingRes] = await Promise.all([
         contentClient.liveSessions(signal),
-        sessionBookingsClient.mine(50, signal).catch(() => ({ bookings: [] })),
+        fetchAllPages(async (page) => {
+          const res = await sessionBookingsClient.mine(50, signal, page);
+          return { items: res.bookings || [], page: res.page, limit: res.limit, hasMore: Boolean(res.hasMore) };
+        }, { limit: 50 }).catch(() => ({ items: [] as SessionBooking[], truncated: false })),
       ]);
       setFeed(liveRes);
-      setBookings(bookingRes.bookings || []);
+      setBookings(bookingRes.items || []);
+      setBookingsTruncated(bookingRes.truncated);
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         setError(err instanceof Error ? err.message : 'تعذر تحميل الجلسات واللقاءات.');
@@ -201,6 +208,7 @@ export const SessionsTab: React.FC = () => {
 
           <div className="space-y-3">
             <h3 className="text-sm font-black text-gray-700 dark:text-slate-300">حجوزاتي للحصص الفردية</h3>
+            {bookingsTruncated ? <TruncationNotice shown={bookings.length} label="الحجوزات" /> : null}
             {bookings.length === 0 ? (
               <div className="rounded-3xl border border-dashed border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-xs sm:text-sm font-bold text-gray-500">
                 لم تحجز حصصاً خاصة بعد. يمكنك طلب حصة موجهة لمهارتك في أي وقت.

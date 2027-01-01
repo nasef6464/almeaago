@@ -1,11 +1,20 @@
 import { Loader2, RefreshCcw, Send } from 'lucide-react';
+import { TruncationNotice } from '../../../../../shared/components/TruncationNotice';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
 
 export function TrainerQaTab() {
-  const { qaItems, qaLoading, qaRepliesById, qaReplyDrafts, setQaReplyDrafts, loadQa, handleLoadQaReplies, handleSendQaReply, handleResolveQa } = useTrainerDashboard();
+  const { qaItems, qaLoading, qaTotal, qaHasMore, qaLoadingMore, loadMoreQa, qaRepliesById, qaRepliesTruncatedById, qaReplyDrafts, setQaReplyDrafts, loadQa, handleLoadQaReplies, handleSendQaReply, handleResolveQa } = useTrainerDashboard();
 
   return (
     <div className="mt-6 space-y-4">
+      {qaHasMore ? (
+        <>
+          <TruncationNotice shown={qaItems.length} total={qaTotal} label="الاستفسارات" />
+          <button type="button" disabled={qaLoadingMore} onClick={() => void loadMoreQa()} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-black text-slate-700 hover:bg-slate-100 disabled:opacity-60">
+            {qaLoadingMore ? 'جارٍ تحميل استفسارات أقدم...' : 'عرض استفسارات أقدم'}
+          </button>
+        </>
+      ) : null}
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-black text-slate-900">استفسارات المتدربين وأسئلة الدروس</h2>
         <button
@@ -77,6 +86,9 @@ export function TrainerQaTab() {
                   </div>
                 )}
 
+                {qaRepliesTruncatedById?.[item.id] ? (
+                  <div className="mt-3 mr-4"><TruncationNotice shown={loadedReplies?.length ?? 0} label="الردود" /></div>
+                ) : null}
                 {loadedReplies && loadedReplies.length > 0 && (
                   <div className="mt-3 mr-4 space-y-2">
                     {loadedReplies.map((r) => (

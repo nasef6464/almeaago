@@ -50,6 +50,7 @@ function createConsumerStore(accountId: string, getCsrfToken: () => Promise<stri
     refresh: () => session?.refresh(),
     markRead: (id: string) => session?.markRead(id),
     markAllRead: () => session?.markAllRead(),
+    loadMore: () => session?.loadMore(),
   };
 }
 
@@ -77,6 +78,6 @@ export function useNotificationSession(limit: Limit) {
   const subscribe = useCallback((listener: () => void) => store?.subscribe(listener,limit) ?? noop, [store,limit]);
   const snapshot = useSyncExternalStore(subscribe, store?.snapshot ?? (() => empty));
   return {
-    snapshot, refresh: store?.refresh ?? noop, markRead: store?.markRead ?? noop, markAllRead: store?.markAllRead ?? noop,
+    snapshot, refresh: store?.refresh ?? noop, markRead: store?.markRead ?? noop, markAllRead: store?.markAllRead ?? noop, loadMore: store?.loadMore ?? noop,
   };
 }

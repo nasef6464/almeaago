@@ -49,8 +49,11 @@ export const sessionBookingsClient = {
       body: JSON.stringify(input),
     });
   },
-  mine(limit = 50, signal?: AbortSignal) {
-    return request<{ bookings: SessionBooking[] }>(`/api/v1/session-bookings/mine?limit=${limit}`, { signal });
+  mine(limit = 50, signal?: AbortSignal, page = 1) {
+    return request<{ bookings: SessionBooking[]; page: number; limit: number; hasMore: boolean }>(
+      `/api/v1/session-bookings/mine?page=${page}&limit=${limit}`,
+      { signal },
+    );
   },
   cancel(bookingId: string, csrfToken: string) {
     return request<{ booking: SessionBooking }>(`/api/v1/session-bookings/${encodeURIComponent(bookingId)}/cancel`, {

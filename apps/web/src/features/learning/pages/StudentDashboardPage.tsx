@@ -2,6 +2,7 @@ import { Bell, BookOpen, Calculator, ChevronLeft, ClipboardList, Target } from '
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
+import { hasPersona, homePathForUser } from '../../auth/utils/role-guard';
 import { ParentLinkGuidance } from '../../parents/components/ParentLinkGuidance';
 import { assessmentAssignmentClient, type LearnerAssessmentAssignment } from '../../assessment/api/assessment-assignment-client';
 import { contentClient } from '../../content/api/content-client';
@@ -49,7 +50,7 @@ export function StudentDashboardPage() {
   const [loadingData, setLoadingData] = useState(false);
 
   useEffect(() => {
-    if (loading || !user || !user.roles.includes('student')) {
+    if (loading || !hasPersona(user, 'student')) {
       setLoadingData(false);
       return;
     }
@@ -81,7 +82,7 @@ export function StudentDashboardPage() {
     };
   }, [loading, tab, user]);
 
-  const studentUser = user && user.roles.includes('student') ? user : null;
+  const studentUser = user && hasPersona(user, 'student') ? user : null;
 
   if (loading) {
     return (
@@ -110,11 +111,7 @@ export function StudentDashboardPage() {
 
   if (!studentUser) {
     if (!searchParams.get('tab')) {
-      if (user.roles.includes('admin')) return <Navigate replace to="/admin-dashboard" />;
-      if (user.roles.includes('school_admin')) return <Navigate replace to="/school-director-dashboard" />;
-      if (user.roles.includes('supervisor')) return <Navigate replace to="/supervisor-dashboard" />;
-      if (user.roles.includes('teacher')) return <Navigate replace to="/school-teacher-dashboard" />;
-      if (user.roles.includes('parent')) return <Navigate replace to="/parent-dashboard" />;
+      return <Navigate replace to={homePathForUser(user)} />;
     }
     return (
       <main dir="rtl" className="p-10 text-center font-black text-rose-700">

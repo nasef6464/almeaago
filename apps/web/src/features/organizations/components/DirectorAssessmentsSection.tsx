@@ -9,6 +9,7 @@ import type {
   SchoolContext,
 } from '../api/organizations-client';
 import { DirectorAssessmentCreator } from './DirectorAssessmentCreator';
+import { TruncationNotice } from '../../../shared/components/TruncationNotice';
 import { SupervisorTestsManager } from './SupervisorTestsManager';
 
 interface DirectorAssessmentsSectionProps {
@@ -96,6 +97,9 @@ export function DirectorAssessmentsSection({
         <p role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-700">
           {assessmentError}
         </p>
+      ) : null}
+      {assessmentWorkspace?.assessmentsTruncated ? (
+        <div className="mt-5"><TruncationNotice shown={assessmentWorkspace.assessments.length} label="اختبارات المدرسة" /></div>
       ) : null}
       {assessmentWorkspace && !assessmentError && assessmentWorkspace.assessments.length > 0 ? (
         <div className="mt-5 grid min-w-0 gap-3 sm:grid-cols-2">

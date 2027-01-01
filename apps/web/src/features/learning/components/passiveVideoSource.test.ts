@@ -7,8 +7,8 @@ const direct='https://media.example.invalid/course.webm?X-Amz-Signature=A%2BB%3D
 const youtube='https://youtube.com/shorts/abcDE1234_-';
 const vimeo='https://vimeo.com/12345';
 
-test('passive trailer keeps direct native autoplay and recognized YouTube iframe only',()=>{
-  assert.deepEqual(resolvePassiveVideoSource(direct,trailer),{kind:'native',url:direct,autoPlay:true});
+test('passive trailer keeps direct native no-autoplay and recognized YouTube iframe only',()=>{
+  assert.deepEqual(resolvePassiveVideoSource(direct,trailer),{kind:'native',url:direct,autoPlay:false,preload:'metadata'});
   assert.deepEqual(resolvePassiveVideoSource(youtube,trailer),{kind:'iframe',provider:'youtube',url:'https://www.youtube.com/embed/abcDE1234_-'});
   for(const unsupported of [vimeo,'https://drive.google.com/file/d/file1/view','javascript:alert(1)','https://youtube.com/watch?v=short']){
     assert.equal(resolvePassiveVideoSource(unsupported,trailer),null);
@@ -25,15 +25,15 @@ test('owner uses existing declared source policy and passive metadata preload, n
 });
 
 test('existing recognized embed links preserve only bounded intended playback parameters',()=>{
- const input='https://www.youtube.com/embed/abcDE1234_-?start=12&end=90&autoplay=1&origin=https%3A%2F%2Fexample.invalid&enablejsapi=1';
- const expected='https://www.youtube.com/embed/abcDE1234_-?start=12&end=90&autoplay=1';
+ const input='https://www.youtube.com/embed/abcDE1234_-?start=12&end=90&origin=https%3A%2F%2Fexample.invalid&enablejsapi=1';
+ const expected='https://www.youtube.com/embed/abcDE1234_-?start=12&end=90';
  assert.equal(resolvePassiveVideoSource('https://youtube.com/embed/abcDE1234_-?v=DIFFERENT11&start=2',trailer)?.url,'https://www.youtube.com/embed/abcDE1234_-?start=2');
  for(const context of [trailer,owner('youtube')]){
    assert.deepEqual(resolvePassiveVideoSource(input,context),{kind:'iframe',provider:'youtube',url:expected});
  }
- assert.deepEqual(resolvePassiveVideoSource('https://youtube.com/embed/abcDE1234_-?start=0&end=86400&autoplay=0',trailer),{kind:'iframe',provider:'youtube',url:'https://www.youtube.com/embed/abcDE1234_-?start=0&end=86400&autoplay=0'});
- assert.deepEqual(resolvePassiveVideoSource('https://youtube.com/embed/abcDE1234_-?start=-1&end=86401&autoplay=1&autoplay=0',trailer),{kind:'iframe',provider:'youtube',url:'https://www.youtube.com/embed/abcDE1234_-'});
- assert.deepEqual(resolvePassiveVideoSource('https://youtube.com/watch?v=abcDE1234_-&autoplay=1&start=15',trailer),{kind:'iframe',provider:'youtube',url:'https://www.youtube.com/embed/abcDE1234_-'});
+ assert.deepEqual(resolvePassiveVideoSource('https://youtube.com/embed/abcDE1234_-?start=0&end=86400&autoplay=0',trailer),{kind:'iframe',provider:'youtube',url:'https://www.youtube.com/embed/abcDE1234_-?start=0&end=86400'});
+ assert.deepEqual(resolvePassiveVideoSource('https://youtube.com/embed/abcDE1234_-?start=-1&end=86401&autoplay=0',trailer),{kind:'iframe',provider:'youtube',url:'https://www.youtube.com/embed/abcDE1234_-'});
+ assert.deepEqual(resolvePassiveVideoSource('https://youtube.com/watch?v=abcDE1234_-&start=15',trailer),{kind:'iframe',provider:'youtube',url:'https://www.youtube.com/embed/abcDE1234_-'});
  assert.deepEqual(resolvePassiveVideoSource('https://www.youtube-nocookie.com/embed/abcDE1234_-?start=9',owner('youtube')),{kind:'iframe',provider:'youtube',url:'https://www.youtube-nocookie.com/embed/abcDE1234_-?start=9'});
 });
 

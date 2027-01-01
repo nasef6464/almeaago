@@ -48,7 +48,7 @@ export interface SkillProgress {
   topicTitle?: string;
 }
 
-export interface MasteryReadiness{score:number;status:'needs_measurement'|'building'|'ready_for_recheck'|'ready_to_advance';mastery:number;coverage:number;evidenceConfidence:number;recency:number;totalSkills:number;reliableSkills:number;totalEvidence:number;explanation:string}
+export interface MasteryReadiness{score:number;status:'needs_measurement'|'building'|'ready_for_recheck'|'ready_to_advance';mastery:number;coverage:number;evidenceConfidence:number;recency:number;totalSkills:number;reliableSkills:number;totalEvidence:number;explanation:string;policyVersion:string;evaluatedAt:string}
 
 export type GoalCoverageGapReason = 'NOT_MEASURED' | 'INSUFFICIENT_EVIDENCE' | 'STALE_EVIDENCE';
 export interface GoalCoverage {
@@ -126,7 +126,8 @@ export interface ReviewPracticeQuestion {
   imageAssetId: string;
   imageAlt: string;
   optionsEmbeddedInImage: boolean;
-  videoUrl: string;
+  // No solution video field: due practice is pre-attempt, and the video
+  // is a secret until after the answer, like the key and explanation.
   difficulty: string;
   options: Array<{ index: number; text: string; assetId: string }>;
   learnerPresentation?: LearnerQuestionPresentation;

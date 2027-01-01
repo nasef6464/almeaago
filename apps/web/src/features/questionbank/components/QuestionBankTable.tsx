@@ -1,12 +1,13 @@
 import {useState} from 'react';
 import {QuestionQuickClassificationDialog} from './QuestionQuickClassificationDialog';
 import {isClassificationTarget,validClassificationSelection} from '../utils/questionClassificationRevision';
-import { AlertCircle, ChevronLeft, ChevronRight, Copy, Edit2, Eye, FilePlus2, Loader2, Trash2, Video } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Copy, Edit2, Eye, FilePlus2, Loader2, Archive, Video } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import type { QuestionFilters, QuestionSummary, QuestionWorkflowStatus } from '../api/questionbank-client';
 import { questionStatusLabel as statusLabel,normalizeQuestionDifficulty,questionDifficultyLabel } from '../questionLabels';
 import { QuestionReviewContent } from './QuestionReviewContent';
+import { DataTable } from '../../../shared/components/DataTable';
 
 type QuestionBankTableProps = {
   rows: QuestionSummary[];
@@ -34,8 +35,8 @@ type QuestionBankTableProps = {
     options?: { suppressNotice?: boolean },
   ) => Promise<{ authorNotified: boolean } | null>;
   duplicateQuestion: (row: QuestionSummary) => Promise<void>;
+  archiveQuestion: (rowId: string) => Promise<void>;
   cloneToBuilder?: (row: QuestionSummary) => Promise<void>;
-  deleteQuestion: (rowId: string) => Promise<void>;
 };
 
 export function QuestionBankTable({
@@ -58,8 +59,8 @@ export function QuestionBankTable({
   openRejectionDialog,
   workflow,
   duplicateQuestion,
+  archiveQuestion,
   cloneToBuilder,
-  deleteQuestion,
 }: QuestionBankTableProps) {
   const [classificationTargets,setClassificationTargets]=useState<QuestionSummary[]|null>(null);
   const selectedRows=rows.filter(row=>selectedQuestionIds.has(row.id));
@@ -68,12 +69,27 @@ export function QuestionBankTable({
     <article className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
       {isAdmin&&selectedQuestionIds.size>0?<div className="p-2 border-b"><button type="button" disabled={Boolean(pending)||!bulkClassifiable} onClick={()=>setClassificationTargets(selectedRows)} className="rounded-lg border px-3 py-2 text-xs font-bold text-indigo-700 disabled:opacity-50">تغيير تصنيف المحدد ({selectedQuestionIds.size})</button>{!bulkClassifiable?<span className="text-xs text-slate-600 ms-2">حدد أسئلة منصة معروضة في نفس المسار والمادة.</span>:null}</div>:null}
       {classificationTargets?<QuestionQuickClassificationDialog targets={classificationTargets} skills={taxonomy.skills} getCsrf={getCsrf} onClose={()=>setClassificationTargets(null)} onUpdated={()=>setReload(value=>value+1)}/>:null}
-      <div className="overflow-x-auto" role="region" aria-label="جدول بنك الأسئلة" tabIndex={0}>
-        <table className="w-full text-right border-collapse">
-          <thead className="bg-slate-50 border-b border-gray-200">
-            <tr>
-              <th className="px-4 py-4 text-center w-12">
-                <input
+      <DataTable
+        caption="جدول بنك الأسئلة"
+        containerClassName=""
+        scrollClassName="overflow-x-auto"
+        scrollLabel="جدول بنك الأسئلة"
+        tableClassName="w-full text-right border-collapse"
+        theadClassName="bg-slate-50 border-b border-gray-200"
+        tbodyClassName="divide-y divide-gray-100"
+        rowClassName={(row)=>`hover:bg-slate-50/70 transition-colors ${selectedQuestionIds.has(row.id) ? 'bg-indigo-50/40' : ''}`}
+        rows={currentRequestFailed || !hasCurrentResults ? [] : rows}
+        rowKey={(row)=>row.id}
+        emptyContent={currentRequestFailed ? <>
+          تعذر تحميل نتائج هذه الفلاتر.
+          <button type="button" className="ms-2 underline" onClick={() => setReload(value => value + 1)}>إعادة المحاولة</button>
+        </> : !hasCurrentResults ? <>
+          <Loader2 className="animate-spin text-violet-700 inline ml-2" size={20} />
+          جاري تحميل بنك الأسئلة والصور...
+        </> : 'لا توجد أسئلة تطابق معايير الفلترة المحددة.'}
+        stateCellClassName={currentRequestFailed ? 'p-12 text-center text-sm font-bold text-gray-500' : 'p-12 text-center text-sm font-bold text-gray-600'}
+        columns={[
+            {id:'select',header:<><input
                   type="checkbox"
                   checked={allVisibleSelected}
                   disabled={pending === "bulk-workflow" || !hasCurrentResults || rows.length === 0}
@@ -83,60 +99,15 @@ export function QuestionBankTable({
                   title={
                     allVisibleSelected ? 'إلغاء تحديد كل الأسئلة' : 'تحديد جميع الأسئلة المعروضة'
                   }
-                />
-              </th>
-              <th className="px-4 py-4 text-sm font-black text-gray-700 min-w-[360px] w-[45%]">نص السؤال</th>
-              <th className="px-4 py-4 text-sm font-black text-gray-700 min-w-[150px]">المهارات الفرعية</th>
-              <th className="px-4 py-4 text-sm font-black text-gray-700">الصعوبة</th>
-              <th className="px-4 py-4 text-sm font-black text-gray-700 min-w-[140px]">الاستخدام والأداء</th>
-              <th className="px-4 py-4 text-sm font-black text-gray-700">الحالة</th>
-              <th className="px-4 py-4 text-center text-sm font-black text-gray-700 min-w-[150px]">الإجراءات</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {currentRequestFailed ? (
-              <tr><td colSpan={7} className="p-12 text-center text-sm font-bold text-gray-500">
-                تعذر تحميل نتائج هذه الفلاتر.
-                <button type="button" className="ms-2 underline" onClick={() => setReload(value => value + 1)}>إعادة المحاولة</button>
-              </td></tr>
-            ) : !hasCurrentResults ? (
-              <tr>
-                <td colSpan={7} className="p-12 text-center text-sm font-bold text-gray-600">
-                  <Loader2 className="animate-spin text-violet-700 inline ml-2" size={20} />
-                  جاري تحميل بنك الأسئلة والصور...
-                </td>
-              </tr>
-            ) : rows.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="p-12 text-center text-sm font-bold text-gray-600">
-                  لا توجد أسئلة تطابق معايير الفلترة المحددة.
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => {
-                const isSelected = selectedQuestionIds.has(row.id);
-                const mainSkill = taxonomy.skills.find((s) => s.id === row.mainSkillId);
-                const subSkills = taxonomy.skills.filter((s) => (row.skillIds || []).includes(s.id));
-                const rowPath = taxonomy.paths.find((path) => path.id === row.pathId);
-                return (
-                  <tr
-                    key={row.id}
-                    className={`hover:bg-slate-50/70 transition-colors ${isSelected ? 'bg-indigo-50/40' : ''}`}
-                  >
-                    <td className="px-4 py-4 text-center align-top pt-6">
-                      <input
+                /></>,headerClassName:'px-4 py-4 text-center w-12',className:'px-4 py-4 text-center align-top pt-6',cell:(row)=>{ const isSelected = selectedQuestionIds.has(row.id); return <><input
                         type="checkbox"
                         checked={isSelected}
                         disabled={pending === "bulk-workflow"}
                         onChange={() => toggleSelectQuestion(row.id)}
                         aria-label={`تحديد السؤال ${row.questionCode}`}
                         className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                      />
-                    </td>
-
-                    {/* 1. نص وصورة السؤال المباشرة (مع الشارات) */}
-                    <td className="min-w-[360px] px-3 py-4 align-top">
-                      <div className="min-w-0 space-y-2.5">
+                      /></>; }},
+            {id:'question',header:'نص السؤال',headerClassName:'px-4 py-4 text-sm font-black text-gray-700 min-w-[360px] w-[45%]',className:'min-w-[360px] px-3 py-4 align-top',cell:(row)=>{ const rowPath = taxonomy.paths.find((path) => path.id === row.pathId); return <><div className="min-w-0 space-y-2.5">
                         <QuestionReviewContent row={row}
                           pathDescriptor={row.pathCode || rowPath?.code || rowPath?.name || ''}
                           onZoom={setZoomImageUrl} />
@@ -170,12 +141,8 @@ export function QuestionBankTable({
                             </span>
                           )}
                         </div>
-                      </div>
-                    </td>
-
-                    {/* 2. المهارات الفرعية */}
-                    <td className="px-6 py-4 align-top">
-                      <div className="flex flex-col gap-1.5 max-w-[200px]">
+                      </div></>; }},
+            {id:'skills',header:'المهارات الفرعية',headerClassName:'px-4 py-4 text-sm font-black text-gray-700 min-w-[150px]',className:'px-6 py-4 align-top',cell:(row)=>{ const mainSkill = taxonomy.skills.find((s) => s.id === row.mainSkillId); const subSkills = taxonomy.skills.filter((s) => (row.skillIds || []).includes(s.id)); return <><div className="flex flex-col gap-1.5 max-w-[200px]">
                         {isAdmin&&isClassificationTarget(row)?<button type="button" aria-label={`تغيير تصنيف ${row.questionCode}`} disabled={Boolean(pending)||!hasCurrentResults} onClick={()=>setClassificationTargets([row])} className="text-right text-xs font-black text-indigo-700 underline disabled:opacity-50">{mainSkill?.name||'غير مرتبط'} ▾</button>:mainSkill?<div className="text-xs font-black text-gray-800">{mainSkill.name}</div>:null}
                         <div className="flex flex-col gap-1">
                           {subSkills.length > 0 ? (
@@ -193,12 +160,8 @@ export function QuestionBankTable({
                             <span className="text-xs text-gray-600">غير مرتبط</span>
                           )}
                         </div>
-                      </div>
-                    </td>
-
-                    {/* 3. الصعوبة */}
-                    <td className="px-6 py-4 align-top whitespace-nowrap">
-                      <span
+                      </div></>; }},
+            {id:'difficulty',header:'الصعوبة',headerClassName:'px-4 py-4 text-sm font-black text-gray-700',className:'px-6 py-4 align-top whitespace-nowrap',cell:(row)=>{ return <><span
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${
                           normalizeQuestionDifficulty(row.difficulty) === 'easy'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
@@ -217,20 +180,12 @@ export function QuestionBankTable({
                           }`}
                         />
                         {questionDifficultyLabel(row.difficulty)}
-                      </span>
-                    </td>
-
-                    {/* 4. الاستخدام والأداء */}
-                    <td className="px-6 py-4 align-top">
-                      <div className="min-w-[140px] p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs font-bold text-gray-600"
+                      </span></>; }},
+            {id:'usage',header:'الاستخدام والأداء',headerClassName:'px-4 py-4 text-sm font-black text-gray-700 min-w-[140px]',className:'px-6 py-4 align-top',cell:(row)=>{ return <><div className="min-w-[140px] p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs font-bold text-gray-600"
                         title="إحصاءات المحاولات والدقة والوقت غير متاحة في هذا الجدول">
                         لا تتوفر بيانات
-                      </div>
-                    </td>
-
-                    {/* 5. الحالة */}
-                    <td className="px-6 py-4 align-top whitespace-nowrap">
-                      <span
+                      </div></>; }},
+            {id:'status',header:'الحالة',headerClassName:'px-4 py-4 text-sm font-black text-gray-700',className:'px-6 py-4 align-top whitespace-nowrap',cell:(row)=>{ return <><span
                         className={`px-2.5 py-1 rounded-full text-xs font-bold ${
                           row.workflowStatus === 'approved'
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
@@ -242,12 +197,8 @@ export function QuestionBankTable({
                         }`}
                       >
                         {statusLabel[row.workflowStatus]}
-                      </span>
-                    </td>
-
-                    {/* 6. الإجراءات - مطابقة دقيقة 1:1 للصورة القديمة */}
-                    <td className="px-4 py-4 align-top whitespace-nowrap min-w-[140px]">
-                      <div className="flex flex-col items-center justify-center gap-1.5 w-full">
+                      </span></>; }},
+            {id:'actions',header:'الإجراءات',headerClassName:'px-4 py-4 text-center text-sm font-black text-gray-700 min-w-[150px]',className:'px-4 py-4 align-top whitespace-nowrap min-w-[140px]',cell:(row)=>{ return <><div className="flex flex-col items-center justify-center gap-1.5 w-full">
                         {/* الصف العلوي: اعتماد/رفض (زر واحد فقط حسب الحالة) + معاينة + نسخ */}
                         <div className="flex items-center gap-1">
                           {isAdmin && row.workflowStatus !== 'archived' && (
@@ -330,26 +281,22 @@ export function QuestionBankTable({
                           >
                             فتح وتفاصيل
                           </button>
-                          <button
-                            type="button"
-                            disabled={pending === "bulk-workflow"}
-                            onClick={() => void deleteQuestion(row.id)}
-                            aria-label="أرشفة"
-                            className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                            title="أرشفة السؤال"
-                          >
-                            <Trash2 size={17} />
-                          </button>
+                          {isAdmin && row.workflowStatus !== 'archived' && (
+                            <button
+                              type="button"
+                              disabled={Boolean(pending) || !hasCurrentResults}
+                              onClick={() => void archiveQuestion(row.id)}
+                              aria-label="أرشفة"
+                              className="p-1.5 text-amber-700 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              title="أرشفة السؤال"
+                            >
+                              <Archive size={17} />
+                            </button>
+                          )}
                         </div>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                      </div></>; }},
+        ]}
+      />
 
       {/* Pagination Bar */}
       <div className="flex items-center justify-between p-4 border-t border-gray-100 bg-slate-50/50">

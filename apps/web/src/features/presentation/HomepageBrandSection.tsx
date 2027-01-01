@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../shared/upload/unifiedUpload';
 import { Image as ImageIcon, Upload } from 'lucide-react';
 import type { HomepageSettings } from './homepage-types';
 import { TextField } from './HomepageManagerControls';
@@ -37,11 +39,10 @@ export function HomepageBrandSection({
             <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-blue-700 border border-blue-100 hover:bg-blue-50">
               <Upload size={16} />
               رفع شعار
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              <UnifiedFileInput
+                policy={UPLOAD_POLICIES.brandLogo}
                 className="hidden"
-                onChange={(event) => onUploadBrandLogo(event.target.files?.[0])}
+                onFile={({ file }) => onUploadBrandLogo(file)}
               />
             </label>
           </div>

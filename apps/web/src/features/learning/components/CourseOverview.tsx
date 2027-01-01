@@ -291,6 +291,10 @@ export function CourseOverview({
                     onToggleReplies={qa.toggleReplies}
                     onSubmitReply={qa.submitReply}
                     onNavigateBookSession={() => navigate('/book-session?source=course')}
+                    qaHasMore={qa.qaHasMore}
+                    qaLoadingMore={qa.qaLoadingMore}
+                    onLoadMoreQA={qa.loadMoreQA}
+                    repliesTruncatedByQuestion={qa.repliesTruncatedByQuestion}
                   />
                 )}
 

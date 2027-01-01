@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../shared/upload/unifiedUpload';
 import { Image as ImageIcon, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import type { HomepageSettings } from './homepage-types';
 import { DEFAULT_HERO_BOY_IMAGE, PLATFORM_PRESET_IMAGES } from './homepageManagerDefaults';
@@ -49,11 +51,10 @@ export function HomepageHeroSection({
               <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-blue-700 border border-blue-100 hover:bg-blue-50">
                 <Upload size={16} />
                 رفع صورة
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
+                <UnifiedFileInput
+                  policy={UPLOAD_POLICIES.heroImage}
                   className="hidden"
-                  onChange={(event) => onUploadHeroImage(event.target.files?.[0])}
+                  onFile={({ file }) => onUploadHeroImage(file)}
                 />
               </label>
               <button
@@ -86,11 +87,10 @@ export function HomepageHeroSection({
             <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white hover:bg-indigo-700 transition-colors shadow-xs">
               <Plus size={15} />
               إضافة صورة للمعرض
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
+              <UnifiedFileInput
+                policy={UPLOAD_POLICIES.galleryImage}
                 className="hidden"
-                onChange={(event) => onUploadGalleryImage(event.target.files?.[0])}
+                onFile={({ file }) => onUploadGalleryImage(file)}
               />
             </label>
           </div>
@@ -177,11 +177,10 @@ export function HomepageHeroSection({
                 <label className="border-2 border-dashed border-gray-300 hover:border-indigo-400 rounded-xl aspect-[4/3] flex flex-col items-center justify-center text-center p-3 cursor-pointer bg-white/50 hover:bg-indigo-50/30 transition-all">
                   <Plus size={20} className="text-gray-400 mb-1" />
                   <span className="text-[11px] font-bold text-gray-500">إضافة صورة أخرى</span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
+                  <UnifiedFileInput
+                    policy={UPLOAD_POLICIES.galleryImage}
                     className="hidden"
-                    onChange={(event) => onUploadGalleryImage(event.target.files?.[0])}
+                    onFile={({ file }) => onUploadGalleryImage(file)}
                   />
                 </label>
               )}

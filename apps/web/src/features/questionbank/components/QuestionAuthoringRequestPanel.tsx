@@ -1,3 +1,4 @@
+import { buildAuthoringGuide } from '../utils/factoryAuthoringGuide';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { allocateAuthoringRequest, buildFactoryAuthoringRequest, type AuthoringRequestOptions, type AuthoringSourceDeclaration } from '../utils/factoryAuthoringRequest';
 import type { QuestionFactoryKit } from '../utils/questionFactoryKit';
@@ -39,8 +40,8 @@ export function QuestionAuthoringRequestPanel({loadKit,canExport}:{loadKit:()=>P
     finally{if(revision.current===token)setBusy(false);}
   }
   function changed() {setReady('');setError('');requestIdRef.current='';}
-  async function download(format:'zip'|'json') {
-    if(!kit||busy||!allocation.length)return;
+  async function download(format:'zip'|'json'|'guide'|'copy'|'txt') {
+    if(!canExport||!kit||busy||!allocation.length)return;
     const token=++revision.current;setBusy(true);setReady('');setError('');
     try{
       const fresh=await loadKit();
@@ -53,6 +54,23 @@ export function QuestionAuthoringRequestPanel({loadKit,canExport}:{loadKit:()=>P
       const requestId=requestIdRef.current||crypto.randomUUID().replace(/-/g,'').toUpperCase();
       const request=buildFactoryAuthoringRequest(fresh,{count:Number(count),skillCodes:selection,language,mathDirection,optionLabelStyle,requestId,bankId,sourceDeclaration});
       requestIdRef.current=requestId;
+      if(format==='guide'||format==='copy'||format==='txt'){
+        const guide=buildAuthoringGuide(fresh,request);
+        const prompt=guide.instructions.join('\n');
+        if(format==='copy'){
+          try { await navigator.clipboard.writeText(prompt); }
+          catch { setError('تعذر النسخ. نزّل التعليمات بصيغة TXT.');return; }
+          setReady('نُسخت التعليمات. أرفق قالب JSON والمصدر المصرح به عند الحاجة.');
+          return;
+        }
+        const txt=format==='txt';
+        const url=URL.createObjectURL(new Blob([txt?prompt:JSON.stringify(guide,null,2)],{type:txt?'text/plain;charset=utf-8':'application/json'}));
+        const a=document.createElement('a');
+        a.href=url;a.download=txt?'authoring-instructions.txt':'authoring-guide.json';
+        a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        setReady(txt?'تم تجهيز التعليمات. أرفق معها القالب.':'استورد محتوى resultTemplate فقط بعد تعبئته ومراجعته.');
+        return;
+      }
       if(format==='zip')downloadQuestionFactoryBundle(fresh,request);
       else{
         const url=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)+'\n'],{type:'application/json'}));
@@ -66,7 +84,7 @@ export function QuestionAuthoringRequestPanel({loadKit,canExport}:{loadKit:()=>P
   return (
     <section aria-label="طلب تأليف دفعة أسئلة" className="mt-4 space-y-3 rounded-2xl border border-emerald-200 bg-white p-4 text-sm" aria-busy={busy}>
       <h3 className="font-black text-slate-900">طلب تأليف دفعة أسئلة</h3>
-      <p className="text-xs leading-6 text-slate-700">اختر العدد والمهارات الفعلية؛ ستحصل على ملف JSON للتعليمات فقط، مثل نموذج العمل. أرسله لأي وكيل تأليف، ثم استورد ملف الأسئلة المكتمل بعد المراجعة.</p>
+      <p className="text-xs leading-6 text-slate-700">لإنشاء أسئلة نصية جديدة، اختر العدد والمهارات ثم نزّل القالب مع التعليمات. القالب لا يحتوي على الكتاب. أرفق المصدر المصرح به بنفسك عند الحاجة.</p>
       <button type="button" disabled={!canExport||busy} onClick={()=>void loadSkills()} className="rounded-xl border border-emerald-300 px-3 py-2 font-bold text-emerald-900 disabled:opacity-50">{kit?'تحديث قائمة المهارات':'تحميل المهارات للتوزيع'}</button>
       {kit?<>
         <div className="flex flex-wrap items-end gap-3">
@@ -116,6 +134,10 @@ export function QuestionAuthoringRequestPanel({loadKit,canExport}:{loadKit:()=>P
           <label>حروف الاختيارات<select disabled={busy} value={optionLabelStyle} onChange={e=>{setOptionLabelStyle(e.target.value as typeof optionLabelStyle);changed();}} className="block w-full rounded-lg border p-2"><option value="arabic">أ ب ج د</option><option value="latin">A B C D</option></select></label>
         </div>
         <div className="flex flex-wrap gap-2">
+          <p className="w-full">{kit.scope.pathName} / {kit.scope.subjectName} · {kit.collections.find(b=>b.id===bankId)?.name || 'دون بنك محدد'} · {selection.length} مهارات · {kit.generatedAt.slice(0,10)}</p>
+          {([['guide','تنزيل قالب JSON مع تعليمات الذكاء الاصطناعي'],['copy','نسخ البرومبت'],['txt','تنزيل التعليمات TXT']] as const).map(([format,label])=>(
+            <button key={format} type="button" disabled={!canExport||busy||!allocation.length||missingSource} onClick={()=>void download(format)} className="rounded-xl border border-emerald-700 px-3 py-2 font-bold text-emerald-900 disabled:opacity-40">{label}</button>
+          ))}
           <button type="button" disabled={busy||!allocation.length||missingSource} onClick={()=>void download('zip')} className="rounded-xl bg-emerald-700 px-3 py-2 font-black text-white disabled:opacity-40">تنزيل حزمة طلب التأليف (ZIP)</button>
           <button type="button" disabled={busy||!allocation.length||missingSource} onClick={()=>void download('json')} className="rounded-xl border px-3 py-2 font-bold disabled:opacity-40">تنزيل طلب التأليف (JSON)</button>
         </div>

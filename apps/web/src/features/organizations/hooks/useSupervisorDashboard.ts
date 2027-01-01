@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Activity, BarChart3, ClipboardList, Target, Users, Video } from 'lucide-react';
 import { classroomClient } from '../../classroom/api/classroom-client';
 import type { ClassroomSession } from '../../classroom/api/classroom-types';
 import { useAuth } from '../../auth/state/AuthProvider';
+import { hasPersona } from '../../auth/utils/role-guard';
 import { useSupervisorOverviewReport } from './useSupervisorOverviewReport';
 import {
   OrganizationsApiError,
@@ -12,6 +13,7 @@ import {
   type SchoolClass,
   type SchoolContext,
 } from '../api/organizations-client';
+import { useConfirmDialog } from '../../../shared/components/ConfirmDialog';
 
 export type SupervisorTab =
   | 'overview'
@@ -55,6 +57,7 @@ export const SUPERVISOR_PAGE_SIZE = 20;
 
 export function useSupervisorDashboard() {
   const { user, loading: authLoading, getCsrfToken } = useAuth();
+  const { askConfirm, confirmDialog } = useConfirmDialog();
 
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
@@ -84,7 +87,7 @@ export function useSupervisorDashboard() {
   }
 
   const expandedGroup = userExpandedGroup !== null ? userExpandedGroup : activeGroup;
-  const authorized = Boolean(user?.roles.includes('supervisor'));
+  const authorized = hasPersona(user, 'supervisor');
   const [contexts, setContexts] = useState<SchoolContext[]>([]);
   const [scopeOwner, setScopeOwner] = useState('');
   const [schoolId, setSchoolId] = useState('');
@@ -121,6 +124,14 @@ export function useSupervisorDashboard() {
 
   const visibleContexts = scopeOwner === user?.id ? contexts : [];
   const currentSchool = visibleContexts.find((item) => item.schoolId === schoolId);
+  // Fences async confirm dialogs: a user/school change while the move
+  // dialog is open must write nothing (generation pattern, as in the
+  // question bulk actions).
+  const scopeGeneration = useRef(0);
+  useLayoutEffect(() => {
+    scopeGeneration.current += 1;
+    return () => { scopeGeneration.current += 1; };
+  }, [user?.id, schoolId]);
   const tabAllowed=(value:SupervisorTab)=>!currentSchool||(
     value==='tests'?currentSchool.modules.includes('SCHOOL_ASSESSMENTS'):
     value==='live-sessions'||value==='live-monitoring'?currentSchool.modules.includes('SMART_CLASSROOM'):true
@@ -246,19 +257,26 @@ export function useSupervisorDashboard() {
 
   async function moveStudent(member: RosterMember, fromClassId: string, destination: SchoolClass) {
     if (!currentSchool || !user?.id || transferPending) return;
-    if (!window.confirm(`هل تريد نقل ${member.name} إلى ${destination.name}؟`)) return;
     const owner = user.id;
+    const moveSchoolId = schoolId;
+    const generationBeforeConfirm = scopeGeneration.current;
+    if (!(await askConfirm({ title: 'نقل الطالب', description: `هل تريد نقل ${member.name} إلى ${destination.name}؟`, confirmLabel: 'نقل', variant: 'primary' }))) return;
+    // Scope changed while the dialog was open: write nothing.
+    if (scopeGeneration.current !== generationBeforeConfirm) return;
     setTransferPending(member.userId);
     setTransferNotice(null);
     try {
+      const csrf = await getCsrfToken();
+      if (scopeGeneration.current !== generationBeforeConfirm) return;
       await organizationsClient.supervisorMoveStudent(
-        schoolId,
+        moveSchoolId,
         member.userId,
         { fromClassId, classId: destination.id },
-        await getCsrfToken(),
+        csrf,
       );
+      if (scopeGeneration.current !== generationBeforeConfirm) return;
       setTransferNotice({
-        schoolId,
+        schoolId: moveSchoolId,
         owner,
         failed: false,
         text: `تم نقل ${member.name} إلى ${destination.name}.`,
@@ -266,9 +284,10 @@ export function useSupervisorDashboard() {
       setPage(1);
       setRosterReload((previous) => previous + 1);
     } catch (error) {
+      if (scopeGeneration.current !== generationBeforeConfirm) return;
       const stale = error instanceof OrganizationsApiError && [403, 409].includes(error.status);
       const text = stale ? error.message : 'تعذر نقل الطالب. حاول مرة أخرى.';
-      setTransferNotice({ schoolId, owner, failed: true, text });
+      setTransferNotice({ schoolId: moveSchoolId, owner, failed: true, text });
       if (stale) {
         setClassSnapshot(null);
         setClassReload((previous) => previous + 1);
@@ -276,7 +295,7 @@ export function useSupervisorDashboard() {
         setRosterReload((previous) => previous + 1);
       }
     } finally {
-      setTransferPending('');
+      setTransferPending((current) => (current === member.userId ? '' : current));
     }
   }
 
@@ -424,6 +443,7 @@ export function useSupervisorDashboard() {
     transferPending,
     transferNotice,
     moveStudent,
+    confirmDialog,
     overviewReport,
     overviewBusy,
     overviewError,

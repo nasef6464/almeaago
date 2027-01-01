@@ -1,5 +1,6 @@
 import type { TeacherSupportGroup } from '../../utils/teacherSupportGroup';
 import { TeacherSkillDrawer } from './TeacherSkillDrawer';
+import { DataTable } from '../../../../shared/components/DataTable';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, LayoutGrid, ListFilter, Search, Target, Zap } from 'lucide-react';
 import { contentClient } from '../../../content/api/content-client';
@@ -187,14 +188,25 @@ export const TeacherSkillsRadarTab: React.FC<TeacherSkillsRadarTabProps> = ({
               {skill.classId&&skill.supportStudents.length>0&&<button type="button" onClick={()=>prepare(skill)} className="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white">إعداد تدريب علاجي</button>}
             </div>
           </article>)}
-        </div> : <div className="overflow-x-auto rounded-2xl border">
-          <table className="w-full text-right text-xs"><thead className="bg-slate-50"><tr><th className="p-3">المهارة</th><th className="p-3">دقة الإجابات</th><th className="p-3">صحيح / إجابات</th><th className="p-3">الشواهد</th><th className="p-3">الإجراء</th></tr></thead>
-            <tbody className="divide-y">{filtered.map(skill=><tr key={skill.id}>
-              <th className="p-3 font-bold">{skill.skill}</th><td className="p-3">{formatSkillAccuracy(skill.accuracy)}</td><td className="p-3">{skill.accuracy===null?'—':`${skill.correct}/${skill.answered}`}</td><td className="p-3"><SkillSignals skill={skill}/></td>
-              <td className="p-3"><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>show(skill)} className="rounded-lg border p-2 text-indigo-700">التفاصيل</button>{skill.classId&&skill.supportStudents.length>0&&<button type="button" onClick={()=>prepare(skill)} className="rounded-lg bg-indigo-600 p-2 text-white">إعداد تدريب</button>}</div></td>
-            </tr>)}</tbody>
-          </table>
-        </div>}
+        </div> : <DataTable
+          caption="مهارات الطلاب"
+          containerClassName=""
+          scrollClassName="overflow-x-auto rounded-2xl border"
+          tableClassName="w-full text-right text-xs"
+          theadClassName="bg-slate-50"
+          tbodyClassName="divide-y"
+          rowClassName=""
+          emptyContent={null}
+          rows={filtered}
+          rowKey={(skill)=>skill.id}
+          columns={[
+            {id:'skill',header:'المهارة',headerClassName:'p-3',className:'p-3 font-bold',rowHeader:true,cell:(skill)=>skill.skill},
+            {id:'accuracy',header:'دقة الإجابات',headerClassName:'p-3',className:'p-3',cell:(skill)=>formatSkillAccuracy(skill.accuracy)},
+            {id:'correct',header:'صحيح / إجابات',headerClassName:'p-3',className:'p-3',cell:(skill)=>skill.accuracy===null?'—':`${skill.correct}/${skill.answered}`},
+            {id:'signals',header:'الشواهد',headerClassName:'p-3',className:'p-3',cell:(skill)=><SkillSignals skill={skill}/>},
+            {id:'action',header:'الإجراء',headerClassName:'p-3',className:'p-3',cell:(skill)=><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>show(skill)} className="rounded-lg border p-2 text-indigo-700">التفاصيل</button>{skill.classId&&skill.supportStudents.length>0&&<button type="button" onClick={()=>prepare(skill)} className="rounded-lg bg-indigo-600 p-2 text-white">إعداد تدريب</button>}</div>},
+          ]}
+        />}
       {onEvidencePageChange&&report.filteredTotal>report.limit&&<nav className="flex flex-wrap items-center justify-between gap-2" aria-label="صفحات الطلاب في الرادار">
         <button type="button" className="rounded-lg border p-2 text-xs disabled:opacity-50" disabled={report.page<=1} onClick={()=>{reset();onEvidencePageChange(report.page-1);}}>السابق</button>
         <span className="text-xs text-slate-600">صفحة {report.page} من {Math.ceil(report.filteredTotal/report.limit)}</span>

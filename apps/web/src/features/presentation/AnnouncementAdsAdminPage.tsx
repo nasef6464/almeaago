@@ -1,7 +1,10 @@
+import { UnifiedFileInput } from '../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../shared/upload/unifiedUpload';
 import { Copy, Eye, ImagePlus, Megaphone, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
 import type { AnnouncementAudience, AnnouncementDisplayMode, AnnouncementFrequency, AnnouncementImageFit } from './announcement-types';
 
 import { useAnnouncementEditor, AD_TEMPLATES } from './useAnnouncementEditor';
+import { useConfirmDialog } from '../../shared/components/ConfirmDialog';
 
 const audienceLabels: Record<AnnouncementAudience, string> = {
   all: 'كل الزوار',
@@ -61,8 +64,10 @@ export function AnnouncementAdsAdminPage() {
     applyTemplate, duplicateSelected, updateDraftField, handleExplicitSave,
     previewSelected, handleImageUpload,
   } = useAnnouncementEditor();
+  const { askConfirm, confirmDialog } = useConfirmDialog();
   return (
     <main dir="rtl" className="mx-auto max-w-7xl space-y-6 pb-16 font-sans">
+      {confirmDialog}
       {/* ── Header ── */}
       <header className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -218,7 +223,7 @@ export function AnnouncementAdsAdminPage() {
                     type="button"
                     disabled={saving}
                     onClick={async () => {
-                      if (confirm(`هل أنت متأكد من حذف الإعلان "${draft.title}"؟`)) {
+                      if (await askConfirm({ title: 'تأكيد حذف الإعلان', description: `هل أنت متأكد من حذف الإعلان "${draft.title}"؟`, confirmLabel: 'حذف' })) {
                         setSaving(true);
                         setError('');
                         try {
@@ -359,11 +364,10 @@ export function AnnouncementAdsAdminPage() {
                   <label className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-100 cursor-pointer">
                     <ImagePlus size={14} />
                     <span>رفع</span>
-                    <input
-                      type="file"
-                      accept="image/*"
+                    <UnifiedFileInput
+                      policy={UPLOAD_POLICIES.announcementImage}
                       className="hidden"
-                      onChange={(e) => handleImageUpload(e.target.files?.[0])}
+                      onFile={({ file }) => handleImageUpload(file)}
                     />
                   </label>
                 </div>
