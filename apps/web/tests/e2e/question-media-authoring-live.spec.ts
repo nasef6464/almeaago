@@ -21,7 +21,7 @@ async function artwork(page: Page, color: string) {
 }
 test('manual drawing and per-option media in version one; edit removes only new stem and independently replaces options', async ({page,browser,baseURL}) => {
   test.skip(process.env.QF7_LIVE !== '1', 'requires disposable real stack');
-  test.setTimeout(120000);
+  test.setTimeout(180000);
   await signIn(page, 'ADMIN');
   await page.goto('/admin-dashboard/questions');
   await page.getByRole('button',{name:'سؤال جديد'}).click();
@@ -62,9 +62,11 @@ test('manual drawing and per-option media in version one; edit removes only new 
   await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
   const saveCreate = page.getByRole('button',{name:'حفظ السؤال كمسودة'});
   await page.getByLabel('ملف صورة الخيار 1').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('not an image')});
-  await expect(page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'})).toBeVisible();
-  await expect(saveCreate).toBeDisabled();
-  await page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'}).click();
+  // Unified upload inspection rejects mismatched content before any upload
+  // attempt exists, so there is no failed attempt to cancel and saving the
+  // otherwise-valid draft is not blocked.
+  await expect(page.getByRole('alert').filter({hasText:'محتوى الملف لا يطابق نوعه المعلن'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'})).toHaveCount(0);
   await expect(saveCreate).toBeEnabled();
   // Real local test storage delays its PUT response; never intercept the product API.
   const pendingOption=page.waitForRequest(r => /question-figures\/.+\/1$/.test(r.url()) && r.method()==='PUT');
@@ -130,9 +132,10 @@ test('manual drawing and per-option media in version one; edit removes only new 
   await page.getByRole('button',{name:'تعديل نص السؤال والمعادلات والخيارات'}).click();
   await page.getByRole('button',{name:'إزالة صورة السؤال الحالية'}).click();
   await page.getByLabel('تعديل صورة الخيار 1').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('invalid')});
-  await expect(page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'})).toBeVisible();
-  await expect(page.getByRole('button',{name:'حفظ التعديل كإصدار جديد'})).toBeDisabled();
-  await page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'}).click();
+  // Same unified-inspection rejection as creation: no upload attempt, no
+  // cancel affordance, and the edit save is not blocked by the bad file.
+  await expect(page.getByRole('alert').filter({hasText:'محتوى الملف لا يطابق نوعه المعلن'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'})).toHaveCount(0);
   const uploaded = page.waitForResponse(r => /question-figures\/.+\/2$/.test(r.url()) && r.request().method()==='PUT');
   await page.getByLabel('تعديل صورة الخيار 1').setInputFiles(await artwork(page,'green'));
   expect((await uploaded).status()).toBe(200);

@@ -60,7 +60,6 @@ func seedRichDemo(ctx context.Context, tx pgx.Tx, passwordHash string) {
 	verbalSubject := "018f0000-0000-7000-b000-000000000002"
 	numSkill := "018f0000-0000-7000-c000-000000000001"
 	geoSkill := "018f0000-0000-7000-c000-000000000002"
-	rcSkill := "018f0000-0000-7000-c000-000000000003"
 
 	// Second school with a subset contract (module gates + isolation).
 	s.exec("school2", `
@@ -157,16 +156,30 @@ func seedRichDemo(ctx context.Context, tx pgx.Tx, passwordHash string) {
 			ON CONFLICT DO NOTHING`, rel.parent, rel.student, rel.school)
 	}
 
-	// Sub-skills under the seeded main skills.
+	// Demo main skills with sub-skills. They must not hang under the core
+	// seeded mains (NUM/GEO/RC): taxonomy validation requires a sub link
+	// whenever the chosen main has active sub-skills, and the core mains
+	// are the main-only fixture contract for authoring journeys and for
+	// the demo questions below.
+	for _, sk := range []struct{ id, subject, code, name string }{
+		{demoID(841, 1), quantSubject, "DEMO-QNT-SKILL", "مهارة كمية تجريبية"},
+		{demoID(841, 2), verbalSubject, "DEMO-VRB-SKILL", "مهارة لفظية تجريبية"},
+	} {
+		s.exec("demo main skill "+sk.code, `
+			INSERT INTO skills (id, subject_id, code, name, description, kind, status, sort_order, created_at, updated_at)
+			VALUES ($1::uuid, $2::uuid, $3, $4, $4, 'main', 'active', 9, now(), now())
+			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, status = 'active'`,
+			sk.id, sk.subject, sk.code, sk.name)
+	}
 	for _, sk := range []struct{ id, subject, parent, code, name string }{
-		{demoID(840, 1), quantSubject, numSkill, "NUM-ADD", "الجمع والطرح"},
-		{demoID(840, 2), quantSubject, geoSkill, "GEO-TRI", "المثلثات"},
-		{demoID(840, 3), verbalSubject, rcSkill, "RC-MAIN", "الفكرة الرئيسة"},
+		{demoID(840, 1), quantSubject, demoID(841, 1), "NUM-ADD", "الجمع والطرح"},
+		{demoID(840, 2), quantSubject, demoID(841, 1), "GEO-TRI", "المثلثات"},
+		{demoID(840, 3), verbalSubject, demoID(841, 2), "RC-MAIN", "الفكرة الرئيسة"},
 	} {
 		s.exec("subskill "+sk.code, `
 			INSERT INTO skills (id, subject_id, parent_skill_id, code, name, description, kind, status, sort_order, created_at, updated_at)
 			VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $5, 'sub', 'active', 1, now(), now())
-			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, status = 'active'`,
+			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, subject_id = EXCLUDED.subject_id, parent_skill_id = EXCLUDED.parent_skill_id, status = 'active'`,
 			sk.id, sk.subject, sk.parent, sk.code, sk.name)
 	}
 
