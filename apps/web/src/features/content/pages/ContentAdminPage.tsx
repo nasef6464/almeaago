@@ -30,7 +30,7 @@ export function ContentAdminPage() {
     scopedHasMore, scopedLoading, searchPending, loadedListScope,
     error, deleteError, deleteErrorScope, teacherRequiresExactScope,
     waitingForTeacherScope, selectedIds, setSelectedIds, toggleSelectRow,
-    bulkDeleting, deleteSingleRow, bulkDeleteSelected, mutatingCourseId,
+    bulkDeleting, deleteSingleRow, bulkDeleteSelected, confirmDialog, mutatingCourseId,
     mutatingLessonId, mutatingLibraryId, mutatingQuestionId, rejectionTarget,
     setRejectionTarget, rejectionNotes, setRejectionNotes, rejectionSubmitting,
     actionError, actionNotice, actionErrorScope, setCourseWorkflow,
@@ -70,6 +70,7 @@ export function ContentAdminPage() {
 
   return (
     <main className="min-h-[calc(100vh-5rem)] bg-gray-50 px-3 py-6 sm:px-6 lg:px-8">
+      {confirmDialog}
       <div className="mx-auto max-w-7xl space-y-6">
         <section className="flex flex-col gap-4 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 lg:flex-row lg:items-center lg:justify-between">
           <div>

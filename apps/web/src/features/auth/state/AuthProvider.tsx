@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
@@ -42,7 +43,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [csrfToken, setCsrfToken] = useState('');
+  const csrfTokenRef = useRef('');
+  const csrfPromiseRef = useRef<Promise<string> | null>(null);
+  const applyCsrfToken = useCallback((token: string) => {
+    csrfTokenRef.current = token;
+    if (!token) csrfPromiseRef.current = null;
+  }, []);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -71,14 +77,27 @@ export function AuthProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
-  const ensureCsrf = useCallback(async () => {
-    if (csrfToken) {
-      return csrfToken;
+  const ensureCsrf = useCallback(() => {
+    if (csrfTokenRef.current) {
+      return Promise.resolve(csrfTokenRef.current);
     }
-    const result = await authClient.csrf();
-    setCsrfToken(result.csrfToken);
-    return result.csrfToken;
-  }, [csrfToken]);
+    // Coalesce concurrent callers: the server rotates the CSRF token on
+    // every GET /auth/csrf, so parallel fetches invalidate each other and
+    // one caller then fails with 403 "Invalid CSRF token" (seen on the
+    // classroom student page, whose enter effect fires twice in dev).
+    if (!csrfPromiseRef.current) {
+      csrfPromiseRef.current = authClient
+        .csrf()
+        .then((result) => {
+          applyCsrfToken(result.csrfToken);
+          return result.csrfToken;
+        })
+        .finally(() => {
+          csrfPromiseRef.current = null;
+        });
+    }
+    return csrfPromiseRef.current;
+  }, [applyCsrfToken]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -88,21 +107,21 @@ export function AuthProvider({ children }: PropsWithChildren) {
       async signIn(email, password) {
         const result = await authClient.login(email, password);
         setUser(result.user);
-        setCsrfToken(result.csrfToken);
+        applyCsrfToken(result.csrfToken);
         return result.user;
       },
 
       async signInNationalId(nationalId, password) {
         const result = await authClient.loginNationalId(nationalId, password);
         setUser(result.user);
-        setCsrfToken(result.csrfToken);
+        applyCsrfToken(result.csrfToken);
         return result.user;
       },
 
       async signInPhone(phone, password) {
         const result = await authClient.loginPhone(phone, password);
         setUser(result.user);
-        setCsrfToken(result.csrfToken);
+        applyCsrfToken(result.csrfToken);
         return result.user;
       },
 
@@ -113,7 +132,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       async verifyWhatsAppOTP(phone, code) {
         const result = await authClient.verifyWhatsAppOTP(phone, code);
         setUser(result.user);
-        setCsrfToken(result.csrfToken);
+        applyCsrfToken(result.csrfToken);
         return result.user;
       },
 
@@ -124,7 +143,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       async signUp(name, email, password) {
         const result = await authClient.register(name, email, password);
         setUser(result.user);
-        setCsrfToken(result.csrfToken);
+        applyCsrfToken(result.csrfToken);
         return result.user;
       },
 
@@ -132,7 +151,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         const token = await ensureCsrf();
         await authClient.logout(token);
         setUser(null);
-        setCsrfToken('');
+        applyCsrfToken('');
       },
 
       forgotPassword(email) {
@@ -177,7 +196,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         return result.user;
       },
     }),
-    [csrfToken, ensureCsrf, loading, user],
+    [applyCsrfToken, ensureCsrf, loading, user],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

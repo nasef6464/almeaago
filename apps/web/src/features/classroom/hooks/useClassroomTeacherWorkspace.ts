@@ -70,6 +70,8 @@ export function useClassroomTeacherWorkspace(options: UseClassroomTeacherWorkspa
   const [questions, setQuestions] = useState<ClassroomQuestionSummary[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [search, setSearch] = useState('');
+  const [skillId, setSkillId] = useState('');
+  const [skills, setSkills] = useState<Array<{ id: string; name: string; subjectId: string }>>([]);
 
   const loadControllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => loadControllerRef.current?.abort(), []);
@@ -105,6 +107,7 @@ export function useClassroomTeacherWorkspace(options: UseClassroomTeacherWorkspa
         .then((full) => {
           if (epoch === scopeEpoch.current && !signal.aborted) {
             setSkillNames(Object.fromEntries((full.skills || []).map((s) => [s.id, s.name])));
+          setSkills((full.skills || []).map((s) => ({ id: s.id, name: s.name, subjectId: s.subjectId })));
           }
         })
         .catch(() => {});
@@ -172,6 +175,7 @@ export function useClassroomTeacherWorkspace(options: UseClassroomTeacherWorkspa
       loadedReportSessionIdRef.current = '';
       setScope({ school, assignment });
       setSelected([]);
+      setSkillId('');
       setSession(null);
       setPin('');
       resetLiveState();
@@ -212,6 +216,7 @@ export function useClassroomTeacherWorkspace(options: UseClassroomTeacherWorkspa
             classId: scope.assignment.classId,
             subjectId: scope.assignment.subjectId,
             search,
+            skillId: skillId || undefined,
             limit: 30,
           },
           signal,
@@ -224,7 +229,7 @@ export function useClassroomTeacherWorkspace(options: UseClassroomTeacherWorkspa
         }
       }
     },
-    [scope, search, setError],
+    [scope, search, skillId, setError],
   );
 
   useEffect(() => {
@@ -251,6 +256,11 @@ export function useClassroomTeacherWorkspace(options: UseClassroomTeacherWorkspa
     setSelected,
     search,
     setSearch,
+    skillId,
+    setSkillId,
+    subjectSkills: scope
+      ? skills.filter((s) => s.subjectId === scope.assignment.subjectId)
+      : [],
     loadWorkspace,
     chooseScope,
     toggle,

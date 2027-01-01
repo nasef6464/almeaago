@@ -7,6 +7,8 @@ import { organizationsClient, type SchoolSummary } from '../../organizations/api
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyCore, TrainerPermissions } from '../../content/api/content-types';
 import { DEFAULT_TRAINER_PERMISSIONS } from './usersAdminConstants';
+import { clearsParentLinks, parentLinkPatch } from './parentLinkPayload';
+import { useConfirmDialog } from '../../../shared/components/ConfirmDialog';
 
 export interface CreateUserFormState {
   name: string;
@@ -29,6 +31,7 @@ export interface EditUserFormState {
   schoolId: string;
   managedPathIds: string[];
   managedSubjectIds: string[];
+  linkedStudentIds: string[];
   permissions: TrainerPermissions;
 }
 
@@ -82,14 +85,16 @@ export function useUsersAdmin(defaultRoleFilter: string) {
     schoolId: '',
     managedPathIds: [],
     managedSubjectIds: [],
+    linkedStudentIds: [],
     permissions: { ...DEFAULT_TRAINER_PERMISSIONS },
   });
+  const { askConfirm, confirmDialog } = useConfirmDialog();
   const editScopeRequestRef = useRef(0);
 
   const [deletingUser, setDeletingUser] = useState<AdminUser | null>(null);
 
   useEffect(() => {
-    organizationsClient.schools().then((res) => setSchools(res.schools || [])).catch(() => {});
+    organizationsClient.allActiveSchools().then((res) => setSchools(res.schools || [])).catch(() => {});
     contentClient
       .taxonomyCore()
       .then((res) => {
@@ -243,6 +248,17 @@ export function useUsersAdmin(defaultRoleFilter: string) {
     e.preventDefault();
     if (!editingUser) return;
 
+    if (
+      editForm.role === 'parent' &&
+      clearsParentLinks(editingUser.linkedStudentIds, editForm.linkedStudentIds) &&
+      !(await askConfirm({
+        title: 'فك ربط جميع الأبناء',
+        description: `سيتم فك ربط جميع أبناء ${editingUser.name}. هل تريد المتابعة؟`,
+        confirmLabel: 'فك الربط',
+      }))
+    ) {
+      return;
+    }
     try {
       setIsSubmitting(true);
       setError('');
@@ -256,6 +272,7 @@ export function useUsersAdmin(defaultRoleFilter: string) {
           schoolId: editForm.schoolId || null,
           managedPathIds: editForm.managedPathIds,
           managedSubjectIds: editForm.managedSubjectIds,
+          ...parentLinkPatch(editForm.role, editingUser.linkedStudentIds, editForm.linkedStudentIds),
         },
         csrf,
       );
@@ -322,6 +339,7 @@ export function useUsersAdmin(defaultRoleFilter: string) {
       schoolId: u.schoolId || '',
       managedPathIds: u.managedPathIds || [],
       managedSubjectIds: u.managedSubjectIds || [],
+      linkedStudentIds: u.linkedStudentIds || [],
       permissions: { ...DEFAULT_TRAINER_PERMISSIONS },
     });
     if (u.role === 'teacher') {
@@ -382,5 +400,6 @@ export function useUsersAdmin(defaultRoleFilter: string) {
     openCreate,
     openEdit,
     closeEdit,
+    confirmDialog,
   };
 }

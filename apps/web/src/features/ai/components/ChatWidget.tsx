@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../../shared/upload/unifiedUpload';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   MessageCircle,
@@ -19,7 +21,10 @@ import {
   speakArabic,
 } from '../services/aiMediaClient';
 import { looksLikeBankDraftCommand, parseBankDraftCommand } from '../../assessment/bankDraftCommand';
-import { normalizeQuestionHtml } from '../../../lib/questionHtml';
+// questionHtml pulls KaTeX + DOMPurify (~100KB gzip). The widget mounts on
+// nearly every page, so load the renderer only when the panel first opens;
+// until then messages render as plain text (the greeting has no markup).
+import { useAuth } from '../../auth/state/AuthProvider';
 
 interface Message {
   id: string;
@@ -55,6 +60,7 @@ const providerLabels: Record<string, string> = {
 };
 
 export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraft?: boolean; belowDialogs?: boolean }> = ({ publicHomepage = false, canPrepareBankDraft = false, belowDialogs = false }) => {
+  const { user, getCsrfToken } = useAuth();
   const tutorSessionIdRef = useRef(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? `student:${crypto.randomUUID()}`
@@ -87,10 +93,17 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraf
     scrollToBottom();
   }, [messages, isOpen]);
 
-  const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !file.type.startsWith('image/')) return;
+  const [renderMessageHtml, setRenderMessageHtml] = useState<((text: string) => string) | null>(null);
+  useEffect(() => {
+    if (!isOpen || renderMessageHtml) return;
+    let cancelled = false;
+    import('../../../lib/questionHtml')
+      .then((m) => { if (!cancelled) setRenderMessageHtml(() => m.normalizeQuestionHtml); })
+      .catch(() => { /* plain-text fallback stays */ });
+    return () => { cancelled = true; };
+  }, [isOpen, renderMessageHtml]);
+
+  const handleImagePick = async (file: File) => {
     setMediaError('');
     try {
       const compressed = await compressImageForAi(file);
@@ -153,12 +166,14 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraf
     setIsLoading(true);
 
     try {
+      // Cookie-authenticated chat requires CSRF on the server; guests send none.
+      const csrf = user ? await getCsrfToken() : undefined;
       const resp: AiChatResult = await aiClient.chat({
         message: userMsg.text,
         image: currentImage || undefined,
         tutorSessionId: tutorSessionIdRef.current,
         history: messages.filter(m => !m.localDraftTurn).slice(-4).map((m) => ({ sender: m.sender, text: m.text })),
-      });
+      }, csrf);
 
       const replyText = resp.text || resp.reply || 'عذراً، لم أتمكن من استيعاب السؤال.';
       const botMsg: Message = {
@@ -302,11 +317,15 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraf
                       : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100 rounded-bl-none'
                   }`}
                 >
-                  <div
-                    dangerouslySetInnerHTML={{
-                      __html: normalizeQuestionHtml(m.text),
-                    }}
-                  />
+                  {renderMessageHtml ? (
+                    <div
+                      dangerouslySetInnerHTML={{
+                        __html: renderMessageHtml(m.text),
+                      }}
+                    />
+                  ) : (
+                    <div className="whitespace-pre-wrap">{m.text}</div>
+                  )}
                   {m.sender === 'bot' && (
                     <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-200/60 pt-1.5 text-[10px] text-slate-500 dark:border-slate-700 dark:text-slate-400">
                       {m.provider && <span>{providerLabels[m.provider] || m.provider}</span>}
@@ -399,11 +418,12 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraf
           {/* Input Bar */}
           <div className="border-t border-slate-100 p-3 bg-white rounded-b-3xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center gap-1.5">
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleImagePick}
-                accept="image/*"
+              <UnifiedFileInput
+                policy={UPLOAD_POLICIES.chatImage}
+                inputRef={fileInputRef}
+                onFile={({ file }) => void handleImagePick(file)}
+                onError={setMediaError}
+                hideInlineError
                 className="hidden"
               />
               {publicHomepage ? <>{voiceButton}{autoSpeechButton}{uploadButton}</> : <>{uploadButton}{voiceButton}</>}

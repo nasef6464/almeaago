@@ -1,7 +1,6 @@
-import { createPortal } from 'react-dom';
+import { ReportPrintSheet } from '../../../../shared/components/ReportPrintSheet';
 import type { ProfessionalEvidence } from './classroomProfessionalEvidence';
 
-const printId='classroom-professional-evidence-print';
 const dateLabel=(value:string|null)=>value?new Intl.DateTimeFormat('ar-SA',{calendar:'gregory',dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'}).format(new Date(value)):'غير مسجل';
 function EvidenceSheet({evidence,className,subjectName}:{evidence:ProfessionalEvidence;className:string;subjectName:string}){
  const metrics=[
@@ -35,9 +34,8 @@ export function ClassroomProfessionalEvidence({evidence,className,subjectName,ca
    {canExport&&<button type="button" className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-bold text-white" onClick={()=>window.print()}>طباعة الشاهد / PDF</button>}
   </div>
   <EvidenceSheet evidence={evidence} className={className} subjectName={subjectName}/>
-  {canExport&&createPortal(<div id={printId} className="hidden">
-   <style>{`@media print { @page { size:A4; margin:12mm; } html,body {color-scheme:light!important;background:#fff!important;color:#111!important} #${printId} article, #${printId} article * {color:#111!important;background-color:transparent!important;border-color:#d1d5db!important} #${printId} article {background-color:#fff!important} body > :not(#${printId}) { display:none!important } #${printId} { display:block!important; width:100%!important; color:#111!important; background:#fff!important; } #${printId} article { border:0!important; padding:0!important; } #${printId} dl > div {break-inside:avoid} }`}</style>
+  {canExport&&<ReportPrintSheet id="classroom-professional-evidence-print" variant="document">
    <EvidenceSheet evidence={evidence} className={className} subjectName={subjectName}/>
-  </div>,document.body)}
+  </ReportPrintSheet>}
  </section>;
 }

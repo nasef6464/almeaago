@@ -1,4 +1,5 @@
 import { apiFetch, apiUrl } from '../../../shared/api/http';
+import { fetchWithLoginRetry, rateLimitMessage } from '../utils/login-retry';
 import type { AdminUser, AdminUsersPage, AdminUsersSummary, AuthResult, AuthUser, MessageResult } from './auth-types';
 
 interface ErrorBody {
@@ -8,19 +9,29 @@ interface ErrorBody {
   };
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await apiFetch(
-    path,
-    {
-      ...init,
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...init.headers,
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  options: { retryRateLimit?: boolean } = {},
+): Promise<T> {
+  const attempt = () =>
+    apiFetch(
+      path,
+      {
+        ...init,
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...init.headers,
+        },
       },
-    },
-    { accept: null },
-  );
+      { accept: null },
+    );
+  // Password login honors the server 429 Retry-After with a bounded retry;
+  // other auth calls (OTP, register, admin) are never replayed automatically.
+  const { response, retryAfterMs } = options.retryRateLimit
+    ? await fetchWithLoginRetry(attempt, { signal: init.signal ?? undefined })
+    : { response: await attempt(), retryAfterMs: null };
 
   if (!response.ok) {
     // Legacy's request() preserves plain-text failures and string error
@@ -48,12 +59,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
 
     const message =
-      serverMessage ||
-      (response.status === 401
-        ? 'بيانات الدخول غير صحيحة'
-        : response.status === 429
-          ? 'محاولات كثيرة. حاول مرة أخرى بعد قليل.'
-          : 'تعذر تنفيذ الطلب الآن.');
+      response.status === 429 && options.retryRateLimit
+        ? rateLimitMessage(retryAfterMs)
+        : serverMessage ||
+          (response.status === 401
+            ? 'بيانات الدخول غير صحيحة'
+            : response.status === 429
+              ? 'محاولات كثيرة. حاول مرة أخرى بعد قليل.'
+              : 'تعذر تنفيذ الطلب الآن.');
 
     throw new Error(message);
   }
@@ -77,21 +90,21 @@ export const authClient = {
     return request<AuthResult>('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
-    });
+    }, { retryRateLimit: true });
   },
 
   loginNationalId(nationalId: string, password: string) {
     return request<AuthResult>('/api/v1/auth/login/national-id', {
       method: 'POST',
       body: JSON.stringify({ nationalId, password }),
-    });
+    }, { retryRateLimit: true });
   },
 
   loginPhone(phone: string, password: string) {
     return request<AuthResult>('/api/v1/auth/login/phone-password', {
       method: 'POST',
       body: JSON.stringify({ phone, password }),
-    });
+    }, { retryRateLimit: true });
   },
 
   startWhatsAppOTP(phone: string) {

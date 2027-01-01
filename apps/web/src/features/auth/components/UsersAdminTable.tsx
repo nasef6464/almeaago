@@ -1,4 +1,5 @@
-import { Building2, ChevronLeft, ChevronRight, Edit2, Trash2, UserCheck, Users, UserX } from 'lucide-react';
+import { Building2, Edit2, Trash2, UserCheck, Users, UserX } from 'lucide-react';
+import { DataTable, type DataTableColumn } from '../../../shared/components/DataTable';
 import { SkeletonTable } from '../../../components/ui/Skeleton';
 import type { TaxonomyCore } from '../../content/api/content-types';
 import type { SchoolSummary } from '../../organizations/api/organizations-client';
@@ -59,146 +60,131 @@ export function UsersAdminTable({
   onOpenEdit,
   onRequestDelete,
 }: UsersAdminTableProps) {
-  return (
-    <section className="rounded-3xl border border-gray-100 bg-white shadow-sm overflow-hidden">
-      {loading ? (
-        <div className="p-4 sm:p-6">
-          <SkeletonTable
-            columns={6}
-            rows={8}
-            columnWidths={['w-36', 'w-24', 'w-28', 'w-24', 'w-16', 'w-20']}
-          />
+  const columns: DataTableColumn<AdminUser>[] = [
+    {
+      id: 'user', header: 'المستخدم', className: 'p-4', headerClassName: 'p-4 font-black',
+      cell: (u) => (
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 font-black text-indigo-700">
+            {u.name.slice(0, 1)}
+          </div>
+          <div>
+            <span className="font-black text-slate-900 block">{u.name}</span>
+            <span className="text-[11px] text-slate-400 font-mono">{u.email}</span>
+          </div>
         </div>
-      ) : users.length === 0 ? (
+      ),
+    },
+    { id: 'role', header: 'الدور والتصنيف', className: 'p-4', headerClassName: 'p-4 font-black', cell: (u) => resolveBadge(u) },
+    {
+      id: 'scope', header: 'الانتماء / النطاق', className: 'p-4', headerClassName: 'p-4 font-black',
+      cell: (u) => {
+        const schoolName = schools.find((school) => school.id === u.schoolId)?.name;
+        const managedPaths = (taxonomy?.paths || [])
+          .filter((path) => u.managedPathIds?.includes(path.id))
+          .map((path) => path.name);
+        return schoolName ? (
+          <span className="inline-flex items-center gap-1 text-slate-700 font-bold">
+            <Building2 size={13} className="text-indigo-500" />
+            {schoolName}
+          </span>
+        ) : managedPaths.length > 0 ? (
+          <span className="text-[11px] text-indigo-700 font-bold">مسارات: {managedPaths.join('، ')}</span>
+        ) : (
+          <span className="text-slate-400">—</span>
+        );
+      },
+    },
+    {
+      id: 'identity', header: 'الهوية / الجوال', className: 'p-4', headerClassName: 'p-4 font-black',
+      cell: (u) => (
+        <div className="space-y-0.5 font-mono text-[11px] text-slate-600">
+          {u.nationalId ? <div>هوية: {u.nationalId}</div> : null}
+          {u.phone ? <div>جوال: {u.phone}</div> : null}
+          {!u.nationalId && !u.phone && <span className="text-slate-400 font-sans">—</span>}
+        </div>
+      ),
+    },
+    {
+      id: 'status', header: 'الحالة', className: 'p-4', headerClassName: 'p-4 font-black',
+      cell: (u) => (
+        <button
+          type="button"
+          onClick={() => onToggleStatus(u)}
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black cursor-pointer transition ${
+            u.isActive
+              ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+              : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+          }`}
+        >
+          {u.isActive ? <UserCheck size={12} /> : <UserX size={12} />}
+          <span>{u.isActive ? 'نشط' : 'متوقف'}</span>
+        </button>
+      ),
+    },
+    {
+      id: 'actions', header: 'الإجراءات', className: 'p-4 text-center', headerClassName: 'p-4 font-black text-center',
+      cell: (u) => (
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenEdit(u)}
+            className="rounded-lg border border-gray-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 hover:text-indigo-600"
+            title="تعديل المستخدم"
+          >
+            <Edit2 size={13} />
+          </button>
+          {u.role !== 'admin' && (
+            <button
+              type="button"
+              onClick={() => onRequestDelete(u)}
+              className="rounded-lg border border-gray-200 bg-white p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+              title="حذف الحساب"
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <DataTable
+      caption="قائمة المستخدمين"
+      scrollLabel="جدول المستخدمين، مرّر أفقيًا لعرض كل الأعمدة"
+      columns={columns}
+      rows={users}
+      rowKey={(u) => u.id}
+      loading={loading}
+      loadingContent={
+        <div className="p-4 sm:p-6">
+          <SkeletonTable columns={6} rows={8} columnWidths={['w-36', 'w-24', 'w-28', 'w-24', 'w-16', 'w-20']} />
+        </div>
+      }
+      emptyMode="replace"
+      emptyContent={
         <div className="p-16 text-center text-slate-400 space-y-2">
           <Users size={36} className="mx-auto text-slate-300" />
           <p className="font-black text-sm text-slate-600">لا يوجد مستخدمون يطابقون خيارات البحث الحالية</p>
           <p className="text-xs">جرّب تغيير كلمات البحث أو إعادة ضبط خيارات التصفية.</p>
         </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-right text-xs">
-            <thead className="border-b border-gray-100 bg-slate-50/70 text-slate-500">
-              <tr>
-                <th className="p-4 font-black">المستخدم</th>
-                <th className="p-4 font-black">الدور والتصنيف</th>
-                <th className="p-4 font-black">الانتماء / النطاق</th>
-                <th className="p-4 font-black">الهوية / الجوال</th>
-                <th className="p-4 font-black">الحالة</th>
-                <th className="p-4 font-black text-center">الإجراءات</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {users.map((u) => {
-                const schoolName = schools.find((s) => s.id === u.schoolId)?.name;
-                const managedPaths = (taxonomy?.paths || [])
-                  .filter((p) => u.managedPathIds?.includes(p.id))
-                  .map((p) => p.name);
-
-                return (
-                  <tr key={u.id} className="hover:bg-slate-50/50 transition">
-                    <td className="p-4">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 font-black text-indigo-700">
-                          {u.name.slice(0, 1)}
-                        </div>
-                        <div>
-                          <span className="font-black text-slate-900 block">{u.name}</span>
-                          <span className="text-[11px] text-slate-400 font-mono">{u.email}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="p-4">{resolveBadge(u)}</td>
-                    <td className="p-4">
-                      {schoolName ? (
-                        <span className="inline-flex items-center gap-1 text-slate-700 font-bold">
-                          <Building2 size={13} className="text-indigo-500" />
-                          {schoolName}
-                        </span>
-                      ) : managedPaths.length > 0 ? (
-                        <span className="text-[11px] text-indigo-700 font-bold">
-                          مسارات: {managedPaths.join('، ')}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
-                    <td className="p-4">
-                      <div className="space-y-0.5 font-mono text-[11px] text-slate-600">
-                        {u.nationalId ? <div>هوية: {u.nationalId}</div> : null}
-                        {u.phone ? <div>جوال: {u.phone}</div> : null}
-                        {!u.nationalId && !u.phone && <span className="text-slate-400 font-sans">—</span>}
-                      </div>
-                    </td>
-                    <td className="p-4">
-                      <button
-                        type="button"
-                        onClick={() => onToggleStatus(u)}
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black cursor-pointer transition ${
-                          u.isActive
-                            ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                            : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
-                        }`}
-                      >
-                        {u.isActive ? <UserCheck size={12} /> : <UserX size={12} />}
-                        <span>{u.isActive ? 'نشط' : 'متوقف'}</span>
-                      </button>
-                    </td>
-                    <td className="p-4 text-center">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onOpenEdit(u)}
-                          className="rounded-lg border border-gray-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 hover:text-indigo-600"
-                          title="تعديل المستخدم"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        {u.role !== 'admin' && (
-                          <button
-                            type="button"
-                            onClick={() => onRequestDelete(u)}
-                            className="rounded-lg border border-gray-200 bg-white p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                            title="حذف الحساب"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4 text-xs font-bold text-slate-500">
-        <div>
-          صفحة {page} من {pagination.totalPages} (الإجمالي: {pagination.total} مستخدم)
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => onPageChange((p) => Math.max(1, p - 1))}
-            className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-slate-700 disabled:opacity-40"
-          >
-            <ChevronRight size={14} />
-            السابق
-          </button>
-          <button
-            type="button"
-            disabled={page >= pagination.totalPages}
-            onClick={() => onPageChange((p) => p + 1)}
-            className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-slate-700 disabled:opacity-40"
-          >
-            التالي
-            <ChevronLeft size={14} />
-          </button>
-        </div>
-      </div>
-    </section>
+      }
+      containerClassName="rounded-3xl border border-gray-100 bg-white shadow-sm overflow-hidden"
+      tableClassName="w-full text-right text-xs"
+      theadClassName="border-b border-gray-100 bg-slate-50/70 text-slate-500"
+      tbodyClassName="divide-y divide-gray-100"
+      rowClassName="hover:bg-slate-50/50 transition"
+      pagination={{
+        page,
+        totalPages: pagination.totalPages,
+        onPageChange: (next) => onPageChange((current) => (next > page ? current + 1 : Math.max(1, current - 1))),
+        layout: 'grouped',
+        showIcons: true,
+        summary: <>صفحة {page} من {pagination.totalPages} (الإجمالي: {pagination.total} مستخدم)</>,
+        className: 'flex items-center justify-between border-t border-gray-100 px-6 py-4 text-xs font-bold text-slate-500',
+        buttonClassName: 'inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-slate-700 disabled:opacity-40',
+      }}
+    />
   );
 }

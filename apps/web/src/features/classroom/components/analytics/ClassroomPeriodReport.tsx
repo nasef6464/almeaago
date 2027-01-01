@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { classroomClient } from '../../api/classroom-client';
 import type { ClassroomPeriod } from '../../api/classroom-types';
+import { DataTable } from '../../../../shared/components/DataTable';
 
 export function ClassroomPeriodReport({schoolId,classes=[],subjects=[]}:{
   schoolId:string;classes?:Array<{id:string;name:string}>;subjects?:Array<{id:string;name:string}>;
@@ -33,8 +34,28 @@ export function ClassroomPeriodReport({schoolId,classes=[],subjects=[]}:{
         {subjects.length>0&&<label className="text-xs font-bold">المادة<select className="block rounded-lg border p-2" value={subjectId} onChange={e=>{setSubjectId(e.target.value);setPage(1);}}><option value="">كل المواد المخولة</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
       </div>
       {!current?<p role="status">جارٍ تحميل الفترة…</p>:current.error?<p role="alert">تعذر تحميل التقرير.</p>:!current.data?.rows?.length?<p className="text-sm text-slate-500">لا توجد تقارير حصص منتهية ضمن هذه الفترة والصلاحيات.</p>:<>
-        <div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="border-b">{['الطالب','الفصل / المادة','المعلم','الانضمام / الحصص','أجاب','صحيح','متروك','الدقة'].map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead>
-        <tbody>{current.data.rows.map(row=><tr className="border-b" key={[row.studentId,row.classId,row.subjectId,row.teacherId].join(':')}><th className="p-2">{row.studentName||'طالب'}</th><td>{row.className} / {row.subjectName}</td><td>{row.teacherName}</td><td>{row.joined}/{row.sessions}</td><td>{row.evidenceSessions?row.answered:'—'}</td><td>{row.evidenceSessions?row.correct:'—'}</td><td>{row.evidenceSessions?row.unanswered:'—'}</td><td>{row.answered?Math.round(row.correct/row.answered*100)+'%':'—'}{row.evidenceSessions<row.sessions&&<small className="block text-slate-500">تغطية {row.evidenceSessions}/{row.sessions}</small>}</td></tr>)}</tbody></table></div>
+        <DataTable
+          caption="متابعة أداء الطلاب خلال الفترة"
+          containerClassName=""
+          scrollClassName="overflow-x-auto"
+          tableClassName="w-full text-right text-xs"
+          theadClassName=""
+          headerRowClassName="border-b"
+          tbodyClassName=""
+          rowClassName="border-b"
+          rows={current.data.rows}
+          rowKey={(row)=>[row.studentId,row.classId,row.subjectId,row.teacherId].join(':')}
+          columns={[
+            {id:'student',header:'الطالب',headerClassName:'p-2',className:'p-2',rowHeader:true,cell:(row)=>row.studentName||'طالب'},
+            {id:'classSubject',header:'الفصل / المادة',headerClassName:'p-2',className:'',cell:(row)=><>{row.className} / {row.subjectName}</>},
+            {id:'teacher',header:'المعلم',headerClassName:'p-2',className:'',cell:(row)=>row.teacherName},
+            {id:'joined',header:'الانضمام / الحصص',headerClassName:'p-2',className:'',cell:(row)=><>{row.joined}/{row.sessions}</>},
+            {id:'answered',header:'أجاب',headerClassName:'p-2',className:'',cell:(row)=>row.evidenceSessions?row.answered:'—'},
+            {id:'correct',header:'صحيح',headerClassName:'p-2',className:'',cell:(row)=>row.evidenceSessions?row.correct:'—'},
+            {id:'unanswered',header:'متروك',headerClassName:'p-2',className:'',cell:(row)=>row.evidenceSessions?row.unanswered:'—'},
+            {id:'accuracy',header:'الدقة',headerClassName:'p-2',className:'',cell:(row)=><>{row.answered?Math.round(row.correct/row.answered*100)+'%':'—'}{row.evidenceSessions<row.sessions&&<small className="block text-slate-500">تغطية {row.evidenceSessions}/{row.sessions}</small>}</>},
+          ]}
+        />
         <div className="flex justify-between text-sm"><button type="button" disabled={page===1} onClick={()=>setPage(p=>p-1)} className="rounded-lg border p-2 disabled:opacity-40">السابق</button><span>صفحة {page}</span><button type="button" disabled={!current.data.hasMore} onClick={()=>setPage(p=>p+1)} className="rounded-lg border p-2 disabled:opacity-40">التالي</button></div>
       </>}
     </div>}

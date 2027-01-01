@@ -5,6 +5,7 @@ import { WhiteboardToolbar } from './WhiteboardToolbar';
 import { MathFormulaModal } from './MathFormulaModal';
 import 'katex/dist/katex.min.css';
 import { renderWhiteboardFormula } from './whiteboardFormula';
+import { normalizePoint, overlayPosition } from './whiteboardCoords';
 import { xapi } from '../../api/classroom-xapi';
 
 interface SmartWhiteboardCanvasProps {
@@ -116,11 +117,11 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
     drawBackground(ctx, width, height, theme);
 
     // Draw saved elements
-    elements.forEach((el) => drawElement(ctx, el));
+    elements.forEach((el) => drawElement(ctx, el, width, height));
 
     // Draw currently drawing element
     if (currentElement) {
-      drawElement(ctx, currentElement);
+      drawElement(ctx, currentElement, width, height);
     }
   }, [elements, currentElement, theme]);
 
@@ -128,23 +129,17 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
     redrawAll();
   }, [redrawAll]);
 
-  // Mouse / Touch Handlers
+  // Mouse / Touch Handlers. Coordinates are normalized to the board
+  // (0..1) so the same stroke renders proportionally on every device.
   const getCanvasCoordinates = (e: React.MouseEvent | React.TouchEvent): WhiteboardPoint => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
-
     if ('touches' in e && e.touches.length > 0) {
-      return {
-        x: e.touches[0].clientX - rect.left,
-        y: e.touches[0].clientY - rect.top,
-      };
+      return normalizePoint(e.touches[0].clientX - rect.left, e.touches[0].clientY - rect.top, rect.width, rect.height);
     }
     const mouseEvent = e as React.MouseEvent;
-    return {
-      x: mouseEvent.clientX - rect.left,
-      y: mouseEvent.clientY - rect.top,
-    };
+    return normalizePoint(mouseEvent.clientX - rect.left, mouseEvent.clientY - rect.top, rect.width, rect.height);
   };
 
   const handlePointerDown = (e: React.MouseEvent | React.TouchEvent) => {
@@ -297,8 +292,8 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
       tool: 'formula',
       color: currentColor,
       strokeWidth,
-      startX: 40 + (elements.filter((el) => el.tool === 'formula').length % 4) * 28,
-      startY: 40 + (elements.filter((el) => el.tool === 'formula').length % 4) * 28,
+      startX: 0.04 + (elements.filter((el) => el.tool === 'formula').length % 4) * 0.03,
+      startY: 0.06 + (elements.filter((el) => el.tool === 'formula').length % 4) * 0.04,
       formula: latex,
     };
     updateHistory([...elements, formulaElement]);
@@ -433,7 +428,7 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
           return (
             <div
               key={item.id}
-              style={{ left: `${item.startX ?? 40}px`, top: `${item.startY ?? 40}px` }}
+              style={overlayPosition(item)}
               className="absolute z-20 flex max-w-[calc(100%-2rem)] items-center gap-2 rounded-2xl border border-indigo-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur-md dark:border-indigo-900 dark:bg-slate-900/95"
             >
               {html !== null ? <div dir="ltr" className="overflow-x-auto text-xl text-slate-900 dark:text-slate-100" dangerouslySetInnerHTML={{ __html: html }} /> : <div dir="auto" className="max-w-[32rem] whitespace-pre-wrap break-words text-base font-bold text-slate-800 dark:text-slate-100">{latex || 'معادلة غير متاحة'}</div>}

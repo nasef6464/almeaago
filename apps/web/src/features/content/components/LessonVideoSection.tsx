@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../../shared/upload/unifiedUpload';
 import { Eye, Upload, X } from 'lucide-react';
 import type { MutableRefObject } from 'react';
 import {
@@ -5,6 +7,7 @@ import {
   type SharedVideoPlayerHandle,
 } from '../../learning/components/LazySharedVideoPlayer';
 import type { CreateLessonInput } from '../api/content-types';
+import { lessonPreviewVideoUrl } from './lessonStudentPreviewModel';
 import { uploadMediaFile } from '../api/media-upload-client';
 
 interface LessonVideoSectionProps {
@@ -22,6 +25,8 @@ interface LessonVideoSectionProps {
   setVideoSource: (value: CreateLessonInput['videoSource']) => void;
   videoUrl: string;
   setVideoUrl: (value: string) => void;
+  previewVideoUrl: string;
+  setPreviewVideoUrl: (value: string) => void;
   assetIds: string[];
   setAssetIds: (value: string[]) => void;
   showVideoPreview: boolean;
@@ -47,6 +52,8 @@ export function LessonVideoSection({
   setVideoSource,
   videoUrl,
   setVideoUrl,
+  previewVideoUrl,
+  setPreviewVideoUrl,
   assetIds,
   setAssetIds,
   showVideoPreview,
@@ -68,6 +75,7 @@ export function LessonVideoSection({
             if (next !== videoSource && (next === 'upload' || videoSource === 'upload')) {
               setAssetIds([]);
               setVideoUrl('');
+              setPreviewVideoUrl('');
               setVideoUploadError('');
             }
             setVideoSource(next);
@@ -112,15 +120,13 @@ export function LessonVideoSection({
                 <label className={`inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white cursor-pointer hover:bg-indigo-700 ${!canMutate ? 'opacity-50 pointer-events-none' : ''}`}>
                   <Upload size={14} />
                   {assetIds.length > 0 ? 'استبدال ملف الفيديو' : 'اختيار ورفع فيديو'}
-                  <input
-                    type="file"
-                    accept="video/mp4,video/webm"
+                  <UnifiedFileInput
+                    policy={UPLOAD_POLICIES.lessonVideo}
                     disabled={!canMutate || uploadingVideo}
                     className="hidden"
-                    onChange={async (event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = '';
-                      if (!file) return;
+                    onError={setVideoUploadError}
+                    hideInlineError
+                    onFile={async ({ file }) => {
                       setVideoUploadError('');
                       setVideoUploadProgress(0);
                       setUploadingVideo(true);
@@ -137,6 +143,10 @@ export function LessonVideoSection({
                         });
                         setVideoUrl('');
                         setAssetIds([uploaded.assetId]);
+                        // Immediate playable preview of the just-uploaded
+                        // file; after save/reopen the staff signed URL
+                        // (previewVideoUrl) takes over.
+                        setPreviewVideoUrl(URL.createObjectURL(file));
                       } catch (cause: unknown) {
                         if (cause instanceof DOMException && cause.name === 'AbortError') {
                           setVideoUploadError('تم إلغاء رفع الفيديو. يمكنك إعادة المحاولة في أي وقت.');
@@ -165,7 +175,7 @@ export function LessonVideoSection({
             <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">
               <span>ملف الفيديو مرتبط ({assetIds[0]}) — يُوقّع مؤقتًا للطالب المخول فقط.</span>
               {canMutate ? (
-                <button type="button" onClick={() => setAssetIds([])} className="text-rose-700 hover:underline">
+                <button type="button" onClick={() => { setAssetIds([]); setPreviewVideoUrl(''); }} className="text-rose-700 hover:underline">
                   فك ربط الملف
                 </button>
               ) : null}
@@ -173,7 +183,7 @@ export function LessonVideoSection({
           ) : null}
         </div>
       ) : null}
-      {videoUrl ? (
+      {lessonPreviewVideoUrl({ videoSource, videoUrl, previewVideoUrl }) ? (
         <div className="md:col-span-2 pt-2 border-t border-gray-100 flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <button
@@ -198,7 +208,7 @@ export function LessonVideoSection({
             <div className="max-w-xl mx-auto w-full aspect-video rounded-2xl overflow-hidden border border-gray-200 shadow-sm bg-black">
               <LazySharedVideoPlayer
                 ref={previewPlayerRef}
-                url={videoUrl}
+                url={lessonPreviewVideoUrl({ videoSource, videoUrl, previewVideoUrl })}
                 title={title || 'معاينة الفيديو'}
                 onTimeUpdate={(sec) => setPreviewVideoTime(Math.floor(sec))}
               />

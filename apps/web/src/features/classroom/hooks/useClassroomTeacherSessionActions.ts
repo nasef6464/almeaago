@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { classroomClient } from '../api/classroom-client';
 import type {
@@ -11,6 +11,12 @@ import type {
 } from '../api/classroom-types';
 import type { ClassroomRefreshPath } from '../utils/classroomTeacherRealtime';
 import type { ClassroomTeacherScope } from './classroomTeacherTypes';
+import {
+  emptyCreateIntentKey,
+  keyForCreateIntent,
+  resetCreateKeyOnError,
+} from './createIntentKey';
+import type { CreateIntentKeyState } from './createIntentKey';
 
 interface UseClassroomTeacherSessionActionsOptions {
   scope: ClassroomTeacherScope | null;
@@ -63,6 +69,12 @@ export function useClassroomTeacherSessionActions(options: UseClassroomTeacherSe
     setActivePoll,
   } = options;
   const [mode, setMode] = useState<ClassroomPublishedMode>('single');
+  // One idempotency key per create intent: a retry after a lost response
+  // returns the same session instead of a duplicate draft. The key is
+  // bound to the intent fingerprint — changing scope/questions/mode
+  // mints a new key, a 409 resets it, and a confirmed create clears it —
+  // so the teacher can never get stuck replaying a dead key.
+  const createKeyRef = useRef<CreateIntentKeyState>(emptyCreateIntentKey());
 
   async function create() {
     if (!scope) return;
@@ -71,23 +83,38 @@ export function useClassroomTeacherSessionActions(options: UseClassroomTeacherSe
     setNotice('');
     try {
       const csrf = await getCsrfToken();
-      const out = await classroomClient.create(
-        {
-          schoolId: scope.school.schoolId,
-          classId: scope.assignment.classId,
-          subjectId: scope.assignment.subjectId,
-          questionIds: selected,
-          day: '',
-          period: null,
-          publishedMode: mode,
-        },
-        csrf,
+      const intent = {
+        schoolId: scope.school.schoolId,
+        classId: scope.assignment.classId,
+        subjectId: scope.assignment.subjectId,
+        questionIds: selected,
+        day: '',
+        period: null,
+        publishedMode: mode,
+      };
+      const resolved = keyForCreateIntent(
+        createKeyRef.current,
+        JSON.stringify(intent),
+        () =>
+          typeof crypto !== 'undefined' && 'randomUUID' in crypto
+            ? crypto.randomUUID()
+            : '',
       );
+      createKeyRef.current = resolved.state;
+      const out = await classroomClient.create(
+        intent,
+        csrf,
+        resolved.key || undefined,
+      );
+      createKeyRef.current = emptyCreateIntentKey();
       setSession(out.session);
-      setPin(out.pin);
-      sessionStorage.setItem('almeaa:classroom:pin:' + out.session.id, out.pin);
+      if (out.pin) {
+        setPin(out.pin);
+        sessionStorage.setItem('almeaa:classroom:pin:' + out.session.id, out.pin);
+      }
       setNotice('تم إنشاء الحصة. PIN وQR جاهزان؛ الخادم وحده يتحقق من عضوية الطالب.');
     } catch (e) {
+      createKeyRef.current = resetCreateKeyOnError(createKeyRef.current, e);
       setError(e instanceof Error ? e.message : 'تعذر إنشاء الحصة');
     } finally {
       setBusy('');
@@ -164,7 +191,12 @@ export function useClassroomTeacherSessionActions(options: UseClassroomTeacherSe
 
   async function appendBatch(batchLabel = 'دفعة جديدة') {
     if (!session || selected.length === 0) return;
-    const ids = selected.slice(0, 20);
+    if (selected.length > 20) {
+      // Never silently trim a 30-question selection to 20 and drop the rest.
+      setError('الدفعة الواحدة 20 سؤالًا كحد أقصى. قلّل الاختيار ثم أعد الإرسال؛ لم يُرسل شيء.');
+      return;
+    }
+    const ids = selected;
     setBusy('append');
     setError('');
     try {

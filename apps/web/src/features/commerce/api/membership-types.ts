@@ -7,50 +7,6 @@
 
 export type MembershipTierId = 'free_starter' | 'smart_foundation' | 'golden_excellence' | 'diamond_vip';
 
-export type BillingCycle = 'monthly' | 'term_3m' | 'semi_annual_6m' | 'annual';
-
-export interface BillingCycleConfig {
-  id: BillingCycle;
-  label: string;
-  shortLabel: string;
-  months: number;
-  discountPercent: number;
-  badge?: string;
-}
-
-export const BILLING_CYCLES: Record<BillingCycle, BillingCycleConfig> = {
-  monthly: {
-    id: 'monthly',
-    label: 'شهري (شهر واحد)',
-    shortLabel: 'شهرياً',
-    months: 1,
-    discountPercent: 0,
-  },
-  term_3m: {
-    id: 'term_3m',
-    label: 'فصلي (3 أشهر)',
-    shortLabel: '3 أشهر',
-    months: 3,
-    discountPercent: 15,
-    badge: 'توفير 15%',
-  },
-  semi_annual_6m: {
-    id: 'semi_annual_6m',
-    label: 'نصف سنوي (6 أشهر)',
-    shortLabel: '6 أشهر',
-    months: 6,
-    discountPercent: 25,
-    badge: 'توفير 25%',
-  },
-  annual: {
-    id: 'annual',
-    label: 'سنوي شامل (12 شهراً)',
-    shortLabel: 'سنوياً',
-    months: 12,
-    discountPercent: 35,
-    badge: 'وفّر 35% 🔥',
-  },
-};
 
 export interface MembershipTierFeatures {
   maxQuestionsPerDay: number;
@@ -83,7 +39,6 @@ export interface MembershipTier {
     gradient: string;
     button: string;
   };
-  pricing: Record<BillingCycle, number>;
   defaultAllowedPaths: string[];
   features: MembershipTierFeatures;
   highlights: string[];
@@ -104,12 +59,6 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
       badgeText: 'text-slate-700',
       gradient: 'from-slate-500 to-slate-700',
       button: 'bg-slate-800 hover:bg-slate-900 text-white',
-    },
-    pricing: {
-      monthly: 0,
-      term_3m: 0,
-      semi_annual_6m: 0,
-      annual: 0,
     },
     defaultAllowedPaths: [],
     features: {
@@ -148,12 +97,6 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
       gradient: 'from-blue-600 to-cyan-600',
       button: 'bg-blue-600 hover:bg-blue-700 text-white',
     },
-    pricing: {
-      monthly: 69,
-      term_3m: 149,
-      semi_annual_6m: 239,
-      annual: 349,
-    },
     defaultAllowedPaths: ['qudurat_general'],
     features: {
       maxQuestionsPerDay: Infinity,
@@ -191,12 +134,6 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
       badgeText: 'text-indigo-800',
       gradient: 'from-indigo-600 via-indigo-700 to-purple-600',
       button: 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-600/30',
-    },
-    pricing: {
-      monthly: 99,
-      term_3m: 199,
-      semi_annual_6m: 249,
-      annual: 379,
     },
     defaultAllowedPaths: ['qudurat_general', 'tahsili_science'],
     features: {
@@ -237,12 +174,6 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
       gradient: 'from-amber-500 via-amber-600 to-yellow-500',
       button: 'bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-500 hover:from-amber-700 hover:to-yellow-600 text-white shadow-amber-500/40',
     },
-    pricing: {
-      monthly: 149,
-      term_3m: 299,
-      semi_annual_6m: 359,
-      annual: 399,
-    },
     defaultAllowedPaths: ['qudurat_general', 'tahsili_science', 'tahsili_arts', 'nafis_national'],
     features: {
       maxQuestionsPerDay: Infinity,
@@ -269,44 +200,6 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
   },
 ];
 
-export interface TierPriceCalculation {
-  tierId: MembershipTierId;
-  cycle: BillingCycle;
-  price: number;
-  monthlyEquivalent: number;
-  savingsPercent: number;
-  periodLabel: string;
-}
-
-export function calculateTierPrice(tierId: MembershipTierId, cycle: BillingCycle): TierPriceCalculation {
-  const tier = MEMBERSHIP_TIERS.find((t) => t.id === tierId) || MEMBERSHIP_TIERS[0];
-  const cycleConfig = BILLING_CYCLES[cycle];
-  const price = tier.pricing[cycle];
-  const monthlyEquivalent = Math.round(price / cycleConfig.months);
-
-  // Calculate savings compared to paying the base monthly price every month
-  const baseMonthlyCost = tier.pricing.monthly * cycleConfig.months;
-  let savingsPercent = 0;
-  if (baseMonthlyCost > 0 && price < baseMonthlyCost) {
-    savingsPercent = Math.round(((baseMonthlyCost - price) / baseMonthlyCost) * 100);
-  } else if (cycleConfig.discountPercent > 0) {
-    savingsPercent = cycleConfig.discountPercent;
-  }
-
-  return {
-    tierId,
-    cycle,
-    price,
-    monthlyEquivalent,
-    savingsPercent,
-    periodLabel: cycleConfig.label,
-  };
-}
-
-export function formatSaudiRiyal(amount: number): string {
-  if (amount === 0) return 'مجاناً';
-  return `${amount.toLocaleString('ar-SA')} ر.س`;
-}
 
 export interface SchoolContractContext {
   schoolName: string;

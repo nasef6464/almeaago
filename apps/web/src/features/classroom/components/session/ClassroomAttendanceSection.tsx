@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ClassroomPrivateStudentResponses } from './ClassroomPrivateStudentResponses';
 import { Hand, UserCheck } from 'lucide-react';
 import type { ClassroomAttendance, ClassroomAttendanceStatus } from '../../api/classroom-types';
+import { joinMethodLabel } from '../../utils/classroomJoinMethod';
 
 const attendanceLabel: Record<ClassroomAttendanceStatus, string> = {
   present: 'حاضر',
@@ -102,7 +103,7 @@ export function ClassroomAttendanceSection({
                         minute: '2-digit',
                       })
                     : 'لم ينضم'}
-                  {row.joinedMethod ? ' · ' + row.joinedMethod : ''}
+                  {row.joinedMethod ? ' · ' + joinMethodLabel(row.joinedMethod) : ''}
                 </div>
               </div>
               <select

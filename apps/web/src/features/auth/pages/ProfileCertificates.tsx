@@ -49,11 +49,11 @@ export function ProfileCertificates({ isStudent }: { isStudent: boolean }) {
           </div>
           <div>
             <h3 className="text-lg font-black text-slate-900">شهاداتي وإنجازاتي الرقمية</h3>
-            <p className="text-xs text-slate-500 font-medium">الشهادات المعتمدة برمز QR للتحقق السريع</p>
+            <p className="text-xs text-slate-500 font-medium">شهادات إتمام الدورات في المنصة برمز QR للتحقق السريع</p>
           </div>
         </div>
         <span className="text-xs font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-          {certificates.length} شهادات معتمدة
+          {certificates.length} شهادة إتمام
         </span>
       </div>
 
@@ -83,11 +83,11 @@ export function ProfileCertificates({ isStudent }: { isStudent: boolean }) {
                     تاريخ الإصدار: {new Date(cert.issuedAt).toLocaleDateString('ar-SA')}
                   </span>
                 </div>
-                <h4 className="text-base font-black text-slate-900">{cert.courseName || 'دورة تدريبية معتمدة'}</h4>
+                <h4 className="text-base font-black text-slate-900">{cert.courseName || 'دورة تدريبية'}</h4>
                 <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
                   <span>نسبة الإتمام: {cert.completionPercentage || 100}%</span>
                   <span>•</span>
-                  <span className="text-emerald-600 font-black">موثقة برمز QR رسمي</span>
+                  <span className="text-emerald-600 font-black">موثقة في سجل المنصة برمز QR</span>
                 </div>
               </div>
 

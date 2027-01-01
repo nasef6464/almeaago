@@ -51,6 +51,8 @@ export function useClassroomTeacherSession() {
     getWbDirtySeq,
     applyRemoteWhiteboard,
     handleWhiteboardSync,
+    whiteboardSyncError,
+    retryWhiteboardSync,
   } = useClassroomWhiteboardSync({ session, scopeEpoch, activeLiveSessionRef, getCsrfToken });
 
   const {
@@ -87,6 +89,9 @@ export function useClassroomTeacherSession() {
     setSelected,
     search,
     setSearch,
+    skillId,
+    setSkillId,
+    subjectSkills,
     loadWorkspace,
     chooseScope,
     toggle,
@@ -217,6 +222,9 @@ export function useClassroomTeacherSession() {
     setSelected,
     search,
     setSearch,
+    skillId,
+    setSkillId,
+    subjectSkills,
     session,
     pin,
     presentation,
@@ -262,6 +270,8 @@ export function useClassroomTeacherSession() {
     endBatch,
     appendBatch,
     handleWhiteboardSync,
+    whiteboardSyncError,
+    retryWhiteboardSync,
     launchPoll,
     closeActivePoll,
     endSession,

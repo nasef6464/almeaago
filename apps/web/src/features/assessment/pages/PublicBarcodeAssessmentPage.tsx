@@ -1,16 +1,16 @@
 import {CheckCircle2,Clock3,Loader2,Send} from 'lucide-react';
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {useNavigate,useParams} from 'react-router-dom';
 import {assessmentSessionClient} from '../api/assessment-session-client';
 import type {PublicAttempt} from '../api/assessment-session-client';
 import type {AttemptQuestion,Result} from '../api/attempt-client';
 import {QuestionAssetImage} from '../../learning/components/QuestionAssetImage';
-import {AutomaticChoiceGrid} from '../../../shared/components/AutomaticChoiceGrid';
-import {QuestionStemLayout} from '../../../shared/components/QuestionStemLayout';
+import {QuestionDisplayContent} from '../../../shared/components/QuestionDisplayContent';
 import {ChoiceArtwork} from '../../learning/components/ChoiceArtwork';
 import {QuestionImageZoomModal} from '../components/QuestionImageZoomModal';
 import {QuestionRichContent} from '../../../shared/components/QuestionRichContent';
-import {assessmentOptionLabel,pathPresentation,showOptionLabels,showOptionText,stripDuplicateOptionLabel} from '../questionPresentation';
+import {pathPresentation} from '../questionPresentation';
+import {clearPublicBarcodeDraft,readPublicBarcodeDraft,writePublicBarcodeDraft} from './publicBarcodeDraft';
 
 function stableKey(storage:Storage,key:string){let v=storage.getItem(key);if(!v){v=crypto.randomUUID()+crypto.randomUUID();storage.setItem(key,v)}return v}
 const pendingStarts = new Map<string, ReturnType<typeof assessmentSessionClient.publicStart>>();
@@ -32,26 +32,25 @@ function PublicQuestion({title,question,number,selected,onSelect}:{title:string;
   const imageEmbeddedOptions=question.optionsEmbeddedInImage;
   const presentation = pathPresentation(question.learnerPresentation, question.pathCode);
   const showNumber=presentation?.showQuestionNumber!==false;
-  const choicesShowText=!imageEmbeddedOptions && showOptionText(presentation,false);
   const hasChoiceImages=!imageEmbeddedOptions && question.options.some(option=>Boolean(option.imageUrl||option.assetId));
   return <article className="rounded-3xl border bg-white p-5 shadow-sm">
-   <QuestionStemLayout text={showNumber || !imageEmbeddedOptions ? <h2 className="font-black leading-8">{showNumber ? `${presentation?.questionNumber || number}. ` : ''}{!imageEmbeddedOptions ? <QuestionRichContent value={question.text||'سؤال نصي'} presentation={presentation}/> : ''}</h2> : null} figure={image ? <QuestionAssetImage assetId={imageURL||question.imageAssetId} alt={question.imageAlt||'صورة السؤال'} onZoom={setZoomImage}/> : null}/>
-   {!imageEmbeddedOptions && question.passage ? <QuestionRichContent as="div" className="mt-3 whitespace-pre-wrap" value={question.passage} presentation={presentation}/> : null}
-   <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null} presentation={presentation} className="mt-4 gap-3 text-sm" count={question.options.length}
-     changeKey={JSON.stringify([question.id,question.version,choicesShowText,question.options])}
-     hasImages={hasChoiceImages} separatesStemArtwork={image && hasChoiceImages}>
-    {question.options.map((option,index)=>{
-      const isSelected=selected===option.index;
-      const label=assessmentOptionLabel(title,question,option,index);
-      return <div key={option.index} className={`relative rounded-xl border ${hasChoiceImages?'choice-artwork-tile p-2':'flex'} ${isSelected?'border-indigo-500 bg-indigo-50':''}`}>
-        <button type="button" aria-pressed={isSelected} aria-label={option.imageUrl||option.assetId ? `${label} ${option.text || ''} صورة الخيار ${label}` : undefined} onClick={()=>onSelect(option.index)} className={`min-w-0 flex-1 rounded-xl text-right font-bold ${hasChoiceImages?'choice-stretched-select p-1.5':'p-3'}`}>
-          {showOptionLabels(presentation,imageEmbeddedOptions) ? <span>{label}</span> : null}
-          {choicesShowText&&option.text ? <QuestionRichContent className="choice-fit-text mr-1" value={stripDuplicateOptionLabel(option.text,label,Boolean(option.imageUrl||option.assetId), showOptionLabels(presentation, imageEmbeddedOptions))} presentation={presentation}/> : null}
+   <QuestionDisplayContent question={{...question,optionsEmbeddedInImage:imageEmbeddedOptions}} title={title}
+    passageNode={null}
+    stemNode={showNumber || !imageEmbeddedOptions ? <h2 className="font-black leading-8">{showNumber ? `${presentation?.questionNumber || number}. ` : ''}{!imageEmbeddedOptions ? <QuestionRichContent value={question.text||'سؤال نصي'} presentation={presentation}/> : ''}</h2> : null}
+    figure={image ? <QuestionAssetImage assetId={imageURL||question.imageAssetId} alt={question.imageAlt||'صورة السؤال'} onZoom={setZoomImage}/> : null}
+    afterStem={!imageEmbeddedOptions && question.passage ? <QuestionRichContent as="div" className="mt-3 whitespace-pre-wrap" value={question.passage} presentation={presentation}/> : null}
+    gridClassName="mt-4 gap-3 text-sm" choiceTextClassName="mr-1" separatesStemArtwork={image && hasChoiceImages}
+    renderArtwork={(option,label)=><ChoiceArtwork asset={option.imageUrl||option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage}/>}
+    renderChoice={(choice)=>{
+      const option=choice.option; const isSelected=selected===option.index;
+      return <div className={`relative rounded-xl border ${hasChoiceImages?'choice-artwork-tile p-2':'flex'} ${isSelected?'border-indigo-500 bg-indigo-50':''}`}>
+        <button type="button" aria-pressed={isSelected} aria-label={option.imageUrl||option.assetId ? `${choice.label} ${option.text || ''} صورة الخيار ${choice.label}` : undefined} onClick={()=>onSelect(option.index)} className={`min-w-0 flex-1 rounded-xl text-right font-bold ${hasChoiceImages?'choice-stretched-select p-1.5':'p-3'}`}>
+          {choice.labelsVisible ? <span>{choice.label}</span> : null}
+          {choice.text}
         </button>
-        {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl||option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage}/> : null}
+        {choice.artwork}
       </div>;
-    })}
-  </AutomaticChoiceGrid>
+    }}/>
   <QuestionImageZoomModal imageUrl={zoomImage} onClose={()=>setZoomImage(null)}/>
  </article>;
 }
@@ -64,10 +63,12 @@ export function PublicBarcodeAssessmentPage(){
 }
 
 function PublicBarcodeAssessmentForCode({code}:{code:string}){
- const navigate=useNavigate();const[inputCode,setInputCode]=useState('');const[attempt,setAttempt]=useState<PublicAttempt|null>(null);const[answers,setAnswers]=useState<Record<string,number>>({});const[name,setName]=useState('');const[school,setSchool]=useState('');const[classroom,setClassroom]=useState('');const[contact,setContact]=useState('');const[result,setResult]=useState<Result|null>(null);const[resultVisible,setResultVisible]=useState(true);const[error,setError]=useState('');const[busy,setBusy]=useState(Boolean(code));const[startedAt]=useState(()=>Date.now());
+ const navigate=useNavigate();const[inputCode,setInputCode]=useState('');const[attempt,setAttempt]=useState<PublicAttempt|null>(null);const[answers,setAnswers]=useState<Record<string,number>>({});const[name,setName]=useState('');const[school,setSchool]=useState('');const[classroom,setClassroom]=useState('');const[contact,setContact]=useState('');const[result,setResult]=useState<Result|null>(null);const[resultVisible,setResultVisible]=useState(true);const[error,setError]=useState('');const[busy,setBusy]=useState(Boolean(code));const[startedAt,setStartedAt]=useState(()=>Date.now());const[draftAttemptId,setDraftAttemptId]=useState('');const draftRestoredFor=useRef('');const draftSubmitted=useRef(false);
  useEffect(()=>{if(!code)return;let active=true;const participant=stableKey(localStorage,'almeaa:public-participant');const start=stableKey(sessionStorage,'almeaa:public-start:'+code);setBusy(true);setError('');startOnce(code,participant,start).then(x=>{if(active)setAttempt(x.attempt)}).catch(e=>{if(active)setError(e instanceof Error?e.message:'هذا الاختبار غير متاح الآن')}).finally(()=>{if(active)setBusy(false)});return()=>{active=false}},[code]);
+ useEffect(()=>{if(!attempt||draftRestoredFor.current===attempt.id)return;draftRestoredFor.current=attempt.id;if(attempt.status!=='in_progress'){clearPublicBarcodeDraft(sessionStorage,code,attempt.id);return}const draft=readPublicBarcodeDraft(sessionStorage,code,attempt.id,attempt.questions);if(draft){setAnswers(draft.answers);setName(draft.name);setSchool(draft.school);setClassroom(draft.classroom);setContact(draft.contact);if(draft.startedAtMs>0&&draft.startedAtMs<=Date.now())setStartedAt(draft.startedAtMs)}setDraftAttemptId(attempt.id)},[attempt,code]);
+ useEffect(()=>{if(!attempt||draftAttemptId!==attempt.id||result||draftSubmitted.current||attempt.status!=='in_progress')return;writePublicBarcodeDraft(sessionStorage,code,attempt.id,{answers,name,school,classroom,contact,startedAtMs:startedAt})},[attempt,code,draftAttemptId,result,answers,name,school,classroom,contact,startedAt]);
  const answered=useMemo(()=>Object.keys(answers).length,[answers]);
- async function submit(){if(!attempt||name.trim().length<2){setError('اكتب اسمك أولًا.');return}if(attempt.requireAnswerBeforeNext&&answered<attempt.questions.length){setError('أجب عن كل الأسئلة قبل الإرسال.');return}setBusy(true);setError('');try{const participant=stableKey(localStorage,'almeaa:public-participant');const submission=stableKey(sessionStorage,'almeaa:public-submit:'+attempt.id);const out=await assessmentSessionClient.publicSubmit(code,{participantKey:participant,publicAttemptId:attempt.id,submissionKey:submission,participantName:name,schoolName:school,classroomName:classroom,contact,timeSpentSeconds:Math.max(0,Math.floor((Date.now()-startedAt)/1000)),answers:attempt.questions.map(q=>({questionId:q.id,selectedOptionIndex:answers[q.id]??null}))});setResultVisible(out.resultVisible);setResult(out.result??null);window.scrollTo({top:0})}catch(e){setError(e instanceof Error?e.message:'تعذر إرسال الاختبار')}finally{setBusy(false)}}
+ async function submit(){if(!attempt||name.trim().length<2){setError('اكتب اسمك أولًا.');return}if(attempt.requireAnswerBeforeNext&&answered<attempt.questions.length){setError('أجب عن كل الأسئلة قبل الإرسال.');return}setBusy(true);setError('');try{const participant=stableKey(localStorage,'almeaa:public-participant');const submission=stableKey(sessionStorage,'almeaa:public-submit:'+attempt.id);const out=await assessmentSessionClient.publicSubmit(code,{participantKey:participant,publicAttemptId:attempt.id,submissionKey:submission,participantName:name,schoolName:school,classroomName:classroom,contact,timeSpentSeconds:Math.max(0,Math.floor((Date.now()-startedAt)/1000)),answers:attempt.questions.map(q=>({questionId:q.id,selectedOptionIndex:answers[q.id]??null}))});draftSubmitted.current=true;clearPublicBarcodeDraft(sessionStorage,code,attempt.id);setResultVisible(out.resultVisible);setResult(out.result??null);window.scrollTo({top:0})}catch(e){setError(e instanceof Error?e.message:'تعذر إرسال الاختبار')}finally{setBusy(false)}}
  if(!code)return <main dir="rtl" className="mx-auto max-w-lg p-6"><section className="rounded-3xl border bg-white p-7 text-center shadow-sm"><h1 className="text-2xl font-black">اختبار باركود / عام</h1><p className="mt-2 text-sm text-gray-500">أدخل رمز الجلسة الموجود مع الرابط أو الباركود.</p><input aria-label="رمز الاختبار" value={inputCode} onChange={e=>setInputCode(e.target.value)} className="mt-5 w-full rounded-xl border p-3 text-center font-mono font-black tracking-wider"/><button onClick={()=>navigate('/barcode-test/'+encodeURIComponent(inputCode.trim()))} disabled={!inputCode.trim()} className="mt-3 w-full rounded-xl bg-indigo-600 p-3 font-black text-white disabled:opacity-40">فتح الاختبار</button></section></main>;
  if(busy&&!attempt&&!result)return <main className="p-10 text-center font-black">جاري تجهيز الاختبار...</main>;
  if(error&&!attempt)return <main className="p-10 text-center font-black text-rose-700">{error}</main>;

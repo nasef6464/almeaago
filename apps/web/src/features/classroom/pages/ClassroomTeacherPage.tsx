@@ -1,5 +1,6 @@
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '../../auth/state/AuthProvider';
+import { hasPersona } from '../../auth/utils/role-guard';
 import { ClassroomPostSessionReport } from '../components/analytics/ClassroomPostSessionReport';
 import { ClassroomAttendanceSection } from '../components/session/ClassroomAttendanceSection';
 import { ClassroomChallengeController } from '../components/session/ClassroomChallengeController';
@@ -18,7 +19,7 @@ import { useClassroomTeacherSession } from '../hooks/useClassroomTeacherSession'
 export function ClassroomTeacherPage() {
   const {user,loading}=useAuth();
   if(loading)return <main dir="rtl" className="p-10 text-center font-black"><Loader2 className="mx-auto mb-2 animate-spin"/>جاري تحميل الفصل الذكي...</main>;
-  if(!user?.id||(!user.roles.includes('teacher')&&!user.roles.includes('admin')))return <main dir="rtl" className="p-10 text-center font-black text-rose-700">الفصل الذكي متاح للمعلم المخول.</main>;
+  if(!user?.id||(!hasPersona(user, 'teacher')&&!hasPersona(user, 'admin')))return <main dir="rtl" className="p-10 text-center font-black text-rose-700">الفصل الذكي متاح للمعلم المخول.</main>;
   return <ScopedClassroomTeacherPage key={JSON.stringify([user.id,[...user.roles].sort()])}/>;
 }
 
@@ -33,14 +34,14 @@ function ScopedClassroomTeacherPage() {
       </main>
     );
   }
-  if (!vm.user || (!vm.user.roles.includes('teacher') && !vm.user.roles.includes('admin'))) {
+  if (!vm.user || (!hasPersona(vm.user, 'teacher') && !hasPersona(vm.user, 'admin'))) {
     return (
       <main dir="rtl" className="p-10 text-center font-black text-rose-700">
         الفصل الذكي متاح للمعلم المخول.
       </main>
     );
   }
-  if (vm.workspace && !vm.workspace.personas.schoolTeacher && !vm.user.roles.includes('admin')) {
+  if (vm.workspace && !vm.workspace.personas.schoolTeacher && !hasPersona(vm.user, 'admin')) {
     return (
       <main dir="rtl" className="p-10 text-center font-black text-amber-700">
         لا توجد مهمة تدريس مدرسية فعالة لهذا الحساب.
@@ -149,6 +150,14 @@ function ScopedClassroomTeacherPage() {
                     إغلاق
                   </button>
                 </div>
+                {vm.whiteboardSyncError ? (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50 p-3 font-bold text-rose-700">
+                    <span>{vm.whiteboardSyncError}</span>
+                    <button type="button" onClick={vm.retryWhiteboardSync} className="rounded-lg bg-rose-600 px-3 py-1 text-xs font-black text-white">
+                      إعادة إرسال السبورة
+                    </button>
+                  </div>
+                ) : null}
                 <LazySmartWhiteboardCanvas
                   sessionId={vm.session.id}
                   initialElements={vm.whiteboardElements}
@@ -188,6 +197,11 @@ function ScopedClassroomTeacherPage() {
               (vm.session.status === 'live' && !vm.session.activeBatchId)) ? (
               <ClassroomQuestionPickerSection
                 session={vm.session}
+                schoolId={vm.scope?.school.schoolId}
+                subjectId={vm.scope?.assignment.subjectId}
+                skills={vm.subjectSkills}
+                skillId={vm.skillId}
+                onSkillChange={vm.setSkillId}
                 questions={vm.questions}
                 selected={vm.selected}
                 search={vm.search}
@@ -195,6 +209,7 @@ function ScopedClassroomTeacherPage() {
                 busy={vm.busy}
                 onSearchChange={vm.setSearch}
                 onToggleQuestion={vm.toggle}
+                onSelectQuestions={vm.setSelected}
                 onModeChange={vm.setMode}
                 onCreateSession={() => void vm.create()}
                 onAppendBatch={() => void vm.appendBatch()}
@@ -238,7 +253,12 @@ function ScopedClassroomTeacherPage() {
         />
 
         <ClassroomTeacherMobileRemote
-          currentOrdinal={vm.session?.activeQuestionOrdinal ?? vm.activeQuestion?.ordinal}
+          currentOrdinal={(() => {
+            const idx = vm.presentation?.questions.findIndex(
+              (q) => q.ordinal === (vm.session?.activeQuestionOrdinal ?? vm.activeQuestion?.ordinal),
+            );
+            return idx !== undefined && idx >= 0 ? idx : 0;
+          })()}
           totalQuestions={vm.presentation?.questions.length || 1}
           responseCount={vm.activeAggregate?.responseCount || 0}
           expectedCount={

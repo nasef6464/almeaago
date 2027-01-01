@@ -9,8 +9,8 @@ type Progress = Awaited<ReturnType<typeof classroomClient.projectorProgress>>['p
 
 export function useClassroomProjector() {
   const { sessionId = '' } = useParams();
-  const [view, setView] = useState<{ sessionId: string; mode: ProjectorMode }>({ sessionId, mode: 'progress' });
-  const mode = view.sessionId === sessionId ? view.mode : 'progress';
+  const [view, setView] = useState<{ sessionId: string; mode: ProjectorMode }>({ sessionId, mode: 'question' });
+  const mode = view.sessionId === sessionId ? view.mode : 'question';
   const setMode = (next: ProjectorMode) => setView({ sessionId, mode: next });
   const [status, setStatus] = useState<{ sessionId: string; value: ClassroomSessionStatus } | null>(null);
   const terminal = status?.sessionId === sessionId && projectorTerminal(status.value);

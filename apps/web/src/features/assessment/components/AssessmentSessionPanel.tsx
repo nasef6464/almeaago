@@ -20,6 +20,7 @@ import type {
   AssessmentSessionStatus,
 } from '../api/assessment-session-client';
 import type { AssessmentSummary } from '../api/assessment-types';
+import { ReportPrintSheet } from '../../../shared/components/ReportPrintSheet';
 
 const channelLabels: Record<AssessmentSessionChannel, string> = {
   public: 'عام (رابط مباشر)',
@@ -402,7 +403,8 @@ export function AssessmentSessionPanel({ assessment, getCsrfToken, onBack }: Pro
 
       {/* معاينة الطباعة لورقة الباركود */}
       {printSession ? (
-        <div className="print-only hidden p-8 text-center" dir="rtl">
+        <ReportPrintSheet id="assessment-session-qr-print">
+        <div className="p-8 text-center" dir="rtl">
           <div className="mx-auto max-w-md rounded-3xl border-2 border-slate-900 p-8">
             <h1 className="text-2xl font-black text-slate-900">{assessment.title}</h1>
             <p className="mt-2 text-sm text-slate-600">امسح رمز الاستجابة السريعة (QR Code) لبدء الاختبار</p>
@@ -415,6 +417,7 @@ export function AssessmentSessionPanel({ assessment, getCsrfToken, onBack }: Pro
             <p className="mt-2 text-xs text-slate-500">منصة المئة التعليمية · قدرات & تحصيلي</p>
           </div>
         </div>
+        </ReportPrintSheet>
       ) : null}
     </main>
   );

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { questionBankClient, type QuestionSummary } from '../../questionbank/api/questionbank-client';
 import { contentClient } from '../api/content-client';
 import type { ContentListFilters, ContentWorkflowStatus, TaxonomyCore } from '../api/content-types';
 import type { ContentRow, ContentTab } from '../utils/contentAdminHelpers';
+import { useConfirmDialog } from '../../../shared/components/ConfirmDialog';
 
 interface UseContentAdminDataArgs {
   tab: ContentTab;
@@ -57,6 +58,7 @@ export function useContentAdminData({
   const [deleteErrorScope, setDeleteErrorScope] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const { askConfirm, confirmDialog } = useConfirmDialog();
 
   const listScope = JSON.stringify([
     tab,
@@ -68,6 +70,17 @@ export function useContentAdminData({
     tab === 'foundation' || tab === 'review' ? '' : workflowStatus,
     reloadKey,
   ]);
+
+  // Fences async confirm dialogs: a list-scope change (tab, filters,
+  // search, reload) while a delete dialog is open must write nothing
+  // (generation pattern, as in the question bulk actions).
+  const scopeGeneration = useRef(0);
+  useLayoutEffect(() => {
+    scopeGeneration.current += 1;
+    return () => { scopeGeneration.current += 1; };
+  }, [listScope]);
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
 
   const searchPending = search.trim() !== debouncedSearch;
   const scopedRows = !searchPending && loadedListScope === listScope ? rows : [];
@@ -220,32 +233,51 @@ export function useContentAdminData({
 
   async function deleteSingleRow(row: ContentRow) {
     const kind = tabDeleteKind();
-    if (!window.confirm(`هل أنت متأكد من حذف «${row.title}» نهائيًا؟ لن يُحذف إذا كان مرتبطًا ببيانات نشطة.`)) return;
+    const scope = listScope;
+    const generationBeforeConfirm = scopeGeneration.current;
+    if (!(await askConfirm({ title: 'تأكيد الحذف النهائي', description: `هل أنت متأكد من حذف «${row.title}» نهائيًا؟ لن يُحذف إذا كان مرتبطًا ببيانات نشطة.`, confirmLabel: 'حذف نهائي' }))) return;
+    // Scope changed while the dialog was open: write nothing.
+    if (scopeGeneration.current !== generationBeforeConfirm) return;
     setDeleteError('');
-    setDeleteErrorScope(listScope);
+    setDeleteErrorScope(scope);
     try {
-      await contentClient.deleteRecord(kind, row.id, await getCsrfToken());
+      const csrf = await getCsrfToken();
+      if (scopeGeneration.current !== generationBeforeConfirm) return;
+      await contentClient.deleteRecord(kind, row.id, csrf);
+      if (scopeGeneration.current !== generationBeforeConfirm) return;
       setSelectedIds((current) => current.filter((item) => item !== row.id));
       onReload();
     } catch (cause: unknown) {
+      if (scopeGeneration.current !== generationBeforeConfirm) return;
       setDeleteError(cause instanceof Error ? cause.message : 'تعذر حذف العنصر.');
     }
   }
 
   async function bulkDeleteSelected() {
     if (selectedIds.length === 0 || bulkDeleting) return;
-    if (!window.confirm(`هل أنت متأكد من حذف ${selectedIds.length} عنصر محدد نهائيًا؟ العناصر المرتبطة ببيانات نشطة لن تُحذف.`)) return;
+    const ids = [...selectedIds];
+    const kind = tabDeleteKind();
+    const scope = listScope;
+    const generationBeforeConfirm = scopeGeneration.current;
+    if (!(await askConfirm({ title: 'تأكيد حذف العناصر المحددة', description: `هل أنت متأكد من حذف ${ids.length} عنصر محدد نهائيًا؟ العناصر المرتبطة ببيانات نشطة لن تُحذف.`, confirmLabel: 'حذف نهائي' }))) return;
+    // Scope or selection changed while the dialog was open: write nothing.
+    if (scopeGeneration.current !== generationBeforeConfirm) return;
+    if (!ids.every((id) => selectedIdsRef.current.includes(id))) return;
     setBulkDeleting(true);
     setDeleteError('');
-    setDeleteErrorScope(listScope);
+    setDeleteErrorScope(scope);
     try {
-      const res = await contentClient.bulkDeleteRecords(tabDeleteKind(), selectedIds, await getCsrfToken());
+      const csrf = await getCsrfToken();
+      if (scopeGeneration.current !== generationBeforeConfirm) return;
+      const res = await contentClient.bulkDeleteRecords(kind, ids, csrf);
+      if (scopeGeneration.current !== generationBeforeConfirm) return;
       setSelectedIds([]);
       if (res.blocked.length > 0) {
         setDeleteError(`تم حذف ${res.deletedIds.length} عنصر، وتعذر حذف ${res.blocked.length} لوجود ارتباطات نشطة.`);
       }
       onReload();
     } catch (cause: unknown) {
+      if (scopeGeneration.current !== generationBeforeConfirm) return;
       setDeleteError(cause instanceof Error ? cause.message : 'تعذر تنفيذ الحذف الجماعي.');
     } finally {
       setBulkDeleting(false);
@@ -278,5 +310,6 @@ export function useContentAdminData({
     bulkDeleting,
     deleteSingleRow,
     bulkDeleteSelected,
+    confirmDialog,
   };
 }

@@ -28,6 +28,7 @@ export function AssessmentEditorPanel(p: AssessmentEditorPanelProps) {
   return (
     <AssessmentEditorProvider model={model}>
       <Container dir="rtl" className="mx-auto max-w-7xl space-y-4">
+        {actions.confirmDialog}
         <fieldset disabled={form.saving || form.visibilitySaving} className="contents">
           <AssessmentEditorChrome />
           <AssessmentEditorStatusBanners />

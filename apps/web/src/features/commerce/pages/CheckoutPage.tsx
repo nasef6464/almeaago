@@ -28,6 +28,7 @@ export function CheckoutPage() {
     loadedScope,
     product,
     requests,
+    requestsTruncated,
     current,
     setCurrent,
     discountCode,
@@ -359,8 +360,9 @@ export function CheckoutPage() {
         <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center gap-2 font-black text-sm text-slate-900">
             <BadgeCheck size={18} className="text-emerald-600" />
-            <span>طلباتك السابقة</span>
+            <span>طلباتك السابقة{requests.length > 5 ? ` (أحدث 5 من ${requests.length})` : ''}</span>
           </div>
+          {requestsTruncated ? <p role="alert" className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">لديك طلبات أكثر مما تم فحصه هنا؛ القائمة المعروضة غير كاملة، وإنشاء طلب جديد موقوف حتى التأكد من عدم وجود طلب معلّق.</p> : null}
           <div className="mt-3 space-y-2">
             {requests.length === 0 ? (
               <p className="text-xs font-bold text-slate-400">لا توجد طلبات سابقة مسجلة بحسابك.</p>
@@ -382,7 +384,7 @@ export function CheckoutPage() {
           <Link to="/" className="inline-flex items-center gap-1 text-xs font-black text-indigo-700 hover:text-indigo-900">
             العودة للصفحة الرئيسية <ChevronLeft size={16} />
           </Link>
-          <Link to="/learning/paths" className="text-xs font-black text-slate-500 hover:text-slate-800">
+          <Link to="/courses" className="text-xs font-black text-slate-500 hover:text-slate-800">
             استعراض جميع المسارات
           </Link>
         </div>

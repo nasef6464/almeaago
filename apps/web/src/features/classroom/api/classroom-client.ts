@@ -9,14 +9,19 @@ import type{
 
 async function request<T>(path:string,init:RequestInit={},signal?:AbortSignal):Promise<T>{
  const response=await apiFetch(path,{...init,credentials:'include',signal,headers:{Accept:'application/json','Content-Type':'application/json',...init.headers}});
- if(!response.ok){const body=await response.json().catch(()=>({message:'تعذر تنفيذ طلب الفصل الذكي'}));throw new Error(body.message||'تعذر تنفيذ طلب الفصل الذكي')}
+ if(!response.ok){const body=await response.json().catch(()=>({message:'تعذر تنفيذ طلب الفصل الذكي'}));const error=new Error(body.message||'تعذر تنفيذ طلب الفصل الذكي') as Error&{status:number};error.status=response.status;throw error}
  return response.json() as Promise<T>;
+}
+export interface ParentClassroomSession{
+ sessionId:string;schoolName:string;className:string;subjectName:string;teacherName:string;
+ day:string;period:number|null;startedAt:string|null;endedAt:string|null;
+ attendanceStatus:string;joined:boolean;joinedMethod?:string;questions:number;answered:number;correct:number;
 }
 function query(values:Record<string,string|number|undefined>){
  const p=new URLSearchParams();Object.entries(values).forEach(([k,v])=>{if(v!==undefined&&v!=='')p.set(k,String(v))});return p.toString();
 }
 export const classroomClient={
- questions(input:{schoolId:string;classId:string;subjectId:string;search?:string;page?:number;limit?:number},signal?:AbortSignal){
+ questions(input:{schoolId:string;classId:string;subjectId:string;search?:string;skillId?:string;page?:number;limit?:number},signal?:AbortSignal){
   return request<ClassroomQuestionPage>('/api/v1/classroom/questions?'+query({...input,page:input.page||1,limit:input.limit||30}),{},signal);
  },
  periodReport(input:{schoolId:string;classId?:string;subjectId?:string;studentId?:string;reportDays:30|60;page:number},signal?:AbortSignal){
@@ -38,8 +43,8 @@ export const classroomClient={
   const q=schoolId?`?schoolId=${encodeURIComponent(schoolId)}`:'';
   return request<{sessions:ClassroomSession[]}>(`/api/v1/classroom/teacher/sessions${q}`,{},abortSignal);
  },
- create(input:{schoolId:string;classId:string;subjectId:string;questionIds:string[];challengeQuestionIds?:string[];challengeDurationSeconds?:number;day:string;period:number|null;publishedMode:ClassroomPublishedMode},csrf:string){
-  return request<{session:ClassroomSession;pin:string}>('/api/v1/classroom/sessions',{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify(input)});
+ create(input:{schoolId:string;classId:string;subjectId:string;questionIds:string[];challengeQuestionIds?:string[];challengeDurationSeconds?:number;day:string;period:number|null;publishedMode:ClassroomPublishedMode},csrf:string,idempotencyKey?:string){
+  return request<{session:ClassroomSession;pin:string}>('/api/v1/classroom/sessions',{method:'POST',headers:{'X-CSRF-Token':csrf,...(idempotencyKey?{'Idempotency-Key':idempotencyKey}:{})},body:JSON.stringify(input)});
  },
  start(id:string,expectedRevision:number,csrf:string){return request<{session:ClassroomSession}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/start`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision})})},
  appendBatch(id:string,label:string,questionIds:string[],csrf:string){return request<{batch:ClassroomBatch}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/batches`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({label,questionIds})})},
@@ -47,6 +52,7 @@ export const classroomClient={
  reveal(id:string,ordinal:number,csrf:string){return request<{question:unknown}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/reveal/${ordinal}`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
  endBatch(id:string,batchId:string,csrf:string){return request<{batch:ClassroomBatch}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/batches/${encodeURIComponent(batchId)}/end`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
  studentLiveSessions(signal?:AbortSignal){return request<{sessions:import('../utils/studentLiveDiscovery').StudentLiveSession[]}>('/api/v1/classroom/student/live-sessions',{},signal)},
+ parentSessions(studentId:string,signal?:AbortSignal){return request<{sessions:ParentClassroomSession[]}>('/api/v1/classroom/parent/sessions?studentId='+encodeURIComponent(studentId),{},signal)},
  joinByPin(pin:string,csrf:string,method:'pin'|'qr'='pin'){return request<{participant:ClassroomParticipant;session:ClassroomSession}>(`/api/v1/classroom/join-by-pin`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({pin,method})})},
  join(id:string,csrf:string){return request<{participant:ClassroomParticipant;session:ClassroomSession}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/join`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
  current(id:string,signal?:AbortSignal,stateToken?:string){const q=stateToken?'?'+query({stateToken}):'';return request<ClassroomStudentCurrentReply>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/current${q}`,{},signal)},

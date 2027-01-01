@@ -225,8 +225,13 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 p-4 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <span className="text-xs font-black text-slate-700 dark:text-slate-300">
-              المحدد: {selectedIds.length} سؤال
+              المحدد: {selectedIds.length} / 20 سؤال (حد الدفعة)
             </span>
+            {selectedIds.length > 20 ? (
+              <span role="alert" className="text-xs font-black text-rose-600">
+                قلّل الاختيار إلى 20 قبل النشر؛ لن يُقصّ تلقائيًا
+              </span>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-3">
@@ -241,7 +246,7 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
             />
             <button
               type="button"
-              disabled={selectedIds.length === 0 || busy}
+              disabled={selectedIds.length === 0 || selectedIds.length > 20 || busy}
               onClick={() => onSubmitBatch(batchLabel)}
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-black text-white shadow-md hover:bg-indigo-700 disabled:opacity-40"
             >

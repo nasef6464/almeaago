@@ -480,3 +480,54 @@ html.dark .question-rich-content th,
 html.dark .question-rich-content td {
   border-color: #334155;
 }
+
+/* Global print layer: Ctrl+P on any page (teacher/director dashboards
+   included) prints A4 content without the app shell. Report routes also
+   mount ReportPrintSheet, whose portal isolation (body > :not(#sheet))
+   stays authoritative there; scoping shell rules to #root keeps the
+   portalled sheet untouched. */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  html,
+  html.dark,
+  body,
+  html.dark body,
+  #root,
+  html.dark #root {
+    color-scheme: light !important;
+    background: #fff !important;
+    color: #111 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  #root > header,
+  #root nav,
+  #root aside,
+  #root footer,
+  #root [data-tutor-shell] {
+    display: none !important;
+  }
+
+  #root .sticky {
+    position: static !important;
+  }
+
+  #root table {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  #root thead {
+    display: table-header-group !important;
+  }
+
+  #root tr {
+    break-inside: avoid;
+  }
+}

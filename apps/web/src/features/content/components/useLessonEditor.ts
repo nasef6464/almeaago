@@ -61,6 +61,7 @@ export function useLessonEditor({
   const [contentText, setContentText] = useState('');
   const [durationSeconds, setDurationSeconds] = useState(0);
   const [videoUrl, setVideoUrl] = useState('');
+  const [previewVideoUrl, setPreviewVideoUrl] = useState('');
   const [videoSource, setVideoSource] = useState<CreateLessonInput['videoSource']>('youtube');
   const [meetingUrl, setMeetingUrl] = useState('');
   const [meetingAt, setMeetingAt] = useState('');
@@ -81,6 +82,14 @@ export function useLessonEditor({
   const [showStudentPreview, setShowStudentPreview] = useState(false);
   const [previewVideoTime, setPreviewVideoTime] = useState(0);
   const previewPlayerRef = useRef<SharedVideoPlayerHandle | null>(null);
+  const previewVideoUrlRef = useRef('');
+  previewVideoUrlRef.current = previewVideoUrl;
+  useEffect(() => () => {
+    // Release a local object URL minted for a just-uploaded file preview.
+    if (previewVideoUrlRef.current.startsWith('blob:')) {
+      URL.revokeObjectURL(previewVideoUrlRef.current);
+    }
+  }, []);
 
   function updateInteractiveQuestion(id: string, updater: (prev: InteractiveVideoQuestion) => InteractiveVideoQuestion) {
     setInteractiveQuestions((prev) => prev.map((q) => (q.id === id ? updater(q) : q)));
@@ -114,6 +123,9 @@ export function useLessonEditor({
     }
     setDurationSeconds(row.durationSeconds || 0);
     setVideoUrl(row.videoUrl || '');
+    // Reopening an uploaded-video lesson restores its playable preview from
+    // the staff signed URL; the canonical videoUrl stays empty by contract.
+    setPreviewVideoUrl(row.previewVideoUrl || '');
     setVideoSource(row.videoSource || '');
     setMeetingUrl(row.meetingUrl || '');
     setMeetingAt(toLocalDateTime(row.meetingAt));
@@ -375,6 +387,8 @@ export function useLessonEditor({
     setDurationSeconds,
     videoUrl,
     setVideoUrl,
+    previewVideoUrl,
+    setPreviewVideoUrl,
     videoSource,
     setVideoSource,
     meetingUrl,

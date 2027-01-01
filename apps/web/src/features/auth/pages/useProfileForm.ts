@@ -1,12 +1,13 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useAuth } from '../state/AuthProvider';
+import { hasPersona } from '../utils/role-guard';
 
 const DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=faces';
 
 export function useProfileForm() {
   const { user, updateProfile, updateIdentity } = useAuth();
-  const isStudent = Boolean(user && (user.role === 'student' || user.roles?.includes('student')));
-  const isParent = Boolean(user && (user.role === 'parent' || user.roles?.includes('parent')));
+  const isStudent = hasPersona(user, 'student');
+  const isParent = hasPersona(user, 'parent');
   const showParentLinkGuidance = isStudent && Boolean(user?.role === 'student' && user.roles?.every(role => role === 'student'));
   const profileCopy = isParent
     ? {
@@ -86,9 +87,8 @@ export function useProfileForm() {
     fileInputRef.current?.click();
   };
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
+  const handleImageChange = (file: File) => {
+    {
       const reader = new FileReader();
       reader.onload = () => {
         const result = typeof reader.result === 'string' ? reader.result : '';

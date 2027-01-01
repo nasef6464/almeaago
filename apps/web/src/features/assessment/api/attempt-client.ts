@@ -19,7 +19,6 @@ export interface AttemptQuestion {
   optionsEmbeddedInImage: boolean;
   pathCode?: string;
   learnerPresentation?: LearnerQuestionPresentation;
-  videoUrl: string;
   passage?: string;
   difficulty: string;
   banks?: CollectionLabel[];

@@ -1,10 +1,11 @@
-import { Activity, Building2, BrainCircuit, CheckCircle2, FileSpreadsheet, FlaskConical, Gauge, Loader2, MessageCircleQuestion, RefreshCcw, Save, ShieldAlert, ShieldCheck, Sparkles, Timer, Volume2, Zap } from 'lucide-react';
+import { Activity, BrainCircuit, CheckCircle2, FlaskConical, Gauge, Loader2, MessageCircleQuestion, RefreshCcw, Save, ShieldAlert, ShieldCheck, Timer, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { AiRequestError, aiClient } from '../api/ai-client';
 import type { AiAdminCopilotResult, AiAdminCopilotToolSpec, AiAdminReadiness, AiInteraction, AiProvider, AiProviderSetting, AiUsageSummary, SchoolAiQuotaRow } from '../api/ai-types';
 import { ProviderDrafts } from './providerDrafts';
 import { AiProviderCredentialsPanel } from '../components/AiProviderCredentialsPanel';
+import { SchoolAiQuotaMatrix } from '../components/SchoolAiQuotaMatrix';
 
 const labels: Record<AiProvider, string> = {
     gemini: 'Gemini', openrouter: 'OpenRouter', qwen: 'Qwen', deepseek: 'DeepSeek', openai: 'OpenAI', ollama: 'Ollama', lmstudio: 'LM Studio',
@@ -21,6 +22,12 @@ function AiAdminWorkspace() {
     const { user, loading: authLoading, getCsrfToken } = useAuth();
     const [providers, setProviders] = useState<AiProviderSetting[]>([]);
     const [interactions, setInteractions] = useState<AiInteraction[]>([]);
+    const [interactionsPage, setInteractionsPage] = useState(1);
+    const [interactionsHasMore, setInteractionsHasMore] = useState(false);
+    const [loadingOlderInteractions, setLoadingOlderInteractions] = useState(false);
+    const [schoolQuotasTruncated, setSchoolQuotasTruncated] = useState(false);
+    const [schoolQuotasPage, setSchoolQuotasPage] = useState(1);
+    const [loadingMoreQuotas, setLoadingMoreQuotas] = useState(false);
     const [usage, setUsage] = useState<AiUsageSummary | null>(null);
     const [readiness, setReadiness] = useState<AiAdminReadiness | null>(null);
     const [copilotMessage, setCopilotMessage] = useState('ما أهم شيء يحتاج انتباهي الآن؟');
@@ -120,10 +127,10 @@ function AiAdminWorkspace() {
                 if (c.signal.aborted) return;
                 initialized.current = true;
                 if (seq === refreshSeqRef.current) setProviders(providerDrafts.current.merge(p.items || []));
-                setInteractions(i.items || []);
+                setInteractions(i.items || []); setInteractionsPage(1); setInteractionsHasMore(Boolean(i.hasMore));
                 setUsage(u.usage);
                 setReadiness(r.readiness);
-                setSchoolQuotas(q.items || []);
+                setSchoolQuotas(q.items || []); setSchoolQuotasTruncated(Boolean(q.hasMore ?? q.truncated)); setSchoolQuotasPage(1);
                 setCopilotTools(t.ok ? t.tools : []);
                 setCopilotToolsError(t.ok ? '' : t.message);
             })
@@ -131,6 +138,29 @@ function AiAdminWorkspace() {
             .finally(() => { if (!c.signal.aborted) setBusy(false) });
         return () => c.abort();
     }, [authLoading, reload, user]);
+    async function loadOlderInteractions() {
+        if (loadingOlderInteractions || !interactionsHasMore) return;
+        setLoadingOlderInteractions(true);
+        try {
+            const next = interactionsPage + 1;
+            const res = await aiClient.interactions(next, 50);
+            setInteractions(rows => { const seen = new Set(rows.map(x => x.id)); return [...rows, ...(res.items || []).filter(x => !seen.has(x.id))]; });
+            setInteractionsPage(next); setInteractionsHasMore(Boolean(res.hasMore));
+        } catch (e) { setError(e instanceof Error ? e.message : 'تعذر تحميل تفاعلات أقدم'); }
+        finally { setLoadingOlderInteractions(false); }
+    }
+    async function loadMoreSchoolQuotas() {
+        if (loadingMoreQuotas || !schoolQuotasTruncated) return;
+        setLoadingMoreQuotas(true);
+        try {
+            const next = schoolQuotasPage + 1;
+            const res = await aiClient.schoolQuotas(undefined, next, 100);
+            setSchoolQuotas(rows => { const seen = new Set(rows.map(x => x.id)); return [...rows, ...(res.items || []).filter(x => !seen.has(x.id))]; });
+            setSchoolQuotasPage(next);
+            setSchoolQuotasTruncated(Boolean(res.hasMore ?? res.truncated));
+        } catch (e) { setError(e instanceof Error ? e.message : 'تعذر تحميل مدارس أخرى'); }
+        finally { setLoadingMoreQuotas(false); }
+    }
     const summary = useMemo(() => ({
         enabled: (providers || []).filter(x => x.enabled).length,
         configured: (providers || []).filter(x => x.secretConfigured).length,
@@ -281,121 +311,14 @@ function AiAdminWorkspace() {
             </article>
         </section>
 
-        {/* School AI Quotas & Enterprise Governance Matrix */}
-        <section data-testid="school-ai-quota-matrix" className="rounded-3xl border bg-white p-6 shadow-sm space-y-4">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <div className="flex items-center gap-2 text-indigo-600">
-                        <Building2 size={20} />
-                        <h2 className="text-lg font-black">إدارة كوتة المدارس وحزم الذكاء الاصطناعي المؤسسية</h2>
-                    </div>
-                    <p className="mt-1 text-xs font-bold text-gray-500">
-                        مراقبة وتوزيع حصص التوكنز وتوليد الاختبارات من PDF والصوت الذكي لمدارس الشراكة الأكاديمية.
-                    </p>
-                </div>
-                <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-black text-indigo-700">
-                        {schoolQuotas.length} مدارس نشطة
-                    </span>
-                </div>
-            </div>
-
-            {schoolQuotas.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs font-bold text-slate-500">
-                    لا توجد مدارس نشطة مسجلة لعرض حصص الذكاء الاصطناعي حاليًا.
-                </div>
-            ) : (
-                <div className="overflow-x-auto">
-                    <table className="w-full text-right text-xs">
-                        <thead>
-                            <tr className="border-b bg-slate-50/75 text-gray-500 font-black">
-                                <th className="p-3">المدرسة والباقة</th>
-                                <th className="p-3">استهلاك التوكنز الشهري</th>
-                                <th className="p-3">توليد الاختبارات (AI PDF)</th>
-                                <th className="p-3">دقائق الصوت التفاعلي</th>
-                                <th className="p-3">السبورة الذكية</th>
-                                <th className="p-3 text-center">الإجراءات</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y font-bold">
-                            {schoolQuotas.map((school) => {
-                                const limit = school.tokenLimit > 0 ? school.tokenLimit : 1;
-                                const tokenPercent = Math.min(100, Math.round((school.tokensUsed / limit) * 100));
-                                return (
-                                    <tr key={school.id} className="hover:bg-slate-50/50">
-                                        <td className="p-3">
-                                            <div className="font-black text-slate-800">{school.name}</div>
-                                            <div className="mt-1 flex items-center gap-1.5">
-                                                <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-black ${
-                                                    school.tier === 'enterprise'
-                                                        ? 'bg-purple-100 text-purple-800'
-                                                        : school.tier === 'pro'
-                                                        ? 'bg-blue-100 text-blue-800'
-                                                        : 'bg-slate-100 text-slate-700'
-                                                }`}>
-                                                    {school.tier === 'enterprise' ? 'مؤسسي Enterprise' : school.tier === 'pro' ? 'متقدم Pro' : 'أساسي Basic'}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td className="p-3 min-w-[140px]">
-                                            <div className="flex justify-between text-[11px] mb-1">
-                                                <span>{school.tokensUsed.toLocaleString('en-US')}</span>
-                                                <span className="text-gray-400">/ {school.tokenLimit.toLocaleString('en-US')}</span>
-                                            </div>
-                                            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                                                <div
-                                                    className={`h-full rounded-full ${
-                                                        tokenPercent > 85 ? 'bg-rose-500' : tokenPercent > 60 ? 'bg-amber-500' : 'bg-indigo-600'
-                                                    }`}
-                                                    style={{ width: `${tokenPercent}%` }}
-                                                />
-                                            </div>
-                                        </td>
-                                        <td className="p-3">
-                                            <div className="flex items-center gap-1.5">
-                                                <FileSpreadsheet size={14} className="text-indigo-500" />
-                                                <span>{school.pdfExamsUsed}</span>
-                                                <span className="text-gray-400">/ {school.pdfExamLimit} اختبار</span>
-                                            </div>
-                                        </td>
-                                        <td className="p-3">
-                                            <div className="flex items-center gap-1.5">
-                                                <Volume2 size={14} className="text-emerald-600" />
-                                                <span>{school.voiceMinutesUsed}</span>
-                                                <span className="text-gray-400">/ {school.voiceMinutesLimit} دقيقة</span>
-                                            </div>
-                                        </td>
-                                        <td className="p-3">
-                                            {school.whiteboardEnabled ? (
-                                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-black text-emerald-700">
-                                                    <Sparkles size={12} />
-                                                    مفعلة
-                                                </span>
-                                            ) : (
-                                                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-black text-slate-500">
-                                                    غير مشمولة
-                                                </span>
-                                            )}
-                                        </td>
-                                        <td className="p-3 text-center">
-                                            <button
-                                                type="button"
-                                                disabled={saving === 'quota:' + school.id}
-                                                onClick={() => void resetSchoolUsage(school.id)}
-                                                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-[11px] font-black text-slate-700 hover:bg-slate-100 disabled:opacity-40 transition cursor-pointer"
-                                            >
-                                                <RefreshCcw size={12} />
-                                                تصفير الاستهلاك
-                                            </button>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
-            )}
-        </section>
+        <SchoolAiQuotaMatrix
+            schoolQuotas={schoolQuotas}
+            schoolQuotasTruncated={schoolQuotasTruncated}
+            loadingMoreQuotas={loadingMoreQuotas}
+            saving={saving}
+            onResetSchoolUsage={resetSchoolUsage}
+            onLoadMoreSchoolQuotas={loadMoreSchoolQuotas}
+        />
 
         {/* Live Provider Telemetry & Circuit Breaker Pulse */}
         <section data-testid="live-telemetry-gemini" className="rounded-3xl border bg-gradient-to-r from-slate-900 to-indigo-950 p-6 text-white shadow-sm space-y-4">
@@ -495,6 +418,6 @@ function AiAdminWorkspace() {
             })}
         </section>
 
-        <section className="overflow-hidden rounded-3xl border bg-white shadow-sm"><div className="flex items-center gap-2 border-b p-4"><Activity size={18} className="text-indigo-600" /><h2 className="font-black">سجل التفاعلات</h2></div>{interactions.length === 0 ? <div className="p-8 text-center text-sm font-bold text-gray-500">لا توجد تفاعلات مسجلة.</div> : <div className="divide-y">{interactions.map(row => <article key={row.id} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black">{row.capability || row.endpoint}</div><div className="mt-1 text-xs font-bold text-gray-500">{row.provider} · {row.model || '—'} · {row.latencyMs}ms · tokens {row.totalTokens}</div>{row.errorCategory ? <div className="mt-1 text-xs font-bold text-rose-700">{row.errorCategory}</div> : null}</div><div className="flex items-center gap-2">{row.status === 'success' ? <CheckCircle2 size={16} className="text-emerald-600" /> : <ShieldAlert size={16} className={row.status === 'fallback' ? 'text-amber-600' : 'text-rose-600'} />}<span className="rounded-xl border px-3 py-2 text-xs font-black">{row.status}{row.cacheHit ? ' · cache' : ''}</span></div></article>)}</div>}</section>
+        <section className="overflow-hidden rounded-3xl border bg-white shadow-sm"><div className="flex items-center gap-2 border-b p-4"><Activity size={18} className="text-indigo-600" /><h2 className="font-black">سجل التفاعلات</h2></div>{interactions.length === 0 ? <div className="p-8 text-center text-sm font-bold text-gray-500">لا توجد تفاعلات مسجلة.</div> : <div className="divide-y">{interactions.map(row => <article key={row.id} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black">{row.capability || row.endpoint}</div><div className="mt-1 text-xs font-bold text-gray-500">{row.provider} · {row.model || '—'} · {row.latencyMs}ms · tokens {row.totalTokens}</div>{row.errorCategory ? <div className="mt-1 text-xs font-bold text-rose-700">{row.errorCategory}</div> : null}</div><div className="flex items-center gap-2">{row.status === 'success' ? <CheckCircle2 size={16} className="text-emerald-600" /> : <ShieldAlert size={16} className={row.status === 'fallback' ? 'text-amber-600' : 'text-rose-600'} />}<span className="rounded-xl border px-3 py-2 text-xs font-black">{row.status}{row.cacheHit ? ' · cache' : ''}</span></div></article>)}</div>}{interactionsHasMore ? <div className="border-t p-4 text-center"><button type="button" disabled={loadingOlderInteractions} onClick={() => void loadOlderInteractions()} className="rounded-xl border px-4 py-2 text-xs font-black disabled:opacity-40">{loadingOlderInteractions ? 'جارٍ التحميل...' : 'عرض تفاعلات أقدم'}</button></div> : null}</section>
     </main>;
 }

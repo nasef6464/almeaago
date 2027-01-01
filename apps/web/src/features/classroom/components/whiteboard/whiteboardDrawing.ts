@@ -1,4 +1,5 @@
 import type { WhiteboardTheme, WhiteboardElement } from '../../api/classroom-types';
+import { denormalizeElement } from './whiteboardCoords';
 
 // Background drawing helper
 export const drawBackground = (
@@ -83,9 +84,11 @@ export const drawBackground = (
   }
 };
 
-// Helper to draw single element
-export const drawElement = (ctx: CanvasRenderingContext2D, el: WhiteboardElement) => {
-  if (!el || typeof el !== 'object' || typeof el.tool !== 'string' || !el.tool) return;
+// Helper to draw single element. Stored coordinates are normalized to the
+// board; width/height are this canvas's CSS size.
+export const drawElement = (ctx: CanvasRenderingContext2D, stored: WhiteboardElement, width = 1000, height = 625) => {
+  if (!stored || typeof stored !== 'object' || typeof stored.tool !== 'string' || !stored.tool) return;
+  const el = denormalizeElement(stored, width, height);
   ctx.save();
 
   if (el.tool === 'highlighter') {

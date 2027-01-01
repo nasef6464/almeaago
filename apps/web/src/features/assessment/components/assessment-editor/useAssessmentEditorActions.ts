@@ -6,6 +6,7 @@ import type { AssessmentEditorFormState } from './useAssessmentEditorFormState';
 import type { AssessmentEditorQuestionBankState } from './useAssessmentEditorQuestionBankState';
 import type { AssessmentEditorAutoGenerationState } from './useAssessmentEditorAutoGenerationState';
 import { editableFingerprint, sourceIDs } from './assessmentEditorUtils';
+import { useConfirmDialog } from '../../../../shared/components/ConfirmDialog';
 
 export type AssessmentEditorActionsState = ReturnType<typeof useAssessmentEditorActions>;
 
@@ -13,12 +14,13 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
   const { command, detail, setDetail, code, version, sections, questions, setSaving, savingRef, setCreatedId, writeUncertain, setWriteUncertain, savedWrite, effectiveId, isVisible, setIsVisible, visibilitySaving, setVisibilitySaving, setError, setSuccessNotice, setReviewNotes, setRejectionNoticeFailed } = form;
   const { preparedDrafts } = bank;
   const { showPreparedDraft } = auto;
+  const { askConfirm, confirmDialog } = useConfirmDialog();
 
   async function promptForMissingPlacement(assessment: AssessmentDetail): Promise<boolean> {
       if (!p.isAdmin || !p.onManagePlacements || assessment.ownerType !== 'platform' || (assessment.kind !== 'normal' && !(assessment.kind==='mock' && assessment.version.mockCategory==='specialized' && assessment.subjectId))) return false;
       const placements = await assessmentPlacementClient.staffList(assessment.id, 1, 100).catch(() => null);
       if (!placements?.items || placements.items.some((item) => item.assessmentVersion === assessment.currentVersion && item.isVisible && (assessment.kind!=='mock'||(item.slot==='tests' && item.subjectId===assessment.subjectId && item.pathId===assessment.pathId)))) return false;
-      if (!window.confirm('تم نشر الاختبار، لكنه لن يظهر للطلاب قبل إضافة مكان ظهور. هل تريد فتح أماكن الظهور الآن؟')) return false;
+      if (!(await askConfirm({ title: 'فتح أماكن الظهور', description: 'تم نشر الاختبار، لكنه لن يظهر للطلاب قبل إضافة مكان ظهور. هل تريد فتح أماكن الظهور الآن؟', confirmLabel: 'فتح أماكن الظهور', variant: 'primary' }))) return false;
       p.onManagePlacements(assessment);
       return true;
     }
@@ -150,7 +152,7 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
   async function workflow(status: AssessmentWorkflowStatus, notes = '') {
       if (p.schoolDraftSchoolId) return;
       if (!effectiveId || !detail || savingRef.current || visibilitySaving) return;
-      if (status === 'draft' && detail.isPublished && !window.confirm('سيُلغى نشر الاختبار فورًا. لن يستطيع الطلاب بدء محاولات جديدة حتى إعادة اعتماده ونشره. هل تريد المتابعة؟')) return;
+      if (status === 'draft' && detail.isPublished && !(await askConfirm({ title: 'إلغاء نشر الاختبار', description: 'سيُلغى نشر الاختبار فورًا. لن يستطيع الطلاب بدء محاولات جديدة حتى إعادة اعتماده ونشره. هل تريد المتابعة؟', confirmLabel: 'إلغاء النشر' }))) return;
       if (status === 'rejected' && !notes.trim()) { setError('اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه.'); return; }
       savingRef.current = true; setSaving(true); setError('');
       try {
@@ -203,7 +205,7 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
 
   async function publish() {
       if (!effectiveId || !detail || savingRef.current || visibilitySaving) return;
-      if (detail.isPublished && !window.confirm('سيتم إلغاء نشر الاختبار وإخفاؤه عن الطلاب حتى إعادة نشره. هل تريد المتابعة؟')) return;
+      if (detail.isPublished && !(await askConfirm({ title: 'إلغاء نشر الاختبار', description: 'سيتم إلغاء نشر الاختبار وإخفاؤه عن الطلاب حتى إعادة نشره. هل تريد المتابعة؟', confirmLabel: 'إلغاء النشر' }))) return;
       savingRef.current = true; setSaving(true); setError('');
       try {
         const csrf = await p.getCsrfToken();
@@ -243,5 +245,6 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
     resendRejectionNotification,
     publish,
     changeApprovedVisibility,
+    confirmDialog,
   };
 }

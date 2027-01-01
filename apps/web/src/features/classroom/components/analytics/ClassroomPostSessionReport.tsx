@@ -12,12 +12,16 @@ import {
 import { useAuth } from '../../../auth/state/AuthProvider';
 import { classroomClient } from '../../api/classroom-client';
 import { optionLabel } from '../../../../shared/questionPresentation';
+import { DataTable } from '../../../../shared/components/DataTable';
 import type { ClassroomRemedialSchedule, ClassroomReport, SkillMasteryStat } from '../../api/classroom-types';
 import { ClassroomStudentEvidence } from './ClassroomStudentEvidence';
 import { studentEvidence, skillEvidence } from './studentReportEvidence';
 import { SkillMasteryBreakdown } from './SkillMasteryBreakdown';
 import { RemedialSchedulerModal, type RemedialScheduleSubmission } from './RemedialSchedulerModal';
 import { XapiAuditLogViewer } from './XapiAuditLogViewer';
+import { ReportPrintSheet } from '../../../../shared/components/ReportPrintSheet';
+import { PrintTable } from '../../../../shared/components/PrintTable';
+import { joinMethodLabel } from '../../utils/classroomJoinMethod';
 
 interface ClassroomPostSessionReportProps {
   report: ClassroomReport;
@@ -357,52 +361,43 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
             سجل الحضور الرسمي للحصة
           </h4>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-xs font-bold">
-              <thead>
-                <tr className="border-b border-slate-100 text-slate-400 dark:border-slate-800">
-                  <th className="pb-3">الطالب</th>
-                  <th className="pb-3">حالة الحضور</th>
-                  <th className="pb-3">وقت الانضمام</th>
-                  <th className="pb-3">طريقة الدخول</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {report.attendance.map((row) => (
-                  <tr key={row.studentId}>
-                    <td className="py-3 font-black text-slate-900 dark:text-white">
-                      {row.studentName || 'الاسم غير مسجل في التقرير'}
-                    </td>
-                    <td className="py-3">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-[11px] font-black ${
-                          row.status === 'present'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : row.status === 'late'
-                            ? 'bg-amber-50 text-amber-700'
-                            : row.status === 'absent'
-                            ? 'bg-rose-50 text-rose-700'
-                            : 'bg-sky-50 text-sky-700'
-                        }`}
-                      >
-                        {row.status === 'present'
-                          ? 'حاضر'
-                          : row.status === 'late'
-                          ? 'متأخر'
-                          : row.status === 'absent'
-                          ? 'غائب'
-                          : 'بعذر'}
-                      </span>
-                    </td>
-                    <td className="py-3 text-slate-500">
-                      {row.joinedAt ? new Date(row.joinedAt).toLocaleTimeString('ar-SA') : '—'}
-                    </td>
-                    <td className="py-3 text-slate-400">{row.joinedMethod || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="سجل الحضور الرسمي للحصة"
+            containerClassName=""
+            scrollClassName="overflow-x-auto"
+            tableClassName="w-full text-right text-xs font-bold"
+            theadClassName=""
+            headerRowClassName="border-b border-slate-100 text-slate-400 dark:border-slate-800"
+            tbodyClassName="divide-y divide-slate-100 dark:divide-slate-800"
+            rowClassName=""
+            emptyContent={null}
+            rows={report.attendance}
+            rowKey={(row)=>row.studentId}
+            columns={[
+              {id:'student',header:'الطالب',headerClassName:'pb-3',className:'py-3 font-black text-slate-900 dark:text-white',cell:(row)=>row.studentName || 'الاسم غير مسجل في التقرير'},
+              {id:'status',header:'حالة الحضور',headerClassName:'pb-3',className:'py-3',cell:(row)=><span
+                className={`rounded-full px-2.5 py-1 text-[11px] font-black ${
+                  row.status === 'present'
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : row.status === 'late'
+                    ? 'bg-amber-50 text-amber-700'
+                    : row.status === 'absent'
+                    ? 'bg-rose-50 text-rose-700'
+                    : 'bg-sky-50 text-sky-700'
+                }`}
+              >
+                {row.status === 'present'
+                  ? 'حاضر'
+                  : row.status === 'late'
+                  ? 'متأخر'
+                  : row.status === 'absent'
+                  ? 'غائب'
+                  : 'بعذر'}
+              </span>},
+              {id:'joinedAt',header:'وقت الانضمام',headerClassName:'pb-3',className:'py-3 text-slate-500',cell:(row)=>row.joinedAt ? new Date(row.joinedAt).toLocaleTimeString('ar-SA') : '—'},
+              {id:'method',header:'طريقة الدخول',headerClassName:'pb-3',className:'py-3 text-slate-400',cell:(row)=>joinMethodLabel(row.joinedMethod) || '—'},
+            ]}
+          />
         </div>
       )}
 
@@ -412,6 +407,43 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
           <XapiAuditLogViewer sessionId={report.sessionId} />
         </div>
       )}
+
+
+      <ReportPrintSheet id="classroom-session-report-print">
+        <div className="space-y-4">
+          <header className="border-b pb-3">
+            <p className="text-xs font-bold">المئة · تقرير الحصة التفاعلية</p>
+            <p className="mt-1 break-words text-xl font-black">التقرير النهائي للحصة{subjectName ? ` · ${subjectName}` : ''}</p>
+            <p className="mt-1 break-words text-sm">{[schoolName, className ? `فصل: ${className}` : '', report.durationMinutes !== null ? `المدة: ${report.durationMinutes} دقيقة` : ''].filter(Boolean).join(' · ')}</p>
+          </header>
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {[
+              ['المنضمون', `${report.roster.joined} من ${report.roster.expected}`],
+              ['حاضر', report.roster.present],
+              ['متأخر', report.roster.late],
+              ['غائب', report.roster.absent],
+              ['بعذر', report.roster.excused],
+              ['الإجابات والدقة الخام', `${report.totals.responses} (${report.totals.responses ? overallAccuracy + '%' : '—'})`],
+            ].map(([label, value]) => <div key={label} className="rounded-lg border p-2"><dt className="text-xs font-bold">{label}</dt><dd className="mt-1 text-base font-black">{value}</dd></div>)}
+          </dl>
+          {report.questions?.length ? (
+            <section className="space-y-2">
+              <p className="font-black">أداء الطلاب في كل سؤال</p>
+              <PrintTable caption="أداء الطلاب في كل سؤال" columns={['السؤال', 'إجابات', 'صحيح', 'الدقة', 'توزيع الخيارات']} rows={report.questions.map(q => [`#${q.ordinal + 1}`, q.answered, q.correct, q.answered ? Math.round((q.correct / q.answered) * 100) + '%' : '—', Object.entries(q.distribution || {}).map(([optIdx, count]) => `خيار ${optionLabel(Number(optIdx))}: ${count}`).join(' · ') || '—'])} />
+            </section>
+          ) : null}
+          {skillStats.length ? (
+            <section className="space-y-2">
+              <p className="font-black">خريطة المهارات</p>
+              <PrintTable caption="خريطة المهارات" columns={['المهارة', 'الأسئلة', 'صحيح', 'الدقة']} rows={skillStats.map(skill => [skill.skillName, skill.totalQuestions, skill.correctCount, `${Math.round(skill.accuracy)}%`])} />
+            </section>
+          ) : null}
+          <section className="space-y-2">
+            <p className="font-black">سجل الحضور الرسمي للحصة ({report.attendance.length})</p>
+            <PrintTable caption="سجل الحضور الرسمي للحصة" columns={['الطالب', 'حالة الحضور', 'وقت الانضمام', 'طريقة الدخول']} rows={report.attendance.map(row => [row.studentName || 'الاسم غير مسجل في التقرير', row.status === 'present' ? 'حاضر' : row.status === 'late' ? 'متأخر' : row.status === 'absent' ? 'غائب' : 'بعذر', row.joinedAt ? new Date(row.joinedAt).toLocaleTimeString('ar-SA') : '—', joinMethodLabel(row.joinedMethod) || '—'])} />
+          </section>
+        </div>
+      </ReportPrintSheet>
 
       {/* Remedial Scheduler Modal */}
       <RemedialSchedulerModal
