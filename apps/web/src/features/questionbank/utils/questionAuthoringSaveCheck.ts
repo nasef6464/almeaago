@@ -17,10 +17,31 @@ interface AuthoringSaveCheck {
 const STALE = 'تغيّر السؤال أثناء الفحص؛ أعد مراجعة المدخلات ثم احفظ.';
 const UNAVAILABLE = 'لم يكتمل فحص تكرار نص السؤال؛ يلزم التحقق منه أثناء المراجعة.';
 
+/** Server byte limits (version_input.go): Arabic text is 2 bytes per
+ * character, so a character count that looks fine can still be rejected.
+ * Checked here so the author gets a specific message before saving. */
+export function authoringByteLimitError(version:AuthoringSaveCheck['version']):string{
+  const bytes=(value:unknown)=>typeof value==='string'?new TextEncoder().encode(value).length:0;
+  const fields:[string,unknown,number][]=[
+    ['نص السؤال',version.text,20000],['الشرح',version.explanation,30000],
+    ['التلميح',version.hint,10000],['استراتيجية الحل',version.solvingStrategy,20000],
+  ];
+  if(Array.isArray(version.options))version.options.forEach((option,i)=>{
+    const text=option&&typeof option==='object'?(option as Record<string,unknown>).text:undefined;
+    fields.push([`الخيار ${i+1}`,text,20000]);
+  });
+  for(const [label,value,max] of fields){
+    if(bytes(value)>max)return `${label} أطول من الحد المسموح (${max} بايت؛ النص العربي يُحسب بايتين للحرف). اختصره قبل الحفظ.`;
+  }
+  return '';
+}
+
 /** One bounded, scoped lookup per save intent, never per keystroke.
  * Only advisory warnings, no auto-deduplication or modification of content. */
 export async function checkQuestionAuthoringSave(input:AuthoringSaveCheck):Promise<{accepted:boolean;notice:string}> {
   if(!input.isCurrent())return {accepted:false,notice:STALE};
+  const byteError=authoringByteLimitError(input.version);
+  if(byteError)return {accepted:false,notice:byteError};
   const math=inspectAuthoringMath([input.version],input.presentation);
   let duplicate=false,incomplete=false;
   const {pathId,subjectId,text}=input.version;

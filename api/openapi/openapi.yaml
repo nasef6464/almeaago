@@ -491,11 +491,11 @@ paths:
         "403": { description: Platform admin or CSRF denied }
         "409": { description: "CONFLICT report with existing question identities, or an error when a matching preflight is required" }
 
-  /api/v1/questions/import-batches/{batchId}:
+  /api/v1/questions/import-batches/{batchCode}:
     get:
       operationId: questionBankImportBatchStatus
       parameters:
-        - { name: batchId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: batchCode, in: path, required: true, schema: { type: string, minLength: 8, maxLength: 160 } }
       description: Platform-admin import report and current question workflow states.
       responses:
         "200": { description: Durable import batch report }
@@ -503,11 +503,11 @@ paths:
         "403": { description: Platform admin required }
         "404": { description: Import batch not found }
 
-  /api/v1/questions/import-batches/{batchId}/rollback:
+  /api/v1/questions/import-batches/{batchCode}/rollback:
     post:
       operationId: questionBankRollbackImportBatch
       parameters:
-        - { name: batchId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: batchCode, in: path, required: true, schema: { type: string, minLength: 8, maxLength: 160 } }
       description: >
         Archive-only rollback. The entire batch must still be unapproved (draft or pending_review). Question rows,
         stable IDs, provenance and history are retained rather than hard-deleted.

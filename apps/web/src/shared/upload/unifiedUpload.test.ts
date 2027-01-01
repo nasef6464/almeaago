@@ -54,6 +54,12 @@ test('validate rejects empty, oversize and wrong declared type in Arabic', () =>
   assert.equal(validateUploadFile({ name: 'a.png', type: 'image/png', size: 10 }, policy), null);
   // Browsers sometimes report no type; the extension then decides.
   assert.equal(validateUploadFile({ name: 'a.pdf', type: '', size: 10 }, UPLOAD_POLICIES.courseDocument), null);
+  // An Excel roster gets the specific save-as-CSV guidance, not the generic
+  // unsupported-type message.
+  assert.equal(
+    validateUploadFile({ name: 'school.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 10 }, UPLOAD_POLICIES.schoolImportText),
+    'احفظ كشف Excel بصيغة CSV ثم ارفعه من جديد.',
+  );
 });
 
 test('inspect computes the SHA-256 fingerprint and sniffs magic bytes', async () => {

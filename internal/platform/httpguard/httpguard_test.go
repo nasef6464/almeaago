@@ -214,6 +214,7 @@ func TestGuardUUIDsMountedRouter(t *testing.T) {
 	sub.Post("/public/{code}/start", ok)
 	sub.Post("/webhooks/{provider}", ok)
 	sub.Get("/join/{code}", ok)
+	sub.Get("/import-batches/{batchCode}", ok)
 	root := chi.NewRouter()
 	root.Mount("/api/v1/schools", GuardUUIDs(sub))
 
@@ -228,6 +229,7 @@ func TestGuardUUIDsMountedRouter(t *testing.T) {
 		{http.MethodHead, "/api/v1/schools/not-a-uuid/students/" + good, http.StatusBadRequest},
 		{http.MethodPost, "/api/v1/schools/public/ABC123/start", http.StatusOK},
 		{http.MethodGet, "/api/v1/schools/join/ABC123", http.StatusOK},
+		{http.MethodGet, "/api/v1/schools/import-batches/QF7LIVE-ABC123", http.StatusOK},
 		{http.MethodPost, "/api/v1/schools/webhooks/tap?chargeId=chg_123", http.StatusOK},
 		{http.MethodGet, "/api/v1/schools/" + good + "/students/" + good + "?classId=bad", http.StatusBadRequest},
 		{http.MethodGet, "/api/v1/schools/" + good + "/students/" + good + "?classId=", http.StatusOK},

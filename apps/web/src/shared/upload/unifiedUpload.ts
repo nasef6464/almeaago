@@ -20,6 +20,10 @@ export interface UploadPolicy {
   maxBytes: number;
   /** Arabic noun for messages, e.g. «صورة JPG أو PNG أو WebP». */
   labelAr: string;
+  /** Specific guidance for a known-but-unsupported extension (e.g. an
+   * Excel roster that must be saved as CSV first) instead of the generic
+   * unsupported-type message. */
+  rejectedHints?: readonly { extensions: readonly string[]; messageAr: string }[];
 }
 
 const KB = 1024;
@@ -35,8 +39,9 @@ function policy(
   accept: readonly string[],
   maxBytes: number,
   labelAr: string,
+  rejectedHints?: UploadPolicy['rejectedHints'],
 ): UploadPolicy {
-  return { id, accept, maxBytes, labelAr };
+  return { id, accept, maxBytes, labelAr, rejectedHints };
 }
 
 export const UPLOAD_POLICIES = {
@@ -78,6 +83,7 @@ export const UPLOAD_POLICIES = {
     ['text/csv', 'text/tab-separated-values', 'text/plain', '.csv', '.tsv', '.txt'],
     5 * MB,
     'كشف CSV أو TSV',
+    [{ extensions: ['.xls', '.xlsx'], messageAr: 'احفظ كشف Excel بصيغة CSV ثم ارفعه من جديد.' }],
   ),
 } as const satisfies Record<string, UploadPolicy>;
 
@@ -122,7 +128,10 @@ export function validateUploadFile(
   const typeOk = mime && mime !== 'application/octet-stream'
     ? mimeRules.includes(mime)
     : ext !== '' && extRules.includes(ext);
-  if (!typeOk) return `نوع الملف غير مدعوم. اختر ${uploadPolicy.labelAr}.`;
+  if (!typeOk) {
+    const hint = uploadPolicy.rejectedHints?.find((entry) => entry.extensions.includes(ext));
+    return hint ? hint.messageAr : `نوع الملف غير مدعوم. اختر ${uploadPolicy.labelAr}.`;
+  }
   return null;
 }
 

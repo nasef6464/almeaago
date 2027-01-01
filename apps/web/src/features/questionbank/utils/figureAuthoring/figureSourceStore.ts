@@ -17,8 +17,14 @@ export function rememberScene(base:HTMLCanvasElement|null,labels:FigureLabel[],s
   return async(id:string,csrf?:string)=>{
     if(!id)return;
     if(csrf!==undefined){
-      const {questionBankClient}=await import('../../api/questionbank-client');
-      await questionBankClient.saveFigureSource(id,await file.text(),csrf);
+      // Non-blocking: the drawing image is already uploaded and active, so a
+      // failed source save (old backend, missing migration, transient error)
+      // must not block inserting it. The tab cache below still allows
+      // re-editing in this session; only restore-after-close is lost.
+      try{
+        const {questionBankClient}=await import('../../api/questionbank-client');
+        await questionBankClient.saveFigureSource(id,await file.text(),csrf);
+      }catch{/* keep the local copy below */}
     }
     editableScenes.delete(id);
     editableScenes.set(id,file);

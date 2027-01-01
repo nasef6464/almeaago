@@ -66,7 +66,7 @@ func (h *Handler) getImportBatch(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	batch, err := h.importService.GetBatch(r.Context(), auth.User, chi.URLParam(r, "batchId"))
+	batch, err := h.importService.GetBatch(r.Context(), auth.User, chi.URLParam(r, "batchCode"))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -79,7 +79,7 @@ func (h *Handler) rollbackImportBatch(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	batch, err := h.importService.Rollback(r.Context(), auth.User, chi.URLParam(r, "batchId"))
+	batch, err := h.importService.Rollback(r.Context(), auth.User, chi.URLParam(r, "batchCode"))
 	if err != nil {
 		writeError(w, err)
 		return

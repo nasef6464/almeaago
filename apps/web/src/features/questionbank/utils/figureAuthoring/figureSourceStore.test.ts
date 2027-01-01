@@ -36,3 +36,12 @@ test('the tab keeps at most 32 recent sources', async () => {
   assert.ok(cachedScene('asset-1'));
   assert.ok(cachedScene('asset-32'));
 });
+
+test('a failed server source save does not block keeping the local scene', async () => {
+  const remember = rememberScene(null, [], [line]);
+  assert.ok(remember);
+  // No server in this test: saveFigureSource rejects, remember must still
+  // resolve and cache the scene so drawing insertion is not blocked.
+  await remember('asset-offline', 'csrf-token');
+  assert.ok(cachedScene('asset-offline'));
+});

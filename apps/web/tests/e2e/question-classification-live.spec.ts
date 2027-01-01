@@ -221,7 +221,7 @@ test.describe('real question reclassification through written update and admin e
     const recoverId=(await createDraft.json()).question.id;
     const uri='/api/v1/questions/'+recoverId;
     const readDraft=async()=> (await (await page.request.get(uri+'/staff')).json()).question;
-    for(const invalid of [{revisionNote:'س'.repeat(501)},{options:version.options.map(o=>({...o,text:'٤'}))}]){
+    for(const invalid of [{revisionNote:'س'.repeat(501)}]){
       const rejected=await page.request.post(uri+'/versions',{headers:await csrf(page),data:{expectedCurrentVersion:1,version:{...version,...invalid}}});
       expect(rejected.status()).toBe(400);
       expect((await readDraft()).currentVersion).toBe(1);
@@ -241,6 +241,10 @@ test.describe('real question reclassification through written update and admin e
     await quickDialog.getByRole('button',{name:'إغلاق',exact:true}).click();
     const resumed=await readDraft();
     expect(resumed.workflowStatus).toBe('pending_review');
+    // Duplicate visible choices warn, never reject (owner rule: as in the book).
+    const duplicate=await page.request.post(uri+'/versions',{headers:await csrf(page),data:{expectedCurrentVersion:2,version:{...version,options:version.options.map(o=>({...o,text:'٤'}))}}});
+    expect(duplicate.ok()).toBeTruthy();
+    expect((await readDraft()).currentVersion).toBe(3);
     expect(resumed.currentVersion).toBe(2);
     expect(sorted(resumed.skillLinks)).toEqual(sorted(target));
     const rowArchive=page.getByRole('row').filter({hasText:recoverCode}).getByRole('button',{name:'أرشفة',exact:true});

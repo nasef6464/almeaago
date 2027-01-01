@@ -49,3 +49,17 @@ test('editing keeps figure-only options in place and rejects changed indexes', (
   assert.ok(prepareRevisionOptions({...input,optionAssetIds:[]}).error);
   assert.ok(prepareRevisionOptions({...input,embedded:true,removeStem:true}).error);
 });
+
+test('Arabic text over the server byte limit is rejected before saving with a specific message',async()=>{
+  // 10001 Arabic chars = 20002 UTF-8 bytes > 20000 server limit, while a
+  // character-count check would pass it.
+  const version={...sample,text:'س'.repeat(10001)};
+  let called=false;
+  const r=await checkQuestionAuthoringSave({version,csrf:'token',checkStem:false,isCurrent:()=>true,
+    lookup:async()=>{called=true;return {warnings:[]}},confirm:()=>{throw Error('no confirmation expected');}});
+  assert.equal(called,false);assert.equal(r.accepted,false);assert.match(r.notice,/نص السؤال أطول من الحد/);
+  const option={...sample,options:[{text:'س'.repeat(10001)},{text:'ب'}]};
+  const r2=await checkQuestionAuthoringSave({version:option,csrf:'token',checkStem:false,isCurrent:()=>true,
+    lookup:async()=>({warnings:[]}),confirm:()=>{throw Error('no confirmation expected');}});
+  assert.equal(r2.accepted,false);assert.match(r2.notice,/الخيار 1 أطول من الحد/);
+});

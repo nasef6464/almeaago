@@ -65,8 +65,11 @@ func New(service *questionapp.Service, auth Authenticator, options ...Options) h
 	r.Post("/bulk-delete", h.bulkDeleteQuestions)
 	if h.importService != nil {
 		r.Post("/import-batches", h.importBatch)
-		r.Get("/import-batches/{batchId}", h.getImportBatch)
-		r.Post("/import-batches/{batchId}/rollback", h.rollbackImportBatch)
+		// batchCode, not batchId: the import batch identifier is a text code
+		// (8-160 chars), and the platform UUID guard rejects non-UUID values
+		// for id-like path parameter names before the handler runs.
+		r.Get("/import-batches/{batchCode}", h.getImportBatch)
+		r.Post("/import-batches/{batchCode}/rollback", h.rollbackImportBatch)
 		r.Get("/import-similarity-candidates", h.listImportSimilarityCandidates)
 	}
 	return r
