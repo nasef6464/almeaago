@@ -36,6 +36,21 @@ func (s *Service) QuestionAssist(
 	}
 	card, q := target.card, target.question
 
+	if target.dueForRetry && (input.HelpLevel == ai.HelpSteps || input.HelpLevel == ai.HelpFollowUp) {
+		out := ai.QuestionAssistResult{
+			Text:          "هذا السؤال مستحق لإعادة المحاولة الآن — أجب عنه أولًا من تبويب التدريب لإظهار خطوات الحل الكاملة والشرح.",
+			HelpLevel:     input.HelpLevel,
+			Provider:      ai.ProviderNone,
+			Model:         "due-retry-guard",
+			UsedFallback:  true,
+			CacheHit:      false,
+			PromptVersion: PromptVersionQuestionTutor,
+			Storyboard:    nil,
+		}
+		_ = s.recordInteraction(ctx, actor, card, input, out, 0, ai.ProviderUsage{}, "due_retry_blocked")
+		return out, nil
+	}
+
 	var storyboard *ai.TeachingStoryboard
 	if input.BoardMode == "storyboard_v1" || input.BoardMode == "storyboard_v2" {
 		sb := buildFallbackStoryboard(q, input)
@@ -43,10 +58,14 @@ func (s *Service) QuestionAssist(
 	}
 
 	now := s.now().UTC()
-	if !target.trusted {
-		// Deduplicate simultaneous requests from the same student only. The key
-		// exists in memory for the flight lifetime and is never persisted.
-		out, genErr := s.doSingleFlight(ctx, "direct-flight:"+buildCacheKey(actor.ID, card, input), func() (ai.QuestionAssistResult, error) {
+	if !target.trusted || target.dueForRetry {
+		// Deduplicate simultaneous requests from the same student only. Unverified
+		// requests and due review cards never read or pollute the shared cache.
+		flightPrefix := "direct-flight:"
+		if target.dueForRetry {
+			flightPrefix = "due-flight:"
+		}
+		out, genErr := s.doSingleFlight(ctx, flightPrefix+buildCacheKey(actor.ID, card, input), func() (ai.QuestionAssistResult, error) {
 			if out, blocked, guardErr := s.checkQuestionAssistGuards(ctx, actor, target, input, nil, now); guardErr != nil || blocked {
 				return out, guardErr
 			}
@@ -119,9 +138,10 @@ func normalizeQuestionAssistInput(input ai.QuestionAssistInput) ai.QuestionAssis
 }
 
 type questionAssistTarget struct {
-	card     learning.ReviewCard
-	question question.ReviewProjection
-	trusted  bool
+	card        learning.ReviewCard
+	question    question.ReviewProjection
+	trusted     bool
+	dueForRetry bool
 }
 
 // resolveQuestionAssistTarget resolves the trusted question projection a
@@ -194,6 +214,7 @@ func (s *Service) resolveQuestionAssistTarget(
 			return questionAssistTarget{}, err
 		}
 		target.card = c
+		target.dueForRetry = !c.NextReviewAt.IsZero() && !c.NextReviewAt.After(s.now().UTC())
 		if s.questions != nil {
 			rows, err := s.questions.ReviewBatch(ctx, []question.ReviewRef{{
 				QuestionID: target.card.QuestionID, Version: target.card.QuestionVersion,
@@ -205,6 +226,13 @@ func (s *Service) resolveQuestionAssistTarget(
 				return questionAssistTarget{}, ErrNotFound
 			}
 			target.question = rows[0]
+			if target.dueForRetry {
+				// Never expose answer key, explanation, hint, or solving strategy while the card is due for retry.
+				target.question.CorrectOptionIndex = nil
+				target.question.Explanation = ""
+				target.question.Hint = ""
+				target.question.SolvingStrategy = ""
+			}
 			resolved = true
 		}
 	}
@@ -399,7 +427,11 @@ func buildFallbackStoryboard(q question.ReviewProjection, input ai.QuestionAssis
 	explRaw := strings.TrimSpace(q.Explanation)
 
 	stratSummary := firstNonEmpty(stratRaw, hintRaw, "تطبيق العلاقة الأساسية واستبعاد الخيارات غير المنطقية")
-	explSummary := firstNonEmpty(explRaw, "بالتعويض والتحقق نصل إلى الإجابة الصحيحة بثقة.")
+	allowExplanation := input.HelpLevel == ai.HelpSteps || input.HelpLevel == ai.HelpFollowUp
+	explSummary := "جرّب تطبيق الفكرة السابقة بنفسك للوصول إلى الإجابة الصحيحة."
+	if allowExplanation {
+		explSummary = firstNonEmpty(explRaw, "بالتعويض والتحقق نصل إلى الإجابة الصحيحة بثقة.")
+	}
 
 	stratKind := "text"
 	if strings.ContainsAny(stratSummary, "=+-*/^\\") {
@@ -464,7 +496,8 @@ func buildQuestionPrompt(
 	if strings.TrimSpace(q.SolvingStrategy) != "" {
 		dataParts = append(dataParts, "استراتيجية من السؤال: "+truncate(strings.TrimSpace(q.SolvingStrategy), 1600))
 	}
-	if strings.TrimSpace(q.Explanation) != "" {
+	allowExplanation := input.HelpLevel == ai.HelpSteps || input.HelpLevel == ai.HelpFollowUp
+	if strings.TrimSpace(q.Explanation) != "" && allowExplanation {
 		dataParts = append(dataParts, "شرح من السؤال: "+truncate(strings.TrimSpace(q.Explanation), 2200))
 	}
 	parts := []string{
@@ -489,9 +522,9 @@ func trustedFallback(q question.ReviewProjection, level ai.HelpLevel) string {
 	explanation := strings.TrimSpace(q.Explanation)
 	switch level {
 	case ai.HelpHint:
-		return firstNonEmpty(hint, strategy, explanation, "ابدأ بتحديد المعطيات وما المطلوب قبل اختيار الإجابة.")
+		return firstNonEmpty(hint, strategy, "ابدأ بتحديد المعطيات وما المطلوب قبل اختيار الإجابة.")
 	case ai.HelpStrongerHint:
-		return joinNonEmpty("تلميح أقوى:", hint, strategy, explanation)
+		return joinNonEmpty("تلميح أقوى:", hint, strategy)
 	case ai.HelpConcept:
 		return joinNonEmpty("راجع الفكرة الأساسية المرتبطة بالسؤال:", hint, strategy)
 	case ai.HelpSteps:

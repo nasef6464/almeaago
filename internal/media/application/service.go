@@ -190,6 +190,15 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 		!strings.EqualFold(strings.TrimSpace(info.SHA256), asset.SHA256) {
 		return media.Asset{}, media.ErrConflict
 	}
+	if strings.HasPrefix(asset.MimeType, "image/") {
+		if verifier, ok := s.provider.(interface {
+			VerifyImage(context.Context, string, media.ObjectInfo) error
+		}); ok {
+			if err := verifier.VerifyImage(ctx, asset.ObjectKey, info); err != nil {
+				return media.Asset{}, err
+			}
+		}
+	}
 	return s.repo.Activate(ctx, actor.ID, asset.ID, info)
 }
 

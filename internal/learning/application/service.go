@@ -235,6 +235,7 @@ func (s *Service) ReviewLibrary(ctx context.Context, actor identity.User, tab le
 	for _, projection := range projections {
 		byKey[projection.ID+":"+strconv.Itoa(projection.Version)] = projection
 	}
+	now := time.Now().UTC()
 	items := make([]learning.ReviewItem, 0, len(cards))
 	for _, card := range cards {
 		projection, ok := byKey[card.QuestionID+":"+strconv.Itoa(card.QuestionVersion)]
@@ -243,14 +244,21 @@ func (s *Service) ReviewLibrary(ctx context.Context, actor identity.User, tab le
 			// The client already distinguishes failed reads from genuinely empty ones.
 			return learning.ReviewPage{}, ErrIncompleteReviewProjection
 		}
+		dueForRetry := !card.NextReviewAt.IsZero() && !card.NextReviewAt.After(now)
 		reviewQuestion := learning.ReviewQuestion{
 			ID: projection.ID, Version: projection.Version, Type: string(projection.QuestionType),
 			Text: projection.TextContent, Passage: projection.Passage,
 			LearnerPresentation: projection.LearnerPresentation,
 			ImageAssetID:        projection.ImageAssetID, ImageAlt: projection.ImageAlt,
-			OptionsEmbeddedInImage: projection.OptionsEmbeddedInImage, VideoURL: projection.VideoURL,
-			Difficulty: projection.Difficulty, CorrectOptionIndex: projection.CorrectOptionIndex,
-			Explanation: projection.Explanation, Hint: projection.Hint, SolvingStrategy: projection.SolvingStrategy,
+			OptionsEmbeddedInImage: projection.OptionsEmbeddedInImage,
+			Difficulty:             projection.Difficulty,
+		}
+		if !dueForRetry {
+			// Withhold answer key, explanation, hints, and solution video while the card is due for retry.
+			reviewQuestion.CorrectOptionIndex = projection.CorrectOptionIndex
+			reviewQuestion.Explanation = projection.Explanation
+			reviewQuestion.Hint = projection.Hint
+			reviewQuestion.SolvingStrategy = projection.SolvingStrategy
 		}
 		for _, option := range projection.Options {
 			reviewQuestion.Options = append(reviewQuestion.Options, learning.ReviewQuestionOption{

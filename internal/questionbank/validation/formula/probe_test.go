@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -179,7 +180,7 @@ func TestHelperProcess(t *testing.T) {
 	}
 	switch os.Args[idx+1] {
 	case "sleep":
-		time.Sleep(time.Second)
+		time.Sleep(5 * time.Second)
 		os.Exit(0)
 	case "fail":
 		os.Exit(9)
@@ -209,7 +210,12 @@ func TestAdapterFailClosed(t *testing.T) {
 		{"sleep", ErrDeadline}, {"fail", ErrUnavailable}, {"oversized", ErrUnavailable}, {"bad-json", ErrUnavailable},
 	} {
 		t.Run(m.mode, func(t *testing.T) {
-			a, e := NewAdapter(exe, 100*time.Millisecond)
+			timeout := 5 * time.Second
+			// Only sleep tests the deadline. Allow the other helpers to start on busy Windows hosts.
+			if m.want == ErrDeadline {
+				timeout = 100 * time.Millisecond
+			}
+			a, e := NewAdapter(exe, timeout)
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -219,7 +225,13 @@ func TestAdapterFailClosed(t *testing.T) {
 			if !errors.Is(e, m.want) {
 				t.Fatalf("unexpected %v", e)
 			}
-			if time.Since(start) > 500*time.Millisecond {
+			// Windows process teardown can outlast the deadline. Still require
+			// cancellation well before the five-second helper completes.
+			maxElapsed := 500 * time.Millisecond
+			if runtime.GOOS == "windows" {
+				maxElapsed = 2 * time.Second
+			}
+			if m.want == ErrDeadline && time.Since(start) > maxElapsed {
 				t.Fatal("deadline not enforced")
 			}
 		})

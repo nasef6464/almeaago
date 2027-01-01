@@ -106,6 +106,12 @@ export function normalizeQuestionHtml(value?: string | null, mathDirection: Ques
     FORBID_ATTR: ['style', 'id', 'name', 'tabindex', 'autofocus', 'contenteditable'],
   }) as DocumentFragment;
   if (!fragment) return '';
+  for(const element of fragment.querySelectorAll('p,td,th')){
+    if(element.hasAttribute('dir')||element.parentElement?.closest('[dir]'))continue;
+    const prose=splitQuestionText(element.textContent??'',mathDirection).filter(s=>s.kind==='text').map(s=>s.value).join(' ');
+    const first=prose.match(/[\p{Script=Latin}\p{Script=Arabic}]/u)?.[0];
+    if(first&&/\p{Letter}/u.test(first))element.setAttribute('dir',/\p{Script=Arabic}/u.test(first)?'rtl':'ltr');
+  }
   const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);

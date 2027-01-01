@@ -14,7 +14,7 @@ export interface QuestionMediaUploadBoxProps {
   showDrawingPad: boolean;
   setShowDrawingPad: Dispatch<SetStateAction<boolean>>;
   handlePasteImage: (event: ClipboardEvent) => void;
-  handleInsertDrawing: (dataUrl: string) => void | Promise<void>;
+  handleInsertDrawing: (dataUrl: string, remember?:(id:string,csrf?:string)=>Promise<void>) => void | Promise<void>;
   selectImage: (file: File) => void;
   removeImage: () => void;
   uploadMedia: () => Promise<void>;
@@ -55,6 +55,7 @@ export function QuestionMediaUploadBox({
           <button
             type="button"
             onClick={() => setShowDrawingPad((prev) => !prev)}
+            disabled={pending==='media'||pending==='create'}
             className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 hover:bg-indigo-100 transition"
             data-testid="question-editor-toggle-drawing"
           >
@@ -76,7 +77,7 @@ export function QuestionMediaUploadBox({
       {showDrawingPad && (
         <div className="mt-3">
           <LazyQuestionDrawingPad
-            onInsertImage={(dataUrl) => void handleInsertDrawing(dataUrl)}
+            assetId={imageAssetId} onInsertImage={handleInsertDrawing}
             onClose={() => setShowDrawingPad(false)}
           />
         </div>

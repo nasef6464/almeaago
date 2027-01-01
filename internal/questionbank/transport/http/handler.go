@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 
@@ -302,6 +303,12 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض السؤال حتى يعرف المؤلف ما يجب إصلاحه."})
 	case errors.Is(err, questionapp.ErrSeparateFigureRequired):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "استخدم الرسم كصورة منفصلة، واكتب نص السؤال وكل اختيار أو صورته، وأظهر نصوص الاختيارات عند تحويل الصورة المجمعة."})
+	case errors.Is(err, questionapp.ErrDuplicateChoice):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "يوجد اختياران متطابقان. راجع نصوص الاختيارات وصورها."})
+	case errors.Is(err, questionapp.ErrOptionTooLong):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": fmt.Sprintf("تجاوز نص أحد الاختيارات %d بايت. اختصره قبل الحفظ.", questionapp.OptionMaxBytes)})
+	case errors.Is(err, questionapp.ErrRevisionNoteTooLong):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": fmt.Sprintf("ملاحظة التعديل (revisionNote) تتجاوز الحد المسموح: %d بايت بترميز UTF-8. اختصر الملاحظة ثم أعد الحفظ.", questionapp.RevisionNoteMaxBytes)})
 	case errors.Is(err, questionapp.ErrInvalidInput), errors.Is(err, question.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid question request"})
 	case errors.Is(err, questionapp.ErrForbidden):

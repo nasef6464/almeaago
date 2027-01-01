@@ -304,7 +304,13 @@ INSERT INTO topic_lessons(topic_id,lesson_id,sort_order) VALUES ('00000000-0000-
 		t.Fatal(err)
 	}
 	if os.Getenv("PREPARED_STAFF_CONTINUOUS") == "1" {
-		_, err = db.Exec(ctx, `INSERT INTO questions(id,question_code,path_id,subject_id,current_version,published_version,workflow_status)
+		_, err = db.Exec(ctx, `-- Test review permissions and workflow independently of taxonomy rejection.
+INSERT INTO question_skill_links(question_id,skill_id,relation_type)
+SELECT q.id,s.id,s.kind FROM questions q JOIN skills s ON s.subject_id=q.subject_id
+WHERE s.code IN ('LIVE-MAIN','LIVE-SUB')
+  AND (q.question_code LIKE 'LIVE-TRAINER-REVIEW-%' OR q.question_code LIKE 'LIVE-STAFF-BULK-%'
+       OR q.question_code IN ('LIVE-NO-REVIEW-GRANT','LIVE-OWN-TRAINER-REVIEW'));
+INSERT INTO questions(id,question_code,path_id,subject_id,current_version,published_version,workflow_status)
 VALUES ('00000000-0000-4000-8000-000000005001','LIVE-Q-DISPOSABLE','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004',2,2,'approved');
 INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES
 ('00000000-0000-4000-8000-000000005001',1,'mcq','نص قديم تجريبي',0),('00000000-0000-4000-8000-000000005001',2,'mcq','سؤال مستقل قابل للحذف',0);

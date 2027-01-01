@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	app "github.com/nasef6464/almeaago/internal/questionbank/application"
@@ -12,7 +14,11 @@ import (
 
 // ApprovalValidator maps only the authorized current revision to the trusted
 // worker. No browser verdict or alternate rendering implementation is used.
-type ApprovalValidator struct{ adapter *Adapter }
+type ApprovalValidator struct {
+	adapter      *Adapter
+	startupProbe sync.Once
+	startupState atomic.Uint32
+}
 
 func NewApprovalValidator(path string, deadline time.Duration) (*ApprovalValidator, error) {
 	// Disabled runtime is a valid configuration, not permission to skip

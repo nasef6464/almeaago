@@ -2891,6 +2891,33 @@ paths:
         "409": { description: Existing hash metadata conflicts }
         "503": { description: R2 provider not configured or unavailable }
 
+  /api/v1/media/assets/{id}/figure-source:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: mediaGetFigureSource
+      description: Private editable data for authorized question authors, never the learner image.
+      responses:
+        "200":
+          description: Editable figure
+          content:
+            application/json:
+              schema: { type: object }
+        "404": { description: Source unavailable }
+    put:
+      operationId: mediaSaveFigureSource
+      description: Save an immutable scene for a verified question image. Requires CSRF.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200": { description: Source stored }
+        "400": { description: Invalid scene }
+        "403": { description: Not authorized }
+        "409": { description: Different source already exists }
+
   /api/v1/media/question-figures/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

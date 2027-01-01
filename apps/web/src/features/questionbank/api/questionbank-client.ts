@@ -294,6 +294,10 @@ function qs(filters:QuestionFilters){
 }
 function csrfHeaders(csrf:string){return {'Content-Type':'application/json','X-CSRF-Token':csrf}}
 export const questionBankClient={
+  getFigureSource(id:string){return request<unknown>('/api/v1/media/assets/'+encodeURIComponent(id)+'/figure-source');},
+  saveFigureSource(id:string,body:string,csrf:string){
+    return request<{saved:boolean}>('/api/v1/media/assets/'+encodeURIComponent(id)+'/figure-source',{method:'PUT',headers:csrfHeaders(csrf),body});
+  },
   changeCollectionMembers(id:string,questionIds:string[],operation:'add'|'remove',csrf:string){
     return request<{changed:number}>(`/api/v1/questions/collections/${encodeURIComponent(id)}/members`,{
       method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({questionIds,operation}),

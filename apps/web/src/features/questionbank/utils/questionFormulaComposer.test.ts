@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {captureFormulaRange, applyFormulaRange, createTemplateLatex, validateFormulaLatex, detectFormulaTemplate} from './questionFormulaComposer.ts';
-
 test('inserts exactly at a plain caret without changing neighboring content',()=>{
   const source='قبل بعد';
   const target=captureFormulaRange(source,4,4);

@@ -399,7 +399,6 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
         cloneToBuilder={async row => {
           if (await mutations.cloneToBuilder(row)) { setWorkspaceTab('factory'); setFactoryOperation('create'); }
         }}
-        deleteQuestion={mutations.deleteQuestion}
       />
         </>
       )}

@@ -1,5 +1,54 @@
 import {expect,test} from '@playwright/test';
 import {PNG} from 'pngjs';
+test('rejects blank exports and keeps the vertical side of a triangle on the left',async({page})=>{
+  await page.setViewportSize({width:1100,height:900});
+  await page.goto('/tests/e2e/fixtures/drawing-labels.html');
+  const insert=page.getByTestId('question-editor-insert-drawing');
+  await insert.click();
+  await expect(page.locator('#exported-figure')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('button',{name:'مثلث قائم',exact:true}).click();
+  const canvas=page.getByTestId('question-editor-drawing-canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const box=await canvas.boundingBox();if(!box)throw Error('canvas');
+  await page.mouse.move(box.x+box.width*.2,box.y+box.height*.2);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width*.8,box.y+box.height*.8,{steps:5});
+  await page.mouse.up();
+  await insert.click();
+  const src=await page.locator('#exported-figure').getAttribute('src');
+  const png=PNG.sync.read(Buffer.from(src!.split(',')[1],'base64'));
+  const ink=(fraction:number)=>{
+    const x=Math.round(png.width*fraction);
+    for(let i=x-35;i<=x+35;i++)if(png.data[(png.width*(png.height/2)+i)*4]<200)return true;
+    return false;
+  };
+  expect([ink(.2),ink(.5),ink(.8)]).toEqual([true,true,false]);
+});
+test('retry keeps the editable shape and targets only the selected option',async({page})=>{
+  await page.goto('/tests/e2e/fixtures/drawing-labels.html?option');
+  await page.getByRole('button',{name:'رسم للخيار 2'}).click();
+  const dialog=page.getByRole('dialog',{name:'رسم الخيار 2'});
+  const canvas=dialog.getByTestId('question-editor-drawing-canvas');
+  await expect(canvas).toBeVisible();
+  await canvas.scrollIntoViewIfNeeded();
+  const box=await canvas.boundingBox();if(!box)throw Error('canvas');
+  await page.mouse.move(box.x+40,box.y+40);
+  await page.mouse.down();
+  await page.mouse.move(box.x+160,box.y+110,{steps:5});
+  await page.mouse.up();
+  const insert=dialog.getByRole('button',{name:'إدراج كصورة للخيار 2'});
+  await insert.click();
+  await expect(dialog.getByRole('alert')).toContainText('تعذّر إدراج الرسم');
+  await expect(dialog.getByLabel('الشكل المطلوب تعديله')).toHaveValue('0');
+  await insert.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-target','1');
+  await expect(page.locator('body')).toHaveAttribute('data-image','image/png');
+  await page.getByRole('button',{name:'رسم للخيار 2'}).click();
+  await dialog.getByRole('button',{name:'استعادة رسم هذه الجلسة'}).click();
+  await expect(dialog.getByLabel('الشكل المطلوب تعديله')).toHaveValue('0');
+});
 test('author draws and edits a real Arabic root and Latin fraction before exporting a 3x figure',async({page},testInfo)=>{
   await page.setViewportSize({width:1100,height:900});
   await page.goto('/tests/e2e/fixtures/drawing-labels.html');
@@ -15,6 +64,10 @@ test('author draws and edits a real Arabic root and Latin fraction before export
   await page.getByRole('button',{name:'محرر معادلة الرسم ∑'}).click();
   await page.getByRole('button',{name:'جذر تربيعي',exact:true}).click();
   await page.getByLabel('ما تحت الجذر').fill('17');
+  await expect(page.getByLabel('ما تحت الجذر')).toHaveValue('١٧');
+  await page.getByLabel('اتجاه هذه المعادلة').selectOption('ltr');
+  await expect(page.getByLabel('ما تحت الجذر')).toHaveValue('17');
+  await page.getByLabel('اتجاه هذه المعادلة').selectOption('rtl');
   await page.getByRole('button',{name:'إدراج المعادلة',exact:true}).click();
   const box=await canvas.boundingBox();if(!box)throw Error('canvas');
   await page.mouse.click(box.x+box.width*.25,box.y+box.height*.3);
@@ -56,4 +109,39 @@ test('author draws and edits a real Arabic root and Latin fraction before export
   await page.locator('input[type=file][accept=".json,application/json"]').setInputFiles(path);
   await expect(page.locator('[data-figure-label]')).toHaveCount(2);
   expect(await page.locator('[data-figure-label]').allTextContents()).toEqual(expected);
+});
+
+for (const width of [390,1440]) test('mixed English math keeps coordinate order at '+width, async({page})=>{
+  await page.setViewportSize({width,height:844});
+  await page.goto('/tests/e2e/fixtures/drawing-labels.html?mixed');
+  const card=page.getByTestId('mixed-card');
+  await expect(card.locator('.katex-html')).toHaveCount(4);
+  await expect(card.locator('.question-rich-content')).toHaveAttribute('dir','ltr');
+  await page.evaluate(()=>document.fonts.ready);
+  const check=()=>card.evaluate(el=>{
+    const clean=el.cloneNode(true) as HTMLElement;
+    clean.querySelectorAll('.katex-mathml,annotation').forEach(n=>n.remove());
+    const numbers=Array.from(el.querySelectorAll('.katex-html')).at(-1)!.querySelectorAll('.mord');
+    const x=(digit:string)=>Array.from(numbers).find(n=>n.textContent===digit)?.getBoundingClientRect().left;
+    const a=x('3'),b=x('5');
+    const last=el.querySelectorAll('.katex-html')[3].getBoundingClientRect();
+    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+    let node:Node|null;
+    let follows=false;
+    while((node=walker.nextNode())){
+      const offset=node.textContent?.indexOf('—')??-1;
+      if(offset<0)continue;
+      const range=document.createRange();
+      range.setStart(node,offset);range.setEnd(node,offset+1);
+      const dash=range.getBoundingClientRect();
+      follows=dash.top>=last.bottom || dash.left>=last.right-1;
+      break;
+    }
+    return !el.querySelector('.katex-error') && !/\\(?:frac|sin|int|sqrt)\b/.test(clean.textContent??'')
+      && follows && el.scrollWidth<=el.clientWidth+1 && a!==undefined && b!==undefined && a<b;
+  });
+  await page.evaluate(()=>document.body.append('\\sin(x)'));
+  expect(await check()).toBe(true);
+  await card.evaluate(el=>el.append('\\int'));
+  expect(await check()).toBe(false);
 });

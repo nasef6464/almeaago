@@ -457,31 +457,34 @@ export function renderRtlLatexExpression(latex: string, options: RtlMathRenderOp
     : `<span class="almeaa-rtl-math" dir="rtl">${inner}</span>`;
 }
 
-/**
- * Escapes all prose safely (preserving inequalities such as < and > without HTML tag truncation)
- * and renders inline/display LaTeX segments ($...$, $$...$$, \(...\), \[...\]) in RTL.
- */
+const isEsc = (s: string, i: number) => { let n = 0; while (i - 1 - n >= 0 && s[i - 1 - n] === '\\') n++; return n % 2 === 1; };
+const findEnd = (s: string, d: string, from: number, nl: boolean) => {
+  for (let i = from; i <= s.length - d.length; i++) { if (!nl && s[i] === '\n') return -1; if (s.startsWith(d, i) && !isEsc(s, i)) return i; }
+  return -1;
+};
+/** Escapes prose safely and renders LaTeX delimiters in RTL, respecting `\$`, `\\$$`, and H2O. */
 export function renderRtlMathText(rawText: string, options: RtlMathRenderOptions = {}): string {
   if (!rawText) return '';
   const digits = options.digits ?? 'preserve';
-  const mathSegmentRe = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g;
   const parts: string[] = [];
-  let cursor = 0;
-
-  for (const match of rawText.matchAll(mathSegmentRe)) {
-    const start = match.index ?? 0;
-    if (start > cursor) {
-      parts.push(escapeHtml(formatDigitsForRtl(rawText.slice(cursor, start), digits)));
+  let textStart = 0, i = 0;
+  const flush = (end: number) => { if (end > textStart) parts.push(escapeHtml(localizeStandaloneNumerals(rawText.slice(textStart, end), digits))); };
+  while (i < rawText.length) {
+    let open = '', close = '', display = false;
+    if (!isEsc(rawText, i)) {
+      if (rawText[i] === '$') {
+        if (rawText[i + 1] === '$' && rawText[i + 2] !== '$') { open = '$$'; close = '$$'; display = true; }
+        else if (rawText[i + 1] !== '$') { open = '$'; close = '$'; }
+      } else if (rawText[i] === '\\' && (rawText[i + 1] === '[' || rawText[i + 1] === '(')) {
+        display = rawText[i + 1] === '['; open = display ? '\\[' : '\\('; close = display ? '\\]' : '\\)';
+      }
     }
-    const isDisplay = match[1] !== undefined || match[2] !== undefined;
-    const expr = match[1] ?? match[2] ?? match[3] ?? match[4] ?? '';
-    parts.push(renderRtlLatexExpression(expr, { digits, displayMode: isDisplay }));
-    cursor = start + match[0].length;
+    if (open) {
+      const end = findEnd(rawText, close, i + open.length, open !== '$');
+      if (end > i + open.length) { flush(i); parts.push(renderRtlLatexExpression(rawText.slice(i + open.length, end), { digits, displayMode: display })); i = textStart = end + close.length; continue; }
+    }
+    i++;
   }
-
-  if (cursor < rawText.length) {
-    parts.push(escapeHtml(formatDigitsForRtl(rawText.slice(cursor), digits)));
-  }
-
+  flush(rawText.length);
   return `<span class="almeaa-rtl-text" dir="rtl">${parts.join('')}</span>`;
 }

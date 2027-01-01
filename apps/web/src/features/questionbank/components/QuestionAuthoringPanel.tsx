@@ -1,4 +1,5 @@
-import { QuestionFormulaButton, QuestionFormulaComposer } from './QuestionFormulaComposer';
+import { QuestionFormulaButton } from './QuestionTextTools';
+import { QuestionFormulaComposer } from './QuestionFormulaComposer';
 import type { QuestionFormulaField } from '../utils/questionFormulaComposer';
 import { useQuestionImageExtraction } from './useQuestionImageExtraction';
 import { BookOpen, PlusCircle, Video, XCircle } from 'lucide-react';
@@ -38,11 +39,11 @@ type QuestionAuthoringPanelProps = {
   setShowDrawingPad: Dispatch<SetStateAction<boolean>>;
   autoGenerateCode: () => void;
   handlePasteImage: (event: ClipboardEvent) => void;
-  handleInsertDrawing: (dataUrl: string) => void | Promise<void>;
+  handleInsertDrawing: (dataUrl: string, remember?:(id:string,csrf?:string)=>Promise<void>) => void | Promise<void>;
   selectImage: (file: File) => void;
   removeImage: () => void;
   uploadMedia: () => Promise<void>;
-  uploadOptionImage: (index: number, file: File) => Promise<void>;
+  uploadOptionImage: (index: number, file: File, remember?:(id:string,csrf?:string)=>Promise<void>) => Promise<boolean>;
   failedOptionUpload: number | null;
   cancelFailedOptionUpload: () => void;
   resetPrivateMedia: () => void;
@@ -87,6 +88,7 @@ export function QuestionAuthoringPanel({
   });
   const { registerFocus, insertAtCursor, handleRichPaste, formula, formulaTarget, formulaError, confirmFormula, cancelFormula } = useRichQuestionFields<TargetField>({
     defaultField: 'text',
+    presentation: {mathDirection:create.mathDirection, numericStyle:create.numericStyle},
     contextKey: JSON.stringify([create.questionCode,create.pathId,create.subjectId,create.type,create.mathDirection]),
     disabled: Boolean(pending),
     getValue: (field) => {

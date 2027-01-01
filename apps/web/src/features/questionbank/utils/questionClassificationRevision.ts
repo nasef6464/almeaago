@@ -1,5 +1,6 @@
 import type {QuestionDetail,QuestionSkillLink,QuestionSummary,QuestionVersionWrite} from '../api/questionbank-client';
 import {sameQuestionSkillLinks} from './questionSkillClassification.ts';
+export const classificationNote='تعديل تصنيف المهارات فقط';
 const record=(value:unknown):value is Record<string,unknown>=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value);
 /** A skill-only editor uses the same version contract, preserving every authored field. */
 export function classificationRevision(question:QuestionDetail,skillLinks:QuestionSkillLink[]):QuestionVersionWrite|null {
@@ -9,7 +10,7 @@ export function classificationRevision(question:QuestionDetail,skillLinks:Questi
   return {pathId:question.pathId,subjectId:question.subjectId,type:v.type,text:v.text,imageAssetId:v.imageAssetId,imageAlt:v.imageAlt,
     optionsEmbeddedInImage:v.optionsEmbeddedInImage,correctOptionIndex:v.correctOptionIndex,explanation:v.explanation,hint:v.hint,
     solvingStrategy:v.solvingStrategy,videoUrl:v.videoUrl,sourceMeta:v.sourceMeta,aiContext:v.aiContext,voiceExplanation:v.voiceExplanation,
-    difficulty:v.difficulty,examType:v.examType,source:v.source,year:v.year,revisionNote:'تعديل تصنيف المهارات فقط',
+    difficulty:v.difficulty,examType:v.examType,source:v.source,year:v.year,revisionNote:classificationNote,
     options:question.options.map(option=>({text:option.text,assetId:option.assetId})),skillLinks};
 }
 export function isClassificationTarget(row:QuestionSummary):boolean{

@@ -371,6 +371,10 @@ function ScopedReviewLibrary({ scope, embedded, getCsrfToken }: {
                     {item.question.hint ? <p><strong>تلميح:</strong> <QuestionRichContent value={item.question.hint} presentation={presentation} /></p> : null}
                     {item.question.solvingStrategy ? <p><strong>طريقة الحل:</strong> <QuestionRichContent value={item.question.solvingStrategy} presentation={presentation} /></p> : null}
                   </div>
+                ) : showAnswer && (item.question.correctOptionIndex === undefined || item.question.correctOptionIndex === null) ? (
+                  <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">
+                    هذا السؤال مستحق لإعادة المحاولة الآن — أجب عنه أولًا من تبويب التدريب لإظهار الحل والشرح.
+                  </p>
                 ) : null}
                 <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
                   <button
