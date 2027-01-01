@@ -71,6 +71,10 @@ test.describe('real rich authoring acceptance',()=>{
     expect(await stem.inputValue()).toContain('$\\sqrt{49}$');
     expect(await stem.inputValue()).toMatch(/<td[^>]*>23<\/td>/);
     await expect(preview.locator('table td')).toHaveText('٢٣');
+    const beforeUnsupported=await stem.inputValue();
+    await pasteHtml(stem,'<table><tr><td>23</td></tr></table><m:oMath><m:d/></m:oMath>','23 x');
+    await expect(stem).toHaveValue(beforeUnsupported);
+    await expect(page.getByText(/توقف اللصق حتى لا يضيع الجدول/).first()).toBeVisible();
     // Incomplete objects must not silently concatenate operands.
     await pasteHtml(stem,'<m:oMath><m:f><m:num><m:r><m:t>5</m:t></m:r></m:num></m:f></m:oMath>','5/2');
     await expect(stem).toHaveValue('5/2');

@@ -9,6 +9,10 @@ import (
 )
 
 const RevisionNoteMaxBytes = 1000
+const OptionMaxBytes = 20000
+
+var ErrDuplicateChoice = fmt.Errorf("%w: duplicate visible choice", ErrInvalidInput)
+var ErrOptionTooLong = fmt.Errorf("%w: option exceeds UTF-8 byte limit", ErrInvalidInput)
 
 var ErrRevisionNoteTooLong = fmt.Errorf("%w: revisionNote exceeds UTF-8 byte limit", ErrInvalidInput)
 
@@ -57,6 +61,9 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	options := make([]question.Option, 0, len(input.Options))
 	for i, item := range input.Options {
 		text := sanitizeQuestionRichText(item.Text)
+		if len(text) > OptionMaxBytes {
+			return question.VersionCommand{}, ErrOptionTooLong
+		}
 		assetID := strings.TrimSpace(item.AssetID)
 		if text == "" && assetID == "" && !input.OptionsEmbeddedInImage && !labelOnly {
 			return question.VersionCommand{}, ErrInvalidInput
@@ -108,7 +115,7 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	}
 
 	if hasDuplicateVisibleChoices(input.QuestionType, input.OptionsEmbeddedInImage, presentation, options) {
-		return question.VersionCommand{}, ErrInvalidInput
+		return question.VersionCommand{}, ErrDuplicateChoice
 	}
 
 	links := make([]question.SkillLink, 0, len(input.SkillLinks))

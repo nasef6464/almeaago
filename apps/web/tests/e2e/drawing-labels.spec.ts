@@ -110,3 +110,38 @@ test('author draws and edits a real Arabic root and Latin fraction before export
   await expect(page.locator('[data-figure-label]')).toHaveCount(2);
   expect(await page.locator('[data-figure-label]').allTextContents()).toEqual(expected);
 });
+
+for (const width of [390,1440]) test('mixed English math keeps coordinate order at '+width, async({page})=>{
+  await page.setViewportSize({width,height:844});
+  await page.goto('/tests/e2e/fixtures/drawing-labels.html?mixed');
+  const card=page.getByTestId('mixed-card');
+  await expect(card.locator('.katex-html')).toHaveCount(4);
+  await expect(card.locator('.question-rich-content')).toHaveAttribute('dir','ltr');
+  await page.evaluate(()=>document.fonts.ready);
+  const check=()=>card.evaluate(el=>{
+    const clean=el.cloneNode(true) as HTMLElement;
+    clean.querySelectorAll('.katex-mathml,annotation').forEach(n=>n.remove());
+    const numbers=Array.from(el.querySelectorAll('.katex-html')).at(-1)!.querySelectorAll('.mord');
+    const x=(digit:string)=>Array.from(numbers).find(n=>n.textContent===digit)?.getBoundingClientRect().left;
+    const a=x('3'),b=x('5');
+    const last=el.querySelectorAll('.katex-html')[3].getBoundingClientRect();
+    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+    let node:Node|null;
+    let follows=false;
+    while((node=walker.nextNode())){
+      const offset=node.textContent?.indexOf('—')??-1;
+      if(offset<0)continue;
+      const range=document.createRange();
+      range.setStart(node,offset);range.setEnd(node,offset+1);
+      const dash=range.getBoundingClientRect();
+      follows=dash.top>=last.bottom || dash.left>=last.right-1;
+      break;
+    }
+    return !el.querySelector('.katex-error') && !/\\(?:frac|sin|int|sqrt)\b/.test(clean.textContent??'')
+      && follows && el.scrollWidth<=el.clientWidth+1 && a!==undefined && b!==undefined && a<b;
+  });
+  await page.evaluate(()=>document.body.append('\\sin(x)'));
+  expect(await check()).toBe(true);
+  await card.evaluate(el=>el.append('\\int'));
+  expect(await check()).toBe(false);
+});

@@ -482,3 +482,44 @@ func TestImportDigestBindsTaxonomySnapshot(t *testing.T) {
 		t.Fatalf("matching snapshot should write: result=%#v err=%v", result, err)
 	}
 }
+
+func TestRepeatedImagesPolicyAndIdentity(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	svc, repo := importServiceFixture(hash)
+	first, second := validImportItem(hash), validImportItem(hash)
+	second.QuestionCode = "QDR-QNT-DOC1-P012-Q04"
+	second.Version.ImageAssetID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+	second.Version.SourceMeta = json.RawMessage(strings.NewReplacer("N03", "N04", "Number\":3", "Number\":4").Replace(string(second.Version.SourceMeta)))
+	svc.media.(importMediaStub).assets[second.Version.ImageAssetID] = media.Asset{ID: second.Version.ImageAssetID, Status: media.StatusActive, MimeType: "image/webp", SHA256: hash, ObjectKey: "questions/v2/" + second.QuestionCode + "/" + hash + ".webp"}
+	in := ImportBatchInput{BatchID: "BATCH-001", DryRun: true, Items: []ImportItemInput{first, second}}
+	check := func(code string) {
+		t.Helper()
+		got, err := svc.Import(context.Background(), importAdmin(), in)
+		if err != nil || (code != "" && (len(got.Issues) == 0 || got.Issues[0].Code != code)) || (code == "" && len(got.Issues) != 0) {
+			t.Fatalf("want %s: %#v %v", code, got, err)
+		}
+	}
+	check("DUPLICATE_IMAGE_HASH")
+	in.AllowRepeatedImages = true
+	check("")
+	in.DryRun = false
+	check("")
+	if len(repo.written) != 2 {
+		t.Fatal("expected both rows")
+	}
+	in.DryRun = true
+	in.Items[1] = first
+	check("DUPLICATE_QUESTION_CODE")
+}
+func TestOptionByteLimit(t *testing.T) {
+	for _, unit := range []string{"a", "س"} {
+		for _, n := range []int{19999, 20000, 20001} {
+			v := validImportItem(strings.Repeat("a", 64)).Version
+			v.Options[0].Text = strings.Repeat(unit, n/len(unit)) + strings.Repeat("a", n%len(unit))
+			_, err := normalizeVersion(v)
+			if n <= 20000 && err != nil || n > 20000 && !errors.Is(err, ErrOptionTooLong) {
+				t.Fatalf("%s %d: %v", unit, n, err)
+			}
+		}
+	}
+}

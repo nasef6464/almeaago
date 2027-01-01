@@ -67,7 +67,7 @@ func TestDuplicateVisibleTextCannotWriteViaAuthorOrImport(t *testing.T) {
 	item.Version.Options = v.Options
 	item.Version.CorrectOptionIndex = intPtr(0)
 	got, err := importSvc.Import(ctx, importAdmin(), ImportBatchInput{BatchID: "DUP-TEXT", DryRun: true, Items: []ImportItemInput{item}})
-	if err != nil || got.Status != "INVALID" || len(got.Issues) != 1 || got.Issues[0].Code != "INVALID_QUESTION" || importRepo.preflightSaved || len(importRepo.written) != 0 {
+	if err != nil || got.Status != "INVALID" || len(got.Issues) != 1 || got.Issues[0].Code != "DUPLICATE_CHOICE" || importRepo.preflightSaved || len(importRepo.written) != 0 {
 		t.Fatalf("invalid import accepted: %+v %v", got, err)
 	}
 }

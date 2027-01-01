@@ -13,6 +13,8 @@ const issueLabels: Readonly<Record<string, string>> = {
   INVALID_SOURCE_IDENTITY: 'راجع صفحة المصدر ورقم السؤال وبصمة الصورة.',
   QUESTION_CODE_MISMATCH: 'رمز السؤال لا يطابق بيانات المصدر.',
   SOURCE_ITEM_MISMATCH: 'معرف عنصر المصدر لا يطابق بيانات السؤال.',
+  DUPLICATE_CHOICE: 'يوجد اختياران متطابقان. راجع النصوص والصور.',
+  OPTION_TOO_LONG: 'تجاوز نص أحد الاختيارات ٢٠٠٠٠ بايت. اختصره قبل الاستيراد.',
   INVALID_QUESTION: 'راجع بيانات السؤال وإجابته وتصنيفه.',
   REVISION_NOTE_TOO_LONG: 'ملاحظة التعديل (revisionNote) تتجاوز 1000 بايت بترميز UTF-8. اختصرها وأعد الفحص.',
   IMAGE_REQUIRED: 'أرفق صورة WebP موثقة للسؤال.',

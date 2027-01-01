@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -307,7 +308,7 @@ func TestFormulaApprovalHTTPFailsClosedWhenWorkerUnavailable(t *testing.T) {
 	}{
 		{"disabled formula", "", "$\\sin(س)$", http.StatusServiceUnavailable},
 		{"disabled plain", "", "ما حاصل الجمع؟", http.StatusOK},
-		{"missing worker", "/nonexistent-almeaa-test-formula-worker", "$x$", http.StatusServiceUnavailable},
+		{"missing worker", filepath.Join(t.TempDir(), "missing-worker"), "$x$", http.StatusServiceUnavailable},
 	}
 	if worker := os.Getenv("FORMULA_WORKER"); worker != "" {
 		tests = append(tests, struct {

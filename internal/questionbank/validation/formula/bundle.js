@@ -1300,7 +1300,7 @@ const HTML_ENTITY = /&(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#[xX][0-9a-fA-F]+);/g;
  * content with no letters at all (a bare number, symbol or formula) inherits
  * it. Math segments are ignored so LaTeX commands never decide direction.
  */
-function resolveContentDirection(value) {
+function resolveContentDirection(value, preferEnglishLead = false) {
     if (!value)
         return undefined;
     const prose = (0, questionMath_ts_1.splitMathSegments)(value)
@@ -1309,6 +1309,10 @@ function resolveContentDirection(value) {
         .join(' ')
         .replace(HTML_TAG, ' ')
         .replace(HTML_ENTITY, ' ');
+    // A trailing Arabic note must not reverse coordinates in an English prompt.
+    if (preferEnglishLead && prose.search(LATIN_LETTER) >= 0 &&
+        prose.search(LATIN_LETTER) < prose.search(ARABIC_LETTER))
+        return 'ltr';
     if (ARABIC_LETTER.test(prose))
         return 'rtl';
     return LATIN_LETTER.test(prose) ? 'ltr' : undefined;
@@ -1336,7 +1340,7 @@ function resolveDeclaredDirection(presentation) {
  * decides, as before.
  */
 function resolveQuestionDirection(value, presentation) {
-    return resolveContentDirection(value) ?? resolveDeclaredDirection(presentation);
+    return resolveContentDirection(value, presentation?.mathDirection === 'ltr') ?? resolveDeclaredDirection(presentation);
 }
 /**
  * Choice labels and prose are separate axes. A declared Latin/Arabic label

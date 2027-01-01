@@ -580,3 +580,21 @@ func TestPresignSharedFigureRejectsSVGInvalidInputsAndStudents(t *testing.T) {
 		})
 	}
 }
+
+type rejectedImageProvider struct{ *providerStub }
+
+func (rejectedImageProvider) VerifyImage(context.Context, string, media.ObjectInfo) error {
+	return media.ErrConflict
+}
+
+func TestImageVerificationFailurePreventsActivation(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	key := "questions/v2/Q-1/" + hash + ".jpg"
+	expires := time.Now().UTC().Add(time.Minute)
+	p := rejectedImageProvider{&providerStub{available: true, head: media.ObjectInfo{Exists: true, SizeBytes: 100, MimeType: "image/jpeg", SHA256: hash}}}
+	repo := &repoStub{asset: media.Asset{ID: "a", ObjectKey: key, PublicURL: p.PublicURL(key), MimeType: "image/jpeg", SizeBytes: 100, SHA256: hash, Status: media.StatusPendingUpload, CreatedBy: mediaAdmin().ID, UploadExpiresAt: &expires}}
+	_, err := NewService(repo, p, 1024, time.Minute).Complete(context.Background(), mediaAdmin(), "a")
+	if !errors.Is(err, media.ErrConflict) || repo.activated || p.headCalls != 1 {
+		t.Fatalf("activation=%v err=%v", repo.activated, err)
+	}
+}

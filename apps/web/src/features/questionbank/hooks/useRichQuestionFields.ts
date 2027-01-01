@@ -187,6 +187,10 @@ export function useRichQuestionFields<TField extends string>({
     event.preventDefault();
     event.stopPropagation();
     const normalized = normalizePastedQuestionText(plainText, htmlText, protectLatexForHtmlSanitizer);
+    if (/<table[\s>]/i.test(htmlText) && !/<table[\s>]/i.test(normalized)) {
+      setFormulaError('توقف اللصق حتى لا يضيع الجدول. راجع المعادلات أو الصق الجدول منفصلًا.');
+      return;
+    }
     if (!normalized){setFormulaError('تعذر قراءة المحتوى. جرّب لصق النص أو إدراج المعادلة من المحرر.');return;}
     if (/<(?:\w+:)?oMath(?:Para)?[\s>]/i.test(htmlText)) {
       setFormulaError(normalized === normalizeWordPlainText(plainText)
