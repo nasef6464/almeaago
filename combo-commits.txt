@@ -1,0 +1,401 @@
+*   commit d4e9d4588f393afa20cfbddc1c9baa8af8be5ce4
+|\  Merge: 2a7ffded 30c146c7
+| | Author: nasefnasef601-prog <nasefnasef601-prog@users.noreply.github.com>
+| | Date:   Thu Dec 31 17:09:49 2026 +0300
+| | 
+| |     Merge commit '30c146c726850910019ea83e733f576ce8f43ed6' into test/qf-combo-726-728-731-local
+| | 
+| * commit 30c146c726850910019ea83e733f576ce8f43ed6
+| | Author: nasefnasef601-prog <nasefnasef601-prog@users.noreply.github.com>
+| | Date:   Thu Dec 31 16:19:02 2026 +0300
+| | 
+| |     fix(ai): strip hint and solvingStrategy on due cards, drop blocked storyboard, skip shared cache, bump prompt v3
+| | 
+| |  .../ai/application/question_ai_context_test.go   | 80 +++++++++++++-------
+| |  internal/ai/application/question_tutor.go        | 30 +++++---
+| |  internal/ai/application/service.go               |  2 +-
+| |  3 files changed, 71 insertions(+), 41 deletions(-)
+| | 
+| * commit 47ba5c32042127391acd2c7d440302c2fa75d094
+| | Author: nasefnasef601-prog <nasefnasef601-prog@users.noreply.github.com>
+| | Date:   Thu Dec 31 15:27:34 2026 +0300
+| | 
+| |     test(ai): seed non-due review cards for durable budget HelpSteps integration test
+| | 
+| |  .../repository/postgres/question_tutor_budget_integration_test.go  | 3 ++-
+| |  1 file changed, 2 insertions(+), 1 deletion(-)
+| | 
+| * commit 93ca7a972b0e49dc60466093a8c0e6d6ef9bcdac
+| | Author: nasefnasef601-prog <nasefnasef601-prog@users.noreply.github.com>
+| | Date:   Thu Dec 31 14:57:07 2026 +0300
+| | 
+| |     fix(learning,ai): grade due flashcards server-side without answer key and block AI steps/follow-up on due cards
+| | 
+| |  .../learning/pages/dashboard/FlashcardsTab.tsx   | 166 +++++++++++++------
+| |  apps/web/tests/e2e/learning-review-media.spec.ts |  18 ++
+| |  .../ai/application/question_ai_context_test.go   |  68 ++++++++
+| |  internal/ai/application/question_tutor.go        |  28 +++-
+| |  4 files changed, 226 insertions(+), 54 deletions(-)
+| | 
+| * commit 66d6cb9b903ce9234db30ff76c8a090a80ec5c15
+| | Author: nasefnasef601-prog <nasefnasef601-prog@users.noreply.github.com>
+| | Date:   Thu Dec 31 14:43:14 2026 +0300
+| | 
+| |     fix(question-factory): close AI tutor leak + bump cache v2, withhold due ReviewLibrary solutions, fix gofmt, drop unwired files
+| | 
+| |  .../learning/pages/ReviewLibraryPage.tsx         |   4 +
+| |  .../components/QuestionRejectionDialog.tsx       |   7 -
+| |  .../components/QuestionReviewDetailModal.tsx     |   8 -
+| |  apps/web/src/shared/api/hash.ts                  |  15 -
+| |  apps/web/src/shared/components/ModalDialog.tsx   | 105 -------
+| |  apps/web/src/shared/questionModel.ts             |  48 ----
+| |  ...026-12-31-question-factory-architecture-ar.md | 282 -------------------
+| |  .../ai/application/question_ai_context_test.go   |  11 +-
+| |  internal/ai/application/question_tutor.go        |   3 +-
+| |  internal/ai/application/service.go               |   2 +-
+| |  .../application/review_library_withhold_test.go  |  54 ++++
+| |  internal/learning/application/service.go         |  14 +-
+| |  .../questionbank/validation/formula/protocol.go  |   2 +-
+| |  13 files changed, 81 insertions(+), 474 deletions(-)
+| | 
+| * commit e6252fe356b8c2c968c91e577efe7b171d054c38
+|   Author: nasefnasef601-prog <nasefnasef601-prog@users.noreply.github.com>
+|   Date:   Thu Dec 31 14:26:59 2026 +0300
+|   
+|       fix(question-factory): wave 1 P0/P1 leak guards, formula bounds, SOLID foundations, and architecture review
+|   
+|    .../assessment/pages/AssessmentResultsPage.tsx   |   7 +-
+|    .../components/QuestionFiltersPanel.tsx          |  17 +-
+|    .../components/QuestionRejectionDialog.tsx       |   7 +
+|    .../components/QuestionReviewDetailModal.tsx     |   8 +
+|    apps/web/src/lib/questionMath.test.ts            |  17 ++
+|    apps/web/src/lib/questionMath.ts                 |  85 +++++-
+|    apps/web/src/lib/questionMathAuthoring.ts        |   3 +-
+|    apps/web/src/lib/rtlMath/arabicRtlMath.test.ts   |   9 +
+|    apps/web/src/lib/rtlMath/arabicRtlMath.ts        |  43 +--
+|    apps/web/src/shared/api/hash.ts                  |  15 +
+|    apps/web/src/shared/components/ModalDialog.tsx   | 105 +++++++
+|    .../shared/components/QuestionDisplayContent.tsx |   5 +-
+|    apps/web/src/shared/questionModel.test.ts        |  10 +
+|    apps/web/src/shared/questionModel.ts             |  58 ++++
+|    ...026-12-31-question-factory-architecture-ar.md | 282 +++++++++++++++++++
+|    internal/ai/application/question_ai_context.go   |  11 +-
+|    .../ai/application/question_ai_context_test.go   |  39 +++
+|    internal/ai/application/question_tutor.go        |  12 +-
+|    internal/learning/application/review_practice.go |   3 +-
+|    .../repository/postgres/public_search.go         |   8 +-
+|    .../repository/postgres/published.go             |   4 +-
+|    .../questionbank/validation/formula/bundle.js    | 158 +++++++++--
+|    .../questionbank/validation/formula/protocol.go  |   6 +-
+|    .../formula/protocol_explanation_test.go         |  40 +++
+|    .../validation/formula/provenance.json           |  10 +-
+|    25 files changed, 874 insertions(+), 88 deletions(-)
+|   
+*   commit 2a7ffded8ca3d67d67ae8b47e63a25ef5676cdbe
+|\  Merge: 0fde8bea 9cbffcd2
+| | Author: nasefnasef601-prog <nasefnasef601-prog@users.noreply.github.com>
+| | Date:   Thu Dec 31 17:09:43 2026 +0300
+| | 
+| |     Merge commit '9cbffcd2d1d9d4a8cddda1d1fb304fb75c6c40ad' into test/qf-combo-726-728-731-local
+| | 
+| * commit 9cbffcd2d1d9d4a8cddda1d1fb304fb75c6c40ad
+| | Author: nasef64 <nasef64@gmail.com>
+| | Date:   Thu Dec 31 13:17:03 2026 +0300
+| | 
+| |     refactor(questionbank): separate text editing, drawing geometry, files and source persistence
+| | 
+| |  apps/web/src/features/questionbank/README.md     |  32 ++++
+| |  .../questionbank/components/DrawingToolbar.tsx   | 152 ++++++++++++++++
+| |  .../components/QuestionAuthoringPanel.tsx        |   3 +-
+| |  .../components/QuestionContentEditor.tsx         |  30 +---
+| |  .../components/QuestionContentSection.tsx        |   2 +-
+| |  .../components/QuestionDrawingPad.tsx            | 148 ++--------------
+| |  .../components/QuestionExplanationSection.tsx    |   2 +-
+| |  .../components/QuestionFormulaComposer.tsx       |  40 +----
+| |  .../components/QuestionOptionsSection.tsx        |   2 +-
+| |  .../components/QuestionTextTools.tsx             |  33 ++++
+| |  .../questionbank/components/questionCanvas.ts    | 175 +------------------
+| |  .../questionbank/hooks/useRichQuestionFields.ts  |  20 +--
+| |  .../utils/figureAuthoring/figureFiles.ts         |  39 +++++
+| |  .../utils/figureAuthoring/figureGeometry.ts      | 126 +++++++++++++
+| |  .../utils/figureAuthoring/figureRaster.ts        |   2 +-
+| |  .../utils/figureAuthoring/figureScene.ts         |   2 +-
+| |  .../figureAuthoring/figureSourceStore.test.ts    |  38 ++++
+| |  .../utils/figureAuthoring/figureSourceStore.ts   |  29 +++
+| |  .../utils/questionAuthoringSaveCheck.test.ts     |  15 +-
+| |  .../utils/questionAuthoringSaveCheck.ts          |  31 ++++
+| |  .../utils/questionDigitInput.test.ts             |  17 ++
+| |  .../questionbank/utils/questionDigitInput.ts     |  31 ++++
+| |  .../utils/questionFormulaComposer.test.ts        |  31 +---
+| |  .../utils/questionFormulaComposer.ts             |  78 +--------
+| |  .../utils/questionTextEditing.test.ts            |  32 ++++
+| |  .../questionbank/utils/questionTextEditing.ts    |  73 ++++++++
+| |  26 files changed, 694 insertions(+), 489 deletions(-)
+| | 
+| * commit 9ac5f94a1b125a64c411e769f1bcb64f454ea7d1
+| | Author: nasef64 <nasef64@gmail.com>
+| | Date:   Thu Dec 31 13:08:24 2026 +0300
+| | 
+| |     fix(questionbank): isolate bilingual digit input from shared formula validation
+| | 
+| |  .../questionbank/components/QuestionDrawingPad.tsx  |  2 +-
+| |  .../questionbank/hooks/useRichQuestionFields.ts     | 17 ++++++++++++++++-
+| |  apps/web/src/lib/rtlMath/arabicRtlMath.ts           | 15 ---------------
+| |  .../tests/e2e/question-rich-authoring-live.spec.ts  | 12 ++++++++++++
+| |  4 files changed, 29 insertions(+), 17 deletions(-)
+| | 
+| * commit 0e060d489ffbb0389ee62cde9bc317d0d531711a
+| | Author: nasef64 <nasef64@gmail.com>
+| | Date:   Thu Dec 31 13:01:42 2026 +0300
+| | 
+| |     fix(questionbank): localize typed digits and guard drawing orientation and blank exports
+| | 
+| |  .../components/QuestionAuthoringPanel.tsx        |  1 +
+| |  .../components/QuestionContentEditor.tsx         |  1 +
+| |  .../QuestionDisplaySettingsSection.tsx           |  4 +--
+| |  .../components/QuestionDrawingPad.tsx            |  6 ++--
+| |  .../components/QuestionFormulaComposer.tsx       | 12 ++++++--
+| |  .../components/QuestionPresentationEditor.tsx    |  4 +--
+| |  .../questionbank/hooks/useRichQuestionFields.ts  | 17 ++++++++++--
+| |  .../utils/figureAuthoring/figureRaster.ts        |  7 ++++-
+| |  apps/web/src/lib/rtlMath/arabicRtlMath.ts        | 15 ++++++++++
+| |  apps/web/tests/e2e/drawing-labels.spec.ts        | 29 ++++++++++++++++++++
+| |  10 files changed, 83 insertions(+), 13 deletions(-)
+| | 
+| * commit b07d43db5fee49b4aab65ebec9ce11123ebdd685
+| | Author: nasef64 <nasef64@gmail.com>
+| | Date:   Thu Dec 31 12:37:42 2026 +0300
+| | 
+| |     test(questionbank): verify original cell value and Arabic preview separately
+| | 
+| |  apps/web/tests/e2e/question-rich-authoring-live.spec.ts | 3 ++-
+| |  1 file changed, 2 insertions(+), 1 deletion(-)
+| | 
+| * commit c9d839c261cf6d77b5ab81cf32c95899f0e89eee
+| | Author: nasef64 <nasef64@gmail.com>
+| | Date:   Thu Dec 31 12:31:43 2026 +0300
+| | 
+| |     fix(questionbank): preserve Word fractions and radicals when pasting
+| | 
+| |  .../questionbank/hooks/useRichQuestionFields.ts  |  8 ++-
+| |  .../questionbank/utils/wordPasteNormalize.ts     | 62 +++++++++++++++++++-
+| |  .../e2e/question-rich-authoring-live.spec.ts     |  9 ++-
+| |  3 files changed, 73 insertions(+), 6 deletions(-)
+| | 
+| * commit 72e26b1ccc9b68f283b3a8ca9a5c5a45c5e99cb7
+| | Author: nasef64 <nasef64@gmail.com>
+| | Date:   Thu Dec 31 12:02:39 2026 +0300
+| | 
+| |     fix(media): encode editable source through JSON response writer
+| | 
+| |  internal/media/transport/http/handler.go | 3 +--
+| |  1 file changed, 1 insertion(+), 2 deletions(-)
+| | 
+| * commit 2b65ea3d8fecfb47d8ce73495c0365ac05de9f64
+| | Author: nasef64 <nasef64@gmail.com>
+| | Date:   Thu Dec 31 12:00:08 2026 +0300
+| | 
+| |     feat(media): persist private editable question scenes by verified asset
+| | 
+| |  api/openapi/openapi.yaml                         |  27 +++++
+| |  .../questionbank/api/questionbank-client.ts      |   4 +
+| |  .../components/LazyQuestionDrawingPad.tsx        |  12 +--
+| |  .../components/QuestionAuthoringPanel.tsx        |   4 +-
+| |  .../components/QuestionContentEditor.tsx         |  15 +--
+| |  .../components/QuestionDrawingPad.tsx            |   7 +-
+| |  .../components/QuestionMediaUploadBox.tsx        |   2 +-
+| |  .../components/QuestionOptionsSection.tsx        |   2 +-
+| |  .../questionbank/components/questionCanvas.ts    |  11 +-
+| |  .../questionbank/hooks/useQuestionMediaUpload.ts |  14 +--
+| |  internal/media/application/draft_figure.go       | 106 +++++++++++++++++++
+| |  internal/media/application/service_test.go       |  43 ++++++++
+| |  internal/media/repository/postgres/repository.go |  25 +++++
+| |  internal/media/transport/http/handler.go         |  33 ++++++
+| |  .../000115_question_figure_sources.down.sql      |   3 +
+| |  migrations/000115_question_figure_sources.up.sql |   7 ++
+| |  16 files changed, 289 insertions(+), 26 deletions(-)
+| | 
+| * commit 80b36d2c381fbe58606d536f64eec73ce0df30fa
+| | Author: nasef64 <nasef64@gmail.com>
+| | Date:   Thu Dec 31 08:54:30 2026 +0300
+| | 
+| |     feat(questionbank): add table controls, paste semantics, drawing recovery and versioned update guides
+| | 
+| |  .../components/LazyQuestionDrawingPad.tsx        | 10 +--
+| |  .../components/QuestionAuthoringPanel.tsx        |  4 +-
+| |  .../components/QuestionContentEditor.tsx         |  6 +-
+| |  .../components/QuestionDrawingPad.tsx            | 16 +++--
+| |  .../components/QuestionFormulaComposer.tsx       | 12 +++-
+| |  .../components/QuestionMediaUploadBox.tsx        |  4 +-
+| |  .../components/QuestionOptionsSection.tsx        |  4 +-
+| |  .../components/WrittenQuestionUpdatePanel.tsx    |  6 +-
+| |  .../questionbank/components/questionCanvas.ts    | 19 ++++++
+| |  .../questionbank/hooks/useQuestionMediaUpload.ts | 16 ++---
+| |  .../questionbank/hooks/useRichQuestionFields.ts  | 67 ++++++++++++++++----
+| |  .../utils/questionFormulaComposer.test.ts        | 13 +++-
+| |  .../utils/questionFormulaComposer.ts             | 49 ++++++++++++++
+| |  .../questionbank/utils/wordPasteNormalize.ts     | 16 +++++
+| |  .../utils/writtenQuestionUpdates.test.ts         | 10 ++-
+| |  .../questionbank/utils/writtenQuestionUpdates.ts | 29 +++++++++
+| |  apps/web/src/lib/questionHtml.ts                 |  6 ++
+| |  apps/web/tests/e2e/drawing-labels.spec.ts        |  3 +
+| |  apps/web/tests/e2e/fixtures/drawing-labels.tsx   |  3 +-
+| |  19 files changed, 246 insertions(+), 47 deletions(-)
+| | 
+| * commit a3d8b097ebf6b8dd75d821fc03ab7f62d9b63e60
+| | Author: nasef64 <nasef64@gmail.com>
+| | Date:   Thu Dec 31 07:30:39 2026 +0300
+| | 
+| |     feat(questionbank): reuse drawing pad for option artwork and retain failed edits
+| | 
+| |  .../components/LazyQuestionDrawingPad.tsx        | 38 ++++++++++-
+| |  .../components/QuestionAuthoringPanel.tsx        |  2 +-
+| |  .../components/QuestionContentEditor.tsx         |  6 +-
+| |  .../components/QuestionDrawingPad.tsx            | 68 ++++----------------
+| |  .../components/QuestionOptionsSection.tsx        |  4 +-
+| |  .../questionbank/components/questionCanvas.ts    | 52 ++++++++++++++-
+| |  .../questionbank/hooks/useQuestionMediaUpload.ts |  4 +-
+| |  apps/web/tests/e2e/drawing-labels.spec.ts        | 21 ++++++
+| |  apps/web/tests/e2e/fixtures/drawing-labels.tsx   | 14 +++-
+| |  9 files changed, 145 insertions(+), 64 deletions(-)
+| | 
+| * commit 87c2e4132b10591f830783f25e21f4fa73bf7779
+| | Author: nasef64 <nasef64@gmail.com>
+| | Date:   Thu Dec 31 07:17:55 2026 +0300
+| | 
+| |     feat(questionbank): keep editable shape coordinates and render clean geometry at export
+| | 
+| |  .../components/QuestionDrawingPad.tsx            | 153 +++++++++++++------
+| |  .../questionbank/components/questionCanvas.ts    |  16 +-
+| |  .../utils/figureAuthoring/figureRaster.ts        |   9 +-
+| |  .../utils/figureAuthoring/figureScene.test.ts    |  11 ++
+| |  .../utils/figureAuthoring/figureScene.ts         |  23 ++-
+| |  5 files changed, 153 insertions(+), 59 deletions(-)
+| | 
+| * commit 467ed3409dd0eec8cc8c551e88e99b5ec9333619
+| | Author: nasef64 <nasef64@gmail.com>
+| | Date:   Thu Dec 31 07:14:16 2026 +0300
+| | 
+| |     feat(questionbank): format selected text and editable figure labels, preserve failed drawings
+| | 
+| |  .../components/DrawingLabelLayer.tsx             |  2 +-
+| |  .../components/QuestionDrawingPad.tsx            | 22 ++++++++++++++-----
+| |  .../components/QuestionFormulaComposer.tsx       | 19 +++++++++++++---
+| |  .../components/QuestionMediaUploadBox.tsx        |  3 ++-
+| |  .../questionbank/hooks/useQuestionMediaUpload.ts | 10 ++++-----
+| |  .../questionbank/hooks/useRichQuestionFields.ts  | 22 +++++++++++++++++--
+| |  .../utils/figureAuthoring/figureScene.test.ts    |  6 +++++
+| |  .../utils/figureAuthoring/figureScene.ts         |  6 ++++-
+| |  .../utils/questionFormulaComposer.test.ts        | 19 +++++++++++++++-
+| |  .../utils/questionFormulaComposer.ts             | 23 ++++++++++++++++++++
+| |  10 files changed, 112 insertions(+), 20 deletions(-)
+| | 
+| * commit 9fbc86094feac1b5129cf5f3b5a7d4ecb5028316
+|   Author: nasef64 <nasef64@gmail.com>
+|   Date:   Thu Dec 31 06:58:42 2026 +0300
+|   
+|       feat(questionbank): export scoped original question guide and explain import errors
+|   
+|    .../components/QuestionAuthoringRequestPanel.tsx | 28 +++++++++++++--
+|    .../questionbank/utils/factoryAuthoringGuide.ts  | 37 ++++++++++++++++++++
+|    .../utils/factoryAuthoringRequest.test.ts        | 24 +++++++++++++
+|    .../questionbank/utils/factoryContract.ts        | 23 +++++++++---
+|    4 files changed, 105 insertions(+), 7 deletions(-)
+| 
+* commit 0fde8bea47272889b9cb12c088722bce12881bc5
+| Merge: dbb2ca38 62ceef3b
+| Author: nasefnasef601-prog <nasefnasef601-prog@users.noreply.github.com>
+| Date:   Thu Dec 31 17:09:41 2026 +0300
+| 
+|     Merge commit '62ceef3be25af9c0d2d3efc8c08ea9bfb648777f' into test/qf-combo-726-728-731-local
+| 
+* commit 62ceef3be25af9c0d2d3efc8c08ea9bfb648777f
+| Author: nasef64 <nasef64@gmail.com>
+| Date:   Thu Dec 31 06:22:32 2026 +0300
+| 
+|     test(assessment): supply valid main and sub skills to continuous reviewer fixtures without relaxing D1 (#726)
+| 
+|  .../repository/postgres/prepared_quiz_live_browser_test.go      | 8 +++++++-
+|  1 file changed, 7 insertions(+), 1 deletion(-)
+| 
+* commit f973abdd43f827484a0c036ea6c502aa469cb982
+| Author: nasef64 <nasef64@gmail.com>
+| Date:   Thu Dec 31 05:52:40 2026 +0300
+| 
+|     questionbank: revalidate saved taxonomy on submission, resume matching bulk drafts and verify classification outcomes (#726 D1–D4)
+| 
+|  .../QuestionQuickClassificationDialog.tsx         |  65 +++++++-----
+|  apps/web/tests/e2e/question-bank-admin.spec.ts    | 112 +++++++++++++++++++-
+|  .../e2e/question-classification-live.spec.ts      |  63 ++++++++++-
+|  .../postgres/publication_integration_test.go      |  20 ++++
+|  .../questionbank/repository/postgres/store.go     |  48 ++++-----
+|  .../repository/postgres/workflow_skill_links.go   |  29 +++++
+|  .../questionbank/validation/formula/startup.go    |   2 +-
+|  .../validation/formula/startup_test.go            |  10 ++
+|  8 files changed, 294 insertions(+), 55 deletions(-)
+| 
+* commit 36ae50aaba49d1fe2768c9e12fe32577d6dff841
+| Author: nasef64 <nasef64@gmail.com>
+| Date:   Thu Dec 31 02:33:10 2026 +0300
+| 
+|     question bank: distinguish session validation, permission and conflict on classification rejection; cover teacher entry and recovery
+| 
+|  .../components/QuestionQuickClassificationDialog.tsx | 15 ++++++++++++---
+|  apps/web/tests/e2e/question-bank-admin.spec.ts       | 18 ++++++++++++++++--
+|  2 files changed, 28 insertions(+), 5 deletions(-)
+| 
+* commit d1d20263366a8a4b75b533434c2fccd0e168f3cb
+| Author: nasef64 <nasef64@gmail.com>
+| Date:   Thu Dec 31 01:35:03 2026 +0300
+| 
+|     api: keep test server wiring in tests and explicitly disable startup probe without nil context
+| 
+|  cmd/api/main.go        | 11 +++--------
+|  cmd/api/routes_test.go |  9 +++++++++
+|  2 files changed, 12 insertions(+), 8 deletions(-)
+| 
+* commit 837c8c0c881076eac99cfa0a1710d120cad5e366
+| Author: nasef64 <nasef64@gmail.com>
+| Date:   Thu Dec 31 00:17:53 2026 +0300
+| 
+|     fix(questionbank): distinguish rejection from uncertain writes and resume review without duplicate revisions
+| 
+|  .../QuestionQuickClassificationDialog.tsx         | 98 +++++++++++++++++++--
+|  .../utils/questionClassificationRevision.ts       |  3 +-
+|  apps/web/tests/e2e/question-bank-admin.spec.ts    | 75 +++++++++++++++-
+|  .../e2e/question-classification-live.spec.ts      | 40 +++++++++
+|  4 files changed, 204 insertions(+), 12 deletions(-)
+| 
+* commit 92728464069691ba6c851ef1d3581b6e0cdb85fb
+  Author: nasef64 <nasef64@gmail.com>
+  Date:   Wed Dec 30 23:43:26 2026 +0300
+  
+      Question bank | دفعة موحّدة لمراجعة ستة إصلاحات معًا
+  
+   .github/workflows/database.yml                    |   2 +-
+   .../questionbank/components/QuestionBankTable.tsx |  30 ++--
+   .../components/QuestionImportReport.tsx           |   1 +
+   .../QuestionQuickClassificationDialog.tsx         |  19 ++-
+   .../hooks/useQuestionBankMutations.ts             |  51 +------
+   .../questionbank/pages/QuestionBankAdminPage.tsx  |   1 -
+   .../questionbank/utils/factoryContract.test.ts    |  13 ++
+   .../questionbank/utils/factoryContract.ts         |   1 +
+   .../questionbank/utils/factoryPackageDocuments.ts |   1 +
+   .../utils/writtenQuestionUpdates.test.ts          |  16 +++
+   .../questionbank/utils/writtenQuestionUpdates.ts  |  23 +--
+   apps/web/tests/e2e/question-bank-admin.spec.ts    |  95 +++++++++++++
+   .../e2e/question-classification-live.spec.ts      |  26 ++++
+   cmd/api/main.go                                   |  22 ++-
+   internal/operations/application/service.go        |  45 ++++--
+   internal/operations/application/service_test.go   |  23 +++
+   .../application/duplicate_choice_test.go          | 148 ++++++++++++++++++++
+   .../questionbank/application/import_service.go    |   4 +
+   .../application/revision_note_test.go             |  34 +++++
+   .../questionbank/application/version_input.go     |  39 +++++-
+   internal/questionbank/application/workflow.go     |   4 +
+   internal/questionbank/transport/http/handler.go   |   3 +
+   .../questionbank/transport/http/handler_test.go   |  19 +++
+   .../questionbank/validation/formula/approval.go   |   8 +-
+   .../questionbank/validation/formula/startup.go    |  49 +++++++
+   .../validation/formula/startup_test.go            |  83 +++++++++++
+   26 files changed, 661 insertions(+), 99 deletions(-)

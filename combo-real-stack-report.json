@@ -1,0 +1,296 @@
+{
+  "comboSha": "d4e9d4588f393afa20cfbddc1c9baa8af8be5ce4",
+  "startedAt": "2027-01-01T07:46:52.142Z",
+  "environment": {
+    "os": "win32",
+    "node": "v24.11.1",
+    "pgPort": 55441,
+    "apiPort": 18231,
+    "webPort": 14231,
+    "redisPort": 16231,
+    "r2StubPort": 19231,
+    "windowsCaseShim": "vite-case-shim-combo.config.mjs maps ./ClassroomProfessionalEvidence -> .tsx (#730 excluded from combo)",
+    "formulaWorkerNote": "FORMULA_APPROVAL_WORKER_PATH unset on Windows because cmd/formula-worker limitWorker() requires Linux setrlimit"
+  },
+  "checks": {
+    "db_fresh_migrate_000115": {
+      "status": "PASS",
+      "migrationsTable": "111",
+      "hasQuestionFigureSources": true
+    },
+    "db_upgrade_000114_to_000115_and_rollback": {
+      "status": "PASS_PRIOR_RUN",
+      "note": "Verified on identical cluster/SHA in previous run: totalUpTo114=110, before115=0, after115Up=1, after115Down=0, after115ReUp=1"
+    },
+    "teacher_out_of_scope_blocked": {
+      "status": 403,
+      "body": "{\"message\":\"Forbidden\"}\n"
+    },
+    "draft_figure_rejects_fake_webp_bytes": {
+      "status": 400,
+      "body": "{\"message\":\"Invalid media request\"}\n"
+    },
+    "create_arabic_math_independent_figure_question": {
+      "status": 201,
+      "uploadFigStatus": 200,
+      "hasAssetId": true,
+      "error": ""
+    },
+    "presign_magic_bytes_gap_check": {
+      "status": "CONFIRMED_GAP",
+      "presignStatus": 200,
+      "completeStatus": 200,
+      "note": "Presigned R2 complete accepted non-JPEG ASCII bytes (no magic-bytes check; #30 open)"
+    },
+    "figure_source_000115_and_4mb_limit": {
+      "status": "PASS",
+      "putStatus": 200,
+      "getStatus": 200,
+      "over4mbStatus": 400,
+      "unknownFieldStatus": 400,
+      "storedBytes": 358,
+      "preservedAfterReject": true,
+      "detail": ""
+    },
+    "create_english_ltr_reference_math_question": {
+      "status": 201,
+      "err": ""
+    },
+    "create_formula_only_and_unsupported_rtl_drafts": {
+      "status": "PASS",
+      "formulaOnly": 201,
+      "unsupportedRtl": 201
+    },
+    "workflow_self_approve_stale_and_independent_approve": {
+      "status": "PASS",
+      "create": 201,
+      "submit": 200,
+      "selfApprove": 409,
+      "staleApprove": 409,
+      "realApprove": 200,
+      "err": ""
+    },
+    "append_version_preserves_history": {
+      "status": 200,
+      "versionsInDb": 2
+    },
+    "double_click_concurrent_create_deduped": {
+      "status": "PASS",
+      "statuses": [
+        201,
+        409
+      ]
+    },
+    "archive_one_way_policy": {
+      "status": "PASS",
+      "archiveStatus": 200,
+      "restoreAttemptStatus": 409
+    },
+    "math_approval_windows_env_check": {
+      "status": 503,
+      "reason": "FORMULA_APPROVAL_WORKER_PATH unset on Windows; cmd/formula-worker limitWorker() requires Linux setrlimit.",
+      "body": "{\"message\":\"تعذر فحص الصيغ الرياضية على الخادم؛ لم يُعتمد السؤال. أعد المحاولة.\"}\n"
+    },
+    "bulk_import_happy_pending_review_reopen_and_rerun_conflict": {
+      "status": "PASS",
+      "dryStatus": 200,
+      "writeStatus": 201,
+      "reopenStatus": 200,
+      "rerunStatus": 409,
+      "workflows": "pending_review,pending_review",
+      "err": ""
+    },
+    "import_invalid_skill_rejected": {
+      "status": 400,
+      "issues": [
+        "INVALID_TAXONOMY"
+      ]
+    },
+    "import_duplicate_trimmed_options_rejected": {
+      "status": 400,
+      "issues": [
+        {
+          "index": 0,
+          "questionCode": "QDR-QNT-DUPOP-P002-Q01",
+          "code": "INVALID_QUESTION",
+          "message": "question version validation failed"
+        }
+      ],
+      "messageClarityGap": true
+    },
+    "import_duplicate_code_rejected": {
+      "status": 400,
+      "issues": [
+        "DUPLICATE_QUESTION_CODE"
+      ]
+    },
+    "import_allow_repeated_images_within_batch_bug": {
+      "status": 400,
+      "issues": [
+        {
+          "index": 1,
+          "questionCode": "QDR-QNT-DUPH-P004-Q02",
+          "code": "DUPLICATE_IMAGE_HASH",
+          "message": "imageHash is duplicated inside the batch"
+        }
+      ],
+      "note": "import_service.go:255 rejects DUPLICATE_IMAGE_HASH within batch even when allowRepeatedImages=true"
+    },
+    "import_mixed_batch_atomic_reject": {
+      "status": 400,
+      "insertedInDb": 0
+    },
+    "p0_published_question_no_videourl_with_passage": {
+      "status": 200,
+      "videoUrl": "",
+      "hasPassage": true
+    },
+    "p1_public_search_hides_invisible_path": {
+      "status": "FAIL",
+      "containsVisible": false,
+      "containsHidden": false
+    },
+    "p0_review_practice_no_leak": {
+      "status": 200,
+      "itemCount": 1,
+      "hasVideoUrl": false,
+      "hasExplanation": false
+    },
+    "p0_review_library_due_withholds_all": {
+      "status": 200,
+      "correctOptionIndex": null,
+      "hasExpl": false,
+      "hasHint": false,
+      "hasStrat": false,
+      "hasVid": false
+    },
+    "p0_ai_tutor_due_card_all_5_levels": {
+      "status": "PASS",
+      "leaks": [],
+      "blockedStoryboardDropped": true,
+      "levels": {
+        "hint": {
+          "status": 200,
+          "model": "trusted-fallback",
+          "hasStoryboard": true,
+          "promptVersion": "question_tutor.v3"
+        },
+        "stronger_hint": {
+          "status": 200,
+          "model": "trusted-fallback",
+          "hasStoryboard": true,
+          "promptVersion": "question_tutor.v3"
+        },
+        "concept": {
+          "status": 200,
+          "model": "trusted-fallback",
+          "hasStoryboard": true,
+          "promptVersion": "question_tutor.v3"
+        },
+        "steps": {
+          "status": 200,
+          "model": "due-retry-guard",
+          "hasStoryboard": false,
+          "promptVersion": "question_tutor.v3"
+        },
+        "follow_up": {
+          "status": 200,
+          "model": "due-retry-guard",
+          "hasStoryboard": false,
+          "promptVersion": "question_tutor.v3"
+        }
+      }
+    },
+    "real_browser_review_library_due_no_leak": {
+      "status": "PASS",
+      "leakedExplanation": false
+    },
+    "real_browser_due_flashcard_server_grading": {
+      "status": "PASS",
+      "leakedBefore": false,
+      "revealedAfter": true
+    },
+    "word_paste_rich_html_and_mathml": {
+      "status": "PASS",
+      "value": "<p dir=\"auto\">نص من Word مع <mark>تمييز</mark> و<s>شطب</s></p><table><tbody><tr><td dir=\"auto\">س</td><td dir=\"auto\">٥</td></tr></tbody></table>$\\frac{3}{5} \\sqrt{16}$",
+      "hasMark": true,
+      "hasStrike": true,
+      "hasTable": true
+    },
+    "word_paste_unsupported_omml_drops_rich_table_bug": {
+      "status": "CONFIRMED_BUG",
+      "value": "مقدمة قبل المعادلة x جدول يجب أن يبقى",
+      "lostTable": true
+    },
+    "undo_button_direct_typing_limitation": {
+      "status": "CONFIRMED_GAP",
+      "valueAfterUndo": "كتابة مباشرة لاختبار التراجع",
+      "mentionsDirectTypingFallback": true
+    },
+    "network_drop_preserves_authoring_draft": {
+      "status": "PASS",
+      "stemAfterAbort": "سؤال محفوظ في المسودة عند انقطاع الشبكة"
+    },
+    "ref_math_bank_browser_previews": {
+      "status": "PASS",
+      "arFigPreview": {
+        "katexErrors": 0,
+        "overflow390": false,
+        "hasRawFrac": false,
+        "hasRawSin": true,
+        "hasRawInt": true
+      },
+      "enMathPreview": {
+        "katexErrors": 0,
+        "overflow390": false,
+        "hasRawFrac": false,
+        "hasRawSin": true,
+        "hasRawInt": true
+      },
+      "arOnlyPreview": {
+        "katexErrors": 0,
+        "overflow390": false,
+        "hasRawFrac": false,
+        "hasRawSin": true,
+        "hasRawInt": true
+      },
+      "arUnsupPreview": {
+        "katexErrors": 0,
+        "overflow390": false,
+        "hasRawFrac": false,
+        "hasRawSin": true,
+        "hasRawInt": true
+      }
+    },
+    "fresh_browser_context_figure_source_restore": {
+      "status": 200,
+      "hasTriangle": true,
+      "hasLabel": true
+    }
+  },
+  "screenshots": [
+    "review-library-due-1440.png",
+    "review-library-due-390.png",
+    "flashcard-due-before-1440.png",
+    "flashcard-due-before-390.png",
+    "flashcard-due-after-390.png",
+    "flashcard-due-after-1440.png",
+    "ref-ar-fig-math-1440.png",
+    "ref-ar-fig-math-390.png",
+    "ref-en-ltr-math-1440.png",
+    "ref-en-ltr-math-390.png",
+    "ref-ar-formula-only-1440.png",
+    "ref-ar-formula-only-390.png",
+    "ref-ar-unsup-rtl-1440.png",
+    "ref-ar-unsup-rtl-390.png"
+  ],
+  "consoleErrors": [
+    "student:Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "student:Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "admin1:Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "admin1:Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ],
+  "pageErrors": [],
+  "apiErrorsTail": "\":\"GET\",\"path\":\"/api/v1/media/assets/01a2d037-ea91-709e-99c6-863368b5262a/figure-source\",\"request_id\":\"DESKTOP-PUKRMFR/ekYl5uzlYC-000235\",\"duration_ms\":22}\n{\"time\":\"2027-01-01T10:49:48.3369161+03:00\",\"level\":\"INFO\",\"msg\":\"http_request\",\"method\":\"GET\",\"path\":\"/api/v1/media/question-figures/01a2d037-ea91-709e-99c6-863368b5262a\",\"request_id\":\"DESKTOP-PUKRMFR/ekYl5uzlYC-000234\",\"duration_ms\":96}\n{\"time\":\"2027-01-01T10:49:49.6910896+03:00\",\"level\":\"INFO\",\"msg\":\"http_request\",\"method\":\"GET\",\"path\":\"/api/v1/taxonomy/admin/bootstrap\",\"request_id\":\"DESKTOP-PUKRMFR/ekYl5uzlYC-000236\",\"duration_ms\":12}\n{\"time\":\"2027-01-01T10:49:49.753367+03:00\",\"level\":\"INFO\",\"msg\":\"http_request\",\"method\":\"GET\",\"path\":\"/api/v1/taxonomy/admin/bootstrap\",\"request_id\":\"DESKTOP-PUKRMFR/ekYl5uzlYC-000238\",\"duration_ms\":5}\n{\"time\":\"2027-01-01T10:49:49.8971965+03:00\",\"level\":\"INFO\",\"msg\":\"http_request\",\"method\":\"GET\",\"path\":\"/api/v1/auth/admin/users\",\"request_id\":\"DESKTOP-PUKRMFR/ekYl5uzlYC-000237\",\"duration_ms\":216}\n{\"time\":\"2027-01-01T10:49:50.1952765+03:00\",\"level\":\"INFO\",\"msg\":\"http_request\",\"method\":\"GET\",\"path\":\"/api/v1/notifications/stream\",\"request_id\":\"DESKTOP-PUKRMFR/ekYl5uzlYC-000229\",\"duration_ms\":3719}\n",
+  "finishedAt": "2027-01-01T07:49:50.206Z"
+}
