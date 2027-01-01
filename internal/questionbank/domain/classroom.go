@@ -34,4 +34,6 @@ type ClassroomQuestionPage struct {
 }
 
 // ClassroomScope restricts approved question access to the selected school and teacher.
-type ClassroomScope struct{ SchoolID, TeacherID string }
+// SkillID optionally narrows the list to one existing platform skill of
+// the same subject; empty means no skill filter.
+type ClassroomScope struct{ SchoolID, TeacherID, SkillID string }

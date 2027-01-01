@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -42,6 +43,10 @@ type Config struct {
 	CloudinaryAPISecret    string
 	MediaMaxUploadBytes    int64
 	MediaPresignTTLSeconds int
+	MediaLocalDir          string
+	MediaLocalBaseURL      string
+	MediaLocalSecret       string
+	DevAuthEnabled         bool
 
 	NotificationWorkerBatch       int
 	NotificationWorkerPollSeconds int
@@ -106,6 +111,9 @@ func Load() (Config, error) {
 		R2AccessKeyID:        os.Getenv("R2_ACCESS_KEY_ID"),
 		R2SecretAccessKey:    os.Getenv("R2_SECRET_ACCESS_KEY"),
 		MediaStorageProvider: strings.ToLower(value("MEDIA_STORAGE_PROVIDER", "r2")),
+		MediaLocalDir:        strings.TrimSpace(os.Getenv("MEDIA_LOCAL_DIR")),
+		MediaLocalBaseURL:    strings.TrimRight(strings.TrimSpace(os.Getenv("MEDIA_LOCAL_BASE_URL")), "/"),
+		MediaLocalSecret:     os.Getenv("MEDIA_LOCAL_SECRET"),
 		CloudinaryCloudName:  os.Getenv("CLOUDINARY_CLOUD_NAME"),
 		CloudinaryAPIKey:     os.Getenv("CLOUDINARY_API_KEY"),
 		CloudinaryAPISecret:  os.Getenv("CLOUDINARY_API_SECRET"),
@@ -154,8 +162,31 @@ func Load() (Config, error) {
 	if cfg.ClassroomPINSecret == "" {
 		return Config{}, fmt.Errorf("CLASSROOM_PIN_SECRET is required")
 	}
-	if cfg.MediaStorageProvider != "r2" && cfg.MediaStorageProvider != "cloudinary" {
-		return Config{}, fmt.Errorf("MEDIA_STORAGE_PROVIDER must be r2 or cloudinary")
+	devAuth, err := strconv.ParseBool(value("DEV_AUTH_ENABLED", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("DEV_AUTH_ENABLED must be a boolean")
+	}
+	cfg.DevAuthEnabled = devAuth
+	localEnv := cfg.Environment == "development" || cfg.Environment == "test" || cfg.Environment == "local"
+	if cfg.DevAuthEnabled && !localEnv {
+		return Config{}, fmt.Errorf("DEV_AUTH_ENABLED is development/test/local only")
+	}
+	if cfg.MediaStorageProvider != "r2" && cfg.MediaStorageProvider != "cloudinary" && cfg.MediaStorageProvider != "local" {
+		return Config{}, fmt.Errorf("MEDIA_STORAGE_PROVIDER must be r2, cloudinary or local")
+	}
+	if cfg.MediaStorageProvider == "local" {
+		if !localEnv {
+			return Config{}, fmt.Errorf("MEDIA_STORAGE_PROVIDER=local is development/test/local only")
+		}
+		if cfg.MediaLocalDir == "" {
+			cfg.MediaLocalDir = ".local-media"
+		}
+		if len(cfg.MediaLocalSecret) < 16 {
+			return Config{}, fmt.Errorf("MEDIA_LOCAL_SECRET (16+ chars) is required for MEDIA_STORAGE_PROVIDER=local")
+		}
+		if cfg.MediaLocalBaseURL == "" {
+			cfg.MediaLocalBaseURL = "http://localhost:8080"
+		}
 	}
 	if cfg.MediaStorageProvider == "cloudinary" &&
 		(strings.TrimSpace(cfg.CloudinaryCloudName) == "" || strings.TrimSpace(cfg.CloudinaryAPIKey) == "" || cfg.CloudinaryAPISecret == "") {
@@ -294,4 +325,43 @@ func intValue(key string, fallback int) (int, error) {
 		return 0, err
 	}
 	return value, nil
+}
+
+// EmailConfigured reports whether a real email provider is fully configured.
+// console/empty/unknown providers are not delivery: recovery mail would
+// silently vanish, so they must read as unconfigured everywhere.
+// EmailConfigured is fail-closed: a recovery token must never travel over
+// plain HTTP or to an unauthenticated webhook, and production links must
+// point at a real HTTPS origin (not the localhost dev default).
+func (c Config) EmailConfigured() bool {
+	if !c.emailLinkOriginOK() {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(c.EmailProvider)) {
+	case "resend":
+		return strings.TrimSpace(c.ResendAPIKey) != "" && strings.TrimSpace(c.EmailFrom) != ""
+	case "http":
+		webhook, err := url.Parse(strings.TrimSpace(c.EmailWebhookURL))
+		return err == nil && webhook.Scheme == "https" && webhook.Host != "" &&
+			strings.TrimSpace(c.EmailWebhookToken) != ""
+	default:
+		return false
+	}
+}
+
+func (c Config) emailLinkOriginOK() bool {
+	primary := strings.TrimSpace(strings.Split(c.WebOrigin, ",")[0])
+	origin, err := url.Parse(primary)
+	if err != nil || origin.Host == "" {
+		return false
+	}
+	if origin.Scheme == "https" {
+		return true
+	}
+	// Plain HTTP only for local development origins, never production.
+	if c.Environment == "production" || c.Environment == "staging" {
+		return false
+	}
+	host := origin.Hostname()
+	return origin.Scheme == "http" && (host == "localhost" || host == "127.0.0.1" || host == "::1")
 }

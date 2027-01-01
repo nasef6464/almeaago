@@ -73,7 +73,7 @@ func (r *Repository) SetSupervisorPlacement(ctx context.Context, actorID, school
 	// Lock class rows before the account/membership for consistent archival order.
 	if len(input.ClassIDs) > 0 {
 		var count int
-		if err = tx.QueryRow(ctx, `SELECT count(*)::int FROM (SELECT id FROM classes WHERE school_id=$1::uuid AND id::text=ANY($2::text[]) AND status='active' ORDER BY id FOR SHARE) locked`, schoolID, input.ClassIDs).Scan(&count); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT count(*)::int FROM (SELECT id FROM classes WHERE school_id=$1::uuid AND id=ANY($2::uuid[]) AND status='active' ORDER BY id FOR SHARE) locked`, schoolID, input.ClassIDs).Scan(&count); err != nil {
 			return out, err
 		}
 		if count != len(input.ClassIDs) {
@@ -107,7 +107,7 @@ func (r *Repository) SetSupervisorPlacement(ctx context.Context, actorID, school
 			}
 		} else {
 			if _, err = tx.Exec(ctx, `INSERT INTO school_supervisor_scopes(school_id,supervisor_user_id,scope_type,class_id,status)
-   SELECT $1::uuid,$2::uuid,'class',id,'active' FROM classes WHERE school_id=$1::uuid AND id::text=ANY($3::text[]) AND status='active'`, schoolID, userID, input.ClassIDs); err != nil {
+   SELECT $1::uuid,$2::uuid,'class',id,'active' FROM classes WHERE school_id=$1::uuid AND id=ANY($3::uuid[]) AND status='active'`, schoolID, userID, input.ClassIDs); err != nil {
 				return out, err
 			}
 		}

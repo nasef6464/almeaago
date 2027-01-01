@@ -135,6 +135,76 @@ func (s *localObjectStoreStub) Head(_ context.Context, objectKey string) (mediad
 	}, nil
 }
 
+// Quarantine capability: presigned PUTs land in the same in-memory map
+// under their quarantine key; completion streams them back, stages the
+// verified bytes, and promotes the staged copy to the final key.
+func (s *localObjectStoreStub) PresignQuarantinePut(objectKey, mimeType, _ string, _ int64, _ time.Duration) (mediadomain.UploadTarget, error) {
+	return mediadomain.UploadTarget{
+		URL:     s.server.URL + "/" + objectKey,
+		Method:  http.MethodPut,
+		Headers: map[string]string{"Content-Type": mimeType},
+	}, nil
+}
+
+func (s *localObjectStoreStub) OpenQuarantineObject(_ context.Context, objectKey string) (io.ReadCloser, mediadomain.ObjectInfo, error) {
+	s.mu.Lock()
+	data, ok := s.objects[objectKey]
+	mime := s.mimes[objectKey]
+	s.mu.Unlock()
+	if !ok {
+		return nil, mediadomain.ObjectInfo{}, mediadomain.ErrNotFound
+	}
+	sum := sha256.Sum256(data)
+	return io.NopCloser(bytes.NewReader(data)), mediadomain.ObjectInfo{
+		Exists: true, MimeType: mime, SizeBytes: int64(len(data)), SHA256: hex.EncodeToString(sum[:]),
+	}, nil
+}
+
+type localStagedWriter struct {
+	store *localObjectStoreStub
+	key   string
+	mime  string
+	buf   bytes.Buffer
+}
+
+func (w *localStagedWriter) Write(p []byte) (int, error) { return w.buf.Write(p) }
+func (w *localStagedWriter) Commit() error {
+	w.store.mu.Lock()
+	defer w.store.mu.Unlock()
+	w.store.objects[w.key] = append([]byte{}, w.buf.Bytes()...)
+	w.store.mimes[w.key] = w.mime
+	return nil
+}
+func (w *localStagedWriter) Abort() error { w.buf.Reset(); return nil }
+
+func (s *localObjectStoreStub) BeginStagedObject(_ context.Context, stagedKey, mimeType, _ string, _ int64) (mediadomain.StagedObjectWriter, error) {
+	return &localStagedWriter{store: s, key: stagedKey, mime: mimeType}, nil
+}
+
+func (s *localObjectStoreStub) PromoteStagedObject(_ context.Context, stagedKey, finalKey, mimeType, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, ok := s.objects[stagedKey]
+	if !ok {
+		return mediadomain.ErrNotFound
+	}
+	s.objects[finalKey] = data
+	s.mimes[finalKey] = mimeType
+	return nil
+}
+
+func (s *localObjectStoreStub) DeleteQuarantineObject(_ context.Context, objectKey string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.objects, objectKey)
+	delete(s.mimes, objectKey)
+	return nil
+}
+
+func (s *localObjectStoreStub) DeleteStagedObject(ctx context.Context, objectKey string) error {
+	return s.DeleteQuarantineObject(ctx, objectKey)
+}
+
 func (s *localObjectStoreStub) PublicURL(objectKey string) string {
 	if len(objectKey) >= 17 && objectKey[:17] == "question-sources/" || len(objectKey) >= 18 && objectKey[:18] == "library/documents/" {
 		return ""

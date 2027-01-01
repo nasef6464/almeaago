@@ -9,6 +9,7 @@ import (
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
 	orgapp "github.com/nasef6464/almeaago/internal/organizations/application"
 	orgdomain "github.com/nasef6464/almeaago/internal/organizations/domain"
+	"github.com/nasef6464/almeaago/internal/platform/httpguard"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -45,12 +46,14 @@ func NewLegacy(service *orgapp.Service, auth Authenticator) http.Handler {
 	r.Put("/director/schools/{schoolId}/students/{studentId}/class", h.directorMoveStudent)
 	r.Patch("/director/schools/{schoolId}/students/{studentId}", h.directorUpdateStudentBasic)
 	r.Patch("/director/schools/{schoolId}/students/{studentId}/active", h.directorSetStudentActive)
+	r.Post("/director/schools/{schoolId}/students/{studentId}/generated-password/reissue", h.reissueGeneratedStudentPassword)
+	r.Post("/director/schools/{schoolId}/students/{studentId}/generated-password/ack", h.ackGeneratedStudentPassword)
 	r.Post("/director/schools/{schoolId}/classes", h.directorCreateClass)
 	r.Patch("/director/schools/{schoolId}/classes/{classId}", h.directorUpdateClass)
 	r.Get("/director/schools/{schoolId}/teachers", h.directorTeachers)
 	r.Put("/director/schools/{schoolId}/assignments", h.directorUpsertAssignment)
 
-	return r
+	return httpguard.GuardUUIDs(r)
 }
 
 func (h *LegacyHandler) schoolContexts(w http.ResponseWriter, r *http.Request) {

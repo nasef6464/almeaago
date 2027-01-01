@@ -49,9 +49,10 @@ type subjectPresRaw struct {
 }
 
 type Repository struct {
-	db    *pgxpool.Pool
-	redis *redis.Client
-	cache *cache.Store
+	db      *pgxpool.Pool
+	redis   *redis.Client
+	cache   *cache.Store
+	flights cache.FlightGroup
 }
 
 func New(db *pgxpool.Pool, redisClient ...*redis.Client) *Repository {
@@ -74,7 +75,24 @@ func (r *Repository) PublicCatalogCacheStore() *cache.Store {
 	return r.cache
 }
 
+// PublicBootstrap serves the cached bootstrap; on a miss publicBootstrap
+// coalesces concurrent rebuilds through the FlightGroup so a burst of
+// first requests runs the bootstrap queries once per instance.
 func (r *Repository) PublicBootstrap(ctx context.Context, includeSkills bool) (taxonomy.Bootstrap, error) {
+	key := taxonomyBootstrapCoreKey
+	if includeSkills {
+		key = taxonomyBootstrapFullKey
+	}
+	if r.cache != nil {
+		var cached taxonomy.Bootstrap
+		if hit, err := r.cache.GetJSON(ctx, key, &cached); err == nil && hit {
+			return cached, nil
+		}
+	}
+	return r.publicBootstrap(ctx, includeSkills)
+}
+
+func (r *Repository) publicBootstrap(ctx context.Context, includeSkills bool) (taxonomy.Bootstrap, error) {
 	cacheKey := taxonomyBootstrapFullKey
 	if !includeSkills {
 		cacheKey = taxonomyBootstrapCoreKey
@@ -88,6 +106,26 @@ func (r *Repository) PublicBootstrap(ctx context.Context, includeSkills bool) (t
 		}
 	}
 
+	// The bootstrap is read on nearly every page load and cached for 15
+	// minutes; at expiry every concurrent miss would otherwise run the same
+	// 4-5 taxonomy queries. Coalesce misses per cache key into one load.
+	val, err, _ := r.flights.Do(ctx, cacheKey, func(loadCtx context.Context) (any, error) {
+		if r.cache != nil {
+			var cached taxonomy.Bootstrap
+			hit, err := r.cache.GetJSON(loadCtx, cacheKey, &cached)
+			if err == nil && hit {
+				return cached, nil
+			}
+		}
+		return r.loadPublicBootstrap(loadCtx, includeSkills, cacheKey)
+	})
+	if err != nil {
+		return taxonomy.Bootstrap{}, err
+	}
+	return val.(taxonomy.Bootstrap), nil
+}
+
+func (r *Repository) loadPublicBootstrap(ctx context.Context, includeSkills bool, cacheKey string) (taxonomy.Bootstrap, error) {
 	if r.db == nil {
 		return taxonomy.Bootstrap{}, errors.New("postgres pool is not initialized")
 	}
@@ -474,7 +512,7 @@ func (r *Repository) ValidateStudyPlanScope(ctx context.Context, pathID string, 
 			SELECT 1
 			FROM unnest($2::text[]) requested(subject_id)
 			LEFT JOIN subjects s
-			  ON s.id::text=requested.subject_id
+			  ON s.id=CASE WHEN requested.subject_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN requested.subject_id::uuid END
 			 AND s.path_id=$1::uuid
 			 AND s.status='active'
 			 AND (s.level_id IS NULL OR EXISTS (

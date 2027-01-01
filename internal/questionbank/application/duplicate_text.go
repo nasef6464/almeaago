@@ -146,3 +146,26 @@ func stemWarnings(ctx context.Context, repo StemDuplicateRepository, items []que
 	}
 	return out, incomplete
 }
+
+// mergeDuplicateChoiceWarnings adds advisory duplicate-choice flags to the
+// dry-run warnings, preserving existing stem warnings per index.
+func mergeDuplicateChoiceWarnings(warnings []question.StemDuplicateWarning, commands []question.ImportCommand) []question.StemDuplicateWarning {
+	byIndex := make(map[int]int, len(warnings))
+	for i, w := range warnings {
+		byIndex[w.Index] = i
+	}
+	for i, command := range commands {
+		v := command.Create.Version
+		presentation, err := question.ParseLearnerPresentation(v.SourceMeta)
+		if err != nil || !hasDuplicateVisibleChoices(v.QuestionType, v.OptionsEmbeddedInImage, presentation, v.Options) {
+			continue
+		}
+		if pos, ok := byIndex[i]; ok {
+			warnings[pos].DuplicateChoices = true
+		} else {
+			byIndex[i] = len(warnings)
+			warnings = append(warnings, question.StemDuplicateWarning{Index: i, DuplicateChoices: true})
+		}
+	}
+	return warnings
+}

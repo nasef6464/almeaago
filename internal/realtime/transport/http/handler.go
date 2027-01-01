@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/redis/go-redis/v9"
 
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
@@ -24,6 +25,7 @@ type Handler struct {
 	auth           Authenticator
 	stream         realtime.StreamCoordinator
 	originPatterns []string
+	pinLimit       pinJoinLimit
 }
 
 func New(
@@ -31,12 +33,14 @@ func New(
 	auth Authenticator,
 	stream realtime.StreamCoordinator,
 	webOrigin string,
+	redisClients ...*redis.Client,
 ) http.Handler {
 	h := &Handler{
 		service:        service,
 		auth:           auth,
 		stream:         stream,
 		originPatterns: originPatterns(webOrigin),
+		pinLimit:       newPINJoinLimit(redisClients...),
 	}
 	r := chi.NewRouter()
 	r.Get("/questions", h.questions)
@@ -46,6 +50,7 @@ func New(
 	r.Post("/join", h.joinByPIN)
 	r.Post("/join-by-pin", h.joinByPIN)
 	r.Get("/student/live-sessions", h.studentLiveSessions)
+	r.Get("/parent/sessions", h.parentSessions)
 	r.Get("/sessions/{sessionId}", h.staffState)
 	r.Post("/sessions/{sessionId}/start", h.startSession)
 	r.Post("/sessions/{sessionId}/batches", h.appendBatch)

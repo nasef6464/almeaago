@@ -3,12 +3,15 @@ package postgres
 import (
 	"context"
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 	org "github.com/nasef6464/almeaago/internal/organizations/domain"
+	"github.com/nasef6464/almeaago/internal/platform/security"
 )
 
 func (r *Repository) DirectorAddStudent(
@@ -26,6 +29,57 @@ func (r *Repository) DirectorAddStudent(
 		return org.DirectorStudentMutationResult{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Serialize with ack/reissue on the existing student's user row before
+	// claiming or purging idempotent operations: the same user-then-operation
+	// lock order as ack and reissue. Claiming first would hold the purge's
+	// expired-operation row locks while waiting for the user row in the
+	// account upsert below, deadlocking against an ack/reissue that holds
+	// the user row and then purges those same expired operations. A student
+	// who does not exist yet has no user row ack/reissue could hold, so
+	// creation proceeds to the claim as before.
+	if write.OperationID != "" {
+		if err := lockExistingUserByEmailTx(ctx, tx, write.Email); err != nil {
+			return org.DirectorStudentMutationResult{}, err
+		}
+	}
+
+	// A stable operation identity makes an uncertain retry safe: the claim
+	// and the account mutation commit together, so a replay either finds
+	// the completed result or executes the whole intent exactly once.
+	if write.OperationID != "" {
+		stored, claimErr := claimStudentOperation(
+			ctx, tx, studentAddOperationScope, actorUserID, write.OperationID,
+			studentAddFingerprint(actorUserID, schoolID, write),
+		)
+		if claimErr != nil {
+			return org.DirectorStudentMutationResult{}, claimErr
+		}
+		if stored != nil {
+			if write.PasswordMode == org.PasswordModeProvided && stored.Created {
+				var passwordHash string
+				if err := tx.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1::uuid`, stored.StudentID).Scan(&passwordHash); err != nil {
+					return org.DirectorStudentMutationResult{}, err
+				}
+				if !security.VerifyPassword(passwordHash, write.Password) {
+					return org.DirectorStudentMutationResult{}, org.ErrConflict
+				}
+			}
+			credentialState, err := replayCredentialStateTx(ctx, tx, schoolID, stored.StudentID, stored.CredentialState)
+			if err != nil {
+				return org.DirectorStudentMutationResult{}, err
+			}
+			if err := tx.Commit(ctx); err != nil {
+				return org.DirectorStudentMutationResult{}, err
+			}
+			return org.DirectorStudentMutationResult{
+				Student:         stored.student(),
+				Created:         stored.Created,
+				Replayed:        true,
+				CredentialState: credentialState,
+			}, nil
+		}
+	}
 
 	var grantID string
 	var grantLimit int
@@ -125,27 +179,93 @@ func (r *Repository) DirectorAddStudent(
 			return org.DirectorStudentMutationResult{}, err
 		}
 	}
+	credentialState := org.CredentialExistingAccount
+	if created && write.PasswordMode == org.PasswordModeGenerated {
+		credentialState = org.CredentialGeneratedIssued
+	} else if created {
+		credentialState = org.CredentialProvided
+	} else if write.PasswordMode == org.PasswordModeGenerated {
+		// Linking a pre-existing account must not invent a credential. Only
+		// an account whose generated password is still unacknowledged is
+		// reported undelivered, so the client reissues instead of assuming
+		// the roster password (or a fresh guess) works.
+		origin, originErr := currentGeneratedCredentialState(ctx, tx, schoolID, account.UserID)
+		if originErr != nil {
+			return org.DirectorStudentMutationResult{}, originErr
+		}
+		switch origin {
+		case org.CredentialGeneratedIssued:
+			credentialState = org.CredentialGeneratedUndelivered
+		case org.CredentialGeneratedDelivered:
+			credentialState = org.CredentialGeneratedDelivered
+		}
+		// existing_account (student changed the password) and "" (never
+		// generated here) both stay existing_account: no rotation.
+	}
+
+	if credentialState == org.CredentialGeneratedIssued {
+		// Durable minimal origin record: survives operation expiry so ack
+		// and the delivered/student-changed rotation bans keep working.
+		var passwordChangedAt *time.Time
+		if err := tx.QueryRow(ctx, `SELECT password_changed_at FROM users WHERE id = $1::uuid`,
+			account.UserID).Scan(&passwordChangedAt); err != nil {
+			return org.DirectorStudentMutationResult{}, err
+		}
+		if err := recordGeneratedCredentialIssuedTx(ctx, tx, schoolID, account.UserID, write.OperationID, passwordChangedAt); err != nil {
+			return org.DirectorStudentMutationResult{}, err
+		}
+	}
+
 	action := "schools.director.student.add"
 	if write.DelegatedSupervisor {
 		action = "schools.supervisor.student.add"
+	}
+	metadata := map[string]any{
+		"schoolId": schoolID,
+		"classId":  write.ClassID,
+		"created":  created,
+	}
+	if write.OperationID != "" {
+		metadata["operationId"] = write.OperationID
+		metadata["passwordMode"] = write.PasswordMode
+		metadata["credentialState"] = credentialState
 	}
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
 		ActorUserID:  actorUserID,
 		Action:       action,
 		ResourceType: "student",
 		ResourceID:   account.UserID,
-		Metadata: map[string]any{
-			"schoolId": schoolID,
-			"classId":  write.ClassID,
-			"created":  created,
-		},
+		Metadata:     metadata,
 	}); err != nil {
 		return org.DirectorStudentMutationResult{}, err
 	}
 
+	student := directorStudentFromAccount(account, write.ClassID, className)
+	if write.OperationID != "" {
+		storedCredentialState := credentialState
+		if storedCredentialState == org.CredentialGeneratedUndelivered {
+			// Persist the origin state, not this response's view of it, so
+			// the next lookup still sees an unacknowledged password.
+			storedCredentialState = org.CredentialGeneratedIssued
+		}
+		if err := completeStudentOperation(ctx, tx, studentAddOperationScope, actorUserID, write.OperationID, studentOperationResult{
+			StudentID: student.StudentID, Name: student.Name, Email: student.Email,
+			Phone: student.Phone, IsActive: student.Active, ClassID: student.ClassID,
+			ClassName: student.ClassName, SchoolID: schoolID, Created: created,
+			PasswordMode: write.PasswordMode, CredentialState: storedCredentialState,
+		}); err != nil {
+			return org.DirectorStudentMutationResult{}, err
+		}
+	}
+
 	result := org.DirectorStudentMutationResult{
-		Student: directorStudentFromAccount(account, write.ClassID, className),
-		Created: created,
+		Student:         student,
+		Created:         created,
+		CredentialState: credentialState,
+	}
+	if credentialState == org.CredentialGeneratedIssued {
+		// The one and only disclosure of the generated password.
+		result.GeneratedPassword = write.Password
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return org.DirectorStudentMutationResult{}, err
@@ -460,6 +580,23 @@ func activeClassNameTx(
 		return "", org.ErrNotFound
 	}
 	return name, err
+}
+
+// lockExistingUserByEmailTx locks the user row for an email when the
+// account already exists, using the same case-insensitive email identity
+// as the account upsert. No row is not an error: the account will be
+// created later in the transaction.
+func lockExistingUserByEmailTx(ctx context.Context, tx pgx.Tx, email string) error {
+	var lockedID string
+	err := tx.QueryRow(ctx, `
+		SELECT id::text FROM users
+		WHERE lower(email) = lower($1)
+		FOR UPDATE
+	`, strings.TrimSpace(email)).Scan(&lockedID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	return err
 }
 
 func lockStudentClassMembershipTx(ctx context.Context, tx pgx.Tx, studentID string) error {

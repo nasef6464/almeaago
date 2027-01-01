@@ -30,7 +30,7 @@ func (h *Handler) questions(w http.ResponseWriter, r *http.Request) {
 		r.URL.Query().Get("schoolId"),
 		r.URL.Query().Get("classId"),
 		r.URL.Query().Get("subjectId"),
-		r.URL.Query().Get("search"),
+		r.URL.Query().Get("search"), r.URL.Query().Get("skillId"),
 		page, limit,
 	)
 	if err != nil {
@@ -148,7 +148,8 @@ func (h *Handler) createSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.service.Create(r.Context(), authenticated.User, realtimeapp.CreateInput{
-		SchoolID: payload.SchoolID, ClassID: payload.ClassID, SubjectID: payload.SubjectID,
+		IdempotencyKey: r.Header.Get("Idempotency-Key"),
+		SchoolID:       payload.SchoolID, ClassID: payload.ClassID, SubjectID: payload.SubjectID,
 		QuestionIDs: payload.QuestionIDs, Day: payload.Day, Period: payload.Period,
 		ChallengeQuestionIDs: payload.ChallengeQuestionIDs, ChallengeDurationSeconds: payload.ChallengeDurationSeconds,
 		PublishedMode: payload.PublishedMode,

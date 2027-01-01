@@ -26,6 +26,13 @@ func (s *Service) AppendBatch(
 	if len(input.Label) > 160 || len(input.QuestionIDs) < 1 || len(input.QuestionIDs) > 20 {
 		return realtime.Batch{}, ErrInvalidInput
 	}
+	existing, err := s.repo.SessionQuestions(ctx, session.ID)
+	if err != nil {
+		return realtime.Batch{}, err
+	}
+	if len(existing)+len(input.QuestionIDs) > 50 {
+		return realtime.Batch{}, ErrInvalidInput
+	}
 	rows, err := s.questions.Resolve(ctx, input.QuestionIDs, session.SubjectID, question.ClassroomScope{SchoolID: session.SchoolID, TeacherID: session.TeacherID})
 	if err != nil {
 		return realtime.Batch{}, err

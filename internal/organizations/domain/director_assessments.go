@@ -16,6 +16,9 @@ type SchoolDirectorAssessment struct {
 type DirectorAssessmentWorkspace struct {
 	Assessments []SchoolDirectorAssessment `json:"assessments"`
 	Classes     []DirectorOverviewClass    `json:"classes"`
+	// AssessmentsTruncated is exact (probed with one extra row): true only
+	// when more than the 100 returned assessments exist for this school.
+	AssessmentsTruncated bool `json:"assessmentsTruncated"`
 }
 
 type DirectorAssessmentSectionInput struct {

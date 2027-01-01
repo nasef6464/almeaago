@@ -216,8 +216,8 @@ func TestSyncTxParentSchoolMoveChecksActiveSchool(t *testing.T) {
 			{"exec", "INSERT INTO school_memberships (", []any{userID, schoolID, "parent"}},
 			{"exec", "UPDATE class_memberships cm SET status = 'inactive'", []any{userID, schoolID}},
 			{"exec", "UPDATE parent_student_relationships SET undo_until = NULL", []any{userID}},
-			{"exec", "UPDATE parent_student_relationships SET school_id = (", []any{userID, schoolID}},
-			{"query_row", "SELECT EXISTS (SELECT 1 FROM schools WHERE id::text = $1 AND status = 'active')", []any{schoolID}},
+			{"query_row", "SELECT EXISTS (SELECT 1 FROM schools WHERE id = $1::uuid AND status = 'active')", []any{schoolID}},
+			{"exec", "UPDATE parent_student_relationships SET school_id = $2::uuid", []any{userID, schoolID}},
 			{"exec", "UPDATE school_supervisor_scopes SET status = 'revoked'", []any{userID}},
 		})
 	})
@@ -228,8 +228,8 @@ func TestSyncTxParentSchoolMoveChecksActiveSchool(t *testing.T) {
 		if !errors.Is(err, orgdomain.ErrScopeNotFound) {
 			t.Fatalf("expected ErrScopeNotFound, got %v", err)
 		}
-		if len(tx.steps) != 6 {
-			t.Fatalf("expected the school existence check to stop the transaction after 6 steps, got %d: %s", len(tx.steps), adminScopeStepTrace(tx.steps))
+		if len(tx.steps) != 5 {
+			t.Fatalf("expected the school existence check to stop the transaction after 5 steps, got %d: %s", len(tx.steps), adminScopeStepTrace(tx.steps))
 		}
 		last := tx.steps[len(tx.steps)-1]
 		if last.kind != "query_row" || !strings.HasPrefix(adminScopeNormalizedSQL(last.sql), "SELECT EXISTS (SELECT 1 FROM schools") {

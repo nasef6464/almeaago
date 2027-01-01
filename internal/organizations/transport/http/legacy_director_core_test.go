@@ -29,7 +29,7 @@ func TestLegacyDirectorStudentsPreservesResponseShape(t *testing.T) {
 	handler := NewLegacy(service, authStub{auth: schoolAdminAuth()})
 	request := httptest.NewRequest(
 		http.MethodGet,
-		"/director/schools/school-1/students?search=stu",
+		"/director/schools/00000000-0000-0000-0000-000000000101/students?search=stu",
 		nil,
 	)
 	response := httptest.NewRecorder()
@@ -60,7 +60,7 @@ func TestLegacyDirectorStudentsPaginationParameters(t *testing.T) {
 	handler := NewLegacy(service, authStub{auth: schoolAdminAuth()})
 	request := httptest.NewRequest(
 		http.MethodGet,
-		"/director/schools/school-1/students?page=2&limit=25",
+		"/director/schools/00000000-0000-0000-0000-000000000101/students?page=2&limit=25",
 		nil,
 	)
 	response := httptest.NewRecorder()
@@ -91,7 +91,7 @@ func TestLegacyDirectorMoveStudentRequiresCSRF(t *testing.T) {
 	})
 	request := httptest.NewRequest(
 		http.MethodPut,
-		"/director/schools/school-1/students/student-1/class",
+		"/director/schools/00000000-0000-0000-0000-000000000101/students/00000000-0000-0000-0000-000000000201/class",
 		strings.NewReader(`{"classId":"class-2"}`),
 	)
 	request.Header.Set("Content-Type", "application/json")

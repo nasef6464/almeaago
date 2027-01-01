@@ -2,10 +2,18 @@ package application
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
+
+const RevisionNoteMaxBytes = 1000
+const OptionMaxBytes = 20000
+
+var ErrOptionTooLong = fmt.Errorf("%w: option exceeds UTF-8 byte limit", ErrInvalidInput)
+
+var ErrRevisionNoteTooLong = fmt.Errorf("%w: revisionNote exceeds UTF-8 byte limit", ErrInvalidInput)
 
 func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	input.TextContent = sanitizeQuestionRichText(input.TextContent)
@@ -34,8 +42,11 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	if !validUUID(input.PathID) || !validUUID(input.SubjectID) || !question.ValidQuestionType(input.QuestionType) || (input.TextContent == "" && input.ImageAssetID == "") {
 		return question.VersionCommand{}, ErrInvalidInput
 	}
-	if len(input.TextContent) > 20000 || len(input.Explanation) > 30000 || len(input.Hint) > 10000 || len(input.SolvingStrategy) > 20000 || len(input.ImageAlt) > 1000 || len(input.RevisionNote) > 1000 {
+	if len(input.TextContent) > 20000 || len(input.Explanation) > 30000 || len(input.Hint) > 10000 || len(input.SolvingStrategy) > 20000 || len(input.ImageAlt) > 1000 {
 		return question.VersionCommand{}, ErrInvalidInput
+	}
+	if len(input.RevisionNote) > RevisionNoteMaxBytes {
+		return question.VersionCommand{}, ErrRevisionNoteTooLong
 	}
 	if input.SourceYear != nil && (*input.SourceYear < 1900 || *input.SourceYear > 2200) {
 		return question.VersionCommand{}, ErrInvalidInput
@@ -49,6 +60,9 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	options := make([]question.Option, 0, len(input.Options))
 	for i, item := range input.Options {
 		text := sanitizeQuestionRichText(item.Text)
+		if len(text) > OptionMaxBytes {
+			return question.VersionCommand{}, ErrOptionTooLong
+		}
 		assetID := strings.TrimSpace(item.AssetID)
 		if text == "" && assetID == "" && !input.OptionsEmbeddedInImage && !labelOnly {
 			return question.VersionCommand{}, ErrInvalidInput
@@ -98,6 +112,11 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 			return question.VersionCommand{}, ErrInvalidInput
 		}
 	}
+
+	// Duplicate visible choices are a warning, not a rejection: source books
+	// legitimately print two equal choices (owner rule "as in the book").
+	// Authoring/import surfaces warn by name; content is never rewritten.
+	_ = hasDuplicateVisibleChoices(input.QuestionType, input.OptionsEmbeddedInImage, presentation, options)
 
 	links := make([]question.SkillLink, 0, len(input.SkillLinks))
 	seen := make(map[string]struct{}, len(input.SkillLinks))
@@ -188,4 +207,29 @@ func normalizeJSON(raw json.RawMessage) json.RawMessage {
 		return json.RawMessage(`{}`)
 	}
 	return raw
+}
+
+// Compare visible text and asset identity, not the underlying image bytes.
+// Embedded options are part of the stem. Label-only choices have no content key.
+func hasDuplicateVisibleChoices(kind question.QuestionType, embedded bool, presentation *question.LearnerPresentation, options []question.Option) bool {
+	if (kind != question.QuestionMCQ && kind != question.QuestionTrueFalse) || embedded {
+		return false
+	}
+	showText := presentation == nil || presentation.ShowOptionText == nil || *presentation.ShowOptionText
+	type key struct{ text, asset string }
+	seen := make(map[key]struct{}, len(options))
+	for _, opt := range options {
+		k := key{asset: strings.ToLower(strings.TrimSpace(opt.AssetID))}
+		if showText {
+			k.text = strings.TrimSpace(opt.Text)
+		}
+		if k == (key{}) {
+			continue
+		}
+		if _, ok := seen[k]; ok {
+			return true
+		}
+		seen[k] = struct{}{}
+	}
+	return false
 }

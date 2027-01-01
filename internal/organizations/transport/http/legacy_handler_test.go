@@ -39,7 +39,7 @@ func TestLegacyDirectorMapsInactiveToRevoked(t *testing.T) {
 	handler := NewLegacy(orgapp.NewService(repo), authStub{auth: adminAuth()})
 	request := httptest.NewRequest(
 		http.MethodPut,
-		"/directors/school-1/director-1",
+		"/directors/00000000-0000-0000-0000-000000000101/00000000-0000-0000-0000-000000000102",
 		strings.NewReader(`{"status":"inactive","permissions":["SCHOOL_OVERVIEW_VIEW"]}`),
 	)
 	request.Header.Set("Content-Type", "application/json")

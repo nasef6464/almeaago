@@ -57,27 +57,49 @@ func (r *Repository) FinalizeSession(
 	}
 
 	now := time.Now().UTC()
+	if err = r.finalizeLiveTx(ctx, tx, session, actorID, rosterIDs, "realtime.classroom.end", now); err != nil {
+		return realtime.ReportSnapshot{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return realtime.ReportSnapshot{}, err
+	}
+	return r.GetReport(ctx, sessionID)
+}
+
+// finalizeLiveTx ends one live session inside an open transaction: closes
+// batches/polls, freezes the report snapshot and audits. Shared by the
+// teacher end action and stale-session auto-close on start.
+func (r *Repository) finalizeLiveTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	session realtime.Session,
+	actorID string,
+	rosterIDs []string,
+	action string,
+	now time.Time,
+) error {
+	var err error
 	if _, err = tx.Exec(ctx, `
 		UPDATE classroom_batches
 		SET ended_at=COALESCE(ended_at,$2)
 		WHERE session_id=$1::uuid AND started_at IS NOT NULL
-	`, sessionID, now); err != nil {
-		return realtime.ReportSnapshot{}, err
+	`, session.ID, now); err != nil {
+		return err
 	}
 	if _, err = tx.Exec(ctx, `
 		UPDATE classroom_polls
 		SET status='closed',closed_at=COALESCE(closed_at,$2)
 		WHERE session_id=$1::uuid AND status='active'
-	`, sessionID, now); err != nil {
-		return realtime.ReportSnapshot{}, mapError(err)
+	`, session.ID, now); err != nil {
+		return mapError(err)
 	}
 	if _, err = tx.Exec(ctx, `
 		UPDATE classroom_sessions
 		SET status='ended',active_batch_id=NULL,active_question_ordinal=NULL,
 		    ended_at=$2,revision=revision+1,updated_at=$2
 		WHERE id=$1::uuid
-	`, sessionID, now); err != nil {
-		return realtime.ReportSnapshot{}, mapError(err)
+	`, session.ID, now); err != nil {
+		return mapError(err)
 	}
 	session.Status = realtime.SessionEnded
 	session.EndedAt = &now
@@ -86,34 +108,31 @@ func (r *Repository) FinalizeSession(
 
 	payload, err := buildReportTx(ctx, tx, session, rosterIDs)
 	if err != nil {
-		return realtime.ReportSnapshot{}, err
+		return err
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		return realtime.ReportSnapshot{}, err
+		return err
 	}
 	if _, err = tx.Exec(ctx, `
 		INSERT INTO classroom_report_snapshots(session_id,snapshot,finalized_at)
 		VALUES($1::uuid,$2::jsonb,$3)
 		ON CONFLICT(session_id) DO NOTHING
-	`, sessionID, raw, now); err != nil {
-		return realtime.ReportSnapshot{}, mapError(err)
+	`, session.ID, raw, now); err != nil {
+		return mapError(err)
 	}
 	if err = r.auditTx(ctx, tx, operations.AuditEvent{
 		ActorUserID:  actorID,
-		Action:       "realtime.classroom.end",
+		Action:       action,
 		ResourceType: "classroom_session",
-		ResourceID:   sessionID,
+		ResourceID:   session.ID,
 		Metadata: map[string]any{
 			"expectedRoster": len(uniqueStrings(rosterIDs)),
 		},
 	}); err != nil {
-		return realtime.ReportSnapshot{}, err
+		return err
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return realtime.ReportSnapshot{}, err
-	}
-	return r.GetReport(ctx, sessionID)
+	return nil
 }
 
 func (r *Repository) GetReport(

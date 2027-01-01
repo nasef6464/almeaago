@@ -20,11 +20,18 @@ func (h *Handler) joinByPIN(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &payload) {
 		return
 	}
+	refund, wait := h.pinLimit.reserve(r, authenticated.User.ID)
+	if refund == nil {
+		writePINLimit(w, wait)
+		return
+	}
 	participant, session, err := h.service.JoinByPIN(r.Context(), authenticated.User, payload.PIN, payload.Method)
 	if err != nil {
+		// Failure consumes the reserved budget for the window.
 		writeError(w, err)
 		return
 	}
+	refund()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"participant": presentParticipant(participant), "session": presentSession(session),
 	})

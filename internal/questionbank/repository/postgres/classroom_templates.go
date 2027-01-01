@@ -43,6 +43,8 @@ func (r *Repository) ListClassroomTemplates(
 			title,
 			ARRAY(SELECT unnest(question_ids)::text),
 			ARRAY(SELECT unnest(challenge_ids)::text),
+			ARRAY(SELECT DISTINCT q.subject_id::text FROM questions q
+				WHERE q.id = ANY(question_ids) ORDER BY 1),
 			created_at,
 			updated_at
 		FROM classroom_prepared_templates
@@ -65,6 +67,7 @@ func (r *Repository) ListClassroomTemplates(
 			&item.Title,
 			&item.QuestionIDs,
 			&item.ChallengeIDs,
+			&item.SubjectIDs,
 			&item.CreatedAt,
 			&item.UpdatedAt,
 		); err != nil {
@@ -75,6 +78,9 @@ func (r *Repository) ListClassroomTemplates(
 		}
 		if item.ChallengeIDs == nil {
 			item.ChallengeIDs = []string{}
+		}
+		if item.SubjectIDs == nil {
+			item.SubjectIDs = []string{}
 		}
 		out = append(out, item)
 	}
@@ -91,16 +97,24 @@ func (r *Repository) CreateClassroomTemplate(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var approvedCount int
+	// Same ownership scope as classroom question selection (platform, this
+	// school, or this teacher), published revision, answerable type, and a
+	// single subject: a pack must never smuggle another school's/teacher's
+	// questions or a mixed-subject set that later fails wholesale.
+	var approvedCount, subjectCount int
 	if err = tx.QueryRow(ctx, `
-		SELECT count(*)::int
-		FROM questions
-		WHERE id = ANY($1::uuid[])
-		  AND workflow_status = 'approved'
-	`, cmd.QuestionIDs).Scan(&approvedCount); err != nil {
+		SELECT count(*)::int, count(DISTINCT q.subject_id)::int
+		FROM published_question_revisions q
+		JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.version
+		WHERE q.id = ANY($1::uuid[])
+		  AND qv.question_type IN ('mcq','true_false')
+		  AND ((q.owner_type='platform' AND q.owner_id IS NULL)
+		    OR (q.owner_type='school' AND q.owner_id=$2::uuid)
+		    OR (q.owner_type='teacher' AND q.owner_id=$3::uuid))
+	`, cmd.QuestionIDs, cmd.SchoolID, cmd.TeacherID).Scan(&approvedCount, &subjectCount); err != nil {
 		return question.ClassroomPreparedTemplate{}, err
 	}
-	if approvedCount != len(cmd.QuestionIDs) {
+	if approvedCount != len(cmd.QuestionIDs) || subjectCount != 1 {
 		return question.ClassroomPreparedTemplate{}, question.ErrConflict
 	}
 
@@ -117,6 +131,8 @@ func (r *Repository) CreateClassroomTemplate(
 			title,
 			ARRAY(SELECT unnest(question_ids)::text),
 			ARRAY(SELECT unnest(challenge_ids)::text),
+			ARRAY(SELECT DISTINCT q.subject_id::text FROM questions q
+				WHERE q.id = ANY(question_ids) ORDER BY 1),
 			created_at,
 			updated_at
 	`, cmd.SchoolID, cmd.TeacherID, cmd.Title, cmd.QuestionIDs, cmd.ChallengeIDs).Scan(
@@ -126,6 +142,7 @@ func (r *Repository) CreateClassroomTemplate(
 		&out.Title,
 		&out.QuestionIDs,
 		&out.ChallengeIDs,
+		&out.SubjectIDs,
 		&out.CreatedAt,
 		&out.UpdatedAt,
 	)
@@ -137,6 +154,9 @@ func (r *Repository) CreateClassroomTemplate(
 	}
 	if out.ChallengeIDs == nil {
 		out.ChallengeIDs = []string{}
+	}
+	if out.SubjectIDs == nil {
+		out.SubjectIDs = []string{}
 	}
 
 	if err = r.writeAudit(ctx, tx, operations.AuditEvent{

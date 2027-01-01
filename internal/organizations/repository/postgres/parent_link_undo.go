@@ -18,7 +18,7 @@ func revokeParentLinksForAccount(ctx context.Context, tx pgx.Tx, parentUserID st
 			revoked_by_user_id = CASE WHEN status = 'active' THEN NULL ELSE revoked_by_user_id END,
 			undo_until = NULL,
 			updated_at = now()
-		WHERE parent_user_id::text = $1
+		WHERE parent_user_id = $1::uuid
 		  AND (status = 'active' OR undo_until IS NOT NULL)
 	`, parentUserID)
 	return err
@@ -30,7 +30,7 @@ func invalidateParentUndoForAccount(ctx context.Context, tx pgx.Tx, parentUserID
 	_, err := tx.Exec(ctx, `
 		UPDATE parent_student_relationships
 		SET undo_until = NULL, updated_at = now()
-		WHERE parent_user_id::text = $1
+		WHERE parent_user_id = $1::uuid
 		  AND undo_until IS NOT NULL
 	`, parentUserID)
 	return err

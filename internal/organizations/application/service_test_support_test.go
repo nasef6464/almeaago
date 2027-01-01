@@ -44,6 +44,7 @@ type repositoryMock struct {
 	assignmentWrite               org.AssignmentWrite
 	teacherWorkspace              org.TeacherWorkspace
 	parentAuthority               org.ParentAuthority
+	lastDirectorStudent           org.DirectorStudentCreate
 }
 
 func (m *repositoryMock) DirectorAssessmentEligibleStudents(_ context.Context, _, _, search string, _, _ int) (org.DirectorAssessmentStudentPage, error) {
@@ -248,6 +249,7 @@ func (m *repositoryMock) DirectorAddStudent(
 	_ string,
 	write org.DirectorStudentCreate,
 ) (org.DirectorStudentMutationResult, error) {
+	m.lastDirectorStudent = write
 	return org.DirectorStudentMutationResult{
 		Student: org.DirectorStudent{
 			StudentID: "student-1",
@@ -258,6 +260,21 @@ func (m *repositoryMock) DirectorAddStudent(
 		},
 		Created: true,
 	}, nil
+}
+
+func (m *repositoryMock) ReissueGeneratedStudentPassword(
+	_ context.Context, _, _, studentID, _, _ string,
+) (org.GeneratedPasswordReissueResult, error) {
+	return org.GeneratedPasswordReissueResult{
+		Student:         org.DirectorStudent{StudentID: studentID, Active: true},
+		CredentialState: org.CredentialGeneratedIssued,
+	}, nil
+}
+
+func (m *repositoryMock) AckGeneratedStudentPassword(
+	_ context.Context, _, _, _, _ string,
+) (string, error) {
+	return org.CredentialGeneratedDelivered, nil
 }
 
 func (m *repositoryMock) DirectorMoveStudent(

@@ -176,7 +176,16 @@ func (h *Handler) sendWeeklyReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := h.service.SendWeeklyReport(r.Context(), authenticated.User)
+	var payload struct {
+		OperationID string `json:"operationId"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&payload); err != nil || dec.Decode(new(any)) != io.EOF {
+		writeError(w, parentapp.ErrInvalidInput)
+		return
+	}
+	out, err := h.service.SendWeeklyReport(r.Context(), authenticated.User, payload.OperationID)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -300,6 +309,8 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "اكتب اسم الابن كما هو ظاهر للتأكيد قبل إلغاء الربط."})
 	case errors.Is(err, parentapp.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid parent request"})
+	case errors.Is(err, parentapp.ErrWeeklyReportSendIncomplete):
+		writeJSON(w, http.StatusBadGateway, map[string]string{"message": "تعذر إكمال إرسال التقرير، وقد يكون وصل جزء منه. أعد المحاولة وسيُستأنف نفس الإرسال دون تكرار ما وصل."})
 	case errors.Is(err, parentapp.ErrNoLinkedChildren):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "لا يوجد أبناء مرتبطون بحساب ولي الأمر."})
 	case errors.Is(err, parentapp.ErrSelfLinkRequiresVerification):

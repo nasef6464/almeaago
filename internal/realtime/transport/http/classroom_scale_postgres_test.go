@@ -134,7 +134,7 @@ func TestSixSchoolClassroomHTTPScalePostgres(t *testing.T) {
 		exec(`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'Synthetic teacher','not-a-password','active')`, teacher, teacher+"@example.invalid")
 		exec(`INSERT INTO school_contracts(id,school_id,status) VALUES($1::uuid,$2::uuid,'active')`, contract, school)
 		exec(`INSERT INTO school_contract_modules(contract_id,module_code,enabled) VALUES($1::uuid,'SMART_CLASSROOM',true)`, contract)
-		exec(`INSERT INTO classroom_sessions(id,school_id,class_id,subject_id,teacher_id,status,started_at,pin_hash,pin_expires_at) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,'live',now()-interval '1 minute',repeat('a',64),now()+interval '1 hour')`, session, school, class, subjectID, teacher)
+		exec(`INSERT INTO classroom_sessions(id,school_id,class_id,subject_id,teacher_id,status,started_at,pin_hash,pin_expires_at) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,'live',now()-interval '1 minute',md5($1::text)||md5('pin:'||$1::text),now()+interval '1 hour')`, session, school, class, subjectID, teacher)
 		exec(`INSERT INTO classroom_batches(id,session_id,batch_number,started_at) VALUES($1::uuid,$2::uuid,1,now()-interval '1 minute')`, batch, session)
 		exec(`INSERT INTO classroom_questions(session_id,ordinal,batch_id,question_id,question_version,published_at) VALUES($1::uuid,0,$2::uuid,$3::uuid,1,now()-interval '10 seconds')`, session, batch, questionID)
 		exec(`UPDATE classroom_sessions SET active_batch_id=$2::uuid,active_question_ordinal=0 WHERE id=$1::uuid`, session, batch)

@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
+
+var questionSearchUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // Questions may use an asset or one of the legacy image encodings shown by the admin page.
 const listHasQuestionImage = `(qv.image_asset_id IS NOT NULL OR
@@ -344,19 +347,29 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
 		pattern := literalLikePattern(query.Search)
 		args = append(args, pattern)
 		index := len(args)
-		if query.TeacherPickerUserID != "" || query.AssessmentPickerVisibleOnly {
+		// Candidate-id UNION instead of an OR across the questions/versions
+		// join: each branch can use its trigram index, while the joined OR
+		// forced sequential scans of both tables as the bank grows. The
+		// explanation branch repeats the partial index predicate
+		// (explanation <> '') so the planner can use that index. A full UUID
+		// search still matches by id exactly; partial-id substring search is
+		// not part of the advertised code/text search.
+		branches := []string{
+			fmt.Sprintf("SELECT sq.id FROM questions sq WHERE sq.question_code ILIKE $%d ESCAPE '\\'", index),
+			fmt.Sprintf("SELECT sv.question_id FROM question_versions sv JOIN questions sq ON sq.id=sv.question_id AND sq.current_version=sv.version WHERE sv.text_content ILIKE $%d ESCAPE '\\'", index),
+		}
+		if query.TeacherPickerUserID == "" && !query.AssessmentPickerVisibleOnly {
 			// Picker summaries carry no explanation or key; search must not
 			// become an oracle into either.
-			clauses = append(clauses, fmt.Sprintf(
-				"(q.question_code ILIKE $%d ESCAPE '\\' OR qv.text_content ILIKE $%d ESCAPE '\\' OR q.id::text ILIKE $%d ESCAPE '\\')",
-				index, index, index,
-			))
-		} else {
-			clauses = append(clauses, fmt.Sprintf(
-				"(q.question_code ILIKE $%d ESCAPE '\\' OR qv.text_content ILIKE $%d ESCAPE '\\' OR qv.explanation ILIKE $%d ESCAPE '\\' OR q.id::text ILIKE $%d ESCAPE '\\')",
-				index, index, index, index,
-			))
+			branches = append(branches, fmt.Sprintf(
+				"SELECT sv.question_id FROM question_versions sv JOIN questions sq ON sq.id=sv.question_id AND sq.current_version=sv.version WHERE sv.explanation <> '' AND sv.explanation ILIKE $%d ESCAPE '\\'", index))
 		}
+		clause := "q.id IN (" + strings.Join(branches, " UNION ") + ")"
+		if questionSearchUUID.MatchString(strings.TrimSpace(query.Search)) {
+			args = append(args, strings.TrimSpace(query.Search))
+			clause = fmt.Sprintf("(%s OR q.id=$%d::uuid)", clause, len(args))
+		}
+		clauses = append(clauses, clause)
 	}
 	if query.PathID != "" {
 		add("q.path_id=$%d::uuid", query.PathID)

@@ -456,6 +456,9 @@ func (r *httpRepoStub) ProjectorProgress(context.Context, string) ([]realtime.Pr
 func (r *httpRepoStub) PeriodReport(context.Context, realtime.PeriodReportFilter) (realtime.PeriodReport, error) {
 	return realtime.PeriodReport{}, nil
 }
+func (r *httpRepoStub) ParentClassroomSessions(context.Context, string, string) ([]realtime.ParentClassroomSession, bool, error) {
+	return nil, false, nil
+}
 
 func (r *httpRepoStub) StaffSessionHistory(_ context.Context, filter realtime.SessionHistoryFilter) (realtime.SessionHistoryPage, error) {
 	r.historyFilter = filter

@@ -10,6 +10,7 @@ import (
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	org "github.com/nasef6464/almeaago/internal/organizations/domain"
+	"github.com/nasef6464/almeaago/internal/platform/mediapolicy"
 )
 
 var ErrContractConflict = errors.New("school contract revision conflict")
@@ -90,6 +91,13 @@ func validateContractMetadata(raw json.RawMessage) error {
 				return ErrInvalidInput
 			}
 			seen[key] = true
+		}
+	}
+	if value, ok := fields["logoUrl"]; ok {
+		var logo string
+		if err := json.Unmarshal(value, &logo); err != nil ||
+			!mediapolicy.Validate(mediapolicy.BrandLogo, logo) {
+			return ErrInvalidInput
 		}
 	}
 	return nil

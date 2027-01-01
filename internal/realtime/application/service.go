@@ -56,6 +56,9 @@ func NewService(
 }
 
 type CreateInput struct {
+	// IdempotencyKey is a client-generated UUID per create intent; a retry
+	// with the same key and payload returns the same session.
+	IdempotencyKey           string
 	SchoolID                 string
 	ClassID                  string
 	SubjectID                string
@@ -151,20 +154,18 @@ func (s *Service) canView(ctx context.Context, actor identity.User, session real
 	if !enabled || s.org == nil {
 		return ErrForbidden
 	}
-	if actor.HasRole(identity.RoleTeacher) {
-		if actor.ID != session.TeacherID {
-			return ErrForbidden
-		}
+	if actor.HasRole(identity.RoleTeacher) && actor.ID == session.TeacherID {
 		ok, err := s.org.CanTeacherControlSmartClassroom(
 			ctx, actor.ID, session.SchoolID, session.ClassID, session.SubjectID,
 		)
 		if err != nil {
 			return err
 		}
-		if !ok {
-			return ErrForbidden
+		if ok {
+			return nil
 		}
-		return nil
+		// Owner assignment revoked: fall through so a supervisor/director
+		// scope held by the same person is still evaluated on its own terms.
 	}
 	if !actor.HasRole(identity.RoleSupervisor) && !actor.HasRole(identity.RoleSchoolAdmin) {
 		return ErrForbidden

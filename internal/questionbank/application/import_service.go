@@ -248,7 +248,7 @@ func (s *ImportService) Import(ctx context.Context, actor identity.User, input I
 			result.Issues = append(result.Issues, importIssue(index, code, "DUPLICATE_SOURCE_ITEM_ID", "sourceItemId is duplicated inside the batch"))
 			duplicate = true
 		}
-		if imageHash != "" && seenHashes[imageHash] {
+		if !command.AllowRepeatedImage && imageHash != "" && seenHashes[imageHash] {
 			result.Issues = append(result.Issues, importIssue(index, code, "DUPLICATE_IMAGE_HASH", "imageHash is duplicated inside the batch"))
 			duplicate = true
 		}
@@ -306,6 +306,7 @@ func (s *ImportService) Import(ctx context.Context, actor identity.User, input I
 		}
 		duplicateRepository, _ := s.repo.(StemDuplicateRepository)
 		result.Warnings, result.WarningsUnavailable = stemWarnings(ctx, duplicateRepository, stems, "")
+		result.Warnings = mergeDuplicateChoiceWarnings(result.Warnings, commands)
 		result.Status = "PASS"
 		result.Mode = "DRY_RUN"
 		if err := s.repo.SaveImportPreflight(
@@ -439,6 +440,14 @@ func (s *ImportService) normalizeImportItem(
 	versionInput.SourceMeta = normalizeImportSourceMeta(item.Version.SourceMeta, source, batchID)
 	version, err := normalizeVersion(versionInput)
 	if err != nil {
+		if errors.Is(err, ErrOptionTooLong) {
+			issue := importIssue(index, code, "OPTION_TOO_LONG", fmt.Sprintf("option exceeds %d UTF-8 bytes", OptionMaxBytes))
+			return question.ImportCommand{}, &issue
+		}
+		if errors.Is(err, ErrRevisionNoteTooLong) {
+			issue := importIssue(index, code, "REVISION_NOTE_TOO_LONG", fmt.Sprintf("revisionNote exceeds %d UTF-8 bytes", RevisionNoteMaxBytes))
+			return question.ImportCommand{}, &issue
+		}
 		issue := importIssue(index, code, "INVALID_QUESTION", "question version validation failed")
 		return question.ImportCommand{}, &issue
 	}

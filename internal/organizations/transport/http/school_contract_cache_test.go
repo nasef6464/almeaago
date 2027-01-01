@@ -46,7 +46,7 @@ func (r *contractRevisionRepo) UpsertSchoolContract(
 }
 
 func schoolContractRequest(handler http.Handler, method, body string) *httptest.ResponseRecorder {
-	request := httptest.NewRequest(method, "/school-1", strings.NewReader(body))
+	request := httptest.NewRequest(method, "/00000000-0000-0000-0000-000000000101", strings.NewReader(body))
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
 	}
@@ -149,7 +149,7 @@ func TestSchoolContractFailuresAreNotCached(t *testing.T) {
 
 func TestSchoolContractDualMountingHandler(t *testing.T) {
 	repo := &contractRevisionRepo{contract: orgdomain.SchoolContract{
-		ID: "contract-1", SchoolID: "sch-alrowaad-01", Status: orgdomain.SchoolContractActive,
+		ID: "contract-1", SchoolID: "00000000-0000-0000-0000-000000000101", Status: orgdomain.SchoolContractActive,
 		Modules: []orgdomain.SchoolModule{orgdomain.ModuleSchoolCore}, Revision: 1,
 	}}
 	contractHandler := NewSchoolContractHandler(orgapp.NewSchoolContractService(repo), authStub{auth: adminAuth()})
@@ -168,7 +168,7 @@ func TestSchoolContractDualMountingHandler(t *testing.T) {
 	r.Put("/api/v1/schools/{schoolId}/contract", schoolContractBridge)
 
 	// 1. GET /api/v1/school-contracts/{id}
-	req1 := httptest.NewRequest(http.MethodGet, "/api/v1/school-contracts/sch-alrowaad-01", nil)
+	req1 := httptest.NewRequest(http.MethodGet, "/api/v1/school-contracts/00000000-0000-0000-0000-000000000101", nil)
 	rec1 := httptest.NewRecorder()
 	r.ServeHTTP(rec1, req1)
 	if rec1.Code != http.StatusOK {
@@ -177,19 +177,19 @@ func TestSchoolContractDualMountingHandler(t *testing.T) {
 	requireContractNoStore(t, rec1)
 
 	// 2. GET /api/v1/schools/{id}/contract
-	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/schools/sch-alrowaad-01/contract", nil)
+	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/schools/00000000-0000-0000-0000-000000000101/contract", nil)
 	rec2 := httptest.NewRecorder()
 	r.ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("GET /api/v1/schools/{id}/contract failed: status=%d body=%s", rec2.Code, rec2.Body.String())
 	}
 	requireContractNoStore(t, rec2)
-	if !strings.Contains(rec2.Body.String(), `"schoolId":"sch-alrowaad-01"`) {
+	if !strings.Contains(rec2.Body.String(), `"schoolId":"00000000-0000-0000-0000-000000000101"`) {
 		t.Fatalf("expected schoolId in body, got: %s", rec2.Body.String())
 	}
 
 	// 3. PUT /api/v1/schools/{id}/contract
-	req3 := httptest.NewRequest(http.MethodPut, "/api/v1/schools/sch-alrowaad-01/contract", strings.NewReader(`{"status":"active","modules":["SCHOOL_CORE","WHITE_LABEL"],"expectedRevision":1}`))
+	req3 := httptest.NewRequest(http.MethodPut, "/api/v1/schools/00000000-0000-0000-0000-000000000101/contract", strings.NewReader(`{"status":"active","modules":["SCHOOL_CORE","WHITE_LABEL"],"expectedRevision":1}`))
 	req3.Header.Set("Content-Type", "application/json")
 	rec3 := httptest.NewRecorder()
 	r.ServeHTTP(rec3, req3)

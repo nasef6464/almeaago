@@ -185,7 +185,9 @@ func (s *Service) exportRows(
 	if err != nil {
 		return nil, 0, err
 	}
-	if !scope.CanExport {
+	// Exported rows are named individual results. Export permission alone
+	// must not bypass a missing detail permission (or vice versa).
+	if !scope.CanDetail || !scope.CanExport {
 		return nil, 0, ErrForbidden
 	}
 	rows, total, err := s.repo.ExportResults(ctx, scope, input, MaxExportRows+1)
@@ -198,11 +200,56 @@ func (s *Service) exportRows(
 	return rows, total, nil
 }
 
-func (s *Service) ExportCSV(ctx context.Context, actor identity.User, input reporting.Query, writer io.Writer) (int, error) {
-	rows, total, err := s.exportRows(ctx, actor, input)
-	if err != nil {
-		return total, err
+// PreparedExport is an authorized, bounded export whose rows are already
+// loaded and validated. Splitting preparation from writing lets the HTTP
+// handler stream the file straight to the socket once every error that must
+// become a JSON response is known, instead of buffering a second full copy
+// of the file in memory next to the rows.
+type PreparedExport struct {
+	total int
+	write func(context.Context, io.Writer) error
+}
+
+func (p *PreparedExport) Total() int {
+	if p == nil {
+		return 0
 	}
+	return p.total
+}
+
+// Write streams the prepared export. Errors after this point are writer
+// (client disconnect) errors; authorization, size and content errors are
+// all reported by the Prepare step before any byte is written.
+func (p *PreparedExport) Write(ctx context.Context, writer io.Writer) error {
+	return p.write(ctx, writer)
+}
+
+func (s *Service) PrepareExportCSV(ctx context.Context, actor identity.User, input reporting.Query) (*PreparedExport, error) {
+	rows, total, err := s.exportRows(ctx, actor, input)
+	prepared := &PreparedExport{total: total}
+	if err != nil {
+		return prepared, err
+	}
+	prepared.write = func(_ context.Context, writer io.Writer) error {
+		_, err := writeCSVRows(rows, total, writer)
+		return err
+	}
+	return prepared, nil
+}
+
+func (s *Service) ExportCSV(ctx context.Context, actor identity.User, input reporting.Query, writer io.Writer) (int, error) {
+	prepared, err := s.PrepareExportCSV(ctx, actor, input)
+	if err != nil {
+		return prepared.Total(), err
+	}
+	if err := prepared.Write(ctx, writer); err != nil {
+		return 0, err
+	}
+	return prepared.Total(), nil
+}
+
+func writeCSVRows(rows []reporting.ResultItem, total int, writer io.Writer) (int, error) {
+	var err error
 	if _, err = writer.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
 		return 0, err
 	}

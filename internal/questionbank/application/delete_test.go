@@ -46,8 +46,8 @@ func TestQuestionDeleteAndBulkDelete(t *testing.T) {
 	)
 	repo := &deleteQuestionRepoStub{
 		questions: map[string]question.Question{
-			q1: {ID: q1, PathID: p1, SubjectID: s1},
-			q2: {ID: q2, PathID: p1, SubjectID: s1},
+			q1: {ID: q1, PathID: p1, SubjectID: s1, OwnerType: question.OwnerTeacher, OwnerID: "t1"},
+			q2: {ID: q2, PathID: p1, SubjectID: s1, OwnerType: question.OwnerTeacher, OwnerID: "t1"},
 		},
 		failID: q2,
 	}

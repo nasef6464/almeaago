@@ -32,7 +32,9 @@ func (r *ClassroomReader) List(
 ) (question.ClassroomQuestionPage, error) {
 	subjectID = strings.TrimSpace(subjectID)
 	search = strings.TrimSpace(search)
-	if !validUUID(subjectID) || len(search) > 160 {
+	scope.SkillID = strings.TrimSpace(scope.SkillID)
+	if !validUUID(subjectID) || len(search) > 160 ||
+		(scope.SkillID != "" && !validUUID(scope.SkillID)) {
 		return question.ClassroomQuestionPage{}, ErrInvalidInput
 	}
 	if page < 1 {

@@ -71,6 +71,8 @@ type DirectorStudentStore interface {
 	DirectorMoveStudent(ctx context.Context, actorUserID, schoolID, studentID, classID string) (org.DirectorStudentMutationResult, error)
 	DirectorUpdateStudentBasic(ctx context.Context, actorUserID, schoolID, studentID string, patch org.DirectorStudentBasicPatch) (org.DirectorStudentMutationResult, error)
 	DirectorSetStudentActive(ctx context.Context, actorUserID, schoolID, studentID string, active bool) (org.DirectorStudentMutationResult, error)
+	ReissueGeneratedStudentPassword(ctx context.Context, actorUserID, schoolID, studentID, operationID, newPassword string) (org.GeneratedPasswordReissueResult, error)
+	AckGeneratedStudentPassword(ctx context.Context, actorUserID, schoolID, studentID, operationID string) (string, error)
 }
 
 type SchoolAccessStore interface {

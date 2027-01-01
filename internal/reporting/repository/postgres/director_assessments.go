@@ -97,7 +97,7 @@ func (d *SchoolDirectorDirectory) DirectorAssessments(ctx context.Context, schoo
 		  )
 		)
 		ORDER BY a.created_at DESC, a.id DESC
-		LIMIT 100`, schoolID)
+		LIMIT 101`, schoolID)
 	if err != nil {
 		return org.DirectorAssessmentWorkspace{}, err
 	}
@@ -111,6 +111,10 @@ func (d *SchoolDirectorDirectory) DirectorAssessments(ctx context.Context, schoo
 	}
 	if err := rows.Err(); err != nil {
 		return org.DirectorAssessmentWorkspace{}, err
+	}
+	if len(workspace.Assessments) > 100 {
+		workspace.AssessmentsTruncated = true
+		workspace.Assessments = workspace.Assessments[:100]
 	}
 	return workspace, nil
 }

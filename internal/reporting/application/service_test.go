@@ -78,9 +78,29 @@ func TestResultsFailClosedWhenScopeHasNoDetailPermission(t *testing.T) {
 	}
 }
 
+// Individual export discloses named rows, so export permission alone must not
+// bypass a missing detail permission (and vice versa) for either format.
+func TestExportRequiresDetailAndExportPermissionsTogether(t *testing.T) {
+	for _, scope := range []reporting.ResolvedScope{
+		{Kind: reporting.ScopeSchool, CanDetail: false, CanExport: true},
+		{Kind: reporting.ScopeSchool, CanDetail: true, CanExport: false},
+		{Kind: reporting.ScopeSchool, CanDetail: false, CanExport: false},
+	} {
+		repo := &reportRepoStub{scope: scope, exportTotal: 1, exportRows: []reporting.ResultItem{{StudentName: "طالب اختبار", Score: 47}}}
+		s := NewService(repo)
+		var csvOut, xlsxOut bytes.Buffer
+		if _, err := s.ExportCSV(context.Background(), reportActor(identity.RoleSchoolAdmin), reporting.Query{}, &csvOut); !errors.Is(err, ErrForbidden) || csvOut.Len() != 0 {
+			t.Fatalf("scope %+v: csv export err=%v bytes=%d", scope, err, csvOut.Len())
+		}
+		if _, err := s.ExportXLSX(context.Background(), reportActor(identity.RoleSchoolAdmin), reporting.Query{}, &xlsxOut); !errors.Is(err, ErrForbidden) || xlsxOut.Len() != 0 {
+			t.Fatalf("scope %+v: xlsx export err=%v bytes=%d", scope, err, xlsxOut.Len())
+		}
+	}
+}
+
 func TestExportRejectsOversizedDirectDownload(t *testing.T) {
 	repo := &reportRepoStub{
-		scope:       reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanExport: true},
+		scope:       reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanDetail: true, CanExport: true},
 		exportTotal: MaxExportRows + 1,
 	}
 	s := NewService(repo)
@@ -96,7 +116,7 @@ func TestExportRejectsOversizedDirectDownload(t *testing.T) {
 
 func TestExportCSVContainsOnlySummaryColumns(t *testing.T) {
 	repo := &reportRepoStub{
-		scope: reporting.ResolvedScope{Kind: reporting.ScopeStudent, CanExport: true},
+		scope: reporting.ResolvedScope{Kind: reporting.ScopeStudent, CanDetail: true, CanExport: true},
 		exportRows: []reporting.ResultItem{{
 			AttemptID: "attempt-1", StudentID: "student-1", StudentName: "سارة",
 			AssessmentID: "assessment-1", AssessmentVersion: 2, Title: "اختبار",
@@ -161,7 +181,7 @@ func TestOverviewNormalizesDateRangeToUTC(t *testing.T) {
 
 func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
 	repo := &reportRepoStub{
-		scope:       reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanExport: true},
+		scope:       reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanDetail: true, CanExport: true},
 		exportTotal: 4,
 		exportRows: []reporting.ResultItem{
 			{
@@ -249,5 +269,38 @@ func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
 	}
 	if records[4][2] != "'\r=CMD|' /C calc'!A0" || records[4][5] != " \"اختبار\"، بالمحارف الخاصة" {
 		t.Fatalf("unexpected row 4 parsed cells: %+v", records[4])
+	}
+}
+
+// Preparation surfaces every JSON-able error before a byte exists, and the
+// prepared file then streams identical bytes to the one-shot export.
+func TestPreparedExportMatchesOneShotAndFailsBeforeWriting(t *testing.T) {
+	repo := &reportRepoStub{
+		scope:       reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanDetail: true, CanExport: true},
+		exportRows:  []reporting.ResultItem{{AttemptID: "attempt-1", StudentName: "سارة", Score: 82}},
+		exportTotal: 1,
+	}
+	s := NewService(repo)
+	var oneShot, streamed bytes.Buffer
+	if _, err := s.ExportCSV(context.Background(), reportActor(identity.RoleAdmin), reporting.Query{}, &oneShot); err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := s.PrepareExportCSV(context.Background(), reportActor(identity.RoleAdmin), reporting.Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prepared.Total() != 1 {
+		t.Fatalf("prepared total = %d", prepared.Total())
+	}
+	if err := prepared.Write(context.Background(), &streamed); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(oneShot.Bytes(), streamed.Bytes()) {
+		t.Fatal("streamed export differs from one-shot export")
+	}
+
+	repo.scope.CanExport = false
+	if _, err := s.PrepareExportXLSX(context.Background(), reportActor(identity.RoleAdmin), reporting.Query{}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("prepare forbidden err = %v", err)
 	}
 }
