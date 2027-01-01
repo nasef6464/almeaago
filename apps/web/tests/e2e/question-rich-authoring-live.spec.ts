@@ -78,6 +78,16 @@ test.describe('real rich authoring acceptance',()=>{
     // Incomplete objects must not silently concatenate operands.
     await pasteHtml(stem,'<m:oMath><m:f><m:num><m:r><m:t>5</m:t></m:r></m:num></m:f></m:oMath>','5/2');
     await expect(stem).toHaveValue('5/2');
+    const simple='<msup><mi>x</mi><mn>2</mn></msup>';
+    const pair='<mi>a</mi><mi>b</mi>';
+    const expressions=[simple, '<msup>'+simple+'<mn>3</mn></msup>',
+      '<mfenced>'+pair+'</mfenced>', '<mfenced separators="">'+pair+'</mfenced>'];
+    const mathTable='<table><tr>'+expressions.map(expr=>'<td><math>'+expr+'</math></td>').join('')+'</tr></table>';
+    await page.getByLabel('اتجاه الرياضيات الافتراضي').selectOption('ltr');
+    await pasteHtml(stem,mathTable,'fallback');
+    for(const token of ['$x^{2}$','${x^{2}}^{3}$','$(a, b)$','$(a b)$'])expect(await stem.inputValue()).toContain(token);
+    await expect(preview.locator('table .katex-html')).toHaveCount(4);
+    await expect(preview.locator('table .katex-error')).toHaveCount(0);
     // Restore the genuinely pasted rich question for real persistence.
     await pasteHtml(stem,WORD.replace('Compute <math',`Compute ${width} ${Date.now()} <math`),'احسب ٢٥ و25\nCompute 25/5');
     await expect(preview.locator('table')).toBeVisible();

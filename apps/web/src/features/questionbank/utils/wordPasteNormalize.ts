@@ -21,6 +21,9 @@ function mathMlNodeToLatex(node: Node): string {
     return parts;
   };
 
+  // A script on a compound base must bind to the entire expression.
+  const scriptBase = (value: string) => /[\s^_]/.test(value) ? '{' + value + '}' : value;
+
   switch (tag) {
     case 'math':
     case 'mrow':
@@ -66,15 +69,15 @@ function mathMlNodeToLatex(node: Node): string {
     }
     case 'msup': {
       const [base, exp] = operands(2);
-      return `${base}^{${exp}}`;
+      return `${scriptBase(base)}^{${exp}}`;
     }
     case 'msub': {
       const [base, sub] = operands(2);
-      return `${base}_{${sub}}`;
+      return `${scriptBase(base)}_{${sub}}`;
     }
     case 'msubsup': {
       const [base, sub, exp] = operands(3);
-      return `${base}_{${sub}}^{${exp}}`;
+      return `${scriptBase(base)}_{${sub}}^{${exp}}`;
     }
     case 'mover': {
       const [base, over] = operands(2);
@@ -88,7 +91,7 @@ function mathMlNodeToLatex(node: Node): string {
       if (separators && separators !== ',') throw new Error('Unsupported MathML separator');
       const open = el.getAttribute('open') ?? '(';
       const close = el.getAttribute('close') ?? ')';
-      return `${open}${children().join(', ')}${close}`;
+      return `${open}${children().join(separators === '' ? ' ' : ', ')}${close}`;
     }
     default:
       throw new Error('Unsupported MathML element');

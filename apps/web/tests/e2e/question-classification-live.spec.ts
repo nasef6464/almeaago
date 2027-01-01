@@ -151,11 +151,21 @@ test.describe('real question reclassification through written update and admin e
     const secondPublic=(await (await student.request.get('/api/v1/questions/'+secondId)).json()).question;
     expect(secondPublic.version).toBe(1);expect(sorted(secondPublic.skillLinks)).toEqual(sorted(initial));
     // A separate batch exceeds the reported ten-row boundary.
+    // The initial unfiltered page can already contain the new rows. Wait for
+    // the searched scope before checking them, since switching clears selection.
+    const searchBatch=async(prefix:string)=>{
+      const loaded=page.waitForResponse(r=>{
+        const url=new URL(r.url());
+        return url.pathname==='/api/v1/questions' && url.searchParams.get('search')===prefix && r.request().method()==='GET';
+      });
+      await page.getByLabel('بحث بنك الأسئلة').fill(prefix);
+      expect((await loaded).status()).toBe(200);
+    };
     const batchPrefix=code+'-BATCH-';
     const batchIds:string[]=[];
     for(let i=0;i<13;i++)batchIds.push(await createExtra(batchPrefix+i,subjectId,initial));
     await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
-    await page.getByLabel('بحث بنك الأسئلة').fill(batchPrefix);
+    await searchBatch(batchPrefix);
     for(let i=0;i<13;i++)await page.getByLabel('تحديد السؤال '+batchPrefix+i,{exact:true}).check();
     await page.getByRole('button',{name:'تغيير تصنيف المحدد (13)',exact:true}).click();
     await quickDialog.getByLabel('تعديل المهارة الرئيسية للسؤال').selectOption(b);
@@ -289,7 +299,7 @@ test.describe('real question reclassification through written update and admin e
     const changedId=await createExtra(mixedPrefix+'-CHANGED',subjectId,initial);
     await persistClassification(savedId,target);
     await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
-    await page.getByLabel('بحث بنك الأسئلة').fill(mixedPrefix);
+    await searchBatch(mixedPrefix);
     for(const tail of ['-SAVED','-CHANGED'])await page.getByLabel('تحديد السؤال '+mixedPrefix+tail,{exact:true}).check();
     await page.getByRole('button',{name:'تغيير تصنيف المحدد (2)',exact:true}).click();
     await quickDialog.getByLabel('تعديل المهارة الرئيسية للسؤال').selectOption(b);
