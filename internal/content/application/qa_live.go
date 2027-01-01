@@ -10,15 +10,20 @@ import (
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 )
 
+// maxQAPage matches the platform-wide page cap (10000): beyond it the
+// repository offset (page-1)*limit can overflow int and reach Postgres
+// as a negative OFFSET (500) instead of a validation error.
+const maxQAPage = 10000
+
 var (
 	qaUUIDPattern      = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 	qaRequestIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,128}$`)
 )
 
 type QALiveRepository interface {
-	ListQAQuestions(ctx context.Context, includeHidden bool, courseID, filter, search string, limit int) (content.QAListResult, error)
+	ListQAQuestions(ctx context.Context, includeHidden bool, courseID, filter, search string, page, limit int) (content.QAListResult, error)
 	CreateQAQuestion(ctx context.Context, authorID, courseID, pathID, subjectID, subjectName, question, requestID string, includeHidden bool) (content.QAQuestion, error)
-	ListQAReplies(ctx context.Context, questionID string, includeHidden bool) ([]content.QAReply, error)
+	ListQAReplies(ctx context.Context, questionID string, includeHidden bool, page, limit int) ([]content.QAReply, bool, error)
 	CreateQAReply(ctx context.Context, questionID, authorID, body, requestID string, isInstructor bool) (content.QAReply, error)
 	ResolveQAQuestion(ctx context.Context, actorID, questionID string) error
 	ListLearnerLiveSessions(ctx context.Context, userID string, includeHidden bool) (content.LearnerLiveSessionsFeed, error)
@@ -31,7 +36,7 @@ func isQAStaff(actor identity.User) bool {
 		actor.HasRole(identity.RoleSupervisor)
 }
 
-func (s *Service) ListQAQuestions(ctx context.Context, actor identity.User, courseID, filter, search string, limit int) (content.QAListResult, error) {
+func (s *Service) ListQAQuestions(ctx context.Context, actor identity.User, courseID, filter, search string, page, limit int) (content.QAListResult, error) {
 	if strings.TrimSpace(actor.ID) == "" {
 		return content.QAListResult{}, ErrForbidden
 	}
@@ -43,6 +48,12 @@ func (s *Service) ListQAQuestions(ctx context.Context, actor identity.User, cour
 	if filter == "" {
 		filter = "all"
 	}
+	if page > maxQAPage {
+		return content.QAListResult{}, ErrInvalidInput
+	}
+	if page <= 0 {
+		page = 1
+	}
 	if limit <= 0 {
 		limit = 50
 	}
@@ -53,7 +64,7 @@ func (s *Service) ListQAQuestions(ctx context.Context, actor identity.User, cour
 	if !ok {
 		return content.QAListResult{}, content.ErrConflict
 	}
-	return repo.ListQAQuestions(ctx, isQAStaff(actor), courseID, filter, strings.TrimSpace(search), limit)
+	return repo.ListQAQuestions(ctx, isQAStaff(actor), courseID, filter, strings.TrimSpace(search), page, limit)
 }
 
 func (s *Service) CreateQAQuestion(ctx context.Context, actor identity.User, courseID, pathID, subjectID, subjectName, question, requestID string) (content.QAQuestion, error) {
@@ -89,19 +100,31 @@ func (s *Service) CreateQAQuestion(ctx context.Context, actor identity.User, cou
 	return repo.CreateQAQuestion(ctx, actor.ID, courseID, pathID, subjectID, subjectName, question, requestID, isQAStaff(actor))
 }
 
-func (s *Service) ListQAReplies(ctx context.Context, actor identity.User, questionID string) ([]content.QAReply, error) {
+func (s *Service) ListQAReplies(ctx context.Context, actor identity.User, questionID string, page, limit int) ([]content.QAReply, bool, error) {
 	if strings.TrimSpace(actor.ID) == "" {
-		return nil, ErrForbidden
+		return nil, false, ErrForbidden
 	}
 	questionID = strings.TrimSpace(questionID)
 	if !qaUUIDPattern.MatchString(questionID) {
-		return nil, ErrInvalidInput
+		return nil, false, ErrInvalidInput
+	}
+	if page > maxQAPage {
+		return nil, false, ErrInvalidInput
+	}
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 100 {
+		limit = 100
 	}
 	repo, ok := s.repo.(QALiveRepository)
 	if !ok {
-		return nil, content.ErrConflict
+		return nil, false, content.ErrConflict
 	}
-	return repo.ListQAReplies(ctx, questionID, isQAStaff(actor))
+	return repo.ListQAReplies(ctx, questionID, isQAStaff(actor), page, limit)
 }
 
 func (s *Service) CreateQAReply(ctx context.Context, actor identity.User, questionID, body, requestID string) (content.QAReply, error) {

@@ -40,7 +40,7 @@ func (r *Repository) WeakestSkillProgress(ctx context.Context, student, pathID, 
           MAX(me.occurred_at) AS occurred_at
    FROM mastery_evidence me JOIN mastery_evidence_skills mes ON mes.evidence_id=me.id
    WHERE me.student_id=$1::uuid AND me.path_id=p.path_id AND me.subject_id=p.subject_id AND mes.skill_id=p.skill_id
-     AND me.occurred_at <= $3
+     AND me.answered AND me.occurred_at <= $3
    GROUP BY me.evidence_type,COALESCE(me.source_attempt_id::text,me.review_submission_id::text)
    ORDER BY occurred_at DESC,event_key LIMIT 5
   ) e

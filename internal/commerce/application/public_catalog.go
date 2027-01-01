@@ -198,6 +198,26 @@ func (s *Service) PublicCatalog(ctx context.Context, page, limit int, scope ...s
 	if cached, hit := s.readPublicCatalogCache(ctx, cacheKey); hit {
 		return cached, nil
 	}
+	// Coalesce concurrent misses for the same page: at TTL expiry or after a
+	// generation bump, one caller runs the catalog queries and the rest share
+	// its result instead of stampeding Postgres with identical pages.
+	flightKey := cacheKey
+	if flightKey == "" {
+		flightKey = publicCatalogPageCacheKey(0, page, limit, pathID, subjectID, contentType)
+	}
+	val, err, _ := s.catalogFlights.Do(ctx, flightKey, func(loadCtx context.Context) (any, error) {
+		if cached, hit := s.readPublicCatalogCache(loadCtx, cacheKey); hit {
+			return cached, nil
+		}
+		return s.loadPublicCatalog(loadCtx, page, limit, pathID, subjectID, contentType, filtered, cacheKey)
+	})
+	if err != nil {
+		return commerce.PublicCatalogPage{}, err
+	}
+	return val.(commerce.PublicCatalogPage), nil
+}
+
+func (s *Service) loadPublicCatalog(ctx context.Context, page, limit int, pathID, subjectID string, contentType commerce.ContentType, filtered bool, cacheKey string) (commerce.PublicCatalogPage, error) {
 	if pathID != "" {
 		if s.taxonomy == nil {
 			return commerce.PublicCatalogPage{}, commerce.ErrNotFound
@@ -215,6 +235,7 @@ func (s *Service) PublicCatalog(ctx context.Context, page, limit int, scope ...s
 		return commerce.PublicCatalogPage{}, ErrProviderUnavailable
 	}
 	var out commerce.PublicCatalogPage
+	var err error
 	if filtered {
 		scoped, ok := s.repo.(ScopedPublicCatalogRepository)
 		if !ok {

@@ -43,13 +43,15 @@ func (r *Repository) StagePreparedQuiz(ctx context.Context, actor, assessmentID 
 	if _, err = tx.Exec(ctx, `DELETE FROM prepared_quiz_target_groups WHERE assessment_id=$1::uuid`, assessmentID); err != nil {
 		return err
 	}
-	for _, id := range in.UserIDs {
-		if _, err = tx.Exec(ctx, `INSERT INTO prepared_quiz_target_users(assessment_id,user_id) VALUES($1::uuid,$2::uuid)`, assessmentID, id); err != nil {
+	// One statement per target kind instead of up to 1000 round trips inside
+	// the transaction that holds the assessment row lock.
+	if len(in.UserIDs) > 0 {
+		if _, err = tx.Exec(ctx, `INSERT INTO prepared_quiz_target_users(assessment_id,user_id) SELECT $1::uuid, unnest($2::uuid[])`, assessmentID, in.UserIDs); err != nil {
 			return mapError(err)
 		}
 	}
-	for _, id := range in.GroupIDs {
-		if _, err = tx.Exec(ctx, `INSERT INTO prepared_quiz_target_groups(assessment_id,group_id) VALUES($1::uuid,$2::uuid)`, assessmentID, id); err != nil {
+	if len(in.GroupIDs) > 0 {
+		if _, err = tx.Exec(ctx, `INSERT INTO prepared_quiz_target_groups(assessment_id,group_id) SELECT $1::uuid, unnest($2::uuid[])`, assessmentID, in.GroupIDs); err != nil {
 			return mapError(err)
 		}
 	}

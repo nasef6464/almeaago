@@ -304,7 +304,13 @@ INSERT INTO topic_lessons(topic_id,lesson_id,sort_order) VALUES ('00000000-0000-
 		t.Fatal(err)
 	}
 	if os.Getenv("PREPARED_STAFF_CONTINUOUS") == "1" {
-		_, err = db.Exec(ctx, `INSERT INTO questions(id,question_code,path_id,subject_id,current_version,published_version,workflow_status)
+		_, err = db.Exec(ctx, `-- Test review permissions and workflow independently of taxonomy rejection.
+INSERT INTO question_skill_links(question_id,skill_id,relation_type)
+SELECT q.id,s.id,s.kind FROM questions q JOIN skills s ON s.subject_id=q.subject_id
+WHERE s.code IN ('LIVE-MAIN','LIVE-SUB')
+  AND (q.question_code LIKE 'LIVE-TRAINER-REVIEW-%' OR q.question_code LIKE 'LIVE-STAFF-BULK-%'
+       OR q.question_code IN ('LIVE-NO-REVIEW-GRANT','LIVE-OWN-TRAINER-REVIEW'));
+INSERT INTO questions(id,question_code,path_id,subject_id,current_version,published_version,workflow_status)
 VALUES ('00000000-0000-4000-8000-000000005001','LIVE-Q-DISPOSABLE','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004',2,2,'approved');
 INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES
 ('00000000-0000-4000-8000-000000005001',1,'mcq','نص قديم تجريبي',0),('00000000-0000-4000-8000-000000005001',2,'mcq','سؤال مستقل قابل للحذف',0);
@@ -792,20 +798,22 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	}
 	t.Logf("prepared live browser: %s", output)
 	if os.Getenv("PREPARED_STAFF_CONTINUOUS") == "1" {
-		var remaining, revisions, options, currentSkills, history, historySkills, linked, pinned int
+		// Archive-only bulk removal: both selected questions stay stored as
+		// archived with versions, options, taxonomy and the assessment pin.
+		var archived, revisions, options, currentSkills, history, historySkills, linkedArchived, pinned int
 		err = db.QueryRow(ctx, `SELECT
-(SELECT COUNT(*) FROM questions WHERE id='00000000-0000-4000-8000-000000005001'),
+(SELECT COUNT(*) FROM questions WHERE id='00000000-0000-4000-8000-000000005001' AND workflow_status='archived'),
 (SELECT COUNT(*) FROM question_versions WHERE question_id='00000000-0000-4000-8000-000000005001'),
 (SELECT COUNT(*) FROM question_options WHERE question_id='00000000-0000-4000-8000-000000005001'),
 (SELECT COUNT(*) FROM question_skill_links WHERE question_id='00000000-0000-4000-8000-000000005001'),
 (SELECT COUNT(*) FROM question_version_taxonomy WHERE question_id='00000000-0000-4000-8000-000000005001'),
 (SELECT COUNT(*) FROM question_version_taxonomy_skills WHERE question_id='00000000-0000-4000-8000-000000005001'),
-(SELECT COUNT(*) FROM questions WHERE id='00000000-0000-0000-0000-000000000005'),
-(SELECT COUNT(*) FROM assessment_version_questions WHERE question_id='00000000-0000-0000-0000-000000000005')`).Scan(&remaining, &revisions, &options, &currentSkills, &history, &historySkills, &linked, &pinned)
-		if err != nil || remaining != 0 || revisions != 0 || options != 0 || currentSkills != 0 || history != 0 || historySkills != 0 || linked != 1 || pinned < 1 {
-			t.Fatalf("bulk deletion persistence: %d/%d/%d/%d/%d/%d/%d/%d %v", remaining, revisions, options, currentSkills, history, historySkills, linked, pinned, err)
+(SELECT COUNT(*) FROM questions WHERE id='00000000-0000-0000-0000-000000000005' AND workflow_status='archived'),
+(SELECT COUNT(*) FROM assessment_version_questions WHERE question_id='00000000-0000-0000-0000-000000000005')`).Scan(&archived, &revisions, &options, &currentSkills, &history, &historySkills, &linkedArchived, &pinned)
+		if err != nil || archived != 1 || revisions != 2 || options != 8 || currentSkills != 1 || history != 1 || historySkills != 1 || linkedArchived != 1 || pinned < 1 {
+			t.Fatalf("bulk archive persistence: %d/%d/%d/%d/%d/%d/%d/%d %v", archived, revisions, options, currentSkills, history, historySkills, linkedArchived, pinned, err)
 		}
-		t.Log("ACTUAL_BULK_DELETE_POSTGRES: disposable question/version/options/current and historical taxonomy removed; assessment-pinned question and references preserved")
+		t.Log("ACTUAL_BULK_ARCHIVE_POSTGRES: independent two-version question archived with versions/options/current and historical taxonomy preserved; assessment-pinned question archived with references preserved")
 	}
 
 	if os.Getenv("PREPARED_RESULT_ACTION_AUDIT") == "1" {

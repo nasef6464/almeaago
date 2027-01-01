@@ -1,9 +1,11 @@
 package mediahttp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -47,7 +49,7 @@ func (r *repoStub) Reserve(_ context.Context, actor string, request media.Reserv
 	return r.asset, nil
 }
 
-func (r *repoStub) RefreshPending(context.Context, string, string, time.Time) (media.Asset, error) {
+func (r *repoStub) RefreshPending(context.Context, string, string, time.Time, bool, bool) (media.Asset, error) {
 	return r.asset, nil
 }
 
@@ -58,7 +60,7 @@ func (r *repoStub) Get(context.Context, string) (media.Asset, error) {
 	return r.asset, nil
 }
 
-func (r *repoStub) Activate(context.Context, string, string, media.ObjectInfo) (media.Asset, error) {
+func (r *repoStub) Activate(context.Context, string, string, bool, media.ObjectInfo) (media.Asset, error) {
 	r.asset.Status = media.StatusActive
 	return r.asset, nil
 }
@@ -67,7 +69,9 @@ type providerStub struct{}
 
 type signedFormProviderStub struct{ providerStub }
 
-func (signedFormProviderStub) PresignPut(key, mimeType, sha256 string, expires time.Duration) (media.UploadTarget, error) {
+// A quarantine-capable provider may still deliver its upload target as a
+// signed multipart form; the handler must expose it without leaking secrets.
+func (signedFormProviderStub) PresignQuarantinePut(key, mimeType, sha256 string, sizeBytes int64, expires time.Duration) (media.UploadTarget, error) {
 	return media.UploadTarget{
 		URL: "https://api.cloudinary.com/v1_1/staging/image/upload", Method: "POST",
 		FormFields: map[string]string{"signature": "fake-signature", "public_id": "test/asset", "api_key": "public-test-key"},
@@ -75,7 +79,7 @@ func (signedFormProviderStub) PresignPut(key, mimeType, sha256 string, expires t
 	}, nil
 }
 
-func TestPresignExposesCloudinaryPOSTFormWithoutLeakingSecret(t *testing.T) {
+func TestPresignExposesSignedPOSTFormWithoutLeakingSecret(t *testing.T) {
 	service := mediaapp.NewService(&repoStub{}, signedFormProviderStub{}, 1024*1024, 15*time.Minute)
 	handler := New(service, authStub{auth: adminAuth()})
 	body := `{"kind":"question_image","questionCode":"Q-1","sha256":"` + strings.Repeat("f", 64) + `","mimeType":"image/webp","sizeBytes":100}`
@@ -116,7 +120,45 @@ func (providerStub) Head(context.Context, string) (media.ObjectInfo, error) {
 	return media.ObjectInfo{}, nil
 }
 
-func (providerStub) PublicURL(key string) string { return "https://cdn.example/" + key }
+func (providerStub) PublicURL(key string) string {
+	if media.IsPrivateObjectKey(key) {
+		return ""
+	}
+	return "https://cdn.example/" + key
+}
+
+func (providerStub) PresignQuarantinePut(key, mimeType, sha256 string, sizeBytes int64, expires time.Duration) (media.UploadTarget, error) {
+	return media.UploadTarget{
+		URL:    "https://upload.example/" + key,
+		Method: http.MethodPut,
+		Headers: map[string]string{
+			"Content-Type": mimeType, "Content-Length": "100", "x-amz-meta-sha256": sha256,
+		},
+		ExpiresAt: time.Now().Add(expires),
+	}, nil
+}
+
+func (providerStub) OpenQuarantineObject(context.Context, string) (io.ReadCloser, media.ObjectInfo, error) {
+	return nil, media.ObjectInfo{}, media.ErrNotFound
+}
+
+type stagedWriterStub struct{ buf bytes.Buffer }
+
+func (w *stagedWriterStub) Write(p []byte) (int, error) { return w.buf.Write(p) }
+func (w *stagedWriterStub) Commit() error               { return nil }
+func (w *stagedWriterStub) Abort() error                { return nil }
+
+func (providerStub) BeginStagedObject(context.Context, string, string, string, int64) (media.StagedObjectWriter, error) {
+	return &stagedWriterStub{}, nil
+}
+
+func (providerStub) PromoteStagedObject(context.Context, string, string, string, string) error {
+	return nil
+}
+
+func (providerStub) DeleteQuarantineObject(context.Context, string) error { return nil }
+
+func (providerStub) DeleteStagedObject(context.Context, string) error { return nil }
 
 func adminAuth() identityapp.Authenticated {
 	return identityapp.Authenticated{User: identity.User{
@@ -152,7 +194,7 @@ func TestPresignReturnsDirectUploadMetadataOnly(t *testing.T) {
 		t.Fatalf("expected 200, got %d body=%s", response.Code, response.Body.String())
 	}
 	got := response.Body.String()
-	for _, fragment := range []string{`"uploadRequired":true`, `"mimeType":"image/webp"`, `"sizeBytes":100`, `"url":"https://upload.example/questions/v2/Q-1/`} {
+	for _, fragment := range []string{`"uploadRequired":true`, `"mimeType":"image/webp"`, `"sizeBytes":100`, `"url":"https://upload.example/quarantine/v1/questions/v2/Q-1/`} {
 		if !strings.Contains(got, fragment) {
 			t.Fatalf("missing %s in %s", fragment, got)
 		}
@@ -234,7 +276,7 @@ func TestPresignSharedFigureHTTPPolicy(t *testing.T) {
 		got := response.Body.String()
 		for _, fragment := range []string{
 			`"uploadRequired":true`,
-			`"url":"https://upload.example/questions/shared/v1/` + sha + `.webp"`,
+			`"url":"https://upload.example/quarantine/v1/questions/shared/v1/` + sha + `.webp"`,
 			`"publicUrl":"https://cdn.example/questions/shared/v1/` + sha + `.webp"`,
 		} {
 			if !strings.Contains(got, fragment) {

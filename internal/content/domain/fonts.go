@@ -4,6 +4,8 @@ import (
 	"errors"
 	"regexp"
 	"unicode/utf16"
+
+	"github.com/nasef6464/almeaago/internal/platform/mediapolicy"
 )
 
 type FontSettings map[string]any
@@ -11,7 +13,6 @@ type FontSettings map[string]any
 var ErrInvalidFontSettings = errors.New("invalid platform font settings")
 var fontSizePattern = regexp.MustCompile(`^\d{1,2}(\.\d)?(px|rem)$`)
 var fontColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
-var fontDataPattern = regexp.MustCompile(`^data:font/(woff2?|ttf|otf);base64,[A-Za-z0-9+/=]+$`)
 
 func DefaultFontSettings() FontSettings {
 	result := FontSettings{"key": "default", "bodyCustomFont": map[string]any{}, "headingCustomFont": map[string]any{}}
@@ -68,8 +69,10 @@ func ParseFontPatch(input map[string]any) (FontSettings, error) {
 					if !valid || len(utf16.Encode([]rune(s))) > max {
 						return nil, ErrInvalidFontSettings
 					}
-					if field == "dataUrl" && s != "" && !fontDataPattern.MatchString(s) {
-						return nil, ErrInvalidFontSettings
+					if field == "dataUrl" && s != "" {
+						if _, valid := mediapolicy.ValidateFontDataURL(s); !valid {
+							return nil, ErrInvalidFontSettings
+						}
 					}
 					clean[field] = s
 				}
@@ -80,6 +83,17 @@ func ParseFontPatch(input map[string]any) (FontSettings, error) {
 					return nil, ErrInvalidFontSettings
 				}
 				clean["size"] = size
+			}
+			// A declared mimeType must be an allowed font type and match
+			// the data-URL's verified type when both are present.
+			if declared, _ := clean["mimeType"].(string); declared != "" {
+				canonical := mediapolicy.CanonicalFontMime(declared)
+				dataURL, _ := clean["dataUrl"].(string)
+				actual, valid := mediapolicy.ValidateFontDataURL(dataURL)
+				if !valid || (actual != "" && canonical != actual) ||
+					(actual == "" && canonical != "font/woff" && canonical != "font/woff2" && canonical != "font/ttf" && canonical != "font/otf") {
+					return nil, ErrInvalidFontSettings
+				}
 			}
 			result[key] = clean
 		}

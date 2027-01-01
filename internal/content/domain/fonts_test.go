@@ -16,7 +16,7 @@ func TestFontPatchSourceContract(t *testing.T) {
 	if _, exists := patch["key"]; exists {
 		t.Fatal("source strips metadata")
 	}
-	patch, err = ParseFontPatch(map[string]any{"bodyColor": "", "bodyCustomFont": map[string]any{"dataUrl": "data:font/woff2;base64,AAAA"}})
+	patch, err = ParseFontPatch(map[string]any{"bodyColor": "", "bodyCustomFont": map[string]any{"dataUrl": "data:font/woff2;base64,d09GMg=="}})
 	if err != nil || patch["bodyColor"] != "" {
 		t.Fatalf("clear/upload: %#v %v", patch, err)
 	}

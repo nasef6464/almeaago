@@ -245,72 +245,76 @@ func (r *ReadRepository) CreateBackupExport(
 			key: "paths",
 			sql: `SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb) FROM (
 				SELECT id::text, code, name, status, parent_path_id::text, description, sort_order, presentation, created_at, updated_at
-				FROM paths ORDER BY sort_order, id LIMIT 10000
+				FROM paths ORDER BY sort_order, id LIMIT %d
 			) t`,
 		},
 		{
 			key: "levels",
 			sql: `SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb) FROM (
 				SELECT id::text, path_id::text, code, name, sort_order, status, presentation, created_at, updated_at
-				FROM levels ORDER BY sort_order, id LIMIT 10000
+				FROM levels ORDER BY sort_order, id LIMIT %d
 			) t`,
 		},
 		{
 			key: "subjects",
 			sql: `SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb) FROM (
 				SELECT id::text, path_id::text, level_id::text, code, name, status, sort_order, presentation, created_at, updated_at
-				FROM subjects ORDER BY sort_order, id LIMIT 10000
+				FROM subjects ORDER BY sort_order, id LIMIT %d
 			) t`,
 		},
 		{
 			key: "skills",
 			sql: `SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb) FROM (
 				SELECT id::text, subject_id::text, parent_skill_id::text, section_id::text, code, name, kind, description, status, sort_order, created_at, updated_at
-				FROM skills ORDER BY sort_order, id LIMIT 10000
+				FROM skills ORDER BY sort_order, id LIMIT %d
 			) t`,
 		},
 		{
 			key: "courses",
 			sql: `SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb) FROM (
 				SELECT id::text, path_id::text, subject_id::text, title, description, instructor_name, duration_minutes, level, owner_type, owner_user_id::text, owner_school_id::text, workflow_status, is_visible, is_published, revision, created_at, updated_at
-				FROM courses ORDER BY created_at DESC, id LIMIT 10000
+				FROM courses ORDER BY created_at DESC, id LIMIT %d
 			) t`,
 		},
 		{
 			key: "lessons",
 			sql: `SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb) FROM (
 				SELECT id::text, path_id::text, subject_id::text, title, description, lesson_type, duration_seconds, video_source, owner_type, owner_user_id::text, owner_school_id::text, workflow_status, is_visible, is_locked, revision, created_at, updated_at
-				FROM lessons ORDER BY created_at DESC, id LIMIT 10000
+				FROM lessons ORDER BY created_at DESC, id LIMIT %d
 			) t`,
 		},
 		{
 			key: "questions",
 			sql: `SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb) FROM (
 				SELECT id::text, question_code, current_version, workflow_status, owner_type, owner_id::text, path_id::text, subject_id::text, section_id::text, created_at, updated_at
-				FROM questions ORDER BY created_at DESC, id LIMIT 10000
+				FROM questions ORDER BY created_at DESC, id LIMIT %d
 			) t`,
 		},
 		{
 			key: "quizzes",
 			sql: `SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb) FROM (
 				SELECT id::text, assessment_code, owner_type, owner_user_id::text, owner_school_id::text, workflow_status, current_version, published_version, is_published, is_visible, is_school_central_draft, revision, created_at, updated_at
-				FROM assessments ORDER BY created_at DESC, id LIMIT 10000
+				FROM assessments ORDER BY created_at DESC, id LIMIT %d
 			) t`,
 		},
 		{
 			key: "library",
 			sql: `SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb) FROM (
 				SELECT id::text, path_id::text, subject_id::text, title, description, item_type, external_url, owner_type, owner_user_id::text, owner_school_id::text, workflow_status, is_visible, is_locked, revision, created_at, updated_at
-				FROM library_items ORDER BY created_at DESC, id LIMIT 10000
+				FROM library_items ORDER BY created_at DESC, id LIMIT %d
 			) t`,
 		},
 		{
 			key: "schools",
 			sql: `SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb) FROM (
 				SELECT id::text, code, name, status, metadata, created_at, updated_at
-				FROM schools ORDER BY created_at DESC, id LIMIT 10000
+				FROM schools ORDER BY created_at DESC, id LIMIT %d
 			) t`,
 		},
+	}
+
+	for i := range queries {
+		queries[i].sql = fmt.Sprintf(queries[i].sql, operations.BackupExportMaxRowsPerCollection)
 	}
 
 	summary := make(map[string]int, len(queries))

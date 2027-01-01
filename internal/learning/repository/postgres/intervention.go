@@ -16,7 +16,7 @@ func (r *Repository) InterventionEvidenceSnapshot(ctx context.Context, student, 
 	// Future evidence cannot be part of a measurement made now.
 	now := time.Now().UTC()
 	args := []any{student, pathID, subjectID, skillID, now}
-	filter := " AND me.occurred_at <= $5"
+	filter := " AND me.answered AND me.occurred_at <= $5"
 	if since != nil {
 		args = append(args, *since)
 		filter += " AND me.occurred_at > $6"

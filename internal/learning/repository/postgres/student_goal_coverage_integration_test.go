@@ -129,11 +129,15 @@ func TestStudentGoalCoverageHTTPPostgres(t *testing.T) {
 	const anotherGoal = "00000000-0000-4000-8000-000000000099"
 	exec(`INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days,published_at,published_by)
 		VALUES ($1,'v1',$2,'other-policy',1,30,$3,$4)`, anotherGoal, evidencePath, f.now.Add(-time.Minute), author)
-	read("first", current, http.StatusNotFound)
+	if ambiguous := read("first", current, http.StatusOK); ambiguous.GoalID != "" {
+		t.Fatalf("two published goals must be unavailable (200 null), got %+v", ambiguous)
+	}
 	read("first", target, http.StatusOK)
 	exec("DELETE FROM readiness_goal_versions WHERE goal_id=$1", anotherGoal)
 	exec("UPDATE readiness_goal_versions SET published_at=(SELECT published_at FROM readiness_goal_versions WHERE goal_id=$1 AND version='v1') WHERE goal_id=$1 AND version='v2'", goal)
-	read("first", current, http.StatusNotFound)
+	if tied := read("first", current, http.StatusOK); tied.GoalID != "" {
+		t.Fatalf("tied latest versions must be unavailable (200 null), got %+v", tied)
+	}
 
 	exec(`UPDATE paths SET presentation='{"isVisible":false}' WHERE id=$1`, rootPath)
 	read("first", target, http.StatusNotFound)

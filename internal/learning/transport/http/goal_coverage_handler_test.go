@@ -68,7 +68,9 @@ func TestGoalCoverageShadowHTTP(t *testing.T) {
 		status      int
 		wantStorage bool
 	}{
-		{name: "feature off", target: valid, auth: goalCoverageTestAuth{actor: student}, disabled: true, status: 404},
+		{name: "feature off is unavailable null for student", target: "/goal-coverage?pathId=" + pathID, auth: goalCoverageTestAuth{actor: student}, disabled: true, status: 200},
+		{name: "feature off anonymous", target: "/goal-coverage?pathId=" + pathID, auth: goalCoverageTestAuth{err: errors.New("session absent")}, disabled: true, status: 401},
+		{name: "feature off teacher", target: "/goal-coverage?pathId=" + pathID, auth: goalCoverageTestAuth{actor: teacher}, disabled: true, status: 403},
 		{name: "anonymous", target: valid, auth: goalCoverageTestAuth{err: errors.New("session absent")}, status: 401},
 		{name: "teacher", target: valid, auth: goalCoverageTestAuth{actor: teacher}, status: 403},
 		{name: "foreign student query rejected", target: valid + "&studentId=another", auth: goalCoverageTestAuth{actor: student}, status: 400},
@@ -78,7 +80,8 @@ func TestGoalCoverageShadowHTTP(t *testing.T) {
 		{name: "duplicate query", target: valid + "&version=v2", auth: goalCoverageTestAuth{actor: student}, status: 400},
 		{name: "blank revision", target: "/goal-coverage?pathId=" + pathID + "&goalId=" + goalID + "&version=%20", auth: goalCoverageTestAuth{actor: student}, status: 400},
 		{name: "write forbidden", target: valid, method: http.MethodPost, auth: goalCoverageTestAuth{actor: student}, status: 405},
-		{name: "draft or unauthorized path", target: valid, auth: goalCoverageTestAuth{actor: student}, readError: learning.ErrNotFound, status: 404, wantStorage: true},
+		{name: "draft or unauthorized explicit revision", target: valid, auth: goalCoverageTestAuth{actor: student}, readError: learning.ErrNotFound, status: 404, wantStorage: true},
+		{name: "no published goal for path is unavailable null", target: "/goal-coverage?pathId=" + pathID, auth: goalCoverageTestAuth{actor: student}, readError: learning.ErrNotFound, status: 200, wantStorage: true},
 		{name: "read storage error", target: valid, auth: goalCoverageTestAuth{actor: student}, readError: errors.New("underlying private database detail"), status: 500, wantStorage: true},
 		{name: "path-selected coverage", target: "/goal-coverage?pathId=" + pathID, auth: goalCoverageTestAuth{actor: student}, status: 200, wantStorage: true},
 		{name: "missing explicit version", target: "/goal-coverage?pathId=" + pathID + "&goalId=" + goalID, auth: goalCoverageTestAuth{actor: student}, status: 400},
@@ -106,7 +109,7 @@ func TestGoalCoverageShadowHTTP(t *testing.T) {
 			}
 			if tc.wantStorage {
 				wantGoal, wantVersion := goalID, "v1"
-				if tc.name == "path-selected coverage" {
+				if tc.name == "path-selected coverage" || tc.name == "no published goal for path is unavailable null" {
 					wantGoal, wantVersion = "", ""
 				}
 				if reader.studentID != studentID || reader.pathID != pathID || reader.goalID != wantGoal || reader.version != wantVersion || reader.at.IsZero() {
@@ -116,10 +119,13 @@ func TestGoalCoverageShadowHTTP(t *testing.T) {
 				t.Fatalf("invalid request reached storage")
 			}
 			var body map[string]json.RawMessage
-			if rec.Code == http.StatusOK {
+			if rec.Code == http.StatusOK && strings.TrimSpace(rec.Body.String()) != "null" {
 				if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || string(body["goalVersion"]) != strconv.Quote("v1") || body["ready"] != nil || body["currentPathReadiness"] != nil {
 					t.Fatalf("unexpected response: %s", rec.Body.String())
 				}
+			}
+			if rec.Code == http.StatusOK && (tc.disabled || tc.readError != nil) && strings.TrimSpace(rec.Body.String()) != "null" {
+				t.Fatalf("unavailable coverage must be JSON null, got: %s", rec.Body.String())
 			}
 			if tc.readError != nil && strings.Contains(rec.Body.String(), tc.readError.Error()) {
 				t.Fatal("underlying error reached learner")

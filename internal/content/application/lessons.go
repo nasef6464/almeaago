@@ -31,7 +31,12 @@ func (s *Service) CreateLesson(ctx context.Context, actor identity.User, input L
 			return content.Lesson{}, err
 		}
 	}
-	return s.repo.CreateLesson(ctx, actor.ID, write)
+	row, err := s.repo.CreateLesson(ctx, actor.ID, write)
+	if err != nil {
+		return content.Lesson{}, err
+	}
+	s.attachStaffPreviewVideoURL(ctx, &row)
+	return row, nil
 }
 
 func (s *Service) UpdateLesson(ctx context.Context, actor identity.User, lessonID string, input UpdateLessonInput) (content.Lesson, error) {
@@ -81,7 +86,12 @@ func (s *Service) UpdateLesson(ctx context.Context, actor identity.User, lessonI
 			return content.Lesson{}, err
 		}
 	}
-	return s.repo.UpdateLesson(ctx, actor.ID, lessonID, input.ExpectedRevision, write)
+	row, err := s.repo.UpdateLesson(ctx, actor.ID, lessonID, input.ExpectedRevision, write)
+	if err != nil {
+		return content.Lesson{}, err
+	}
+	s.attachStaffPreviewVideoURL(ctx, &row)
+	return row, nil
 }
 
 func (s *Service) SetLessonWorkflow(ctx context.Context, actor identity.User, lessonID string, input WorkflowInput) (content.Lesson, error) {
@@ -116,6 +126,7 @@ func (s *Service) SetLessonWorkflowResult(ctx context.Context, actor identity.Us
 	if err != nil {
 		return LessonWorkflowResult{}, err
 	}
+	s.attachStaffPreviewVideoURL(ctx, &row)
 	result := LessonWorkflowResult{Lesson: row}
 	if input.Status != content.WorkflowRejected {
 		return result, nil
@@ -135,6 +146,7 @@ func (s *Service) StaffLesson(ctx context.Context, actor identity.User, lessonID
 	if err := s.requireAuthorScope(ctx, actor, row.PathID, row.SubjectID); err != nil {
 		return content.Lesson{}, err
 	}
+	s.attachStaffPreviewVideoURL(ctx, &row)
 	return row, nil
 }
 

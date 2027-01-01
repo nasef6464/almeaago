@@ -64,8 +64,14 @@ func weeklyReportHasActivity(report parents.WeeklyReport) bool {
 	return false
 }
 
-func weeklyParentReportBody(report parents.WeeklyReport) string {
-	lines := []string{"ملخص الأسبوع لأبنائك:"}
+// weeklyParentReportBodies includes every child with activity this week,
+// packed into bodies within the downstream 4000-rune message limit. A single
+// overlong line is shortened with an explicit ellipsis.
+func weeklyParentReportBodies(report parents.WeeklyReport) []string {
+	const header = "ملخص الأسبوع لأبنائك:"
+	const limit = 4000
+	bodies := []string{}
+	current := header
 	for _, child := range report.Children {
 		if child.AssessmentCount == 0 {
 			continue
@@ -82,58 +88,78 @@ func weeklyParentReportBody(report parents.WeeklyReport) string {
 		if strings.TrimSpace(child.NextAction) != "" {
 			line += " · الخطوة التالية: " + strings.TrimSpace(child.NextAction)
 		}
-		lines = append(lines, line)
-		if len(lines) >= 4 {
-			break
+		if runes := []rune(line); len(runes) > limit-len([]rune(header))-1 {
+			line = string(runes[:limit-len([]rune(header))-4]) + "..."
 		}
+		if len([]rune(current))+1+len([]rune(line)) > limit {
+			bodies = append(bodies, current)
+			current = header
+		}
+		current += "\n" + line
 	}
-	return strings.Join(lines, "\n")
+	if current != header {
+		bodies = append(bodies, current)
+	}
+	return bodies
 }
 
+// send delivers the report in as many bounded parts as its size requires and
+// reports whether every part reused an existing campaign (idempotent rerun).
 func (r *WeeklyParentReporter) send(
 	ctx context.Context,
 	key string,
 	recipient identity.NotificationRecipient,
 	report parents.WeeklyReport,
 	preference communication.Preferences,
-) (communication.CampaignResult, error) {
+) (bool, error) {
 	channels := []communication.Channel{communication.ChannelInApp}
 	if preference.ParentWhatsAppDigestEnabled && strings.TrimSpace(recipient.Phone) != "" {
 		channels = append(channels, communication.ChannelWhatsApp)
 	}
-	input := communication.CampaignWrite{
-		Title:    "📋 تقريرك الأسبوعي عن أداء أبنائك",
-		Subject:  "تقرير ALMEAA الأسبوعي",
-		Body:     weeklyParentReportBody(report),
-		Channels: channels,
-		UserIDs:  []string{recipient.ID},
+	bodies := weeklyParentReportBodies(report)
+	allReused := len(bodies) > 0
+	for i, body := range bodies {
+		title := "📋 تقريرك الأسبوعي عن أداء أبنائك"
+		partKey := key
+		if len(bodies) > 1 {
+			title = fmt.Sprintf("%s (%d/%d)", title, i+1, len(bodies))
+			partKey = fmt.Sprintf("%s:part-%d", key, i+1)
+		}
+		input := communication.CampaignWrite{
+			Title:    title,
+			Subject:  "تقرير ALMEAA الأسبوعي",
+			Body:     body,
+			Channels: channels,
+			UserIDs:  []string{recipient.ID},
+		}
+		message, err := r.communication.resolveMessage(ctx, input, channels)
+		if err != nil {
+			return false, err
+		}
+		command := communication.CampaignCommand{
+			IdempotencyKey: partKey,
+			Message:        message,
+			Recipients: []communication.CampaignRecipient{{
+				UserID: recipient.ID,
+				Email:  recipient.Email,
+				Phone:  recipient.Phone,
+				Name:   recipient.Name,
+			}},
+		}
+		out, err := r.communication.repo.CreateCampaign(ctx, command)
+		if err != nil {
+			return false, err
+		}
+		if !out.Reused {
+			allReused = false
+			r.communication.publishInboxRefreshes(
+				ctx,
+				out.CampaignID,
+				[]identity.NotificationRecipient{recipient},
+			)
+		}
 	}
-	message, err := r.communication.resolveMessage(ctx, input, channels)
-	if err != nil {
-		return communication.CampaignResult{}, err
-	}
-	command := communication.CampaignCommand{
-		IdempotencyKey: key,
-		Message:        message,
-		Recipients: []communication.CampaignRecipient{{
-			UserID: recipient.ID,
-			Email:  recipient.Email,
-			Phone:  recipient.Phone,
-			Name:   recipient.Name,
-		}},
-	}
-	out, err := r.communication.repo.CreateCampaign(ctx, command)
-	if err != nil {
-		return communication.CampaignResult{}, err
-	}
-	if !out.Reused {
-		r.communication.publishInboxRefreshes(
-			ctx,
-			out.CampaignID,
-			[]identity.NotificationRecipient{recipient},
-		)
-	}
-	return out, nil
+	return allReused, nil
 }
 
 func (r *WeeklyParentReporter) Run(ctx context.Context, now time.Time) (WeeklyParentReportResult, error) {
@@ -191,12 +217,12 @@ func (r *WeeklyParentReporter) Run(ctx context.Context, now time.Time) (WeeklyPa
 			if preference.ParentWhatsAppDigestEnabled && strings.TrimSpace(recipient.Phone) != "" {
 				result.WhatsAppOptIn++
 			}
-			out, sendErr := r.send(ctx, key+":"+recipient.ID, recipient, report, preference)
+			reused, sendErr := r.send(ctx, key+":"+recipient.ID, recipient, report, preference)
 			if sendErr != nil {
 				result.Failed++
 				continue
 			}
-			if out.Reused {
+			if reused {
 				result.Reused++
 			} else {
 				result.Sent++

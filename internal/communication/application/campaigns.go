@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +37,8 @@ func normalizeChannels(values []communication.Channel) ([]communication.Channel,
 	return out, nil
 }
 
+var audienceUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
 func normalizeAudience(input communication.CampaignWrite) ([]string, []identity.Role, error) {
 	userSeen := map[string]struct{}{}
 	userIDs := make([]string, 0, len(input.UserIDs))
@@ -44,7 +47,7 @@ func normalizeAudience(input communication.CampaignWrite) ([]string, []identity.
 		if value == "" {
 			continue
 		}
-		if len(value) > 120 {
+		if len(value) > 120 || !audienceUUIDPattern.MatchString(value) {
 			return nil, nil, ErrInvalidInput
 		}
 		if _, exists := userSeen[value]; exists {

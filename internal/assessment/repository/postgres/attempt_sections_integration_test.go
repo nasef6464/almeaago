@@ -2,9 +2,11 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,10 +88,16 @@ UPDATE question_versions SET video_url='https://example.invalid/solution';
 	if len(attempt.Questions) != 4 {
 		t.Fatalf("questions %d", len(attempt.Questions))
 	}
+	// LearnerQuestion carries no solution-video field by construction; the
+	// serialized attempt must not resurrect one from question_versions.
+	serialized, err := json.Marshal(attempt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(serialized), "videoUrl") || strings.Contains(string(serialized), "example.invalid/solution") {
+		t.Fatalf("attempt leaked a solution video: %s", serialized)
+	}
 	for i, q := range attempt.Questions {
-		if q.VideoURL != "" {
-			t.Fatalf("attempt leaked a solution video: %q", q.VideoURL)
-		}
 		if q.SectionID != attempt.Sections[i/2].ID {
 			t.Fatalf("question order crosses sections: %+v", attempt.Questions)
 		}

@@ -50,7 +50,7 @@ func (r *Repository) AdminBulkStatus(
 					  AND ur.role = 'admin'
 				)
 			FROM users u
-			WHERE u.id::text = $1
+			WHERE u.id = $1::uuid
 			FOR UPDATE OF u
 		`, userID).Scan(&status, &isAdmin)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -104,7 +104,7 @@ func (r *Repository) AdminBulkStatus(
 		if _, err := tx.Exec(ctx, `
 			UPDATE users
 			SET status = $2, updated_at = now()
-			WHERE id::text = $1
+			WHERE id = $1::uuid
 		`, userID, nextStatus); err != nil {
 			return nil, err
 		}
@@ -113,7 +113,7 @@ func (r *Repository) AdminBulkStatus(
 			if _, err := tx.Exec(ctx, `
 				UPDATE auth_sessions
 				SET revoked_at = COALESCE(revoked_at, now())
-				WHERE user_id::text = $1
+				WHERE user_id = $1::uuid
 				  AND revoked_at IS NULL
 			`, userID); err != nil {
 				return nil, err
@@ -170,7 +170,7 @@ func (r *Repository) AdminDeleteUser(
 				  AND ur.role = 'admin'
 			)
 		FROM users u
-		WHERE u.id::text = $1
+		WHERE u.id = $1::uuid
 		FOR UPDATE OF u
 	`, targetID).Scan(&status, &isAdmin)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -192,7 +192,7 @@ func (r *Repository) AdminDeleteUser(
 		return err
 	}
 
-	tag, err := tx.Exec(ctx, "DELETE FROM users WHERE id::text = $1", targetID)
+	tag, err := tx.Exec(ctx, "DELETE FROM users WHERE id = $1::uuid", targetID)
 	if err != nil {
 		return err
 	}
@@ -288,7 +288,7 @@ func insertAudit(
 			$5,
 			$6::jsonb
 		FROM users u
-		WHERE u.id::text = $1
+		WHERE u.id = $1::uuid
 	`, actorID, action, resourceType, resourceID, status, string(raw))
 	return err
 }

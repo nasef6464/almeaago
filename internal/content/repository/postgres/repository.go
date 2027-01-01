@@ -20,6 +20,9 @@ type Repository struct {
 	audit AuditWriter
 	redis *redis.Client
 	cache *cache.Store
+	// flights coalesces concurrent homepage-settings rebuilds on cache
+	// expiry (singleflight, shared with taxonomy/commerce).
+	flights cache.FlightGroup
 }
 
 func New(db *pgxpool.Pool, audit AuditWriter, redisClient ...*redis.Client) *Repository {

@@ -381,7 +381,7 @@ func applyReviewSkillProgressTx(ctx context.Context, tx pgx.Tx, studentID string
 					recommended_action=EXCLUDED.recommended_action,
 					updated_at=now()
 			`, studentID, item.pathID, item.subjectID, item.skillID, item.mastery,
-			learning.SkillStatus(item.mastery), item.attempts, item.evidenceCount,
+			learning.SkillStatusFor(item.mastery, item.evidenceCount, item.distinctQuestions, item.last, time.Now().UTC()), item.attempts, item.evidenceCount,
 			item.last, learning.RecommendedAction(item.mastery, item.attempts)); err != nil {
 			return err
 		}

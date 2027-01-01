@@ -34,6 +34,8 @@ func NewReview(service *learningapp.Service, auth Authenticator) http.Handler {
 	r := chi.NewRouter()
 	r.Get("/library", h.library)
 	r.Get("/practice", h.practice)
+	r.Get("/speed-drill", h.speedDrill)
+	r.Post("/speed-drill/grade", h.gradeSpeedDrill)
 	r.Post("/cards/{cardId}/answer", h.answer)
 	r.Put("/questions/{questionId}/saved", h.save)
 	r.Delete("/questions/{questionId}/saved", h.unsave)

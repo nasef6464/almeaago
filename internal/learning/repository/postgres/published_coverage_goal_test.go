@@ -185,10 +185,14 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 		StudentID: student, EvaluatedAt: at.Add(time.Second), DataRevision: "fixture",
 		Goal: learning.GoalSkillSet{ID: goal, Version: "v2"},
 	})
-	if err != nil || comparison.CurrentPath.Coverage != 1 || comparison.GoalCoverage.Coverage != .3 ||
+	// MEAS policy v2: current-path denominator is every active skill in
+	// scope (parent + ten goal skills + sibling = 12), not only measured
+	// rows, so 3 reliable of 12 = 0.25 while the published goal is 3/10.
+	if err != nil || comparison.CurrentPath.Coverage != .25 || comparison.CurrentPath.TotalSkills != 12 ||
+		comparison.CurrentPath.ReliableSkills != 3 || comparison.GoalCoverage.Coverage != .3 ||
 		comparison.GoalCoverage.CoveredSkills != 3 || comparison.GoalCoverage.TotalSkills != 10 ||
 		len(comparison.GoalCoverage.MissingSkills) != 7 {
-		t.Fatalf("want current 3/3 vs published 3/10: %+v %v", comparison, err)
+		t.Fatalf("want current 3/12 vs published 3/10: %+v %v", comparison, err)
 	}
 	t.Logf("current path %.0f%% vs published goal %.0f%% (%d/%d)", comparison.CurrentPath.Coverage*100, comparison.GoalCoverage.Coverage*100, comparison.GoalCoverage.CoveredSkills, comparison.GoalCoverage.TotalSkills)
 
@@ -237,7 +241,9 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 	input.Goal.Version = "v3"
 	allWrong, err := comparePublishedCoverageGoal(ctx, tx, input)
 	if err != nil || allWrong.GoalCoverage.Coverage != 1 || allWrong.GoalCoverage.CoveredSkills != 3 ||
-		allWrong.GoalCoverage.TotalSkills != 3 || allWrong.CurrentPath.Mastery != 0 || allWrong.CurrentPath.Status != "building" {
+		allWrong.GoalCoverage.TotalSkills != 3 || allWrong.CurrentPath.Mastery != 0 ||
+		allWrong.CurrentPath.Coverage != .25 || allWrong.CurrentPath.TotalSkills != 12 ||
+		allWrong.CurrentPath.Status != "needs_measurement" {
 		t.Fatalf("incorrect answers must cover measured skills without indicating mastery or readiness: %+v, %v", allWrong, err)
 	}
 	t.Logf("all-wrong: %d/%d covered, current mastery %.0f, current status %s; personal goal independent",

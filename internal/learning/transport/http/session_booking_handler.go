@@ -60,17 +60,16 @@ func (h *SessionBookingHandler) listMine(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	limit, err := parsePositive(r.URL.Query().Get("limit"))
+	page, limit, ok := parseBookingPage(w, r, 50)
+	if !ok {
+		return
+	}
+	items, hasMore, err := h.service.ListMine(r.Context(), a.User, page, limit)
 	if err != nil {
 		writeBookingError(w, err)
 		return
 	}
-	items, err := h.service.ListMine(r.Context(), a.User, limit)
-	if err != nil {
-		writeBookingError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"bookings": items})
+	writeJSON(w, http.StatusOK, map[string]any{"bookings": items, "page": page, "limit": limit, "hasMore": hasMore})
 }
 
 func (h *SessionBookingHandler) cancelMine(w http.ResponseWriter, r *http.Request) {
@@ -91,17 +90,16 @@ func (h *SessionBookingHandler) listTeacher(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	limit, err := parsePositive(r.URL.Query().Get("limit"))
+	page, limit, ok := parseBookingPage(w, r, 100)
+	if !ok {
+		return
+	}
+	items, hasMore, err := h.service.ListTeacher(r.Context(), a.User, page, limit)
 	if err != nil {
 		writeBookingError(w, err)
 		return
 	}
-	items, err := h.service.ListTeacher(r.Context(), a.User, limit)
-	if err != nil {
-		writeBookingError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"bookings": items})
+	writeJSON(w, http.StatusOK, map[string]any{"bookings": items, "page": page, "limit": limit, "hasMore": hasMore})
 }
 
 func (h *SessionBookingHandler) rejectTeacher(w http.ResponseWriter, r *http.Request) {
@@ -122,17 +120,16 @@ func (h *SessionBookingHandler) listAdmin(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	limit, err := parsePositive(r.URL.Query().Get("limit"))
+	page, limit, ok := parseBookingPage(w, r, 50)
+	if !ok {
+		return
+	}
+	items, hasMore, err := h.service.ListAdmin(r.Context(), a.User, r.URL.Query().Get("status"), page, limit)
 	if err != nil {
 		writeBookingError(w, err)
 		return
 	}
-	items, err := h.service.ListAdmin(r.Context(), a.User, r.URL.Query().Get("status"), limit)
-	if err != nil {
-		writeBookingError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"bookings": items})
+	writeJSON(w, http.StatusOK, map[string]any{"bookings": items, "page": page, "limit": limit, "hasMore": hasMore})
 }
 
 func (h *SessionBookingHandler) adminUpdate(w http.ResponseWriter, r *http.Request) {
@@ -150,6 +147,31 @@ func (h *SessionBookingHandler) adminUpdate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"booking": booking})
+}
+
+// parseBookingPage reads the shared page/limit contract and echoes the
+// normalized values the service will apply.
+func parseBookingPage(w http.ResponseWriter, r *http.Request, defaultLimit int) (int, int, bool) {
+	page, err := parsePositive(r.URL.Query().Get("page"))
+	if err != nil {
+		writeBookingError(w, err)
+		return 0, 0, false
+	}
+	limit, err := parsePositive(r.URL.Query().Get("limit"))
+	if err != nil {
+		writeBookingError(w, err)
+		return 0, 0, false
+	}
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = defaultLimit
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	return page, limit, true
 }
 
 func writeBookingError(w http.ResponseWriter, err error) {

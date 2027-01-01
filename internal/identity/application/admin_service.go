@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/nasef6464/almeaago/internal/identity/domain"
+	"github.com/nasef6464/almeaago/internal/platform/mediapolicy"
 	"github.com/nasef6464/almeaago/internal/platform/security"
 )
 
@@ -14,6 +16,24 @@ var (
 	ErrForbidden             = errors.New("forbidden")
 	ErrUnsupportedAdminScope = errors.New("unsupported admin scope")
 )
+
+// adminUUIDPattern is the canonical UUID shape every admin identifier must
+// have before it reaches a PostgreSQL uuid cast; anything else is a 400
+// (ErrInvalidInput), never a 500.
+var adminUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+func validAdminUUID(value string) bool {
+	return adminUUIDPattern.MatchString(strings.TrimSpace(value))
+}
+
+func validAdminUUIDs(values []string) bool {
+	for _, value := range values {
+		if !validAdminUUID(value) {
+			return false
+		}
+	}
+	return true
+}
 
 type AdminRepository interface {
 	AdminSummary(ctx context.Context) (domain.AdminUserSummary, error)
@@ -106,8 +126,15 @@ func (s *AdminService) UpsertUser(
 		return domain.AdminUserRecord{}, fmt.Errorf("hash admin-created password: %w", err)
 	}
 
-	classIDs = normalizeAdminIDs(classIDs, 200)
-	linkedStudentIDs = normalizeAdminIDs(linkedStudentIDs, 500)
+	// Strict: exceeding a cap is an explicit error, never a silent truncation
+	// that would unlink students/classes beyond the limit.
+	var normalizeErr error
+	if classIDs, normalizeErr = normalizeStrictAdminIDs(classIDs, 200); normalizeErr != nil {
+		return domain.AdminUserRecord{}, normalizeErr
+	}
+	if linkedStudentIDs, normalizeErr = normalizeStrictAdminIDs(linkedStudentIDs, 500); normalizeErr != nil {
+		return domain.AdminUserRecord{}, normalizeErr
+	}
 	if role != domain.RoleParent {
 		linkedStudentIDs = nil
 	}
@@ -132,6 +159,14 @@ func (s *AdminService) UpsertUser(
 		if managedSubjectIDs != nil && len(*managedSubjectIDs) > 0 {
 			return domain.AdminUserRecord{}, ErrInvalidInput
 		}
+	}
+
+	if (schoolID != "" && !validAdminUUID(schoolID)) ||
+		!validAdminUUIDs(classIDs) ||
+		!validAdminUUIDs(linkedStudentIDs) ||
+		(managedPathIDs != nil && !validAdminUUIDs(*managedPathIDs)) ||
+		(managedSubjectIDs != nil && !validAdminUUIDs(*managedSubjectIDs)) {
+		return domain.AdminUserRecord{}, ErrInvalidInput
 	}
 
 	record, err := s.repo.AdminUpsertUser(ctx, actor.ID, domain.AdminUpsertUserInput{
@@ -162,7 +197,7 @@ func (s *AdminService) UpdateUser(
 	}
 
 	targetID = strings.TrimSpace(targetID)
-	if targetID == "" {
+	if !validAdminUUID(targetID) {
 		return domain.AdminUserRecord{}, ErrInvalidInput
 	}
 
@@ -175,7 +210,7 @@ func (s *AdminService) UpdateUser(
 	}
 	if input.AvatarURL != nil {
 		trimmed := strings.TrimSpace(*input.AvatarURL)
-		if len(trimmed) > 2000 {
+		if len(trimmed) > 2000 || !mediapolicy.Validate(mediapolicy.Avatar, trimmed) {
 			return domain.AdminUserRecord{}, ErrInvalidInput
 		}
 		input.AvatarURL = &trimmed
@@ -188,11 +223,17 @@ func (s *AdminService) UpdateUser(
 		input.SchoolID = &trimmed
 	}
 	if input.ClassIDs != nil {
-		normalized := normalizeAdminIDs(*input.ClassIDs, 200)
+		normalized, err := normalizeStrictAdminIDs(*input.ClassIDs, 200)
+		if err != nil {
+			return domain.AdminUserRecord{}, err
+		}
 		input.ClassIDs = &normalized
 	}
 	if input.LinkedStudentIDs != nil {
-		normalized := normalizeAdminIDs(*input.LinkedStudentIDs, 500)
+		normalized, err := normalizeStrictAdminIDs(*input.LinkedStudentIDs, 500)
+		if err != nil {
+			return domain.AdminUserRecord{}, err
+		}
 		input.LinkedStudentIDs = &normalized
 	}
 	if input.ManagedPathIDs != nil {
@@ -216,6 +257,14 @@ func (s *AdminService) UpdateUser(
 		if input.ManagedSubjectIDs != nil && len(*input.ManagedSubjectIDs) > 0 {
 			return domain.AdminUserRecord{}, ErrInvalidInput
 		}
+	}
+
+	if (input.SchoolID != nil && *input.SchoolID != "" && !validAdminUUID(*input.SchoolID)) ||
+		(input.ClassIDs != nil && !validAdminUUIDs(*input.ClassIDs)) ||
+		(input.LinkedStudentIDs != nil && !validAdminUUIDs(*input.LinkedStudentIDs)) ||
+		(input.ManagedPathIDs != nil && !validAdminUUIDs(*input.ManagedPathIDs)) ||
+		(input.ManagedSubjectIDs != nil && !validAdminUUIDs(*input.ManagedSubjectIDs)) {
+		return domain.AdminUserRecord{}, ErrInvalidInput
 	}
 
 	if input.Name == nil &&
@@ -243,8 +292,8 @@ func (s *AdminService) BulkStatus(
 		return nil, ErrForbidden
 	}
 
-	normalized := normalizeAdminIDs(userIDs, 100)
-	if len(normalized) == 0 {
+	normalized, err := normalizeStrictAdminIDs(userIDs, 100)
+	if err != nil || len(normalized) == 0 || !validAdminUUIDs(normalized) {
 		return nil, ErrInvalidInput
 	}
 	return s.repo.AdminBulkStatus(ctx, actor.ID, normalized, active)
@@ -259,7 +308,7 @@ func (s *AdminService) DeleteUser(
 		return ErrForbidden
 	}
 	targetID = strings.TrimSpace(targetID)
-	if targetID == "" {
+	if !validAdminUUID(targetID) {
 		return ErrInvalidInput
 	}
 	return s.repo.AdminDeleteUser(ctx, actor.ID, targetID)
@@ -280,26 +329,6 @@ func clampLimit(limit int) int {
 		return 100
 	}
 	return limit
-}
-
-func normalizeAdminIDs(values []string, max int) []string {
-	seen := make(map[string]struct{}, len(values))
-	result := make([]string, 0, len(values))
-	for _, value := range values {
-		id := strings.TrimSpace(value)
-		if id == "" {
-			continue
-		}
-		if _, exists := seen[id]; exists {
-			continue
-		}
-		seen[id] = struct{}{}
-		result = append(result, id)
-		if len(result) >= max {
-			break
-		}
-	}
-	return result
 }
 
 func normalizeStrictAdminIDs(values []string, max int) ([]string, error) {

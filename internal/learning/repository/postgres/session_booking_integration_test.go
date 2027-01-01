@@ -144,7 +144,7 @@ func TestSessionBookingsIdempotencyCancelAndRBACPostgres(t *testing.T) {
 	}
 
 	// Other student cannot see or cancel studentA's booking.
-	otherList, err := svc.ListMine(ctx, otherStudentActor, 20)
+	otherList, _, err := svc.ListMine(ctx, otherStudentActor, 1, 20)
 	if err != nil || len(otherList) != 0 {
 		t.Fatalf("expected empty list for other student, got %+v err=%v", otherList, err)
 	}
@@ -174,10 +174,10 @@ func TestSessionBookingsIdempotencyCancelAndRBACPostgres(t *testing.T) {
 	}
 
 	// Student cannot call admin/teacher endpoints.
-	if _, err := svc.ListAdmin(ctx, studentActor, "all", 20); !errors.Is(err, learningapp.ErrForbidden) {
+	if _, _, err := svc.ListAdmin(ctx, studentActor, "all", 1, 20); !errors.Is(err, learningapp.ErrForbidden) {
 		t.Fatalf("student must be forbidden from ListAdmin, got %v", err)
 	}
-	if _, err := svc.ListTeacher(ctx, studentActor, 20); !errors.Is(err, learningapp.ErrForbidden) {
+	if _, _, err := svc.ListTeacher(ctx, studentActor, 1, 20); !errors.Is(err, learningapp.ErrForbidden) {
 		t.Fatalf("student must be forbidden from ListTeacher, got %v", err)
 	}
 
@@ -191,9 +191,25 @@ func TestSessionBookingsIdempotencyCancelAndRBACPostgres(t *testing.T) {
 		t.Fatalf("admin assign failed: %+v err=%v", assigned, err)
 	}
 
-	teacherItems, err := svc.ListTeacher(ctx, teacherActor, 20)
+	teacherItems, _, err := svc.ListTeacher(ctx, teacherActor, 1, 20)
 	if err != nil || len(teacherItems) != 1 || teacherItems[0].ID != second.ID {
 		t.Fatalf("teacher list mismatch: %+v err=%v", teacherItems, err)
+	}
+
+	// Exact hasMore: page of 1 over 2 bookings reports more; the second
+	// page holds the remaining row and reports no more (no full-page
+	// false positive at exactly the limit).
+	mineFirst, mineHasMore, err := svc.ListMine(ctx, studentActor, 1, 1)
+	if err != nil || len(mineFirst) != 1 || !mineHasMore {
+		t.Fatalf("bookings first page: %d hasMore=%v err=%v", len(mineFirst), mineHasMore, err)
+	}
+	mineSecond, mineHasMore, err := svc.ListMine(ctx, studentActor, 2, 1)
+	if err != nil || len(mineSecond) != 1 || mineHasMore || mineSecond[0].ID == mineFirst[0].ID {
+		t.Fatalf("bookings second page: %+v hasMore=%v err=%v", mineSecond, mineHasMore, err)
+	}
+	mineExact, mineHasMore, err := svc.ListMine(ctx, studentActor, 1, 2)
+	if err != nil || len(mineExact) != 2 || mineHasMore {
+		t.Fatalf("exactly-limit bookings must not report hasMore: %d hasMore=%v err=%v", len(mineExact), mineHasMore, err)
 	}
 
 	rejected, err := svc.RejectTeacher(ctx, teacherActor, second.ID)

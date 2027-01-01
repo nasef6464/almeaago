@@ -53,6 +53,7 @@ type Service struct {
 	taxonomy           TaxonomyResolver
 	schools            SchoolMembershipResolver
 	publicCatalogCache PublicCatalogCacheStore
+	catalogFlights     cache.FlightGroup
 }
 
 // NewService composes the commerce use cases. An optional cache.Store can be

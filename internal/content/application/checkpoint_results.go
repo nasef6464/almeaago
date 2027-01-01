@@ -7,6 +7,7 @@ import (
 	content "github.com/nasef6464/almeaago/internal/content/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	"github.com/nasef6464/almeaago/internal/platform/checkpoints"
+	"github.com/nasef6464/almeaago/internal/platform/studentquestion"
 )
 
 type checkpointRepository interface {
@@ -48,42 +49,42 @@ func (s *Service) checkpointDefinitions(ctx context.Context, actor identity.User
 	return row, definitions, nil
 }
 
-func (s *Service) SubmitCheckpoint(ctx context.Context, actor identity.User, courseID, topicID, lessonID string, in CheckpointSubmission) (bool, bool, error) {
+func (s *Service) SubmitCheckpoint(ctx context.Context, actor identity.User, courseID, topicID, lessonID string, in CheckpointSubmission) (studentquestion.GradeResult, error) {
 	row, definitions, err := s.checkpointDefinitions(ctx, actor, courseID, topicID, lessonID)
 	if err != nil {
-		return false, false, err
+		return studentquestion.GradeResult{}, err
 	}
 	if in.Revision < 1 || in.Revision != row.CheckpointRevision {
-		return false, false, content.ErrConflict
+		return studentquestion.GradeResult{}, content.ErrConflict
 	}
 	for _, d := range definitions {
 		if d.ID != in.QuestionID {
 			continue
 		}
 		if actor.ID == "" && d.ProtectedMedia() {
-			return false, false, ErrForbidden
+			return studentquestion.GradeResult{}, ErrForbidden
 		}
 		if in.Dismiss {
 			if d.Required || in.SelectedOptionIndex != nil {
-				return false, false, ErrInvalidInput
+				return studentquestion.GradeResult{}, ErrInvalidInput
 			}
 		} else if in.SelectedOptionIndex == nil || !d.ValidChoice(*in.SelectedOptionIndex) {
-			return false, false, ErrInvalidInput
+			return studentquestion.GradeResult{}, ErrInvalidInput
 		}
 		correct := !in.Dismiss && d.Correct(*in.SelectedOptionIndex)
 		completed := correct || (!d.Required && (in.Dismiss || d.ActionOnFail != "rewatch"))
 		if completed && actor.ID != "" && actor.HasRole(identity.RoleStudent) {
 			repo, ok := s.repo.(checkpointRepository)
 			if !ok {
-				return false, false, content.ErrConflict
+				return studentquestion.GradeResult{}, content.ErrConflict
 			}
 			if err := repo.SaveCheckpointResult(ctx, actor.ID, courseID, topicID, row.ID, row.CheckpointRevision, checkpoints.Result{ID: d.ID, Fingerprint: d.Fingerprint, Passed: correct}); err != nil {
-				return false, false, err
+				return studentquestion.GradeResult{}, err
 			}
 		}
-		return correct, completed, nil
+		return studentquestion.Reveal(correct, completed, d.InlineQuestion.CorrectOptionIndex, ""), nil
 	}
-	return false, false, ErrInvalidInput
+	return studentquestion.GradeResult{}, ErrInvalidInput
 }
 
 func (s *Service) CurrentCheckpointResults(ctx context.Context, actor identity.User, courseID, topicID, lessonID string) ([]string, error) {

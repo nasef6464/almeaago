@@ -32,6 +32,15 @@ func (r *publicRecoveryRepository) IssueOneTimeToken(context.Context, string, st
 	return nil
 }
 
+type availableDelivery struct{ sent int }
+
+func (d *availableDelivery) Available() bool { return true }
+func (d *availableDelivery) SendPasswordReset(context.Context, string, string) error {
+	d.sent++
+	return nil
+}
+func (d *availableDelivery) SendEmailVerification(context.Context, string, string) error { return nil }
+
 // Legacy always displays one non-enumerating Arabic confirmation on success.
 func TestForgotPasswordPublicConfirmationMatchesOriginal(t *testing.T) {
 	cases := []struct {
@@ -50,7 +59,7 @@ func TestForgotPasswordPublicConfirmationMatchesOriginal(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &publicRecoveryRepository{user: tc.user, lookupErr: tc.lookupErr}
-			handler := New(application.NewService(repo), false)
+			handler := New(application.NewService(repo, &availableDelivery{}), false)
 			request := httptest.NewRequest(http.MethodPost, "/forgot-password", strings.NewReader(tc.body))
 			request.Header.Set("Content-Type", "application/json")
 			response := httptest.NewRecorder()
@@ -71,5 +80,22 @@ func TestForgotPasswordPublicConfirmationMatchesOriginal(t *testing.T) {
 				t.Fatalf("issued reset tokens = %d; want %d", repo.issued, tc.expectedIssuance)
 			}
 		})
+	}
+}
+
+// Without a configured provider no dead token is issued, and the public
+// response stays byte-identical (no account enumeration).
+func TestForgotPasswordWithoutDeliveryIssuesNoToken(t *testing.T) {
+	repo := &publicRecoveryRepository{user: domain.User{ID: "student-1", Email: "student@example.com", Status: "active"}}
+	handler := New(application.NewService(repo), false)
+	request := httptest.NewRequest(http.MethodPost, "/forgot-password", strings.NewReader(`{"email":"student@example.com"}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || repo.issued != 0 {
+		t.Fatalf("status=%d issued=%d body=%s", response.Code, repo.issued, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), originalForgotPasswordConfirmation) {
+		t.Fatalf("generic confirmation changed: %s", response.Body.String())
 	}
 }

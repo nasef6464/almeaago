@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -33,6 +33,8 @@ func New(service *mediaapp.Service, auth Authenticator) http.Handler {
 	r.Post("/uploads/presign", h.presign)
 	r.Post("/uploads/{id}/complete", h.complete)
 	r.Get("/assets/{id}", h.getAsset)
+	r.Get("/assets/{id}/figure-source", h.figureSource)
+	r.Put("/assets/{id}/figure-source", h.figureSource)
 	r.Get("/question-figures/{id}", h.draftFigure)
 	r.Put("/question-figures/{questionID}/{revision}", h.uploadDraftFigure)
 	return r
@@ -80,6 +82,35 @@ func (h *Handler) complete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"asset": presentAsset(asset)})
+}
+
+func (h *Handler) figureSource(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	save := r.Method == http.MethodPut
+	auth, ok := h.authenticate(w, r, save)
+	if !ok {
+		return
+	}
+	var source []byte
+	if save {
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, mediaapp.MaxSceneBytes))
+		if err != nil || len(data) == 0 {
+			writeError(w, mediaapp.ErrInvalidInput)
+			return
+		}
+		source = data
+	}
+	data, err := h.service.FigureSource(r.Context(), auth.User, chi.URLParam(r, "id"), source)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if save {
+		writeJSON(w, 200, map[string]bool{"saved": true})
+		return
+	}
+	writeJSON(w, http.StatusOK, json.RawMessage(data))
 }
 
 func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
@@ -163,10 +194,13 @@ func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, csrf bool
 
 func presentAsset(asset media.Asset) map[string]any {
 	publicURL := asset.PublicURL
+	// An active draft figure is private in storage (stored PublicURL is
+	// empty), but authorized staff need its authorization-gated preview
+	// path; the draftFigure handler still 404s learners before release.
+	// Every other private key must never disclose a URL.
 	if media.IsDraftFigureKey(asset.ObjectKey) && asset.Status == media.StatusActive {
 		publicURL = media.DraftFigurePath(asset.ID)
-	}
-	if strings.HasPrefix(asset.ObjectKey, "library/documents/") || strings.HasPrefix(asset.ObjectKey, "question-sources/") {
+	} else if media.IsPrivateObjectKey(asset.ObjectKey) {
 		publicURL = ""
 	}
 	return map[string]any{

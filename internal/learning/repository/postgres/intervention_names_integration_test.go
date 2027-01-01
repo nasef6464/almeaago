@@ -133,7 +133,7 @@ func TestInterventionStaffNamesPostgres(t *testing.T) {
 	// Verify measurement against actual persisted synthetic evidence. The fixture
 	// contains a single-answer baseline, an adequate baseline, and future rows
 	// that must not influence either observed window.
-	exec(`CREATE TEMP TABLE mastery_evidence(id uuid PRIMARY KEY,student_id uuid,path_id uuid,subject_id uuid,is_correct boolean,occurred_at timestamptz);
+	exec(`CREATE TEMP TABLE mastery_evidence(id uuid PRIMARY KEY,student_id uuid,path_id uuid,subject_id uuid,answered boolean,is_correct boolean,occurred_at timestamptz);
  CREATE TEMP TABLE mastery_evidence_skills(evidence_id uuid,skill_id uuid,PRIMARY KEY(evidence_id,skill_id))`)
 	svc := learningapp.NewInterventionService(repo, orgpg.New(db, nil), nil, nil)
 	for _, tc := range []struct {
@@ -147,13 +147,13 @@ func TestInterventionStaffNamesPostgres(t *testing.T) {
 		if err := db.QueryRow(ctx, `SELECT id::text FROM school_interventions WHERE student_id=$1`, learner).Scan(&rowID); err != nil {
 			t.Fatal(err)
 		}
-		for j := 0; j < 5; j++ {
+		for j := 0; j < 6; j++ {
 			evidenceID := id(tc.student*10 + j)
 			occurred := "now()-interval '1 hour'"
 			if j == 4 {
 				occurred = "now()+interval '1 day'"
 			}
-			exec(`INSERT INTO mastery_evidence VALUES($1,$2,$3,$4,$5,`+occurred+`)`, evidenceID, learner, path, subject, j < 3)
+			exec(`INSERT INTO mastery_evidence VALUES($1,$2,$3,$4,$5,$6,`+occurred+`)`, evidenceID, learner, path, subject, j != 5, j < 3)
 			exec(`INSERT INTO mastery_evidence_skills VALUES($1,$2)`, evidenceID, skill)
 		}
 		target, err := repo.GetSchoolIntervention(ctx, rowID)
@@ -166,7 +166,7 @@ func TestInterventionStaffNamesPostgres(t *testing.T) {
 		}
 		saved, err := repo.GetSchoolIntervention(ctx, rowID)
 		if err != nil || saved.Outcome == nil || saved.Outcome.EvidenceCount != 4 || saved.Outcome.Correct != 3 || saved.Outcome.Accuracy == nil || *saved.Outcome.Accuracy != 75 {
-			t.Fatalf("stored measurement must exclude future evidence: %+v; %v", saved.Outcome, err)
+			t.Fatalf("stored measurement must exclude future and unanswered evidence: %+v; %v", saved.Outcome, err)
 		}
 		if tc.confident {
 			if result.Confidence != "measured" || result.Delta == nil || *result.Delta != 50 || result.ThresholdMet == nil || !*result.ThresholdMet {

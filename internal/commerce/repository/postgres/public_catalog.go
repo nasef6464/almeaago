@@ -21,11 +21,11 @@ func (r *Repository) listPublicCatalog(ctx context.Context, page, limit int, pat
  COALESCE(pk.package_kind='membership' AND EXISTS(SELECT 1 FROM commerce_package_items i WHERE i.package_id=pk.id) AND NOT EXISTS(SELECT 1 FROM commerce_package_items i WHERE i.package_id=pk.id AND i.scope_type NOT IN ('all','content_type')),false)
  FROM commerce_products p LEFT JOIN commerce_packages pk ON pk.product_id=p.id
  WHERE p.status='active' AND p.is_visible=true AND p.access_mode='paid' AND p.price_minor>0 AND (pk.package_kind IS NULL OR pk.package_kind<>'school')
- AND ($3='' OR EXISTS(SELECT 1 FROM courses c WHERE c.id=p.course_id AND c.path_id::text=$3)
+ AND ($3='' OR EXISTS(SELECT 1 FROM courses c WHERE c.id=p.course_id AND c.path_id=CASE WHEN $3 ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $3::uuid END)
   OR EXISTS(SELECT 1 FROM commerce_package_items i
     LEFT JOIN subjects s ON i.scope_type='subject' AND s.id=i.subject_id
     LEFT JOIN courses c ON i.scope_type='course' AND c.id=i.course_id
-    WHERE i.package_id=pk.id AND ((i.scope_type='path' AND i.path_id::text=$3) OR (i.scope_type='subject' AND s.path_id::text=$3) OR (i.scope_type='course' AND c.path_id::text=$3))))
+    WHERE i.package_id=pk.id AND ((i.scope_type='path' AND i.path_id=CASE WHEN $3 ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $3::uuid END) OR (i.scope_type='subject' AND s.path_id=CASE WHEN $3 ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $3::uuid END) OR (i.scope_type='course' AND c.path_id=CASE WHEN $3 ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $3::uuid END))))
  ORDER BY p.price_minor,p.id LIMIT $1 OFFSET $2`
 	args := []any{limit + 1, (page - 1) * limit, pathID}
 	if filtered {
@@ -38,8 +38,8 @@ func (r *Repository) listPublicCatalog(ctx context.Context, page, limit int, pat
    WHERE i.package_id=pk.id AND (
      i.scope_type='all'
      OR (i.scope_type='content_type' AND ($5='' OR i.content_type IN ($5,'all')))
-     OR (i.scope_type='path' AND i.path_id::text=$3 AND ($5='' OR i.content_type IS NULL OR i.content_type IN ($5,'all')))
-     OR (i.scope_type='subject' AND s.path_id::text=$3 AND ($4='' OR i.subject_id::text=$4) AND ($5='' OR i.content_type IS NULL OR i.content_type IN ($5,'all')))
+     OR (i.scope_type='path' AND i.path_id=CASE WHEN $3 ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $3::uuid END AND ($5='' OR i.content_type IS NULL OR i.content_type IN ($5,'all')))
+     OR (i.scope_type='subject' AND s.path_id=CASE WHEN $3 ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $3::uuid END AND ($4='' OR i.subject_id=CASE WHEN $4 ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $4::uuid END) AND ($5='' OR i.content_type IS NULL OR i.content_type IN ($5,'all')))
    ))
  ORDER BY p.price_minor,p.id LIMIT $1 OFFSET $2`
 		args = append(args, subjectID, string(contentType))
@@ -169,7 +169,7 @@ WHERE e.status='active'
   AND (
     (e.subject_type='user' AND e.user_id=$1::uuid)
     OR
-    (e.subject_type='school' AND cardinality($2::text[])>0 AND e.school_id::text=ANY($2::text[]))
+    (e.subject_type='school' AND cardinality($2::uuid[])>0 AND e.school_id=ANY($2::uuid[]))
   )
 ORDER BY e.created_at DESC, e.id DESC
 `, userID, schoolIDs)

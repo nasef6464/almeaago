@@ -3,9 +3,10 @@ package domain
 import (
 	"bytes"
 	"encoding/json"
-	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/nasef6464/almeaago/internal/platform/mediapolicy"
 )
 
 type AnnouncementAd struct {
@@ -82,8 +83,6 @@ type AnnouncementAdPatch struct {
 	EndsAt       OptionalTimestamp `json:"endsAt"`
 }
 
-var dataImagePattern = regexp.MustCompile(`^data:image/(png|jpeg|jpg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$`)
-
 func ValidAnnouncementAudience(v string) bool {
 	switch v {
 	case "all", "guest", "student", "parent", "staff":
@@ -143,12 +142,5 @@ func ValidAnnouncementImageURL(raw string) bool {
 	if utf8.RuneCountInString(trimmed) > 1500000 {
 		return false
 	}
-	if strings.HasPrefix(trimmed, "/") && !strings.HasPrefix(trimmed, "//") {
-		return true
-	}
-	lower := strings.ToLower(trimmed)
-	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://") {
-		return true
-	}
-	return dataImagePattern.MatchString(trimmed)
+	return mediapolicy.Validate(mediapolicy.AnnouncementImage, trimmed)
 }

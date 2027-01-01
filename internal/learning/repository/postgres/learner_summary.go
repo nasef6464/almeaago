@@ -82,7 +82,8 @@ func (r *Repository) GetAchievementsSummary(ctx context.Context, studentID strin
 	if err := r.db.QueryRow(ctx, `
 		SELECT count(*)::int
 		FROM skill_progress
-		WHERE student_id=$1::uuid AND mastery >= 80
+		WHERE student_id=$1::uuid AND status='mastered' AND evidence_count >= 5
+		  AND last_evidence_at <= now() AND last_evidence_at >= now() - interval '60 days'
 	`, studentID).Scan(&out.MasteredSkills); err != nil {
 		return out, mapError(err)
 	}
@@ -279,7 +280,7 @@ func (r *Repository) ListCoursesProgressSummary(ctx context.Context, studentID s
 		if publicURL != "" {
 			c.ThumbnailURL = publicURL
 		} else if c.ThumbnailAssetID != "" {
-			c.ThumbnailURL = "/api/v1/assets/" + c.ThumbnailAssetID + "/raw"
+			c.ThumbnailURL = "/api/v1/media/assets/" + c.ThumbnailAssetID
 		}
 		c.Modules = []learning.LearnerCourseModulePreview{}
 		courseIdx[c.ID] = len(courses)
@@ -309,7 +310,7 @@ func (r *Repository) ListCoursesProgressSummary(ctx context.Context, studentID s
 		FROM course_modules cm
 		LEFT JOIN course_lessons cl ON cl.module_id=cm.id
 		LEFT JOIN lessons l ON l.id=cl.lesson_id
-		WHERE cm.course_id::text = ANY($2::text[]) AND cm.status='active'
+		WHERE cm.course_id = ANY($2::uuid[]) AND cm.status='active'
 		ORDER BY cm.course_id, cm.sort_order ASC, cl.sort_order ASC NULLS LAST
 	`, studentID, courseIDs)
 	if err != nil {

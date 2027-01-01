@@ -13,7 +13,7 @@ func (r *Repository) ParentStudentProfiles(ctx context.Context, studentIDs []str
 	rows, err := r.db.Query(ctx, `
 		SELECT u.id::text,u.name,COALESCE(u.avatar_url,'')
 		FROM users u
-		WHERE u.id::text=ANY($1::text[])
+		WHERE u.id=ANY($1::uuid[])
 		  AND u.status='active'
 		  AND EXISTS(
 		    SELECT 1 FROM user_roles ur

@@ -82,7 +82,8 @@ func (s *Service) ReviewPractice(
 			ID: row.ID, Version: row.Version, Type: string(row.QuestionType), Text: row.TextContent,
 			Passage: row.Passage, LearnerPresentation: row.LearnerPresentation,
 			ImageAssetID: row.ImageAssetID, ImageAlt: row.ImageAlt,
-			OptionsEmbeddedInImage: row.OptionsEmbeddedInImage, VideoURL: row.VideoURL,
+			OptionsEmbeddedInImage: row.OptionsEmbeddedInImage,
+			// video_url is the solution explanation; never deliver it before the learner answers.
 			Difficulty: row.Difficulty,
 		}
 		for _, option := range row.Options {

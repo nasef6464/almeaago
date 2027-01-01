@@ -9,10 +9,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
+
 	contentapp "github.com/nasef6464/almeaago/internal/content/application"
 	content "github.com/nasef6464/almeaago/internal/content/domain"
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	"github.com/nasef6464/almeaago/internal/platform/httpguard"
 )
 
 // Only the trainer-scope repository operations are used in this HTTP slice.
@@ -98,4 +101,24 @@ func TestTrainerScopeHTTPNoStoreOnForbiddenAndCSRF(t *testing.T) {
 	if store.writes != 0 {
 		t.Fatalf("forbidden/CSRF request wrote scope: %d", store.writes)
 	}
+}
+
+// The trainer dashboard reads its own scope as /trainer-scopes/me. Behind
+// the platform UUID guard that used to 400 ("Invalid identifier") because
+// "me" matched {userId}; the explicit me route must win while malformed
+// UUIDs on {userId} stay guarded.
+func TestTrainerScopeMeBehindUUIDGuard(t *testing.T) {
+	const teacherID = "a0000000-0000-7000-8000-000000000004"
+	store := &trainerScopeRevocationStore{scope: content.TrainerScope{
+		UserID: teacherID, PathIDs: []string{"path-1"}, SubjectIDs: []string{},
+	}}
+	teacher := identityapp.Authenticated{User: identity.User{ID: teacherID, Roles: []identity.Role{identity.RoleTeacher}}}
+	root := chi.NewRouter()
+	root.Mount("/api/v1/content", httpguard.GuardUUIDs(NewManagement(contentapp.NewService(store), authStub{auth: teacher})))
+
+	me := trainerScopeRequest(t, root, http.MethodGet, "/api/v1/content/trainer-scopes/me", "", http.StatusOK)
+	if got := me["scope"].(map[string]any)["userId"]; got != teacherID {
+		t.Fatalf("me scope userId=%v, want %s", got, teacherID)
+	}
+	trainerScopeRequest(t, root, http.MethodGet, "/api/v1/content/trainer-scopes/not-a-uuid", "", http.StatusBadRequest)
 }

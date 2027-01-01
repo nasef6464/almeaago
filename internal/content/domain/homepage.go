@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"unicode/utf16"
+
+	"github.com/nasef6464/almeaago/internal/platform/mediapolicy"
 )
 
 // HomepageSettings is a presentation document. Entity references are stored in
@@ -45,6 +46,16 @@ func homepageEnum(values ...string) homepageRule {
 			}
 		}
 		return nil, false
+	}
+}
+
+// homepageMedia validates a stored image reference (URL or data-URL)
+// against the server media policy: allowlisted MIME, magic bytes, size cap,
+// and no active SVG. Empty clears the field.
+func homepageMedia(kind mediapolicy.Kind) homepageRule {
+	return func(v any) (any, bool) {
+		s, ok := v.(string)
+		return s, ok && mediapolicy.Validate(kind, s)
 	}
 }
 func homepageRequiredString(v any) (any, bool) { s, ok := v.(string); return s, ok && len(s) > 0 }
@@ -105,7 +116,8 @@ func homepageStrings(names ...string) map[string]homepageRule {
 // Defaults here are only the defaults in platformPresentationSchemas.ts;
 // persistence fills Mongoose subdocument defaults separately.
 func ParseHomepagePatch(input map[string]any) (HomepageSettings, error) {
-	hero := homepageStrings("badgeText", "titlePrefix", "titleHighlight", "titleSuffix", "description", "primaryCtaLabel", "primaryCtaLink", "secondaryCtaLabel", "secondaryCtaLink", "tertiaryCtaLabel", "tertiaryCtaLink", "badgeTextColor", "titlePrefixColor", "titleHighlightColor", "titleSuffixColor", "descriptionColor", "primaryCtaColor", "secondaryCtaColor", "tertiaryCtaColor", "imageUrl", "imageAlt", "floatingCardTitle", "floatingCardSubtitle", "floatingCardProgressLabel", "floatingCardProgressValue")
+	hero := homepageStrings("badgeText", "titlePrefix", "titleHighlight", "titleSuffix", "description", "primaryCtaLabel", "primaryCtaLink", "secondaryCtaLabel", "secondaryCtaLink", "tertiaryCtaLabel", "tertiaryCtaLink", "badgeTextColor", "titlePrefixColor", "titleHighlightColor", "titleSuffixColor", "descriptionColor", "primaryCtaColor", "secondaryCtaColor", "tertiaryCtaColor", "imageAlt", "floatingCardTitle", "floatingCardSubtitle", "floatingCardProgressLabel", "floatingCardProgressValue")
+	hero["imageUrl"] = homepageMedia(mediapolicy.HeroImage)
 	hero["autoRotateImages"] = homepageBool
 	hero["rotateIntervalSeconds"] = func(v any) (any, bool) {
 		n, ok := homepageNumber(v)
@@ -114,16 +126,17 @@ func ParseHomepagePatch(input map[string]any) (HomepageSettings, error) {
 		}
 		return n, n.(float64) >= 3 && n.(float64) <= 60
 	}
-	hero["galleryImages"] = homepageArray(func(v any) (any, bool) { s, ok := v.(string); return s, ok && len(utf16.Encode([]rune(s))) <= 1500000 }, 10)
+	hero["galleryImages"] = homepageArray(homepageMedia(mediapolicy.GalleryImage), 10)
 	stat := map[string]homepageRule{"id": homepageRequiredString, "label": homepageRequiredString, "mode": homepageEnum("dynamic", "manual"), "source": homepageEnum("students", "courses", "assets", "rating"), "manualValue": homepageString}
-	testimonial := homepageStrings("degree", "image")
+	testimonial := homepageStrings("degree")
+	testimonial["image"] = homepageMedia(mediapolicy.TestimonialImage)
 	for _, k := range []string{"id", "name", "text"} {
 		testimonial[k] = homepageRequiredString
 	}
 	navItem := map[string]homepageRule{"id": homepageString, "label": homepageString, "visible": homepageBool, "order": homepageNumber}
 	object := homepageObject(map[string]homepageRule{
 		"studentExperience": homepageObject(map[string]homepageRule{"visibilityMode": homepageEnum("all", "enrolled"), "promptEnrollment": homepageBool}, []string{"visibilityMode", "promptEnrollment"}, nil),
-		"brand":             homepageObject(homepageStrings("logoUrl", "logoAlt", "logoText", "logoAccentText"), nil, nil),
+		"brand":             homepageObject(map[string]homepageRule{"logoUrl": homepageMedia(mediapolicy.BrandLogo), "logoAlt": homepageString, "logoText": homepageString, "logoAccentText": homepageString}, nil, nil),
 		"hero":              homepageObject(hero, nil, nil),
 		"sections":          homepageObject(homepageStrings("featuredCoursesTitle", "featuredCoursesSubtitle", "featuredArticlesTitle", "featuredArticlesSubtitle", "whyChooseTitle", "whyChooseDescription", "testimonialsTitle", "testimonialsSubtitle"), nil, nil),
 		"typography":        homepageObject(map[string]homepageRule{"headingFont": homepageEnum("tajawal", "system", "serif"), "bodyFont": homepageEnum("tajawal", "system", "serif"), "headingWeight": homepageEnum("bold", "black")}, nil, nil),

@@ -21,7 +21,7 @@ func (r *selfHTTPRepo) CreateSelfQuizSnapshot(_ context.Context, _ string, _ ass
 func (*selfHTTPRepo) ResolveSelfQuizSkills(context.Context, []string) ([]assessment.SelfQuizSkillScope, error) {
 	return nil, nil
 }
-func (*selfHTTPRepo) ListSelfQuizCandidates(context.Context, assessment.SelfQuizInput) ([]assessment.EligibleSelfQuizQuestion, error) {
+func (*selfHTTPRepo) ListSelfQuizCandidates(context.Context, assessment.SelfQuizInput, []assessment.SelfQuizSkillScope) ([]assessment.EligibleSelfQuizQuestion, error) {
 	return nil, nil
 }
 func (*selfHTTPRepo) GetAttempt(context.Context, string) (assessment.Attempt, error) {

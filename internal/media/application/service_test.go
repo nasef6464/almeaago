@@ -11,12 +11,57 @@ import (
 	media "github.com/nasef6464/almeaago/internal/media/domain"
 )
 
+type sceneRepo struct {
+	repoStub
+	value []byte
+}
+
+func (r *sceneRepo) FigureSource(_ context.Context, _ string, data []byte) ([]byte, error) {
+	if data != nil {
+		r.value = data
+	}
+	return r.value, nil
+}
+func TestPrivateEditableScene(t *testing.T) {
+	ctx := context.Background()
+	actor := mediaAdmin()
+	id := "aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa"
+	now := time.Now()
+	repo := &sceneRepo{}
+	repo.asset = media.Asset{ID: id, CreatedBy: actor.ID, ObjectKey: "questions/v2/demo.webp", MimeType: "image/webp", VerifiedAt: &now, Status: media.StatusActive}
+	data := []byte(`{"version":2,"width":720,"height":360,"basePng":"","labels":[],"shapes":[{"mode":"line","x1":10,"y1":20,"x2":320,"y2":240,"width":2,"color":"#112233"}]}`)
+	s := NewService(repo, nil, 1, time.Minute)
+	if _, err := s.FigureSource(ctx, actor, id, data); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := NewService(repo, nil, 1, time.Minute).FigureSource(ctx, actor, id, nil)
+	if err != nil || string(reopened) != string(data) {
+		t.Fatal("source lost", err)
+	}
+	for _, bad := range []string{"{}", string(data) + "{}", strings.Replace(string(data), "320", "900", 1)} {
+		if _, err := s.FigureSource(ctx, actor, id, []byte(bad)); !errors.Is(err, ErrInvalidInput) {
+			t.Fatal("invalid scene accepted", err)
+		}
+	}
+	actor.Roles = nil
+	if _, err := s.FigureSource(ctx, actor, id, nil); !errors.Is(err, ErrForbidden) {
+		t.Fatal("unexpected access", err)
+	}
+	actor.Roles = []identity.Role{identity.RoleTeacher}
+	actor.ID = "other"
+	if _, err := s.FigureSource(ctx, actor, id, nil); !errors.Is(err, media.ErrNotFound) {
+		t.Fatal("not owner", err)
+	}
+}
+
 type repoStub struct {
-	live      media.Asset
-	liveErr   error
-	reserved  media.ReserveRequest
-	asset     media.Asset
-	activated bool
+	live                media.Asset
+	liveErr             error
+	reserved            media.ReserveRequest
+	asset               media.Asset
+	activated           bool
+	activateActor       string
+	activateAdminBypass bool
 }
 
 func (r *repoStub) FindLiveBySHA(context.Context, string) (media.Asset, error) {
@@ -45,9 +90,13 @@ func (r *repoStub) Reserve(_ context.Context, actor string, request media.Reserv
 	return r.asset, nil
 }
 
-func (r *repoStub) RefreshPending(_ context.Context, _ string, _ string, expires time.Time) (media.Asset, error) {
+func (r *repoStub) RefreshPending(_ context.Context, actor string, _ string, expires time.Time, transferOwnership, _ bool) (media.Asset, error) {
 	row := r.live
 	row.UploadExpiresAt = &expires
+	if transferOwnership {
+		row.CreatedBy = actor
+	}
+	r.live = row
 	return row, nil
 }
 
@@ -58,8 +107,10 @@ func (r *repoStub) Get(context.Context, string) (media.Asset, error) {
 	return r.live, nil
 }
 
-func (r *repoStub) Activate(_ context.Context, _ string, _ string, _ media.ObjectInfo) (media.Asset, error) {
+func (r *repoStub) Activate(_ context.Context, actor string, _ string, adminOverride bool, _ media.ObjectInfo) (media.Asset, error) {
 	r.activated = true
+	r.activateActor = actor
+	r.activateAdminBypass = adminOverride
 	row := r.asset
 	row.Status = media.StatusActive
 	now := time.Now()
@@ -101,7 +152,7 @@ func mediaAdmin() identity.User {
 
 func TestPresignQuestionImageUsesHashAddressedR2Key(t *testing.T) {
 	repo := &repoStub{}
-	provider := &providerStub{available: true}
+	provider := newQuarantineStub()
 	service := NewService(repo, provider, 10*1024*1024, 15*time.Minute)
 	hash := strings.Repeat("a", 64)
 
@@ -119,8 +170,8 @@ func TestPresignQuestionImageUsesHashAddressedR2Key(t *testing.T) {
 	if repo.reserved.ObjectKey != expectedKey {
 		t.Fatalf("unexpected key %q", repo.reserved.ObjectKey)
 	}
-	if !result.UploadRequired || result.Target == nil || provider.presignCalls != 1 {
-		t.Fatalf("expected direct upload target: %#v", result)
+	if !result.UploadRequired || result.Target == nil || provider.presignedKey != media.QuarantineKeyFor(expectedKey) || provider.presignedSize != 12345 {
+		t.Fatalf("expected quarantine upload target bound to declared size: %#v presigned=%q/%d", result, provider.presignedKey, provider.presignedSize)
 	}
 	if repo.reserved.PublicURL != "https://cdn.example/"+expectedKey {
 		t.Fatalf("unexpected public URL %q", repo.reserved.PublicURL)
@@ -188,17 +239,19 @@ func TestCompleteRejectsPendingAssetReservedOnDifferentProvider(t *testing.T) {
 	}
 }
 
-func TestCompleteRejectsR2MetadataMismatch(t *testing.T) {
+func TestCompleteRejectsQuarantineMetadataMismatch(t *testing.T) {
 	hash := strings.Repeat("c", 64)
+	key := "questions/v2/Q-1/" + hash + ".webp"
 	expires := time.Now().UTC().Add(5 * time.Minute)
 	repo := &repoStub{asset: media.Asset{
-		ID: "asset-1", ObjectKey: "questions/v2/Q-1/" + hash + ".webp",
+		ID: "asset-1", ObjectKey: key, PublicURL: "https://cdn.example/" + key,
 		MimeType: "image/webp", SizeBytes: 100, SHA256: hash,
 		Status: media.StatusPendingUpload, CreatedBy: mediaAdmin().ID, UploadExpiresAt: &expires,
 	}}
-	provider := &providerStub{available: true, head: media.ObjectInfo{
-		Exists: true, SizeBytes: 101, MimeType: "image/webp", SHA256: hash,
-	}}
+	provider := newQuarantineStub()
+	provider.headSHA = hash
+	provider.objects[media.QuarantineKeyFor(key)] = make([]byte, 101)
+	provider.mimes[media.QuarantineKeyFor(key)] = "image/webp"
 	service := NewService(repo, provider, 1024, 15*time.Minute)
 
 	_, err := service.Complete(context.Background(), mediaAdmin(), "asset-1")
@@ -211,17 +264,19 @@ func TestCompleteRejectsR2MetadataMismatch(t *testing.T) {
 }
 
 func TestCompleteActivatesOnlyVerifiedObject(t *testing.T) {
-	hash := strings.Repeat("d", 64)
-	key := "questions/v2/Q-1/" + hash + ".webp"
+	data := testPNG(t)
+	hash := shaOf(data)
+	key := "questions/v2/Q-1/" + hash + ".png"
 	expires := time.Now().UTC().Add(5 * time.Minute)
 	repo := &repoStub{asset: media.Asset{
 		ID: "asset-1", ObjectKey: key, PublicURL: "https://cdn.example/" + key,
-		MimeType: "image/webp", SizeBytes: 100, SHA256: hash,
+		MimeType: "image/png", SizeBytes: int64(len(data)), SHA256: hash,
 		Status: media.StatusPendingUpload, CreatedBy: mediaAdmin().ID, UploadExpiresAt: &expires,
 	}}
-	provider := &providerStub{available: true, head: media.ObjectInfo{
-		Exists: true, SizeBytes: 100, MimeType: "image/webp", SHA256: hash,
-	}}
+	provider := newQuarantineStub()
+	provider.headSHA = hash
+	provider.objects[media.QuarantineKeyFor(key)] = data
+	provider.mimes[media.QuarantineKeyFor(key)] = "image/png"
 	service := NewService(repo, provider, 1024, 15*time.Minute)
 
 	asset, err := service.Complete(context.Background(), mediaAdmin(), "asset-1")
@@ -344,7 +399,7 @@ func TestGetHidesPendingQuestionImageFromOtherStudent(t *testing.T) {
 func TestPresignCourseAndLessonMediaKinds(t *testing.T) {
 	t.Run("course thumbnail is public", func(t *testing.T) {
 		repo := &repoStub{}
-		service := NewService(repo, &providerStub{available: true}, 10*1024*1024, 15*time.Minute)
+		service := NewService(repo, newQuarantineStub(), 10*1024*1024, 15*time.Minute)
 		res, err := service.Presign(context.Background(), mediaAdmin(), PresignInput{
 			Kind: media.UploadCourseThumbnail, QuestionCode: "CRS-1",
 			SHA256: strings.Repeat("a", 64), MimeType: "image/webp", SizeBytes: 512,
@@ -359,7 +414,7 @@ func TestPresignCourseAndLessonMediaKinds(t *testing.T) {
 
 	t.Run("course document is private", func(t *testing.T) {
 		repo := &repoStub{}
-		service := NewService(repo, &providerStub{available: true}, 10*1024*1024, 15*time.Minute)
+		service := NewService(repo, newQuarantineStub(), 10*1024*1024, 15*time.Minute)
 		res, err := service.Presign(context.Background(), mediaAdmin(), PresignInput{
 			Kind: media.UploadCourseDocument, QuestionCode: "CRS-1",
 			SHA256: strings.Repeat("b", 64), MimeType: "application/pdf", SizeBytes: 1024,
@@ -374,7 +429,7 @@ func TestPresignCourseAndLessonMediaKinds(t *testing.T) {
 
 	t.Run("lesson video accepts mp4/webm and stays private", func(t *testing.T) {
 		repo := &repoStub{}
-		service := NewService(repo, &providerStub{available: true}, 100*1024*1024, 15*time.Minute)
+		service := NewService(repo, newQuarantineStub(), 100*1024*1024, 15*time.Minute)
 		res, err := service.Presign(context.Background(), mediaAdmin(), PresignInput{
 			Kind: media.UploadLessonVideo, QuestionCode: "LES-1",
 			SHA256: strings.Repeat("c", 64), MimeType: "video/mp4", SizeBytes: 4096,
@@ -437,7 +492,7 @@ func TestPresignSharedFigureWithoutQuestionCodeUsesContentAddressedKeyAndDedupli
 		t.Run(tc.name, func(t *testing.T) {
 			sha := strings.Repeat(tc.shaChar, 64)
 			repo := &repoStub{}
-			service := NewService(repo, &providerStub{available: true}, 2*1024*1024, 15*time.Minute)
+			service := NewService(repo, newQuarantineStub(), 2*1024*1024, 15*time.Minute)
 
 			res, err := service.Presign(context.Background(), teacher, PresignInput{
 				Kind:         media.UploadQuestionSharedFigure,

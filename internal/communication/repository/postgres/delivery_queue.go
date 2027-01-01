@@ -155,3 +155,18 @@ func (r *Repository) completeAttempt(
 	}
 	return tx.Commit(ctx)
 }
+
+// PendingDepth counts waiting email/WhatsApp deliveries: due now (eligible
+// for the next claim) vs scheduled for a future retry/lease deadline. One
+// aggregate scan over the claim predicate; the worker logs it per batch.
+func (r *Repository) PendingDepth(ctx context.Context) (due int64, scheduled int64, err error) {
+	err = r.db.QueryRow(ctx, `
+		SELECT
+			count(*) FILTER (WHERE next_attempt_at IS NULL OR next_attempt_at <= now()),
+			count(*) FILTER (WHERE next_attempt_at > now())
+		FROM notification_deliveries
+		WHERE channel IN ('email','whatsapp')
+		  AND status IN ('pending','retrying')
+	`).Scan(&due, &scheduled)
+	return due, scheduled, err
+}

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/nasef6464/almeaago/internal/identity/application"
 	"github.com/nasef6464/almeaago/internal/identity/domain"
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
+	"github.com/nasef6464/almeaago/internal/platform/httpguard"
 	"github.com/nasef6464/almeaago/internal/platform/security"
 )
 
@@ -39,6 +41,9 @@ type Options struct {
 	WebOrigin      string
 	CookieSecure   *bool
 	RateLimitRedis *redis.Client
+	// DevAuthEnabled registers the labelled development-only provider
+	// substitute. Config refuses it outside development/test/local.
+	DevAuthEnabled bool
 }
 
 type Handler struct {
@@ -49,6 +54,7 @@ type Handler struct {
 	account      *application.AccountService
 	webOrigin    string
 	webOrigins   []string
+	devAuth      bool
 }
 
 type userResponse struct {
@@ -84,6 +90,7 @@ func New(service *application.Service, production bool, options ...Options) http
 			handler.cookieSecure = *options[0].CookieSecure
 		}
 		rateLimitRedis = options[0].RateLimitRedis
+		handler.devAuth = options[0].DevAuthEnabled
 		if origins := parseAllowedWebOrigins(options[0].WebOrigin); len(origins) > 0 {
 			handler.webOrigins = origins
 			handler.webOrigin = origins[0]
@@ -97,6 +104,9 @@ func New(service *application.Service, production bool, options ...Options) http
 	router.Post("/login", passwordLimit.wrap(handler.login))
 	router.Post("/login/national-id", passwordLimit.wrap(handler.loginNationalID))
 	router.Post("/login/phone-password", passwordLimit.wrap(handler.loginPhonePassword))
+	if handler.devAuth {
+		router.Post("/dev-login", handler.devLogin)
+	}
 	router.Post("/whatsapp/start", handler.startWhatsAppOTP)
 	router.Post("/whatsapp/verify", handler.verifyWhatsAppOTP)
 	router.Get("/google/start", handler.googleStart)
@@ -119,8 +129,8 @@ func New(service *application.Service, production bool, options ...Options) http
 	router.Get("/admin/users/summary", handler.adminUsersSummary)
 	router.Post("/admin/users", handler.adminUpsertUser)
 	router.Patch("/admin/users/bulk-status", handler.adminBulkStatus)
-	router.Patch("/admin/users/{id}", handler.adminUpdateUser)
-	router.Delete("/admin/users/{id}", handler.adminDeleteUser)
+	router.With(httpguard.UUIDParams("id")).Patch("/admin/users/{id}", handler.adminUpdateUser)
+	router.With(httpguard.UUIDParams("id")).Delete("/admin/users/{id}", handler.adminDeleteUser)
 
 	return router
 }
@@ -356,7 +366,11 @@ func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = h.service.ForgotPassword(r.Context(), payload.Email)
+	if err := h.service.ForgotPassword(r.Context(), payload.Email); err != nil {
+		// Generic response stays identical (no account enumeration); the
+		// failure is logged without the email address or any token.
+		slog.Warn("password_reset_delivery_failed", "error", err.Error())
+	}
 	writeJSON(w, http.StatusOK, map[string]string{
 		"message": "إذا كان البريد مسجلًا، ستصلك تعليمات الاستعادة. تحقق من البريد الوارد والرسائل غير المرغوب فيها.",
 	})

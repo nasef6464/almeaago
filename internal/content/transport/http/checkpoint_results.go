@@ -7,6 +7,7 @@ import (
 	contentapp "github.com/nasef6464/almeaago/internal/content/application"
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
+	"github.com/nasef6464/almeaago/internal/platform/studentquestion"
 )
 
 func (h *Handler) getFoundationCheckpointResults(w http.ResponseWriter, r *http.Request) {
@@ -48,10 +49,16 @@ func (h *Handler) submitCheckpoint(w http.ResponseWriter, r *http.Request) {
 		writeError(w, contentapp.ErrForbidden)
 		return
 	}
-	correct, completed, err := h.service.SubmitCheckpoint(r.Context(), auth.User, courseID, topicID, chi.URLParam(r, "lessonId"), contentapp.CheckpointSubmission{QuestionID: req.QuestionID, Revision: req.Revision, SelectedOptionIndex: req.SelectedOptionIndex, Dismiss: req.Dismiss})
+	result, err := h.service.SubmitCheckpoint(r.Context(), auth.User, courseID, topicID, chi.URLParam(r, "lessonId"), contentapp.CheckpointSubmission{QuestionID: req.QuestionID, Revision: req.Revision, SelectedOptionIndex: req.SelectedOptionIndex, Dismiss: req.Dismiss})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"accountId": auth.User.ID, "correct": correct, "completed": completed})
+	// Serialize GradeResult directly: its omitempty fields keep the answer
+	// key and explanation absent until completion, where a map would emit
+	// "correctOptionIndex":null and break the unified grading contract.
+	writeJSON(w, http.StatusOK, struct {
+		AccountID string `json:"accountId"`
+		studentquestion.GradeResult
+	}{AccountID: auth.User.ID, GradeResult: result})
 }

@@ -188,9 +188,39 @@ func SM2(card SM2Card, quality int, now time.Time) SM2Result {
 	}
 }
 
-func SkillStatus(mastery float64) string {
+// Mastery measurement policy (MEAS). One versioned policy governs the
+// "mastered" label and the readiness index so screens cannot drift apart.
+// Classroom/guest evidence weighting is deliberately unchanged here; that
+// weight is an owner decision, not a measurement fix.
+const (
+	MasteryPolicyVersion = "mastery-policy-v2"
+	// A skill is reliably measured with at least this much fresh evidence.
+	MinReliableEvidence = 3
+	// "Mastered" needs more than a high average: enough evidence, spread
+	// over enough distinct questions (repeating one question proves
+	// memory of that question, not the skill), and still recent.
+	MinMasteredEvidence          = 5
+	MinMasteredDistinctQuestions = 5
+	MasteredMaxEvidenceAgeDays   = 60
+	// Per-skill cap for confidence/mastery weighting: extra evidence on one
+	// skill must not compensate for unmeasured skills.
+	EvidenceCapPerSkill = MinReliableEvidence
+	// Below this measured share of the skill universe, no readiness claim.
+	MinReadinessCoverage = 0.3
+)
+
+func freshEvidence(last, now time.Time, maxAgeDays int) bool {
+	return !last.IsZero() && !last.After(now) &&
+		now.Sub(last) <= time.Duration(maxAgeDays)*24*time.Hour
+}
+
+// SkillStatusFor is the only route to "mastered". A high average on thin,
+// repeated, stale, or future-dated evidence is capped at "good".
+func SkillStatusFor(mastery float64, evidenceCount, distinctQuestions int, lastEvidenceAt, now time.Time) string {
 	switch {
-	case mastery >= 90:
+	case mastery >= 90 && evidenceCount >= MinMasteredEvidence &&
+		distinctQuestions >= MinMasteredDistinctQuestions &&
+		freshEvidence(lastEvidenceAt, now, MasteredMaxEvidenceAgeDays):
 		return "mastered"
 	case mastery >= 75:
 		return "good"
@@ -199,6 +229,19 @@ func SkillStatus(mastery float64) string {
 	default:
 		return "weak"
 	}
+}
+
+// EffectiveSkillStatus downgrades a stored "mastered" that no longer meets
+// the evidence/recency gate (e.g. written before this policy, or gone
+// stale since). Distinct-question count is not stored on progress rows, so
+// legacy rows are checked on evidence count and recency only; the write
+// path enforces the distinct-question gate for every new computation.
+func EffectiveSkillStatus(status string, evidenceCount int, lastEvidenceAt, now time.Time) string {
+	if status == "mastered" && (evidenceCount < MinMasteredEvidence ||
+		!freshEvidence(lastEvidenceAt, now, MasteredMaxEvidenceAgeDays)) {
+		return "good"
+	}
+	return status
 }
 
 func RecommendedAction(mastery float64, attempts int) string {
@@ -215,44 +258,74 @@ func RecommendedAction(mastery float64, attempts int) string {
 }
 
 type MasteryReadiness struct {
-	Score              float64 `json:"score"`
-	Status             string  `json:"status"`
-	Mastery            float64 `json:"mastery"`
-	Coverage           float64 `json:"coverage"`
-	EvidenceConfidence float64 `json:"evidenceConfidence"`
-	Recency            float64 `json:"recency"`
-	TotalSkills        int     `json:"totalSkills"`
-	ReliableSkills     int     `json:"reliableSkills"`
-	TotalEvidence      int     `json:"totalEvidence"`
-	Explanation        string  `json:"explanation"`
+	Score              float64   `json:"score"`
+	Status             string    `json:"status"`
+	Mastery            float64   `json:"mastery"`
+	Coverage           float64   `json:"coverage"`
+	EvidenceConfidence float64   `json:"evidenceConfidence"`
+	Recency            float64   `json:"recency"`
+	TotalSkills        int       `json:"totalSkills"`
+	ReliableSkills     int       `json:"reliableSkills"`
+	TotalEvidence      int       `json:"totalEvidence"`
+	Explanation        string    `json:"explanation"`
+	PolicyVersion      string    `json:"policyVersion"`
+	EvaluatedAt        time.Time `json:"evaluatedAt"`
 }
 
+// MasteryReadinessFrom measures only the supplied rows. Prefer
+// MasteryReadinessInScope: without the skill universe, unmeasured skills
+// are invisible and coverage/confidence read as complete.
 func MasteryReadinessFrom(rows []SkillProgress, now time.Time) MasteryReadiness {
-	total := len(rows)
-	reliable, evidence := 0, 0
+	return MasteryReadinessInScope(rows, len(rows), now)
+}
+
+// MasteryReadinessInScope computes readiness against every skill in scope,
+// including skills with no evidence at all: totalSkillsInScope is the
+// coverage/confidence denominator, not just the measured rows.
+func MasteryReadinessInScope(rows []SkillProgress, totalSkillsInScope int, now time.Time) MasteryReadiness {
+	total := totalSkillsInScope
+	if total < len(rows) {
+		// Rows for skills since archived/removed still count; never let the
+		// denominator drop below what was actually measured.
+		total = len(rows)
+	}
+	reliable, evidence, cappedEvidence := 0, 0, 0
 	weighted := 0.0
 	latest := time.Time{}
 	for _, row := range rows {
-		if row.EvidenceCount >= 3 {
+		if row.EvidenceCount >= MinReliableEvidence &&
+			freshEvidence(row.LastEvidenceAt, now, MasteredMaxEvidenceAgeDays) {
 			reliable++
 		}
 		evidence += row.EvidenceCount
-		weighted += row.Mastery * float64(row.EvidenceCount)
-		if row.LastEvidenceAt.After(latest) {
+		// Cap each skill's contribution so drilling one skill cannot
+		// inflate mastery or confidence for the whole scope.
+		capped := row.EvidenceCount
+		if capped > EvidenceCapPerSkill {
+			capped = EvidenceCapPerSkill
+		}
+		if capped < 0 {
+			capped = 0
+		}
+		cappedEvidence += capped
+		weighted += row.Mastery * float64(capped)
+		// Future-dated evidence is not a measurement made now; it must not
+		// grant full recency or become the reported last activity.
+		if !row.LastEvidenceAt.After(now) && row.LastEvidenceAt.After(latest) {
 			latest = row.LastEvidenceAt
 		}
 	}
 	mastery := 0.0
-	if evidence > 0 {
-		mastery = weighted / float64(evidence)
+	if cappedEvidence > 0 {
+		mastery = weighted / float64(cappedEvidence)
 	}
 	coverage := 0.0
 	if total > 0 {
 		coverage = float64(reliable) / float64(total)
 	}
 	confidence := 0.0
-	if denom := total * 3; denom > 0 {
-		confidence = math.Min(1, float64(evidence)/float64(denom))
+	if denom := total * EvidenceCapPerSkill; denom > 0 {
+		confidence = float64(cappedEvidence) / float64(denom)
 	}
 	recency := 0.5
 	if !latest.IsZero() {
@@ -270,12 +343,12 @@ func MasteryReadinessFrom(rows []SkillProgress, now time.Time) MasteryReadiness 
 	}
 	score := math.Round(mastery*.55 + coverage*100*.2 + confidence*100*.15 + recency*100*.1)
 	status, explanation := "building", "استمر في العلاج والتدريب قبل إعادة القياس."
-	if total == 0 || reliable == 0 {
+	if total == 0 || reliable == 0 || coverage < MinReadinessCoverage {
 		status, explanation = "needs_measurement", "نحتاج أدلة أكثر قبل اتخاذ قرار انتقال."
 	} else if score >= 80 && coverage >= .7 {
 		status, explanation = "ready_to_advance", "الإتقان والتغطية والأدلة الحديثة تسمح بالانتقال بعد تثبيت قصير."
 	} else if score >= 60 {
 		status, explanation = "ready_for_recheck", "المستوى قريب من الجاهزية؛ أعد القياس بعد تدريب قصير."
 	}
-	return MasteryReadiness{Score: score, Status: status, Mastery: math.Round(mastery), Coverage: coverage, EvidenceConfidence: confidence, Recency: recency, TotalSkills: total, ReliableSkills: reliable, TotalEvidence: evidence, Explanation: explanation}
+	return MasteryReadiness{Score: score, Status: status, Mastery: math.Round(mastery), Coverage: coverage, EvidenceConfidence: confidence, Recency: recency, TotalSkills: total, ReliableSkills: reliable, TotalEvidence: evidence, Explanation: explanation, PolicyVersion: MasteryPolicyVersion, EvaluatedAt: now.UTC()}
 }

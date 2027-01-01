@@ -20,9 +20,9 @@ func TestAdminUpsertHashesPasswordAndNormalizesScopes(t *testing.T) {
 		" PARENT@EXAMPLE.COM ",
 		"Password123",
 		domain.RoleParent,
-		" school-1 ",
-		[]string{" class-1 ", "class-1", "class-2"},
-		[]string{" student-1 ", "student-1", "student-2"},
+		" 00000000-0000-0000-0000-000000000101 ",
+		[]string{" 00000000-0000-0000-0000-000000000401 ", "00000000-0000-0000-0000-000000000401", "00000000-0000-0000-0000-000000000402"},
+		[]string{" 00000000-0000-0000-0000-000000000201 ", "00000000-0000-0000-0000-000000000201", "00000000-0000-0000-0000-000000000202"},
 		nil,
 		nil,
 	)
@@ -38,12 +38,12 @@ func TestAdminUpsertHashesPasswordAndNormalizesScopes(t *testing.T) {
 	if !security.VerifyPassword(repo.upsertInput.PasswordHash, "Password123") {
 		t.Fatal("expected password hash to verify")
 	}
-	if repo.upsertInput.SchoolID != "school-1" {
+	if repo.upsertInput.SchoolID != "00000000-0000-0000-0000-000000000101" {
 		t.Fatalf("school was not normalized: %q", repo.upsertInput.SchoolID)
 	}
 	if len(repo.upsertInput.ClassIDs) != 2 ||
-		repo.upsertInput.ClassIDs[0] != "class-1" ||
-		repo.upsertInput.ClassIDs[1] != "class-2" {
+		repo.upsertInput.ClassIDs[0] != "00000000-0000-0000-0000-000000000401" ||
+		repo.upsertInput.ClassIDs[1] != "00000000-0000-0000-0000-000000000402" {
 		t.Fatalf("unexpected class IDs %#v", repo.upsertInput.ClassIDs)
 	}
 	if len(repo.upsertInput.LinkedStudentIDs) != 2 {
@@ -64,7 +64,7 @@ func TestAdminUpsertDropsParentLinksForNonParent(t *testing.T) {
 		domain.RoleStudent,
 		"",
 		nil,
-		[]string{"student-1"},
+		[]string{"00000000-0000-0000-0000-000000000201"},
 		nil,
 		nil,
 	)
@@ -104,15 +104,15 @@ func TestAdminBulkStatusDeduplicatesIDs(t *testing.T) {
 	_, err := service.BulkStatus(
 		context.Background(),
 		adminActor(),
-		[]string{" user-1 ", "user-1", "user-2", ""},
+		[]string{" 00000000-0000-0000-0000-000000000501 ", "00000000-0000-0000-0000-000000000501", "00000000-0000-0000-0000-000000000502", ""},
 		false,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(repo.bulkIDs) != 2 ||
-		repo.bulkIDs[0] != "user-1" ||
-		repo.bulkIDs[1] != "user-2" {
+		repo.bulkIDs[0] != "00000000-0000-0000-0000-000000000501" ||
+		repo.bulkIDs[1] != "00000000-0000-0000-0000-000000000502" {
 		t.Fatalf("unexpected bulk IDs %#v", repo.bulkIDs)
 	}
 	if repo.bulkActive {
@@ -126,7 +126,7 @@ func TestAdminUpdateRejectsEmptyPatchAndInvalidRole(t *testing.T) {
 	if _, err := service.UpdateUser(
 		context.Background(),
 		adminActor(),
-		"user-1",
+		"00000000-0000-0000-0000-000000000501",
 		domain.AdminUpdateUserInput{},
 	); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("expected empty patch rejection, got %v", err)
@@ -136,7 +136,7 @@ func TestAdminUpdateRejectsEmptyPatchAndInvalidRole(t *testing.T) {
 	if _, err := service.UpdateUser(
 		context.Background(),
 		adminActor(),
-		"user-1",
+		"00000000-0000-0000-0000-000000000501",
 		domain.AdminUpdateUserInput{Role: &role},
 	); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("expected invalid role rejection, got %v", err)
@@ -146,13 +146,13 @@ func TestAdminUpdateRejectsEmptyPatchAndInvalidRole(t *testing.T) {
 func TestAdminUpdateAcceptsScopeOnlyPatch(t *testing.T) {
 	repo := &adminRepoMock{}
 	service := NewAdminService(repo, repo)
-	school := " school-1 "
-	classes := []string{" class-1 ", "class-1"}
+	school := " 00000000-0000-0000-0000-000000000101 "
+	classes := []string{" 00000000-0000-0000-0000-000000000401 ", "00000000-0000-0000-0000-000000000401"}
 
 	if _, err := service.UpdateUser(
 		context.Background(),
 		adminActor(),
-		"user-1",
+		"00000000-0000-0000-0000-000000000501",
 		domain.AdminUpdateUserInput{
 			SchoolID: &school,
 			ClassIDs: &classes,
@@ -160,7 +160,7 @@ func TestAdminUpdateAcceptsScopeOnlyPatch(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if repo.updateInput.SchoolID == nil || *repo.updateInput.SchoolID != "school-1" {
+	if repo.updateInput.SchoolID == nil || *repo.updateInput.SchoolID != "00000000-0000-0000-0000-000000000101" {
 		t.Fatalf("unexpected school scope %#v", repo.updateInput.SchoolID)
 	}
 	if repo.updateInput.ClassIDs == nil || len(*repo.updateInput.ClassIDs) != 1 {
@@ -182,21 +182,21 @@ func TestAdminUpsertNormalizesManagedTrainerScope(t *testing.T) {
 		"",
 		nil,
 		nil,
-		&[]string{" path-1 ", "path-1", "path-2"},
-		&[]string{" subject-1 ", "subject-1"},
+		&[]string{" 00000000-0000-0000-0000-000000000601 ", "00000000-0000-0000-0000-000000000601", "00000000-0000-0000-0000-000000000602"},
+		&[]string{" 00000000-0000-0000-0000-000000000701 ", "00000000-0000-0000-0000-000000000701"},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if repo.upsertInput.ManagedPathIDs == nil ||
 		len(*repo.upsertInput.ManagedPathIDs) != 2 ||
-		(*repo.upsertInput.ManagedPathIDs)[0] != "path-1" ||
-		(*repo.upsertInput.ManagedPathIDs)[1] != "path-2" {
+		(*repo.upsertInput.ManagedPathIDs)[0] != "00000000-0000-0000-0000-000000000601" ||
+		(*repo.upsertInput.ManagedPathIDs)[1] != "00000000-0000-0000-0000-000000000602" {
 		t.Fatalf("unexpected managed paths %#v", repo.upsertInput.ManagedPathIDs)
 	}
 	if repo.upsertInput.ManagedSubjectIDs == nil ||
 		len(*repo.upsertInput.ManagedSubjectIDs) != 1 ||
-		(*repo.upsertInput.ManagedSubjectIDs)[0] != "subject-1" {
+		(*repo.upsertInput.ManagedSubjectIDs)[0] != "00000000-0000-0000-0000-000000000701" {
 		t.Fatalf("unexpected managed subjects %#v", repo.upsertInput.ManagedSubjectIDs)
 	}
 }
@@ -204,13 +204,13 @@ func TestAdminUpsertNormalizesManagedTrainerScope(t *testing.T) {
 func TestAdminUpdateAcceptsManagedScopeOnlyPatch(t *testing.T) {
 	repo := &adminRepoMock{}
 	service := NewAdminService(repo, repo)
-	paths := []string{" path-1 ", "path-1"}
-	subjects := []string{" subject-1 "}
+	paths := []string{" 00000000-0000-0000-0000-000000000601 ", "00000000-0000-0000-0000-000000000601"}
+	subjects := []string{" 00000000-0000-0000-0000-000000000701 "}
 
 	_, err := service.UpdateUser(
 		context.Background(),
 		adminActor(),
-		"user-1",
+		"00000000-0000-0000-0000-000000000501",
 		domain.AdminUpdateUserInput{
 			ManagedPathIDs:    &paths,
 			ManagedSubjectIDs: &subjects,
@@ -221,12 +221,12 @@ func TestAdminUpdateAcceptsManagedScopeOnlyPatch(t *testing.T) {
 	}
 	if repo.updateInput.ManagedPathIDs == nil ||
 		len(*repo.updateInput.ManagedPathIDs) != 1 ||
-		(*repo.updateInput.ManagedPathIDs)[0] != "path-1" {
+		(*repo.updateInput.ManagedPathIDs)[0] != "00000000-0000-0000-0000-000000000601" {
 		t.Fatalf("unexpected managed paths %#v", repo.updateInput.ManagedPathIDs)
 	}
 	if repo.updateInput.ManagedSubjectIDs == nil ||
 		len(*repo.updateInput.ManagedSubjectIDs) != 1 ||
-		(*repo.updateInput.ManagedSubjectIDs)[0] != "subject-1" {
+		(*repo.updateInput.ManagedSubjectIDs)[0] != "00000000-0000-0000-0000-000000000701" {
 		t.Fatalf("unexpected managed subjects %#v", repo.updateInput.ManagedSubjectIDs)
 	}
 }
@@ -259,7 +259,7 @@ func TestAdminUpsertPreservesOmittedManagedTrainerScope(t *testing.T) {
 func TestAdminUpsertRejectsManagedScopeForNonTeacher(t *testing.T) {
 	repo := &adminRepoMock{}
 	service := NewAdminService(repo, repo)
-	paths := []string{"path-1"}
+	paths := []string{"00000000-0000-0000-0000-000000000601"}
 
 	_, err := service.UpsertUser(
 		context.Background(),
@@ -276,5 +276,26 @@ func TestAdminUpsertRejectsManagedScopeForNonTeacher(t *testing.T) {
 	)
 	if !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("expected non-teacher managed scope rejection, got %v", err)
+	}
+}
+
+func TestAdminRejectsMalformedUUIDsAsInvalidInput(t *testing.T) {
+	service := NewAdminService(&adminRepoMock{}, &adminRepoMock{})
+	actor := adminActor()
+
+	if _, err := service.UpdateUser(context.Background(), actor, "not-a-uuid", domain.AdminUpdateUserInput{}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("update target: expected invalid input, got %v", err)
+	}
+	if err := service.DeleteUser(context.Background(), actor, "not-a-uuid"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("delete target: expected invalid input, got %v", err)
+	}
+	if _, err := service.BulkStatus(context.Background(), actor, []string{"not-a-uuid"}, false); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("bulk ids: expected invalid input, got %v", err)
+	}
+	if _, err := service.UpsertUser(
+		context.Background(), actor, "Parent User", "parent2@example.com", "Password123",
+		domain.RoleParent, "not-a-uuid", nil, nil, nil, nil,
+	); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("upsert school: expected invalid input, got %v", err)
 	}
 }

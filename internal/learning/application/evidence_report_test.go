@@ -60,13 +60,16 @@ func TestLearningEvidencePolicyAndRBAC(t *testing.T) {
 	student := identity.User{ID: "st-1", Roles: []identity.Role{identity.RoleStudent}}
 	teacher := identity.User{ID: "t-1", Roles: []identity.Role{identity.RoleTeacher}}
 
-	if _, err := svc.Read(context.Background(), student, learning.LearningEvidenceQuery{Source: "school_assessment", SubjectID: "sub-1"}); !errors.Is(err, ErrForbidden) {
+	if _, err := svc.Read(context.Background(), student, learning.LearningEvidenceQuery{Source: "school_assessment", SubjectID: "00000000-0000-0000-0000-000000000001"}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected ErrForbidden for student, got %v", err)
 	}
-	if _, err := svc.Read(context.Background(), teacher, learning.LearningEvidenceQuery{Source: "invalid", SubjectID: "sub-1"}); !errors.Is(err, ErrInvalidInput) {
+	if _, err := svc.Read(context.Background(), teacher, learning.LearningEvidenceQuery{Source: "invalid", SubjectID: "00000000-0000-0000-0000-000000000001"}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("expected ErrInvalidInput for bad source, got %v", err)
 	}
-	out, err := svc.Read(context.Background(), teacher, learning.LearningEvidenceQuery{Source: "school_assessment", SubjectID: "sub-1"})
+	if _, err := svc.Read(context.Background(), teacher, learning.LearningEvidenceQuery{Source: "school_assessment", SubjectID: "not-a-uuid"}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for non-UUID subject, got %v", err)
+	}
+	out, err := svc.Read(context.Background(), teacher, learning.LearningEvidenceQuery{Source: "school_assessment", SubjectID: "00000000-0000-0000-0000-000000000001"})
 	if err != nil || !repo.called || out.Days != 90 || out.Limit != 12 {
 		t.Fatalf("expected valid call with defaults 90/12, got out=%+v err=%v", out, err)
 	}

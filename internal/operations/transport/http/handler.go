@@ -196,8 +196,19 @@ func (h *Handler) validateBackup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var input operations.BackupValidateInput
-	if !decodeJSON(w, r, 10<<20, &input) {
+	// Reject non-admins before streaming a body that may legitimately be
+	// far larger than the old 10 MiB cap (see domain backup size policy).
+	if !h.service.CanValidateBackup(authenticated.User) {
+		writeError(w, operationsapp.ErrForbidden)
+		return
+	}
+	input, err := operations.DecodeBackupValidate(r.Body)
+	if err != nil {
+		if errors.Is(err, operations.ErrBackupValidateTooLarge) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"message": "Backup file exceeds the validation size limit"})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid operations request"})
 		return
 	}
 	out, err := h.service.ValidateBackup(r.Context(), authenticated.User, input)

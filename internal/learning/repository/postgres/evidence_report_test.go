@@ -52,14 +52,14 @@ func TestBuildEvidenceStudentQueryPlaceholders(t *testing.T) {
 			query:    learning.LearningEvidenceQuery{},
 			isAdmin:  true,
 			wantArgs: []any{},
-			wantSQL:  []string{"ORDER BY display_name ASC, u.id::text ASC"},
+			wantSQL:  []string{"ORDER BY display_name ASC, 1 ASC"},
 		},
 		{
 			name:     "school and search",
 			query:    learning.LearningEvidenceQuery{SchoolID: "school-a", Search: "student"},
 			isAdmin:  true,
 			wantArgs: []any{"school-a", "%student%"},
-			wantSQL:  []string{"sm.school_id::text=$1", "ILIKE $2"},
+			wantSQL:  []string{"sm.school_id=$1::uuid", "ILIKE $2"},
 		},
 		{
 			name:     "school and class then search",
@@ -67,9 +67,9 @@ func TestBuildEvidenceStudentQueryPlaceholders(t *testing.T) {
 			isAdmin:  true,
 			wantArgs: []any{"school-a", "class-a", "school-a", "%student%"},
 			wantSQL: []string{
-				"sm.school_id::text=$1",
-				"c.id::text=$2",
-				"($3='' OR c.school_id::text=$3)",
+				"sm.school_id=$1::uuid",
+				"c.id=$2::uuid",
+				"($3='' OR c.school_id=NULLIF($3,'')::uuid)",
 				"ILIKE $4",
 			},
 		},
@@ -78,7 +78,7 @@ func TestBuildEvidenceStudentQueryPlaceholders(t *testing.T) {
 			query:    learning.LearningEvidenceQuery{},
 			isAdmin:  false,
 			wantArgs: []any{scope.classes, scope.wholeSchools},
-			wantSQL:  []string{"c.id::text=ANY($1::text[])", "sm.school_id::text=ANY($2::text[])"},
+			wantSQL:  []string{"c.id=ANY($1::uuid[])", "sm.school_id=ANY($2::uuid[])"},
 		},
 		{
 			name:     "non-admin school then scope arrays and search",
@@ -86,9 +86,9 @@ func TestBuildEvidenceStudentQueryPlaceholders(t *testing.T) {
 			isAdmin:  false,
 			wantArgs: []any{"school-a", scope.classes, scope.wholeSchools, "%student%"},
 			wantSQL: []string{
-				"sm.school_id::text=$1",
-				"c.id::text=ANY($2::text[])",
-				"sm.school_id::text=ANY($3::text[])",
+				"sm.school_id=$1::uuid",
+				"c.id=ANY($2::uuid[])",
+				"sm.school_id=ANY($3::uuid[])",
 				"ILIKE $4",
 			},
 		},
@@ -97,7 +97,7 @@ func TestBuildEvidenceStudentQueryPlaceholders(t *testing.T) {
 			query:    learning.LearningEvidenceQuery{ClassID: "class-a"},
 			isAdmin:  false,
 			wantArgs: []any{"class-a", ""},
-			wantSQL:  []string{"c.id::text=$1", "($2='' OR c.school_id::text=$2)"},
+			wantSQL:  []string{"c.id=$1::uuid", "($2='' OR c.school_id=NULLIF($2,'')::uuid)"},
 		},
 	}
 	for _, tc := range cases {
@@ -136,9 +136,9 @@ func TestBuildEvidenceAggregateQueryPlaceholders(t *testing.T) {
 			wantArgs: []any{studentIDs, "subject-a", cutoff, "school-a", "path-a", "quiz-a"},
 			wantSQL: []string{
 				"source_school.school_id IS NOT NULL",
-				"source_school.school_id::text = $4",
-				"me.path_id::text = $5",
-				"me.assessment_id::text = $6",
+				"source_school.school_id = $4::uuid",
+				"me.path_id = $5::uuid",
+				"me.assessment_id = $6::uuid",
 			},
 		},
 		{
@@ -148,14 +148,14 @@ func TestBuildEvidenceAggregateQueryPlaceholders(t *testing.T) {
 			},
 			isAdmin:  true,
 			wantArgs: []any{studentIDs, "subject-a", cutoff, "class-a"},
-			wantSQL:  []string{"source_school.school_id=(SELECT school_id FROM classes WHERE id::text=$4)"},
+			wantSQL:  []string{"source_school.school_id=(SELECT school_id FROM classes WHERE id=$4::uuid)"},
 		},
 		{
 			name:     "non-admin school assessment scope arrays",
 			query:    learning.LearningEvidenceQuery{Source: "school_assessment", SubjectID: "subject-a"},
 			isAdmin:  false,
 			wantArgs: []any{studentIDs, "subject-a", cutoff, scope.schools},
-			wantSQL:  []string{"source_school.school_id::text = ANY($4::text[])"},
+			wantSQL:  []string{"source_school.school_id = ANY($4::uuid[])"},
 		},
 		{
 			name: "self study keeps non-school predicate",
@@ -166,8 +166,8 @@ func TestBuildEvidenceAggregateQueryPlaceholders(t *testing.T) {
 			wantArgs: []any{studentIDs, "subject-a", cutoff, "path-a", "quiz-a"},
 			wantSQL: []string{
 				"source_attempt.assignment_id IS NULL AND a.owner_type<>'school'",
-				"me.path_id::text = $4",
-				"me.assessment_id::text = $5",
+				"me.path_id = $4::uuid",
+				"me.assessment_id = $5::uuid",
 			},
 		},
 		{
@@ -245,16 +245,11 @@ func TestClassifyEvidenceStudentsSummaryFilterAndOrder(t *testing.T) {
 		{id: "s-support", name: "Support"},
 		{id: "s-empty", name: "Empty"},
 	}
-	skillsByStudent := map[string][]learning.LearningEvidenceSkill{
-		"s-ready": {
-			{Name: "b", Accuracy: evidenceIntPtr(90), Status: learning.EvidenceReady},
-			{Name: "a", Accuracy: evidenceIntPtr(90), Status: learning.EvidenceReady},
-		},
-		"s-support": {
-			{Name: "weak", Accuracy: evidenceIntPtr(20), Status: learning.EvidenceSupport},
-		},
+	statuses := map[string]evidenceStudentStatus{
+		"s-ready":   {skillCount: 2, status: learning.EvidenceReady},
+		"s-support": {skillCount: 1, status: learning.EvidenceSupport},
 	}
-	summary, filtered := classifyEvidenceStudents(students, skillsByStudent, "")
+	summary, filtered := classifyEvidenceStudentStatuses(students, statuses, "")
 	wantSummary := map[learning.EvidenceStatus]int{
 		learning.EvidenceUnmeasured:   1,
 		learning.EvidenceInsufficient: 0,
@@ -271,14 +266,14 @@ func TestClassifyEvidenceStudentsSummaryFilterAndOrder(t *testing.T) {
 	if filtered[0].ID != "s-ready" || filtered[1].ID != "s-support" || filtered[2].ID != "s-empty" {
 		t.Fatalf("student order changed: %#v", filtered)
 	}
-	if len(filtered[0].Skills) != 2 || filtered[0].Skills[0].Name != "a" || filtered[0].Skills[1].Name != "b" {
-		t.Fatalf("skills not ranked by name: %#v", filtered[0].Skills)
+	if filtered[0].SkillCount != 2 || filtered[0].Skills == nil || len(filtered[0].Skills) != 0 {
+		t.Fatalf("skill detail attaches per page later; count must be present: %#v", filtered[0])
 	}
 	if filtered[2].Skills == nil || filtered[2].SkillCount != 0 {
 		t.Fatalf("empty student skills must be a non-nil empty slice: %#v", filtered[2])
 	}
 
-	summary, filtered = classifyEvidenceStudents(students, skillsByStudent, string(learning.EvidenceSupport))
+	summary, filtered = classifyEvidenceStudentStatuses(students, statuses, string(learning.EvidenceSupport))
 	if len(filtered) != 1 || filtered[0].ID != "s-support" {
 		t.Fatalf("status filter result = %#v", filtered)
 	}
@@ -322,15 +317,65 @@ func TestPaginateEvidenceStudents(t *testing.T) {
 	}
 }
 
-func TestEvidenceStudentClassificationUsesAllSkillsBeforeDisplayCap(t *testing.T) {
-	ready := 95
-	skills := make([]learning.LearningEvidenceSkill, 25)
-	for i := range skills {
-		skills[i] = learning.LearningEvidenceSkill{ID: fmt.Sprintf("ready-%d", i), Name: fmt.Sprintf("Ready-%d", i), Accuracy: &ready, Questions: 10, Correct: 9, Status: learning.EvidenceReady}
+func TestEvidenceStatusFromFlagsMatchesDomainClassification(t *testing.T) {
+	cases := []struct {
+		name   string
+		skills []learning.LearningEvidenceSkill
+	}{
+		{"none", nil},
+		{"support wins", []learning.LearningEvidenceSkill{{Status: learning.EvidenceSupport}, {Status: learning.EvidenceInsufficient}}},
+		{"insufficient", []learning.LearningEvidenceSkill{{Status: learning.EvidenceReady}, {Status: learning.EvidenceUnmeasured}}},
+		{"all ready", []learning.LearningEvidenceSkill{{Status: learning.EvidenceReady}, {Status: learning.EvidenceReady}}},
+		{"developing", []learning.LearningEvidenceSkill{{Status: learning.EvidenceReady}, {Status: learning.EvidenceDeveloping}}},
 	}
-	skills = append(skills, learning.LearningEvidenceSkill{ID: "missing", Name: "Unmeasured", Status: learning.EvidenceUnmeasured})
-	summary, rows := classifyEvidenceStudents([]evidenceStudentRow{{id: "student", name: "Student"}}, map[string][]learning.LearningEvidenceSkill{"student": skills}, "")
-	if len(rows) != 1 || rows[0].Status != learning.EvidenceInsufficient || rows[0].SkillCount != 26 || len(rows[0].Skills) != 24 || summary[learning.EvidenceInsufficient] != 1 || summary[learning.EvidenceReady] != 0 {
-		t.Fatalf("classification must include all scoped rows: %+v %+v", summary, rows)
+	for _, tc := range cases {
+		hasSupport, hasInsufficient, allReady := false, false, len(tc.skills) > 0
+		for _, s := range tc.skills {
+			switch s.Status {
+			case learning.EvidenceSupport:
+				hasSupport, allReady = true, false
+			case learning.EvidenceUnmeasured, learning.EvidenceInsufficient:
+				hasInsufficient, allReady = true, false
+			case learning.EvidenceReady:
+			default:
+				allReady = false
+			}
+		}
+		got := evidenceStatusFromFlags(len(tc.skills), hasSupport, hasInsufficient, allReady)
+		want := learning.ClassifyStudentEvidence(tc.skills)
+		if got != want {
+			t.Errorf("%s: flags status = %s, domain = %s", tc.name, got, want)
+		}
+	}
+	// Classification counts every skill, not only the 24 displayed: a
+	// student with 25 ready skills plus one unmeasured is insufficient.
+	summary, rows := classifyEvidenceStudentStatuses(
+		[]evidenceStudentRow{{id: "student", name: "Student"}},
+		map[string]evidenceStudentStatus{"student": {skillCount: 26, status: evidenceStatusFromFlags(26, false, true, false)}},
+		"",
+	)
+	if len(rows) != 1 || rows[0].Status != learning.EvidenceInsufficient || rows[0].SkillCount != 26 || summary[learning.EvidenceInsufficient] != 1 {
+		t.Fatalf("classification must include all scoped skills: %+v %+v", summary, rows)
+	}
+}
+
+func TestBuildEvidenceStatusQueryPlaceholdersAndPolicyArgs(t *testing.T) {
+	scope := evidenceScope{schools: []string{"school-a"}}
+	studentIDs := []string{"student-1"}
+	cutoff := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	sqlText, args := buildEvidenceStatusQuery(
+		learning.LearningEvidenceQuery{Source: "school_assessment", SubjectID: "subject-a", SchoolID: "school-a"},
+		scope, true, studentIDs, cutoff,
+	)
+	assertEvidencePlaceholdersUsed(t, sqlText, len(args))
+	policy := learning.DefaultLearningEvidencePolicy
+	wantTail := []any{policy.MinimumAnswers, policy.SupportBelow, policy.ReadyFrom}
+	if !reflect.DeepEqual(args[len(args)-3:], wantTail) {
+		t.Fatalf("policy args = %#v, want %#v", args[len(args)-3:], wantTail)
+	}
+	for _, fragment := range []string{"GROUP BY per_skill.student_id", "NULLIF(per_skill.questions, 0)", "count(*)::int AS skill_count"} {
+		if !strings.Contains(sqlText, fragment) {
+			t.Errorf("status SQL does not contain %q", fragment)
+		}
 	}
 }

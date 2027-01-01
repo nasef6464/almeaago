@@ -52,6 +52,31 @@ func (c *Client) ReadDraftFigure(ctx context.Context, key string, maximum int64)
 	return data, nil
 }
 
+// VerifyDraftFigure streams the stored object through SHA-256 with a small
+// buffer, proving size and digest without loading a second full copy.
+func (c *Client) VerifyDraftFigure(ctx context.Context, key, wantSHA string, wantSize int64) error {
+	if wantSize < 1 {
+		return media.ErrConflict
+	}
+	resp, err := c.draftRequest(ctx, http.MethodGet, key, nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return media.ErrNotFound
+	}
+	if resp.StatusCode != http.StatusOK || canonicalMime(resp.Header.Get("Content-Type")) != "image/webp" {
+		return media.ErrUnavailable
+	}
+	digest := sha256.New()
+	copied, err := io.Copy(digest, io.LimitReader(resp.Body, wantSize+1))
+	if err != nil || copied != wantSize || hex.EncodeToString(digest.Sum(nil)) != wantSHA {
+		return media.ErrConflict
+	}
+	return nil
+}
+
 func (c *Client) draftRequest(ctx context.Context, method, key string, data []byte) (*http.Response, error) {
 	if !c.Available() || !media.IsDraftFigureKey(key) {
 		return nil, media.ErrUnavailable

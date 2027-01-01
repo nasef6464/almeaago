@@ -114,3 +114,47 @@ func TestObservabilityAdminOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateBackupStreamsPastOldCapAndRejectsNonAdminFirst(t *testing.T) {
+	svc := operationsapp.NewService(repoStub{}, operationsapp.Config{})
+	admin := identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}
+	h := New(svc, authStub{user: admin})
+
+	// Synthetic export-shaped payload past the old 10 MiB validate cap.
+	var body bytes.Buffer
+	body.WriteString(`{"kind":"almeaa-platform-backup","schemaVersion":1,"summary":{"lessons":22000},"collections":{"lessons":[`)
+	for i := 0; i < 22000; i++ {
+		if i > 0 {
+			body.WriteByte(',')
+		}
+		body.WriteString(`{"id":"a0000000-0000-7000-8000-000000000123","description":"`)
+		body.Write(bytes.Repeat([]byte("x"), 512))
+		body.WriteString(`"}`)
+	}
+	body.WriteString(`]}}`)
+	if body.Len() <= 10<<20 {
+		t.Fatalf("fixture must exceed old cap, got %d", body.Len())
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/backups/validate", &body))
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"totalRecords":22000`)) {
+		t.Fatalf("validate past old cap: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Non-admin is rejected before the body is parsed: even malformed JSON
+	// answers 403, not 400.
+	teacher := identity.User{ID: "teacher-1", Roles: []identity.Role{identity.RoleTeacher}}
+	rec = httptest.NewRecorder()
+	New(svc, authStub{user: teacher}).ServeHTTP(rec,
+		httptest.NewRequest(http.MethodPost, "/backups/validate", bytes.NewBufferString("{not json")))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin validate: code=%d want 403", rec.Code)
+	}
+
+	// Export reports its payload size against the validate ceiling.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/backups/export", nil))
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"validateMaxBytes":268435456`)) {
+		t.Fatalf("export size policy fields: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+}

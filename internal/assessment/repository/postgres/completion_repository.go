@@ -29,10 +29,10 @@ func (r *Repository) ResolvePathID(ctx context.Context, input string) (string, e
 	err := r.db.QueryRow(ctx, `
 		SELECT id::text
 		FROM paths
-		WHERE (id::text = $1 OR lower(code) = lower($1) OR lower(code) = $2)
+		WHERE (id = $3::uuid OR lower(code) = lower($1) OR lower(code) = $2)
 		  AND status = 'active'
 		LIMIT 1
-	`, clean, normalized).Scan(&id)
+	`, clean, normalized, uuidParamOrNil(clean)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", assessment.ErrNotFound
 	}
@@ -49,10 +49,10 @@ func (r *Repository) ResolveSubjectID(ctx context.Context, pathID, input string)
 		SELECT id::text
 		FROM subjects
 		WHERE path_id = $1::uuid
-		  AND (id::text = $2 OR lower(code) = lower($2) OR lower(code) = $3)
+		  AND (id = $4::uuid OR lower(code) = lower($2) OR lower(code) = $3)
 		  AND status = 'active'
 		LIMIT 1
-	`, pathID, clean, normalized).Scan(&id)
+	`, pathID, clean, normalized, uuidParamOrNil(clean)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

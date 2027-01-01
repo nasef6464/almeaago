@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	media "github.com/nasef6464/almeaago/internal/media/domain"
 	"io"
 	"net/http"
 	"os"
@@ -21,6 +22,10 @@ type liveSmokeEvidence struct {
 	Bytes          int    `json:"bytes"`
 	SHA256         string `json:"sha256"`
 	PutStatus      int    `json:"putStatus"`
+	QuarantineKey  string `json:"quarantineKey"`
+	QuarantineSHA  bool   `json:"quarantineShaMatches"`
+	Promoted       bool   `json:"promoted"`
+	QuarantineGone bool   `json:"quarantineDeleted"`
 	HeadExists     bool   `json:"headExists"`
 	HeadBytes      int64  `json:"headBytes"`
 	HeadMimeType   string `json:"headMimeType"`
@@ -45,12 +50,13 @@ func TestLiveR2Smoke(t *testing.T) {
 	}
 	client := New(Config{
 		AccountID: os.Getenv("R2_ACCOUNT_ID"), Bucket: os.Getenv("R2_BUCKET"),
+		PrivateBucket: os.Getenv("R2_PRIVATE_BUCKET"),
 		PublicBaseURL: os.Getenv("R2_PUBLIC_BASE_URL"), Endpoint: os.Getenv("R2_ENDPOINT"),
 		AccessKeyID: os.Getenv("R2_ACCESS_KEY_ID"), SecretAccessKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
 		HTTPClient: &http.Client{Timeout: 30 * time.Second},
 	})
 	if !client.Available() {
-		t.Fatal("R2 client is unavailable: required R2_* configuration is missing")
+		t.Fatal("R2 client is unavailable: required R2_* configuration (including a distinct R2_PRIVATE_BUCKET) is missing")
 	}
 	// A valid 1x1 transparent PNG; deterministic and synthetic.
 	payload, err := hex.DecodeString("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63600000000200015e2d9b0000000049454e44ae426082")
@@ -60,9 +66,12 @@ func TestLiveR2Smoke(t *testing.T) {
 	digest := sha256.Sum256(payload)
 	shaHex := hex.EncodeToString(digest[:])
 	ctx := context.Background()
-	target, err := client.PresignPut(key, "image/png", shaHex, 5*time.Minute)
+	// Direct uploads only ever receive a quarantine capability bound to the
+	// declared content length; the final key is written by server-side copy.
+	quarantineKey := "quarantine/v1/" + key
+	target, err := client.PresignQuarantinePut(quarantineKey, "image/png", shaHex, int64(len(payload)), 5*time.Minute)
 	if err != nil {
-		t.Fatalf("presign put: %v", err)
+		t.Fatalf("presign quarantine put: %v", err)
 	}
 	putReq, err := http.NewRequestWithContext(ctx, http.MethodPut, target.URL, bytes.NewReader(payload))
 	if err != nil {
@@ -80,6 +89,47 @@ func TestLiveR2Smoke(t *testing.T) {
 	putStatus := putResp.StatusCode
 	if putStatus != http.StatusOK {
 		t.Fatalf("r2 put status %d: %s", putStatus, string(putBody))
+	}
+	quarantineBody, quarantineInfo, err := client.OpenQuarantineObject(ctx, quarantineKey)
+	if err != nil {
+		t.Fatalf("open quarantine object: %v", err)
+	}
+	quarantined, err := io.ReadAll(quarantineBody)
+	quarantineBody.Close()
+	if err != nil || !bytes.Equal(quarantined, payload) || quarantineInfo.SizeBytes != int64(len(payload)) {
+		t.Fatalf("quarantine bytes mismatch: size=%d err=%v", quarantineInfo.SizeBytes, err)
+	}
+	quarantineDigest := sha256.Sum256(quarantined)
+	quarantineSHAMatches := hex.EncodeToString(quarantineDigest[:]) == shaHex
+	if !quarantineSHAMatches {
+		t.Fatal("quarantine streamed SHA-256 mismatch")
+	}
+	// Promotion copies the server-only staged object (the exact verified
+	// stream), never the client-writable quarantine key.
+	stagedKey := media.StagedKeyFor(key, "live-smoke")
+	staged, err := client.BeginStagedObject(ctx, stagedKey, "image/png", shaHex, int64(len(payload)))
+	if err != nil {
+		t.Fatalf("begin staged object: %v", err)
+	}
+	if _, err := staged.Write(quarantined); err != nil {
+		t.Fatalf("write staged object: %v", err)
+	}
+	if err := staged.Commit(); err != nil {
+		t.Fatalf("commit staged object: %v", err)
+	}
+	if err := client.PromoteStagedObject(ctx, stagedKey, key, "image/png", shaHex); err != nil {
+		t.Fatalf("promote staged object: %v", err)
+	}
+	if err := client.DeleteQuarantineObject(ctx, quarantineKey); err != nil {
+		t.Fatalf("delete quarantine object: %v", err)
+	}
+	if err := client.DeleteStagedObject(ctx, stagedKey); err != nil {
+		t.Fatalf("delete staged object: %v", err)
+	}
+	_, _, err = client.OpenQuarantineObject(ctx, quarantineKey)
+	quarantineGone := err != nil
+	if !quarantineGone {
+		t.Fatal("quarantine object still readable after delete")
 	}
 	head, err := client.Head(ctx, key)
 	if err != nil {
@@ -105,7 +155,9 @@ func TestLiveR2Smoke(t *testing.T) {
 	}
 	evidence := liveSmokeEvidence{
 		CheckedAt: time.Now().UTC().Format(time.RFC3339), ObjectKey: key, Bytes: len(payload), SHA256: shaHex,
-		PutStatus: putStatus, HeadExists: head.Exists, HeadBytes: head.SizeBytes, HeadMimeType: head.MimeType,
+		PutStatus: putStatus, QuarantineKey: quarantineKey, QuarantineSHA: quarantineSHAMatches,
+		Promoted: true, QuarantineGone: quarantineGone,
+		HeadExists: head.Exists, HeadBytes: head.SizeBytes, HeadMimeType: head.MimeType,
 		HeadSHAMatches: head.SHA256 == shaHex, GetStatus: getStatus, GetMatches: getMatches,
 	}
 	if publicURL := client.PublicURL(key); publicURL != "" {

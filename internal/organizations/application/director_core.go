@@ -96,18 +96,14 @@ func (s *Service) DirectorAddStudent(
 	input org.DirectorStudentCreate,
 ) (org.DirectorStudentMutationResult, error) {
 	schoolID = strings.TrimSpace(schoolID)
-	input.Name = strings.TrimSpace(input.Name)
-	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
-	input.ClassID = strings.TrimSpace(input.ClassID)
-
-	if schoolID == "" ||
-		len(input.Name) < 2 ||
-		len(input.Name) > 120 ||
-		!validDirectorEmail(input.Email) ||
-		!identity.ValidPassword(input.Password) ||
-		input.ClassID == "" {
+	if schoolID == "" {
 		return org.DirectorStudentMutationResult{}, ErrInvalidInput
 	}
+	prepared, err := prepareStudentCreate(input)
+	if err != nil {
+		return org.DirectorStudentMutationResult{}, err
+	}
+	input = prepared
 	if err := s.requireDirectorPermission(ctx, actor, schoolID, org.PermissionSchoolStudentsAdd); err != nil {
 		return org.DirectorStudentMutationResult{}, err
 	}
