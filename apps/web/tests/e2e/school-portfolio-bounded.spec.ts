@@ -111,12 +111,24 @@ test('archive pages 56 schools to the last page, survives network failure and sh
  expect(queries).toEqual(['1:','2:','2:']);
  // Concurrent reopen shrinks the archive to one page while page 2 is requested:
  // the client must land on the new last page instead of an empty page 2.
+ // Pagination controls unmount while a page loads, so wait for the page-1
+ // response and its rendered row before shrinking; clicking "next" against
+ // the still-loading list races a detached button.
+ const firstPage=page.waitForResponse(r=>{
+  const url=new URL(r.url());
+  return url.pathname==='/api/v1/schools'&&url.searchParams.get('page')==='1'&&r.request().method()==='GET';
+ });
  await archive.getByRole('button',{name:'السابق'}).click();
+ expect((await firstPage).status()).toBe(200);
+ await expect(archive.getByText('مدرسة 50',{exact:true})).toBeVisible();
+ await expect(archive.getByText('مدرسة 51',{exact:true})).toHaveCount(0);
  await expect(archive.getByText('1/2',{exact:true})).toBeVisible();
  total=1;
  await archive.getByRole('button',{name:'التالي'}).click();
  await expect(archive.getByText('مدرسة 1',{exact:true})).toBeVisible();
  await expect(archive.getByRole('button',{name:'التالي'})).toHaveCount(0);
+ // Proves the 1 -> 2 -> 1 landing: page 1 reload, page 2 request after the
+ // shrink, then the automatic refetch of the new last page (page 1).
  expect(queries).toEqual(['1:','2:','2:','1:','2:','1:']);
  // Search resets to page 1; an over-long Arabic search is never sent.
  total=56;

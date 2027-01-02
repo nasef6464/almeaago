@@ -242,11 +242,31 @@ test.describe('real question reclassification through written update and admin e
     const resumed=await readDraft();
     expect(resumed.workflowStatus).toBe('pending_review');
     // Duplicate visible choices warn, never reject (owner rule: as in the book).
-    const duplicate=await page.request.post(uri+'/versions',{headers:await csrf(page),data:{expectedCurrentVersion:2,version:{...version,options:version.options.map(o=>({...o,text:'٤'}))}}});
-    expect(duplicate.ok()).toBeTruthy();
-    expect((await readDraft()).currentVersion).toBe(3);
+    // Append v3 from an independent admin session: GET /auth/csrf rotates the
+    // session token, so fetching one through this page would invalidate the
+    // token the loaded UI cached and the archive PATCH below would fail with
+    // 403 "Invalid CSRF token" instead of reaching the version check. A
+    // separate session also models the real stale-row cause: another editor
+    // moved the server to v3 while this row still shows v2.
+    const editorContext=await browser.newContext({baseURL});
+    try{
+      const editor=await editorContext.newPage();
+      await login(editor,process.env.QF7_ADMIN_EMAIL!);
+      const duplicate=await editor.request.post(uri+'/versions',{headers:await csrf(editor),data:{expectedCurrentVersion:2,version:{...version,options:version.options.map(o=>({...o,text:'٤'}))}}});
+      expect(duplicate.ok(),`duplicate append status=${duplicate.status()}`).toBeTruthy();
+    }finally{
+      await editorContext.close();
+    }
+    const atV3=await readDraft();
+    expect(atV3.currentVersion).toBe(3);
+    expect(atV3.workflowStatus).toBe('pending_review');
     expect(resumed.currentVersion).toBe(2);
     expect(sorted(resumed.skillLinks)).toEqual(sorted(target));
+    // The actor archiving from the stale row is a platform admin, so only
+    // the version mismatch may refuse the write (409, never 403).
+    const me=await page.request.get('/api/v1/auth/me');
+    expect(me.status()).toBe(200);
+    expect((await me.json()).user.roles).toContain('admin');
     const rowArchive=page.getByRole('row').filter({hasText:recoverCode}).getByRole('button',{name:'أرشفة',exact:true});
     // The visible row still carries v2 while the server is at v3: archiving
     // from the stale row must conflict (409, expectedCurrentVersion=2 sent)
@@ -255,7 +275,10 @@ test.describe('real question reclassification through written update and admin e
     await rowArchive.click();
     await page.getByTestId('confirm-dialog-confirm').click();
     const staleResponse=await staleArchive;
-    expect(staleResponse.status()).toBe(409);
+    const staleBody=await staleResponse.json().catch(()=>({}));
+    const staleError=String(staleBody.code||staleBody.message||'');
+    expect(staleResponse.status(),`stale archive error=${staleError}`).toBe(409);
+    expect(staleError).toContain('conflicts');
     expect(JSON.parse(staleResponse.request().postData()||'{}').expectedCurrentVersion).toBe(2);
     const afterStale=await readDraft();
     expect(afterStale.workflowStatus).toBe('pending_review');
