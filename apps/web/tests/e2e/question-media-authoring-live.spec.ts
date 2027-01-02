@@ -131,11 +131,17 @@ test('manual drawing and per-option media in version one; edit removes only new 
   await guest.close();
   await page.getByRole('button',{name:'تعديل نص السؤال والمعادلات والخيارات'}).click();
   await page.getByRole('button',{name:'إزالة صورة السؤال الحالية'}).click();
+  let editPutCount=0;
+  page.on('request',r=>{ if(r.method()==='PUT' && /question-figures\/.+\/2$/.test(r.url())) editPutCount++; });
   await page.getByLabel('تعديل صورة الخيار 1').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('invalid')});
   // Same unified-inspection rejection as creation: no upload attempt, no
-  // cancel affordance, and the edit save is not blocked by the bad file.
+  // cancel affordance, original option artwork retained, and the edit save
+  // is not blocked by the bad file.
   await expect(page.getByRole('alert').filter({hasText:'محتوى الملف لا يطابق نوعه المعلن'})).toBeVisible();
   await expect(page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'})).toHaveCount(0);
+  expect(editPutCount).toBe(0);
+  await expect(page.getByRole('img',{name:'صورة الخيار 1'}).first()).toBeVisible();
+  await expect(page.getByRole('button',{name:'حفظ التعديل كإصدار جديد'})).toBeEnabled();
   const uploaded = page.waitForResponse(r => /question-figures\/.+\/2$/.test(r.url()) && r.request().method()==='PUT');
   await page.getByLabel('تعديل صورة الخيار 1').setInputFiles(await artwork(page,'green'));
   expect((await uploaded).status()).toBe(200);
@@ -167,6 +173,10 @@ test('manual drawing and per-option media in version one; edit removes only new 
   expect(released.status()).toBe(200);
   expect(released.headers()['content-type']).toContain('image/webp');
   expect((await released.body()).toString('ascii',0,4)).toBe('RIFF');
+  expect(editPutCount).toBe(1);
+  await page.getByRole('button',{name:'تعديل نص السؤال والمعادلات والخيارات'}).click();
+  await expect(page.getByRole('img',{name:'صورة الخيار 1'}).first()).toBeVisible();
+  await expect(page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'})).toHaveCount(0);
   await student.close();
   console.log('MANUAL_MEDIA_REAL: drawing and options saved v1; independent removal and replacement v2 pending; published v1 retained');
 });
