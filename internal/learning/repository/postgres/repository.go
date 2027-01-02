@@ -335,57 +335,6 @@ func (r *Repository) ListSkillProgress(ctx context.Context, student, pathID, sub
 	return listSkillProgress(ctx, r.db, student, pathID, subjectID, page, limit)
 }
 
-// ReadinessSnapshot returns measured rows and the full skill universe in
-// scope (including unmeasured skills) from one MVCC snapshot, so the
-// readiness coverage denominator cannot drift between two reads.
-func (r *Repository) ReadinessSnapshot(ctx context.Context, student, pathID, subjectID string, limit int, asOf time.Time) (learning.SkillProgressPage, int, error) {
-	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return learning.SkillProgressPage{}, 0, err
-	}
-	defer tx.Rollback(ctx)
-	page, err := listSkillProgress(ctx, tx, student, pathID, subjectID, 1, limit)
-	if err != nil {
-		return learning.SkillProgressPage{}, 0, err
-	}
-	page.Items, err = skillProgressAsOf(ctx, tx, student, pathID, subjectID, page.Items, asOf)
-	if err != nil {
-		return learning.SkillProgressPage{}, 0, err
-	}
-	total, err := countSkillsInScope(ctx, tx, pathID, subjectID)
-	if err != nil {
-		return learning.SkillProgressPage{}, 0, err
-	}
-	return page, total, nil
-}
-
-// countSkillsInScope is the readiness denominator: every active skill in
-// the path (and subject, when given), measured or not.
-func countSkillsInScope(ctx context.Context, q coverageQueryer, pathID, subjectID string) (int, error) {
-	args := []any{pathID}
-	subjectFilter := ""
-	if strings.TrimSpace(subjectID) != "" {
-		args = append(args, subjectID)
-		subjectFilter = fmt.Sprintf(" AND s.subject_id=$%d::uuid", len(args))
-	}
-	rows, err := q.Query(ctx, `
-		SELECT count(*)::int
-		FROM skills s
-		JOIN subjects sub ON sub.id=s.subject_id AND sub.status='active'
-		WHERE sub.path_id=$1::uuid AND s.status='active'`+subjectFilter, args...)
-	if err != nil {
-		return 0, err
-	}
-	defer rows.Close()
-	total := 0
-	if rows.Next() {
-		if err = rows.Scan(&total); err != nil {
-			return 0, err
-		}
-	}
-	return total, rows.Err()
-}
-
 func listSkillProgress(ctx context.Context, q coverageQueryer, student, pathID, subjectID string, page, limit int) (learning.SkillProgressPage, error) {
 	args := []any{student, pathID, limit + 1, (page - 1) * limit}
 	subjectFilter := ""

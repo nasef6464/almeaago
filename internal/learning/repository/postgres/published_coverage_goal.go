@@ -76,7 +76,7 @@ func comparePublishedCoverageGoal(ctx context.Context, q coverageQueryer, input 
 		return CoverageComparison{}, err
 	}
 	const maxCurrentSkills = 10000
-	page, err := listSkillProgress(ctx, q, input.StudentID, input.Goal.PathID, "", 1, maxCurrentSkills)
+	page, err := listCurrentActiveSkillProgress(ctx, q, input.StudentID, input.Goal.PathID, "", 1, maxCurrentSkills)
 	if err != nil {
 		return CoverageComparison{}, err
 	}

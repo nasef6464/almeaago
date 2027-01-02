@@ -279,14 +279,17 @@ func MasteryReadinessFrom(rows []SkillProgress, now time.Time) MasteryReadiness 
 	return MasteryReadinessInScope(rows, len(rows), now)
 }
 
-// MasteryReadinessInScope computes readiness against every skill in scope,
-// including skills with no evidence at all: totalSkillsInScope is the
-// coverage/confidence denominator, not just the measured rows.
+// MasteryReadinessInScope computes readiness against every current active
+// skill in scope, including skills with no evidence at all:
+// totalSkillsInScope is the coverage/confidence denominator, not just the
+// measured rows. Callers must supply numerator rows from that same current
+// active universe; historical progress on deactivated skills is preserved
+// elsewhere and must not enter this decision.
 func MasteryReadinessInScope(rows []SkillProgress, totalSkillsInScope int, now time.Time) MasteryReadiness {
 	total := totalSkillsInScope
 	if total < len(rows) {
-		// Rows for skills since archived/removed still count; never let the
-		// denominator drop below what was actually measured.
+		// Defensive bound for inconsistent caller input: never report a
+		// denominator below the measured rows actually supplied.
 		total = len(rows)
 	}
 	reliable, evidence, cappedEvidence := 0, 0, 0
