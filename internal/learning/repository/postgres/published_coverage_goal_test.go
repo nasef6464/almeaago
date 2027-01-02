@@ -84,7 +84,9 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 	const goal = "00000000-0000-4000-8000-000000000065"
 	exec(`INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days)
 	VALUES ($1,'v1',$2,'pilot-policy',3,30)`, goal, path)
-	at := time.Now().UTC()
+	// PostgreSQL timestamptz stores microseconds; truncate so Equal(at)
+	// compares the same instant the database round-trips.
+	at := time.Now().UTC().Truncate(time.Microsecond)
 	if _, _, err := readPublishedCoverageGoal(ctx, tx, goal, "v1", at); !errors.Is(err, ErrCoverageGoalUnavailable) {
 		t.Fatalf("draft must be unavailable: %v", err)
 	}
