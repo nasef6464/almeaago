@@ -3,14 +3,14 @@ import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundar
 import type { QuestionDrawingPadProps } from './QuestionDrawingPad';
 
 export function OptionDrawing({index,disabled,upload,assetId}:{
-  assetId?:string;index:number;disabled:boolean;upload:(index:number,file:File,remember?:(id:string,csrf?:string)=>Promise<void>)=>Promise<boolean>;
+  assetId?:string;index:number;disabled:boolean;upload:(index:number,file:File,remember?:(id:string,csrf?:string)=>Promise<boolean>)=>Promise<boolean>;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   const [open,setOpen]=useState(false);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const close=()=>{dialog.current?.close();setOpen(false);setError('');};
-  async function insert(dataUrl:string,remember?:(id:string,csrf?:string)=>Promise<void>){
+  async function insert(dataUrl:string,remember?:(id:string,csrf?:string)=>Promise<boolean>){
     if(saving||disabled)return;
     setSaving(true);setError('');
     try{

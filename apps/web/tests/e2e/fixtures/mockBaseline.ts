@@ -32,6 +32,10 @@ export const DEFAULT_BASELINE_TAXONOMY_BOOTSTRAP = {
   paths: [],
   levels: [],
   subjects: [],
+  // phase=full consumers read skills/sections unconditionally; omitting
+  // them crashed those pages with "reading 'filter' of undefined".
+  sections: [],
+  skills: [],
 };
 
 export const DEFAULT_BASELINE_FONT_SETTINGS = {

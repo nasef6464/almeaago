@@ -348,10 +348,13 @@ export const questionBankClient={
   getApprovedQuestionPreview(id: string, signal?: AbortSignal) {
     return request<{ question: ApprovedQuestionPreview }>(`/api/v1/questions/${encodeURIComponent(id)}`, { signal });
   },
-  listClassroomTemplates(schoolId: string, signal?: AbortSignal) {
-    return request<{ templates: ClassroomPreparedTemplate[] }>(
+  async listClassroomTemplates(schoolId: string, signal?: AbortSignal) {
+    const result = await request<{ templates: ClassroomPreparedTemplate[] }>(
       `/api/v1/questions/classroom-templates?schoolId=${encodeURIComponent(schoolId)}`, { signal },
     );
+    // A partial payload must degrade to "no packs", never crash the
+    // classroom page on templates.map.
+    return { templates: Array.isArray(result?.templates) ? result.templates : [] };
   },
   createClassroomTemplate(input: Pick<ClassroomPreparedTemplate, 'schoolId' | 'title' | 'questionIds' | 'challengeIds'>, csrf: string) {
     return request<{ template: ClassroomPreparedTemplate }>('/api/v1/questions/classroom-templates', {

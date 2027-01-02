@@ -14,22 +14,28 @@ export function rememberScene(base:HTMLCanvasElement|null,labels:FigureLabel[],s
   try{
     file = sceneFile(base, labels, shapes);
   }catch{return;}
-  return async(id:string,csrf?:string)=>{
-    if(!id)return;
+  // Resolves true only when the source was saved on the server. A false
+  // result must be surfaced by the caller: insertion still proceeds and the
+  // tab cache below allows re-editing in this session, but
+  // restore-after-close is lost, and that loss must never be silent.
+  return async(id:string,csrf?:string):Promise<boolean>=>{
+    if(!id)return false;
+    let saved=false;
     if(csrf!==undefined){
       // Non-blocking: the drawing image is already uploaded and active, so a
       // failed source save (old backend, missing migration, transient error)
-      // must not block inserting it. The tab cache below still allows
-      // re-editing in this session; only restore-after-close is lost.
+      // must not block inserting it.
       try{
         const {questionBankClient}=await import('../../api/questionbank-client');
         await questionBankClient.saveFigureSource(id,await file.text(),csrf);
-      }catch{/* keep the local copy below */}
+        saved=true;
+      }catch{/* keep the local copy below; caller warns via the false result */}
     }
     editableScenes.delete(id);
     editableScenes.set(id,file);
     while(editableScenes.size>32||Array.from(editableScenes.values()).reduce((sum,f)=>sum+f.size,0)>8_000_000){
       editableScenes.delete(editableScenes.keys().next().value!);
     }
+    return saved;
   };
 }

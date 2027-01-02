@@ -20,8 +20,8 @@ function recordProductWrites(page:Page){const writes:string[]=[];page.on('reques
 
 for(const item of [
   {name:'YouTube normalized',url:'https://m.youtube.com/shorts/abcDE1234_-',iframe:'https://www.youtube.com/embed/abcDE1234_-'},
-  {name:'YouTube explicit embed playback',url:'https://youtube.com/embed/abcDE1234_-?start=12&end=90&autoplay=1&enablejsapi=1',iframe:'https://www.youtube.com/embed/abcDE1234_-?start=12&end=90&autoplay=1'},
-  {name:'signed direct autoplay',url:signed,native:true},
+  {name:'YouTube explicit embed playback',url:'https://youtube.com/embed/abcDE1234_-?start=12&end=90&autoplay=1&enablejsapi=1',iframe:'https://www.youtube.com/embed/abcDE1234_-?start=12&end=90'},
+  {name:'signed direct no autoplay',url:signed,native:true},
   {name:'invalid',url:'https://www.youtube.com/watch?v=short'},
   {name:'malformed metadata',url:{untrusted:'not a URL'}},
   {name:'native load failure',url:'https://media.example.invalid/missing.webm',failed:true},
@@ -45,7 +45,7 @@ for(const item of [
   }else if(item.native){
     const video=page.locator('video[aria-label^="الفيديو الترويجي"]');
     await expect(video).toHaveAttribute('src',signed);
-    expect(await video.evaluate((el:HTMLVideoElement)=>el.autoplay&&el.controls)).toBe(true);
+    expect(await video.evaluate((el:HTMLVideoElement)=>!el.autoplay&&el.controls)).toBe(true);
     await expect.poll(()=>media.includes(signed)).toBe(true);
     await expect.poll(()=>media.includes(signed)).toBe(true);
    expect(media.every(url=>url===signed)).toBe(true);
@@ -73,21 +73,27 @@ for(const item of [
   await page.route('**/api/v1/auth/me',route=>json(route,{user:teacher}));
   await page.route(url=>url.pathname==='/api/v1/courses/course-passive',route=>json(route,{course}));
   await page.route(url=>url.pathname==='/api/v1/courses/course-passive/modules',route=>json(route,{modules:[{id:'module-1',title:'الوحدة',status:'active',sortOrder:1,lessons:[{lessonId:'lesson-passive',sortOrder:1,isPreview:false},{lessonId:'lesson-text',sortOrder:2,isPreview:false}]}]}));
-  await page.route(url=>url.pathname==='/api/v1/lessons/lesson-passive',route=>json(route,{lesson:{id:'lesson-passive',title:'درس تجريبي',type:'video',contentText:'',videoUrl:item.url,videoSource:item.source,isLocked:false}}));
+  await page.route(url=>url.pathname==='/api/v1/lessons/lesson-passive',route=>json(route,{lesson:{id:'lesson-passive',title:'درس تجريبي',type:'video',contentText:'',videoUrl:item.url,videoSource:item.source,isLocked:false,assetIds:item.source==='upload'?['asset-1']:[],previewVideoUrl:item.source==='upload'?item.url:''}}));
   await page.route(url=>url.pathname==='/api/v1/lessons/lesson-text',route=>json(route,{lesson:{id:'lesson-text',title:'درس نصي',type:'text',contentText:'محتوى نصي',videoUrl:'',videoSource:'',isLocked:false}}));
   const media=await interceptMedia(page);const writes=recordProductWrites(page);
   await page.setViewportSize({width:820,height:844});
   await page.goto('/course-preview/course-passive');
   await expect(page.getByTestId('course-owner-preview-banner')).toContainText('معاينة للقراءة فقط');
-  if(item.iframe){
+  if(item.name.includes('no-cookie')){
+   // Shared Plyr player: YouTube loads through its iframe API (intercepted
+   // here), so assert the player shell mounted and only YouTube was contacted.
+   await expect(page.locator('.almeaa-video-player')).toBeVisible();
+   await expect.poll(()=>media.some(url=>url.includes('youtube'))).toBe(true);
+   expect(media.every(url=>url.includes('youtube'))).toBe(true);
+  }else if(item.iframe){
    await expect(page.locator('iframe[title="درس تجريبي"]')).toHaveAttribute('src',item.iframe);
    await expect.poll(()=>media.includes(item.iframe!)).toBe(true);
    expect(media.every(url=>url===item.iframe)).toBe(true);
   }else if(item.native){
-   const video=page.locator('video[aria-label="درس تجريبي"]');
+   const video=page.locator('video[data-testid="lesson-video"]');
    await expect(video).toHaveAttribute('src',signed);
    await expect(video).toHaveAttribute('preload','metadata');
-   expect(await video.evaluate((el:HTMLVideoElement)=>!el.autoplay&&el.controls)).toBe(true);
+   expect(await video.evaluate((el:HTMLVideoElement)=>!el.autoplay)).toBe(true);
    await expect.poll(()=>media.includes(signed)).toBe(true);
    expect(media.every(url=>url===signed)).toBe(true);
   }else{
@@ -96,7 +102,7 @@ for(const item of [
   }
   await page.getByRole('button',{name:'درس نصي',exact:true}).click();
   await expect(page.getByText('محتوى نصي',{exact:true})).toBeVisible();
-  await expect(page.locator('iframe[title="درس تجريبي"],video[aria-label="درس تجريبي"]')).toHaveCount(0);
+  await expect(page.locator('iframe[title="درس تجريبي"],video[data-testid="lesson-video"],.almeaa-video-player')).toHaveCount(0);
   expect(writes).toEqual([]);
  });
 }

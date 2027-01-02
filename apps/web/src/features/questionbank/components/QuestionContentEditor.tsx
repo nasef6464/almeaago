@@ -61,7 +61,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
   const [message, setMessage] = useState('');
   const [preparing, setPreparing] = useState(false);
   const [fileError, setFileError] = useState('');
-  const [candidate, setCandidate] = useState<{ name: string; bytes: Blob; remember?:(id:string,csrf?:string)=>Promise<void> } | null>(null);
+  const [candidate, setCandidate] = useState<{ name: string; bytes: Blob; remember?:(id:string,csrf?:string)=>Promise<boolean> } | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [loadedPreviewUrl, setLoadedPreviewUrl] = useState('');
   const [previewConfirmed, setPreviewConfirmed] = useState(false);
@@ -101,7 +101,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
     setFileError('');
   }
 
-  async function chooseStem(file: File, remember?:(id:string,csrf?:string)=>Promise<void>) {
+  async function chooseStem(file: File, remember?:(id:string,csrf?:string)=>Promise<boolean>) {
     clearCandidate();
     setRemoveStem(false);
     setMessage('');
@@ -115,7 +115,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
     }
   }
 
-  async function uploadOption(index: number, file: File, remember?:(id:string,csrf?:string)=>Promise<void>) {
+  async function uploadOption(index: number, file: File, remember?:(id:string,csrf?:string)=>Promise<boolean>) {
     if (!canReplaceStem || busy || preparing || optionUploading || versionConflict || (failedOption !== null && failedOption !== index)) return false;
     setOptionUploading(true);
     setMessage('');
@@ -123,7 +123,8 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
       const bytes = await prepareDraftStemFigure(file);
       const csrf = await getCsrf();
       const id = await questionBankClient.uploadDraftStemFigure(question.id, question.currentVersion, bytes, csrf);
-      await remember?.(id,csrf);
+      const sourceSaved=remember?await remember(id,csrf):true;
+      if(!sourceSaved)setMessage('أُدرج رسم الخيار، لكن تعذّر حفظ مصدره القابل للتعديل على الخادم؛ يمكنك تعديله في هذه الجلسة فقط، ولن يُستعاد بعد إغلاق الصفحة.');
       setOptionAssetIds(previous => previous.map((asset, i) => i === index ? id : asset));
       setPreviewConfirmed(false);
       setFailedOption(previous => previous === index ? null : previous);
@@ -193,7 +194,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
       const imageAssetId = candidate
         ? await questionBankClient.uploadDraftStemFigure(question.id, question.currentVersion, candidate.bytes, csrf)
         : removeStem ? '' : v.imageAssetId;
-      if(candidate?.remember && imageAssetId && isCurrent())await candidate.remember(imageAssetId,csrf);
+      const sourceSaved=candidate?.remember && imageAssetId && isCurrent()?await candidate.remember(imageAssetId,csrf):true;
       if (!isCurrent()) { if (active.current) setMessage('تغيّر السؤال أثناء الفحص؛ أعد المراجعة قبل الحفظ.'); return; }
       const response = await questionBankClient.appendVersion(
         question.id,
@@ -225,7 +226,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
         csrf,
       );
       if (!active.current) return;
-      onUpdated(response.question,check.notice);
+      onUpdated(response.question,[check.notice,sourceSaved?'':'حُفظ السؤال، لكن تعذّر حفظ مصدر الرسم القابل للتعديل على الخادم؛ يمكنك تعديله في هذه الجلسة فقط، ولن يُستعاد بعد إغلاق الصفحة.'].filter(Boolean).join(' '));
       setOpen(false);
     } catch (error) {
       const conflict = error instanceof QuestionBankRequestError && error.status === 409;

@@ -248,14 +248,16 @@ test.describe('real question reclassification through written update and admin e
     expect(resumed.currentVersion).toBe(2);
     expect(sorted(resumed.skillLinks)).toEqual(sorted(target));
     const rowArchive=page.getByRole('row').filter({hasText:recoverCode}).getByRole('button',{name:'أرشفة',exact:true});
-    page.once('dialog',d=>d.dismiss());
     await rowArchive.click();
-    expect((await readDraft()).workflowStatus).toBe('pending_review');
-    page.once('dialog',d=>d.accept());
+    await page.getByTestId('confirm-dialog-cancel').click();
+    const afterCancel=await readDraft();
+    expect(afterCancel.workflowStatus).toBe('pending_review');
+    expect(afterCancel.currentVersion).toBe(3);
     await rowArchive.click();
+    await page.getByTestId('confirm-dialog-confirm').click();
     await expect.poll(async()=>(await readDraft()).workflowStatus).toBe('archived');
-    expect((await readDraft()).currentVersion).toBe(2);
-    console.log('ACTUAL_BANK_RECOVERY: invalid appends rejected; draft v2 resumed without append; archive cancel and confirm retained v2');
+    expect((await readDraft()).currentVersion).toBe(3);
+    console.log('ACTUAL_BANK_RECOVERY: invalid appends rejected; draft v2 resumed without append; duplicate choices warned not rejected; archive cancel and confirm retained v3');
     // D1: the taxonomy changes between a successful save and the next review request.
     const staleMain=await skill('STALE','main');
     const staleCode='QFR-STALE-'+suffix;

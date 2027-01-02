@@ -771,7 +771,7 @@ test.describe('Track 4: Enterprise AI System (Generator, Whiteboard & Admin Quot
 
     await page.route('**/api/v1/ai/admin/interactions**', (r) =>
       json(r, {
-        interactions: [
+        items: [
           {
             id: 'log-01',
             provider: 'gemini',
@@ -784,7 +784,7 @@ test.describe('Track 4: Enterprise AI System (Generator, Whiteboard & Admin Quot
         ],
       })
     );
-    await page.route('**/api/v1/ai/admin/school-quotas', (r) =>
+    await page.route('**/api/v1/ai/admin/school-quotas**', (r) =>
       json(r, {
         items: [
           {
@@ -890,7 +890,7 @@ test.describe('Tier 3: Cross-Feature Interactions', () => {
         },
       })
     );
-    await page.route('**/api/v1/ai/admin/school-quotas', (r) => json(r, { items: [] }));
+    await page.route('**/api/v1/ai/admin/school-quotas**', (r) => json(r, { items: [] }));
 
     await page.goto('/admin-dashboard/ai');
     await expect(page.getByRole('heading', { name: /إدارة المساعد الذكي|منظومة الذكاء الاصطناعي/i })).toBeVisible();

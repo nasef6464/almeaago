@@ -2227,7 +2227,6 @@ test('bank row archive cancels safely and only changes workflow, never deletes',
   await auth(page,admin); await mockBase(page);
   let status='approved';
   const writes:string[]=[];
-  const prompts:string[]=[];
   await page.route('**/api/v1/questions?**',r=>json(r,{items:[summary(status)],page:1,limit:50,hasMore:false}));
   await page.route('**/api/v1/questions/question-1',r=>{
     writes.push(r.request().method());
@@ -2242,19 +2241,20 @@ test('bank row archive cancels safely and only changes workflow, never deletes',
     status=body.status;
     return json(r,{question:detail(status)});
   });
-  page.on('dialog',async d=>{
-    prompts.push(d.message());
-    if(prompts.length===1) await d.dismiss(); else await d.accept();
-  });
   await page.goto('/admin-dashboard/questions');
   const archive=page.getByRole('button',{name:'أرشفة',exact:true});
+  // Archive confirmation is the shared in-page ConfirmDialog, never a
+  // browser-native dialog: cancelling inside it must write nothing.
   await archive.click();
+  await expect(page.getByTestId('confirm-dialog')).toContainText('أرشفة السؤال Q-001');
+  await page.getByTestId('confirm-dialog-cancel').click();
+  await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
   expect(writes).toEqual([]);
   await archive.click();
+  await expect(page.getByTestId('confirm-dialog')).toContainText('أرشفة السؤال Q-001');
+  await page.getByTestId('confirm-dialog-confirm').click();
   await expect.poll(()=>writes.length).toBeGreaterThan(0);
   expect(writes).toEqual(['archived']);
-  expect(prompts).toHaveLength(2);
-  for(const message of prompts) expect(message).toContain('أرشفة السؤال Q-001');
   await page.reload();
   await expect(page.getByText('Q-001',{exact:true})).toBeVisible();
   await expect(page.getByText('مؤرشف',{exact:true}).filter({visible:true}).first()).toBeVisible();

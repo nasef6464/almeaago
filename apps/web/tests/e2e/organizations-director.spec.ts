@@ -164,6 +164,9 @@ test('Noor import counts saved students, protects credentials and retries only f
   const lostEmail = 'lost@example.test';
   const missingClassEmail = 'class@example.test';
   let available = false;
+  // Server contract: a stable operationId per row makes an uncertain retry
+  // replay the stored result exactly once instead of creating a duplicate.
+  const completedOperations = new Map<string, (typeof saved)[number]>();
   await page.route('**/api/school-access/director/schools/school-1/classes', route =>
     available ? json(route, { classroom: { classId: 'new-class', className: 'الفصل الجديد' } }, 201)
       : json(route, { message: 'Failed to create class' }, 403));
@@ -172,11 +175,15 @@ test('Noor import counts saved students, protects credentials and retries only f
     const input = route.request().postDataJSON();
     writes.push(input.email);
     expect(route.request().headers()['x-csrf-token']).toBe('csrf-director');
+    if (input.operationId && completedOperations.has(input.operationId)) {
+      return json(route, { student: completedOperations.get(input.operationId), created: true, replayed: true, credentialState: 'provided' });
+    }
     if (input.email === existingEmail) return json(route, { student, created: false });
     // Connection drops before the save: nothing is persisted for this row yet.
     if (input.email === failedEmail && !available) return route.abort('connectionreset');
     const row = { ...student, email: input.email, name: input.name, studentId: input.email, classId: input.classId };
     saved.push(row);
+    if (input.operationId) completedOperations.set(input.operationId, row);
     if (input.email === lostEmail) return route.abort();
     return json(route, { student: row, created: true }, 201);
   });
@@ -254,14 +261,17 @@ test('Noor import counts saved students, protects credentials and retries only f
   available = true;
   await page.getByRole('button', { name: 'إعادة محاولة الصفوف المتعثرة' }).click();
   await expect(page.getByText('تم استيراد 5 من 5 طلاب.')).toBeVisible();
-  expect(writes).toEqual([newEmail, existingEmail, failedEmail, lostEmail, failedEmail, missingClassEmail]);
+  // The lost-response row is replayed with the same operationId: one extra
+  // POST, but the stored result returns without a second account (asserted
+  // by the unique saved emails below).
+  expect(writes).toEqual([newEmail, existingEmail, failedEmail, lostEmail, failedEmail, lostEmail, missingClassEmail]);
   const retriedDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: 'تحميل بيانات الدخول (Excel / CSV)' }).click();
   const retriedCsv = await readFile((await (await retriedDownload).path())!, 'utf8');
   expect(retriedCsv).toContain(failedEmail);
-  expect(retriedCsv).not.toContain(lostEmail);
-  // Before-save drop retried once, after-save drop reconciled without a second
-  // write: every persisted email exists exactly once.
+  expect(retriedCsv).toContain(lostEmail);
+  // Before-save drop retried once, after-save drop replayed by operationId
+  // without a second account: every persisted email exists exactly once.
   const savedEmails = saved.map(row => row.email);
   expect(new Set(savedEmails).size).toBe(savedEmails.length);
   expect(savedEmails.filter(email => email === lostEmail)).toHaveLength(1);
@@ -287,7 +297,8 @@ test('Noor import cannot be cancelled mid-save and writes the row exactly once',
     started();
     await gate;
     const row = { ...student, email: input.email, name: input.name, studentId: input.email, classId: input.classId };
-    return json(route, { student: row, created: true }, 201);
+    // No password column: server-generated credential contract.
+    return json(route, { student: row, created: true, credentialState: 'generated_issued', generatedPassword: 'Fixture@123' }, 201);
   });
   await page.goto('/school-director-dashboard');
   await openDirectorSection(page, 'الطلاب');
@@ -539,7 +550,7 @@ test('detailed school assessment roster filters real results and opens redacted 
   await page.getByRole('button',{name:'النتائج والإدارة'}).click();
   const dialog=page.getByRole('dialog',{name:'النتائج والإدارة — الاختبار المركزي'});
   await dialog.getByRole('button',{name:'نتائج الطلاب'}).click();
-  const roster=dialog.getByRole('region',{name:'نتائج الطلاب'});
+  const roster=dialog.getByRole('region',{name:'نتائج الطلاب',exact:true});
   await expect(roster.getByText('متعلم أ')).toBeVisible();
   await expect(roster.getByText('متعلم ب')).toBeVisible();
   await roster.getByRole('button',{name:'عرض النتيجة'}).click();

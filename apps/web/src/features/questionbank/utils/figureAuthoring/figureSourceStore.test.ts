@@ -41,7 +41,9 @@ test('a failed server source save does not block keeping the local scene', async
   const remember = rememberScene(null, [], [line]);
   assert.ok(remember);
   // No server in this test: saveFigureSource rejects, remember must still
-  // resolve and cache the scene so drawing insertion is not blocked.
-  await remember('asset-offline', 'csrf-token');
+  // resolve and cache the scene so drawing insertion is not blocked, and
+  // report false so the caller can warn that restore-after-close is lost
+  // instead of failing silently.
+  assert.equal(await remember('asset-offline', 'csrf-token'), false);
   assert.ok(cachedScene('asset-offline'));
 });

@@ -257,6 +257,9 @@ test.describe('Track 2 - Feature 8: School Logo & White-Label Placement', () => 
 
   // Tier 1: Feature Coverage (5 tests)
   test('T2.F8.1 - [Tier 1] inputs custom school logo URL in contract settings', async ({ page }) => {
+    // Contract settings live in the platform-admin schools page; the
+    // director persona is denied there by the shared role guard.
+    await setupTrack2Mocks(page, adminUser);
     await page.goto('/admin-dashboard/schools');
     await expect(page.getByRole('heading', { name: /إدارة المدارس والشركاء/i })).toBeVisible();
   });

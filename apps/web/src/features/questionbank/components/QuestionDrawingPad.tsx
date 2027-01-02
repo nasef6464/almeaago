@@ -15,7 +15,7 @@ import { DrawingToolbar, modes } from './DrawingToolbar';
 export interface QuestionDrawingPadProps {
   optionNumber?: number;
   assetId?: string;
-  onInsertImage: (dataUrl: string, remember?:(id:string,csrf?:string)=>Promise<void>) => void | Promise<void>;
+  onInsertImage: (dataUrl: string, remember?:(id:string,csrf?:string)=>Promise<boolean>) => void | Promise<void>;
   onClose?: () => void;
 }
 const MAX_UNDO_STEPS = 15;

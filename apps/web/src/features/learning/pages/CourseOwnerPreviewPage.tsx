@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import { userFacingError } from '../../../shared/api/http';
 import { LazySharedVideoPlayer } from '../components/LazySharedVideoPlayer';
+import { resolvePassiveVideoSource } from '../components/passiveVideoSource';
 import {
   lessonPreviewGrader,
   lessonPreviewQuestionsFromContentText,
@@ -37,11 +38,19 @@ function LessonContent({ lesson }: { lesson: LessonDetail }) {
     () => lessonPreviewGrader(lessonPreviewQuestionsFromContentText(lesson.contentText || '')),
     [lesson.contentText],
   );
-  const playableUrl = lessonPreviewVideoUrl({
+  const candidateUrl = lessonPreviewVideoUrl({
     videoSource: lesson.videoSource || '',
     videoUrl: lesson.videoUrl || '',
     previewVideoUrl: lesson.previewVideoUrl || '',
   });
+  // Owner preview must not play a URL whose kind contradicts the declared
+  // source (e.g. a direct file saved as YouTube): surface it as invalid
+  // instead of silently playing it through the shared player.
+  const declaredMismatch = Boolean(candidateUrl) && !resolvePassiveVideoSource(candidateUrl, {
+    mode: 'owner',
+    declaredSource: lesson.videoSource || '',
+  });
+  const playableUrl = declaredMismatch ? '' : candidateUrl;
   const textHtml = useMemo(() => DOMPurify.sanitize(video ? video.text : lesson.contentText || ''), [lesson,video]);
   if (lesson.type === 'video') {
     return (
@@ -58,8 +67,10 @@ function LessonContent({ lesson }: { lesson: LessonDetail }) {
             />
           </div>
         ) : (
-          <p role="status" className="rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-900">
-            {lesson.videoSource === 'upload' && lesson.assetIds.length === 1
+          <p role={declaredMismatch ? 'alert' : 'status'} className="rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-900">
+            {declaredMismatch
+              ? 'رابط الفيديو غير صالح أو مصدره لا يطابق المصدر المعلن لهذا الدرس.'
+              : lesson.videoSource === 'upload' && lesson.assetIds?.length === 1
               ? 'ملف الفيديو مرتبط، لكن تعذّر إصدار رابط معاينة مؤقت الآن.'
               : 'لا يوجد فيديو مضاف لهذا الدرس بعد.'}
           </p>
