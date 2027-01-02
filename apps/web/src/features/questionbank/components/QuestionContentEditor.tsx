@@ -283,6 +283,8 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
                 id={`stem-replacement-${question.id}`}
                 disabled={busy || preparing || optionUploading}
                 onFile={({ file }) => void chooseStem(file)}
+                onError={setFileError}
+                hideInlineError
                 className="block max-w-full text-xs"
               />
               {v.optionsEmbeddedInImage ? (
@@ -398,7 +400,7 @@ export function QuestionContentEditor({ question, isAdmin, canEditClassification
                     <div className="space-y-1">
                       {optionAssetIds[idx] ? <QuestionAssetImage assetId={optionAssetIds[idx]} alt={`صورة الخيار ${idx + 1}`} className="max-h-24 max-w-full object-contain" /> : null}
                       <OptionDrawing index={idx} assetId={optionAssetIds[idx]} upload={uploadOption} disabled={versionConflict||(failedOption!==null&&failedOption!==idx)}/>
-                      <UnifiedFileInput policy={UPLOAD_POLICIES.questionImage} ariaLabel={`تعديل صورة الخيار ${idx + 1}`} disabled={failedOption !== null && failedOption !== idx} onFile={({ file }) => void uploadOption(idx, file)} className="block max-w-full text-xs" />
+                      <UnifiedFileInput policy={UPLOAD_POLICIES.questionImage} ariaLabel={`تعديل صورة الخيار ${idx + 1}`} disabled={failedOption !== null && failedOption !== idx} onFile={({ file }) => void uploadOption(idx, file)} onError={message => { setFailedOption(idx); setMessage(message); }} hideInlineError className="block max-w-full text-xs" />
                       {failedOption === idx ? <button type="button" onClick={() => { setFailedOption(null); setMessage(''); }} className="text-indigo-700 text-xs underline">إلغاء محاولة رفع صورة الخيار {idx + 1}</button> : null}
                       {optionAssetIds[idx] ? <button type="button" onClick={() => { setPreviewConfirmed(false); setOptionAssetIds(previous => previous.map((id, index) => index === idx ? '' : id)); if (failedOption === idx) { setFailedOption(null); setMessage(''); } }} className="text-rose-700 text-xs underline">إزالة صورة الخيار {idx + 1}</button> : null}
                     </div>

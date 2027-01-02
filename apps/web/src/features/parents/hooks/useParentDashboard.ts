@@ -77,6 +77,12 @@ export function useParentDashboard() {
     promise: Promise<{ items: ParentPaymentApproval[] }>;
     subscriber: symbol;
   } | null>(null);
+  const pendingDashboardRef = useRef<{
+    key: string;
+    controller: AbortController;
+    promise: Promise<ParentDashboard>;
+    subscriber: symbol;
+  } | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const copiedCoachTimerRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
@@ -102,15 +108,29 @@ export function useParentDashboard() {
   }, []);
 
   useEffect(() => {
-    if (authLoading || !hasPersona(user, 'parent')) return;
-    const controller = new AbortController();
+    if (authLoading || !isParent) return;
+    // Share the in-flight GET for this dashboardKey (same pattern as
+    // approvals below): React StrictMode re-subscribes immediately, and a
+    // fresh `user` object identity must not issue a second dashboard read
+    // for the same parent/reload/page. Dependencies stay primitive
+    // (isParent/owner/dashboardKey) for the same reason.
+    const subscriber = Symbol('parent-dashboard');
+    if (pendingDashboardRef.current?.key !== dashboardKey) {
+      pendingDashboardRef.current?.controller.abort();
+      const controller = new AbortController();
+      const promise = parentsClient.dashboard(childPage, 20, controller.signal);
+      pendingDashboardRef.current = { key: dashboardKey, controller, promise, subscriber };
+    }
+    const request = pendingDashboardRef.current;
+    request.subscriber = subscriber;
     setBusy(true);
     setError('');
     setData(null);
     setWeekly(null);
-    parentsClient.dashboard(childPage, 20, controller.signal)
+    let active = true;
+    request.promise
       .then((row) => {
-        if (controller.signal.aborted) return;
+        if (!active || request.controller.signal.aborted) return;
         if (row.page !== childPage) throw new Error('تعذر التحقق من صفحة الأبناء');
         // Unlinking (also in another session) can remove the last item on a later page.
         // Never publish that empty page as a childless account; return to page one.
@@ -124,30 +144,44 @@ export function useParentDashboard() {
         setSelectedId((current) => row.children.some((x) => x.studentId === current) ? current : (row.children[0]?.studentId || ''));
       })
       .catch((e) => {
-        if (!controller.signal.aborted) {
+        if (active && !request.controller.signal.aborted) {
           setData(null);
           setDataOwnerKey(dashboardKey);
           setError(e instanceof Error ? e.message : 'تعذر تحميل متابعة الأبناء');
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setBusy(false);
+        if (active && !request.controller.signal.aborted) setBusy(false);
+        if (pendingDashboardRef.current === request && request.subscriber === subscriber) {
+          pendingDashboardRef.current = null;
+        }
       });
-    return () => controller.abort();
-  }, [authLoading, user, dashboardKey, childPage, owner]);
+    return () => {
+      active = false;
+      // Cancel only if no newer subscriber took over this request (actual
+      // unmount or a changed key); a StrictMode remount shares it instead.
+      queueMicrotask(() => {
+        if (pendingDashboardRef.current === request && request.subscriber === subscriber) {
+          request.controller.abort();
+          pendingDashboardRef.current = null;
+        }
+      });
+    };
+  }, [authLoading, isParent, dashboardKey, childPage, owner]);
 
+  const hasParentRole = Boolean(user?.roles.includes('parent'));
   useEffect(() => {
-    if (authLoading || !user?.roles.includes('parent')) return;
+    if (authLoading || !hasParentRole) return;
     const controller = new AbortController();
     setRecentlyUnlinked([]);
     parentsClient.recentlyUnlinked(controller.signal)
       .then((row) => { if (!controller.signal.aborted) setRecentlyUnlinked(row.items); })
       .catch(() => { if (!controller.signal.aborted) setRecentlyUnlinked([]); });
     return () => controller.abort();
-  }, [authLoading, reload, user]);
+  }, [authLoading, reload, hasParentRole, owner]);
 
   useEffect(() => {
-    if (authLoading || !hasPersona(user, 'parent')) return;
+    if (authLoading || !isParent) return;
     const controller = new AbortController();
     setPrefLoading(true);
     setPrefError('');
@@ -167,7 +201,7 @@ export function useParentDashboard() {
         if (!controller.signal.aborted) setPrefLoading(false);
       });
     return () => controller.abort();
-  }, [authLoading, reload, user]);
+  }, [authLoading, reload, isParent, owner]);
 
   useEffect(() => {
     if (tab === 'results' && data) setError(''); // Results own their page-specific error state.

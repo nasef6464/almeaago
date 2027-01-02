@@ -65,7 +65,7 @@ for (const width of widths) {
     await expect(page.getByRole('heading', { name: 'اختبار code-b' })).toBeVisible();
   });
 
-  test(`public barcode: route switch and Back reset participant draft and answers at ${width}px RTL`, async ({ page }) => {
+  test(`public barcode: route switch isolates draft and Back restores same-attempt draft at ${width}px RTL`, async ({ page }) => {
     await setup(page, width);
     await page.route('**/api/v1/public-assessments/code-b/start', (route) => json(route, attempt('code-b'), 201));
     await page.goto('/barcode-test/code-a');
@@ -78,8 +78,11 @@ for (const width of widths) {
     await expect(page.getByText('التقدم 0 / 1')).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('heading', { name: 'اختبار code-a' })).toBeVisible();
-    await expect(page.getByLabel('اسم المشارك')).toHaveValue('');
-    await expect(page.getByText('التقدم 0 / 1')).toBeVisible();
+    // The sessionStorage draft belongs to this same attempt, so returning
+    // to it restores the participant name and answers (code-b above stayed
+    // isolated with an empty draft).
+    await expect(page.getByLabel('اسم المشارك')).toHaveValue('طالب أ');
+    await expect(page.getByText('التقدم 1 / 1')).toBeVisible();
   });
 }
 

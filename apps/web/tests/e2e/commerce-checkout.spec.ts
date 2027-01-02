@@ -22,6 +22,13 @@ const pending={
 };
 
 function json(r:Route,b:unknown,s=200){return r.fulfill({status:s,contentType:'application/json',body:JSON.stringify(b)})}
+// Paged mocks echo the requested page/limit like the real server:
+// fetchAllPages fails closed on a mismatched echo, so a fixed limit here
+// breaks whenever the product changes its page size.
+function paged(r:Route,items:unknown[],hasMore=false){
+ const q=new URL(r.request().url()).searchParams;
+ return json(r,{items,page:Number(q.get('page'))||1,limit:Number(q.get('limit'))||50,hasMore});
+}
 // Commerce evidence entry is the shared in-page InputDialog, not a browser prompt.
 async function answerInputDialogs(page:Page,answers:string[]){
  for(const answer of answers){
@@ -40,7 +47,7 @@ test('learner checkout uses server price and creates pending request without bro
  await page.setViewportSize({width:390,height:844});
 
  await page.route('**/api/v1/commerce/catalog/products/product-course-1',r=>json(r,{product}));
- await page.route('**/api/v1/commerce/checkout/requests?**',r=>json(r,{items:[],page:1,limit:20,hasMore:false}));
+ await page.route('**/api/v1/commerce/checkout/requests?**',r=>paged(r,[]));
  await page.route('**/api/v1/commerce/discounts/preview',async r=>{
    const body=JSON.parse(r.request().postData()||'{}');
    expect(body).toEqual({productId:'product-course-1',code:'SAVE10'});
@@ -91,12 +98,12 @@ test('admin creates discount and approves pending payment with evidence',async({
  let discounts:any[]=[];
  let requests:any[]=[{...pending,paymentMethod:'transfer',transferSenderName:'طالب تجريبي',transferSenderBank:'بنك تجريبي',transferReference:'REF-123',transferReceiptUrl:'https://example.invalid/receipt'}];
 
- await page.route('**/api/v1/commerce/products?**',r=>json(r,{items:[product],page:1,limit:100,hasMore:false}));
- await page.route('**/api/v1/commerce/entitlements?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/discounts?**',r=>json(r,{items:discounts,page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/payment-requests?**',r=>json(r,{items:requests,page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/access-codes?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/revenue?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/commerce/products?**',r=>paged(r,[product]));
+ await page.route('**/api/v1/commerce/entitlements?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/discounts?**',r=>paged(r,discounts));
+ await page.route('**/api/v1/commerce/admin/payment-requests?**',r=>paged(r,requests));
+ await page.route('**/api/v1/commerce/admin/access-codes?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/revenue?**',r=>paged(r,[]));
 
  await page.route('**/api/v1/commerce/admin/discounts',async r=>{
    expect(r.request().method()).toBe('POST');
@@ -147,12 +154,12 @@ test('admin records factual trainer revenue allocation and payout evidence',asyn
  await auth(page,admin);
  let entry:any={id:'rev-1',paymentRequestId:'payment-paid-1',productId:'product-course-1',productType:'course',courseId:'course-1',buyerUserId:'student-1',trainerUserId:'trainer-1',revenueSharePercentage:35,grossAmountMinor:12000,discountAmountMinor:1200,paidAmountMinor:10800,currency:'SAR',providerFeeMinor:null,trainerShareMinor:null,platformShareMinor:null,allocationStatus:'pending',payoutStatus:'pending',allocationEvidence:'',allocatedBy:'',allocatedAt:null,payoutEvidence:'',paidBy:'',payoutPaidAt:null,revision:1,createdAt:'2026-09-26T11:05:00Z',updatedAt:'2026-09-26T11:05:00Z'};
 
- await page.route('**/api/v1/commerce/products?**',r=>json(r,{items:[product],page:1,limit:100,hasMore:false}));
- await page.route('**/api/v1/commerce/entitlements?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/discounts?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/payment-requests?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/access-codes?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/revenue?**',r=>json(r,{items:[entry],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/commerce/products?**',r=>paged(r,[product]));
+ await page.route('**/api/v1/commerce/entitlements?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/discounts?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/payment-requests?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/access-codes?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/revenue?**',r=>paged(r,[entry]));
  await page.route('**/api/v1/commerce/admin/revenue/rev-1/allocation',async r=>{
    const body=JSON.parse(r.request().postData()||'{}');
    expect(body).toEqual({expectedRevision:1,providerFeeMinor:300,trainerShareMinor:3500,platformShareMinor:7000,evidence:'settlement-7788'});
@@ -184,7 +191,7 @@ test('learner receives only a trusted Tap redirect after server-authoritative ch
  await auth(page,student);
  await page.route('**/api/v1/commerce/catalog/payment-options',r=>json(r,{methods:['card'],gatewayMode:'payment_link'}));
  await page.route('**/api/v1/commerce/catalog/products/product-course-1',r=>json(r,{product}));
- await page.route('**/api/v1/commerce/checkout/requests?**',r=>json(r,{items:[],page:1,limit:20,hasMore:false}));
+ await page.route('**/api/v1/commerce/checkout/requests?**',r=>paged(r,[]));
  await page.route('**/api/v1/commerce/checkout/requests',async r=>{
    const body=JSON.parse(r.request().postData()||'{}');
    expect(body).toMatchObject({productId:'product-course-1',discountCode:'',paymentMethod:'card'});
@@ -211,12 +218,12 @@ test('admin records a factual full refund and revenue/access reversal state',asy
  let paid:any={...pending,id:'payment-paid-2',discountId:'',discountCode:'',discountAmountMinor:0,finalAmountMinor:12000,gatewayMode:'payment_link',providerCode:'tap',providerSessionId:'chg-refund-1',providerRedirectUrl:'https://tap.example/pay/1',providerSessionStatus:'initiated',status:'paid',paidAt:'2026-09-26T12:00:00Z',revision:2};
  let entry:any={id:'rev-refund-1',paymentRequestId:'payment-paid-2',productId:'product-course-1',productType:'course',courseId:'course-1',buyerUserId:'student-1',trainerUserId:'trainer-1',revenueSharePercentage:35,grossAmountMinor:12000,discountAmountMinor:0,paidAmountMinor:12000,currency:'SAR',providerFeeMinor:300,trainerShareMinor:4000,platformShareMinor:7700,allocationStatus:'allocated',payoutStatus:'pending',allocationEvidence:'settlement-1',allocatedBy:'admin-1',allocatedAt:'2026-09-26T12:01:00Z',payoutEvidence:'',paidBy:'',payoutPaidAt:null,reversalType:'',reversedAmountMinor:null,reversalReference:'',reversedAt:null,revision:2,createdAt:'2026-09-26T12:00:00Z',updatedAt:'2026-09-26T12:01:00Z'};
 
- await page.route('**/api/v1/commerce/products?**',r=>json(r,{items:[product],page:1,limit:100,hasMore:false}));
- await page.route('**/api/v1/commerce/entitlements?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/discounts?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/payment-requests?**',r=>json(r,{items:[paid],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/access-codes?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/revenue?**',r=>json(r,{items:[entry],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/commerce/products?**',r=>paged(r,[product]));
+ await page.route('**/api/v1/commerce/entitlements?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/discounts?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/payment-requests?**',r=>paged(r,[paid]));
+ await page.route('**/api/v1/commerce/admin/access-codes?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/revenue?**',r=>paged(r,[entry]));
  await page.route('**/api/v1/commerce/admin/payment-requests/payment-paid-2/reversal',async r=>{
    expect(r.request().method()).toBe('PATCH');
    const body=JSON.parse(r.request().postData()||'{}');
@@ -246,12 +253,12 @@ test('admin uses canonical school context for scoped access codes and capped sea
  const schoolEntitlement={id:'school-entitlement-1',subjectType:'school',userId:'',schoolId:'school-1',productId:'product-school-1',sourceType:'admin_manual',sourceId:'',status:'active',grantedByUserId:'admin-1',startsAt:'2026-09-28T04:00:00Z',expiresAt:null,revokedAt:null,revokeReason:'',idempotencyKey:'school-entitlement-key',revision:1,createdAt:'2026-09-28T04:00:00Z',updatedAt:'2026-09-28T04:00:00Z'};
  let orgMutations=0,codeCreates=0,seatCreates=0;
  page.on('request',req=>{if(req.url().includes('/api/v1/schools/')&&req.method()!=='GET')orgMutations++});
- await page.route('**/api/v1/commerce/products?**',r=>json(r,{items:[schoolPackage],page:1,limit:100,hasMore:false}));
- await page.route('**/api/v1/commerce/entitlements?**',r=>json(r,{items:[schoolEntitlement],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/discounts?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/payment-requests?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/access-codes?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/commerce/admin/revenue?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/commerce/products?**',r=>paged(r,[schoolPackage]));
+ await page.route('**/api/v1/commerce/entitlements?**',r=>paged(r,[schoolEntitlement]));
+ await page.route('**/api/v1/commerce/admin/discounts?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/payment-requests?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/access-codes?**',r=>paged(r,[]));
+ await page.route('**/api/v1/commerce/admin/revenue?**',r=>paged(r,[]));
  await page.route('**/api/v1/schools?page=1&limit=100&status=active',r=>json(r,{schools:[{id:'school-1',code:'SCH1',name:'مدرسة الإبداع',status:'active'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
  await page.route('**/api/v1/schools/school-1/classes?**',r=>json(r,{classes:[{id:'class-1',schoolId:'school-1',code:'1A',name:'الأول أ',status:'active'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
  await page.route('**/api/v1/schools/school-1/roster?**',r=>json(r,{members:[{userId:'student-1',name:'طالب المدرسة',email:'student@school.test',status:'active',roles:['student'],classIds:['class-1']}],pagination:{page:1,limit:20,total:1,totalPages:1}}));
@@ -263,7 +270,7 @@ test('admin uses canonical school context for scoped access codes and capped sea
    return json(r,{accessCode:{id:'code-school-1',code:body.code,productId:body.productId,schoolId:body.schoolId,status:'active',maxUses:body.maxUses,currentUses:0,startsAt:'2026-09-28T04:00:00Z',expiresAt:body.expiresAt,revision:1,createdAt:'2026-09-28T04:00:00Z',updatedAt:'2026-09-28T04:00:00Z'}},201);
  });
  await page.route('**/api/v1/commerce/admin/school-entitlements/school-entitlement-1/seats**',async r=>{
-   if(r.request().method()==='GET')return json(r,{items:[],page:1,limit:50,hasMore:false});
+   if(r.request().method()==='GET')return paged(r,[]);
    expect(r.request().method()).toBe('POST');expect(r.request().headers()['x-csrf-token']).toBe('csrf');
    expect(JSON.parse(r.request().postData()||'{}')).toEqual({userId:'student-1'});
    seatCreates++;
@@ -295,7 +302,7 @@ test('transfer details are sent and remain visible in the pending request',async
  let saved:any=null;
  await page.route('**/api/v1/commerce/checkout/requests/by-key',r=>saved?json(r,{request:saved}):json(r,{message:'not found'},404));
  await page.route('**/api/v1/commerce/catalog/products/product-course-1',r=>json(r,{product}));
- await page.route('**/api/v1/commerce/checkout/requests?**',r=>json(r,{items:saved?[saved]:[],page:1,limit:20,hasMore:false}));
+ await page.route('**/api/v1/commerce/checkout/requests?**',r=>paged(r,saved?[saved]:[]));
  await page.route('**/api/v1/commerce/checkout/requests',r=>{
   const body=r.request().postDataJSON();
   expect(body).toMatchObject({productId:product.id,paymentMethod:'transfer',transferSenderName:'طالب تجريبي',transferSenderBank:'بنك الرياض',transferReference:'REF-123',transferReceiptUrl:'https://example.invalid/receipt'});
@@ -319,7 +326,7 @@ test('checkout recovers a request after the response is lost without a second pu
  await auth(page,student);
  let saved:any=null; let sends=0;
  await page.route('**/api/v1/commerce/catalog/products/product-course-1',r=>json(r,{product}));
- await page.route('**/api/v1/commerce/checkout/requests?**',r=>json(r,{items:[],page:1,limit:20,hasMore:false}));
+ await page.route('**/api/v1/commerce/checkout/requests?**',r=>paged(r,[]));
  await page.route('**/api/v1/commerce/checkout/requests/by-key',r=>saved?json(r,{request:saved}):json(r,{message:'not found'},404));
  await page.route('**/api/v1/commerce/checkout/requests',async r=>{sends++;saved={...pending,idempotencyKey:r.request().postDataJSON().idempotencyKey};await r.abort('failed')});
  await page.goto('/checkout?productId=product-course-1');
@@ -335,7 +342,7 @@ test('checkout offers only server-enabled payment methods',async({page})=>{
  await auth(page,student);
  await page.route('**/api/v1/commerce/catalog/payment-options',r=>json(r,{methods:['transfer'],gatewayMode:'manual_review'}));
  await page.route('**/api/v1/commerce/catalog/products/product-course-1',r=>json(r,{product}));
- await page.route('**/api/v1/commerce/checkout/requests?**',r=>json(r,{items:[],page:1,limit:20,hasMore:false}));
+ await page.route('**/api/v1/commerce/checkout/requests?**',r=>paged(r,[]));
  await page.goto('/checkout?productId=product-course-1');
  await expect(page.getByLabel('وسيلة الدفع')).toHaveValue('transfer');
  await expect(page.getByLabel('وسيلة الدفع').locator('option')).toHaveCount(1);
@@ -347,7 +354,7 @@ test('checkout refuses an unsafe receipt link before sending',async({page})=>{
  await auth(page,student);
  let sends=0;
  await page.route('**/api/v1/commerce/catalog/products/product-course-1',r=>json(r,{product}));
- await page.route('**/api/v1/commerce/checkout/requests?**',r=>json(r,{items:[],page:1,limit:20,hasMore:false}));
+ await page.route('**/api/v1/commerce/checkout/requests?**',r=>paged(r,[]));
  await page.route('**/api/v1/commerce/checkout/requests',r=>{sends++;return json(r,{},500)});
  await page.goto('/checkout?productId=product-course-1');
  await page.getByLabel('وسيلة الدفع').selectOption('transfer');
@@ -360,7 +367,7 @@ test('checkout fails closed when payment options cannot be loaded',async({page})
  await auth(page,student);
  await page.route('**/api/v1/commerce/catalog/payment-options',r=>json(r,{message:'unavailable'},503));
  await page.route('**/api/v1/commerce/catalog/products/product-course-1',r=>json(r,{product}));
- await page.route('**/api/v1/commerce/checkout/requests?**',r=>json(r,{items:[],page:1,limit:20,hasMore:false}));
+ await page.route('**/api/v1/commerce/checkout/requests?**',r=>paged(r,[]));
  await page.goto('/checkout?productId=product-course-1');
  await expect(page.getByText('تعذر تحميل وسائل الدفع المتاحة. أعد تحميل الصفحة.')).toBeVisible();
  await expect(page.getByRole('button',{name:'إنشاء طلب للمراجعة'})).toBeDisabled();
@@ -370,7 +377,7 @@ test('checkout restores paid request status from requestId on Tap paymentReturn 
  await auth(page,student);
  const paidRequest={...pending,id:'payment-tap-paid',status:'paid',gatewayMode:'payment_link',providerCode:'tap',paidAt:'2026-09-26T11:05:00Z'};
  await page.route('**/api/v1/commerce/catalog/products/product-course-1',r=>json(r,{product}));
- await page.route('**/api/v1/commerce/checkout/requests?**',r=>json(r,{items:[paidRequest],page:1,limit:20,hasMore:false}));
+ await page.route('**/api/v1/commerce/checkout/requests?**',r=>paged(r,[paidRequest]));
  await page.goto('/checkout?productId=product-course-1&requestId=payment-tap-paid&paymentReturn=1');
  await expect(page.getByText('تم إتمام عملية الدفع وتفعيل اشتراكك بنجاح!')).toBeVisible();
  const statusCard=page.getByTestId('payment-request-status');
@@ -386,9 +393,9 @@ async function seatPanelFixture(page:Page){
  const entitlement={id:'entitlement-a',subjectType:'school',userId:'',schoolId:'school-1',productId:schoolPackage.id,status:'active',revision:1};
  const entitlementB={...entitlement,id:'entitlement-b',productId:second.id};
  let productReads=0,entitlementReads=0;
- await page.route('**/api/v1/commerce/products?**',r=>{productReads++;return json(r,{items:[schoolPackage,second],page:1,limit:100,hasMore:false})});
- await page.route('**/api/v1/commerce/entitlements?**',r=>{entitlementReads++;return json(r,{items:[entitlement,entitlementB],page:1,limit:50,hasMore:false})});
- for(const path of ['discounts','payment-requests','access-codes','revenue'])await page.route('**/api/v1/commerce/admin/'+path+'?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/commerce/products?**',r=>{productReads++;return paged(r,[schoolPackage,second])});
+ await page.route('**/api/v1/commerce/entitlements?**',r=>{entitlementReads++;return paged(r,[entitlement,entitlementB])});
+ for(const path of ['discounts','payment-requests','access-codes','revenue'])await page.route('**/api/v1/commerce/admin/'+path+'?**',r=>paged(r,[]));
  await page.route('**/api/v1/schools?page=1&limit=100&status=active',r=>json(r,{schools:[{id:'school-1',code:'SCH1',name:'مدرسة الإبداع',status:'active'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
  await page.route('**/api/v1/schools/school-1/classes?**',r=>json(r,{classes:[{id:'class-1',schoolId:'school-1',code:'1A',name:'الأول أ',status:'active'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
  const rosterReads:{page:number;limit:number;search:string;classId:string}[]=[];
@@ -476,7 +483,7 @@ test('seats stay locked when the parent grant list changes during CSRF verificat
 
 test('a malformed seat name is a retryable directory error rather than a page crash',async({page})=>{
  await seatPanelFixture(page);
- await page.route('**/api/v1/commerce/admin/school-entitlements/entitlement-a/seats**',r=>json(r,{items:[{id:'bad-seat',schoolEntitlementId:'entitlement-a',userId:'student-1',userName:123,userEntitlementId:'grant-1',status:'active',revision:1,createdAt:'2026-09-28T04:05:00Z'}],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/commerce/admin/school-entitlements/entitlement-a/seats**',r=>paged(r,[{id:'bad-seat',schoolEntitlementId:'entitlement-a',userId:'student-1',userName:123,userEntitlementId:'grant-1',status:'active',revision:1,createdAt:'2026-09-28T04:05:00Z'}]));
  await page.goto('/admin-dashboard/commerce');
  await page.getByLabel('منحة المدرسة للمقاعد').selectOption('entitlement-a');
  await expect(page.getByRole('region',{name:'المقاعد المخصصة'}).getByRole('alert')).toContainText('تعذر التحقق من قائمة المقاعد');
@@ -498,14 +505,14 @@ test('school seat grants are independently scoped and paged beyond the recent gl
   });
   await page.route('**/api/v1/commerce/entitlements?**',r=>{
     const q=new URL(r.request().url()).searchParams;
-    if(!q.has('subjectType'))return json(r,{items:[{id:'entitlement-a',subjectType:'school',schoolId:'school-1',userId:'',productId:'product-school-1',status:'active',revision:1,startsAt:'2020-01-01T00:00:00Z',expiresAt:null}],page:1,limit:50,hasMore:true});
+    if(!q.has('subjectType'))return paged(r,[{id:'entitlement-a',subjectType:'school',schoolId:'school-1',userId:'',productId:'product-school-1',status:'active',revision:1,startsAt:'2020-01-01T00:00:00Z',expiresAt:null}],true);
     expect(q.get('subjectType')).toBe('school');
     const n=Number(q.get('page')),school=q.get('subjectId')||'';
     grantReads.push({page:n,limit:Number(q.get('limit')),school});
     expect(school).toBe('school-1');
     const rows=n===1?Array.from({length:20},(_,i)=>({id:'older-inactive-'+i,subjectType:'school',schoolId:school,userId:'',productId:'product-school-1',status:'revoked',revision:1,startsAt:'2020-01-01T00:00:00Z',expiresAt:null})):
       [{id:'entitlement-b',subjectType:'school',schoolId:school,userId:'',productId:'product-school-2',status:'active',revision:1,startsAt:'2020-01-01T00:00:00Z',expiresAt:null}];
-    return json(r,{items:rows,page:n,limit:20,hasMore:n===1});
+    return paged(r,rows,n===1);
   });
   await page.goto('/admin-dashboard/commerce');
   await expect(page.getByLabel('منحة المدرسة للمقاعد')).toBeVisible();
@@ -537,7 +544,7 @@ test('scoped school grant directory rejects a mismatched school response and ret
     if(!q.has('subjectType'))return r.fallback();
     scopedReads.push(r.request().url());
     const row={id:'entitlement-a',subjectType:'school',schoolId:scopedReads.length===1?'foreign-school':'school-1',userId:'',productId:'product-school-1',status:'active',revision:1,startsAt:'2020-01-01T00:00:00Z',expiresAt:null};
-    return json(r,{items:[row],page:1,limit:20,hasMore:false});
+    return paged(r,[row]);
   });
   await page.goto('/admin-dashboard/commerce');
   await page.getByRole('button',{name:'البحث في منح مدرسة محددة'}).click();

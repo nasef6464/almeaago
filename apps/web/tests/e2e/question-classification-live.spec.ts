@@ -248,16 +248,39 @@ test.describe('real question reclassification through written update and admin e
     expect(resumed.currentVersion).toBe(2);
     expect(sorted(resumed.skillLinks)).toEqual(sorted(target));
     const rowArchive=page.getByRole('row').filter({hasText:recoverCode}).getByRole('button',{name:'أرشفة',exact:true});
+    // The visible row still carries v2 while the server is at v3: archiving
+    // from the stale row must conflict (409, expectedCurrentVersion=2 sent)
+    // and leave the question pending_review at v3.
+    const staleArchive=page.waitForResponse(r=>r.url().includes(uri+'/workflow')&&r.request().method()==='PATCH');
     await rowArchive.click();
+    await page.getByTestId('confirm-dialog-confirm').click();
+    const staleResponse=await staleArchive;
+    expect(staleResponse.status()).toBe(409);
+    expect(JSON.parse(staleResponse.request().postData()||'{}').expectedCurrentVersion).toBe(2);
+    const afterStale=await readDraft();
+    expect(afterStale.workflowStatus).toBe('pending_review');
+    expect(afterStale.currentVersion).toBe(3);
+    // Refetch the row at v3, then cancel and confirm archive for real.
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.getByLabel('بحث بنك الأسئلة').fill(recoverCode);
+    const freshArchive=page.getByRole('row').filter({hasText:recoverCode}).getByRole('button',{name:'أرشفة',exact:true});
+    await freshArchive.click();
     await page.getByTestId('confirm-dialog-cancel').click();
     const afterCancel=await readDraft();
     expect(afterCancel.workflowStatus).toBe('pending_review');
     expect(afterCancel.currentVersion).toBe(3);
-    await rowArchive.click();
+    const confirmArchive=page.waitForResponse(r=>r.url().includes(uri+'/workflow')&&r.request().method()==='PATCH');
+    await freshArchive.click();
     await page.getByTestId('confirm-dialog-confirm').click();
+    const confirmResponse=await confirmArchive;
+    expect(confirmResponse.status()).toBe(200);
+    expect(JSON.parse(confirmResponse.request().postData()||'{}').expectedCurrentVersion).toBe(3);
     await expect.poll(async()=>(await readDraft()).workflowStatus).toBe('archived');
     expect((await readDraft()).currentVersion).toBe(3);
-    console.log('ACTUAL_BANK_RECOVERY: invalid appends rejected; draft v2 resumed without append; duplicate choices warned not rejected; archive cancel and confirm retained v3');
+    await page.reload({waitUntil:'domcontentloaded'});
+    expect((await readDraft()).workflowStatus).toBe('archived');
+    expect((await readDraft()).currentVersion).toBe(3);
+    console.log('ACTUAL_BANK_RECOVERY: invalid appends rejected; draft v2 resumed without append; duplicate choices warned not rejected; stale v2 archive conflicted 409; refetched v3 archive cancel and confirm retained v3 after reload');
     // D1: the taxonomy changes between a successful save and the next review request.
     const staleMain=await skill('STALE','main');
     const staleCode='QFR-STALE-'+suffix;

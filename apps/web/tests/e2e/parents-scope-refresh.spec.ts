@@ -145,9 +145,12 @@ test('weekly report reload waits for renewed child relationships and drops revok
   });
   await page.goto('/parent-dashboard');
   await page.getByRole('button', { name: 'تقرير الأسبوع', exact: true }).click();
-  await expect(page.getByText('أحمد', { exact: true })).toBeVisible();
+  // The hidden print sheet duplicates child names; assert on the visible
+  // on-screen report region, then prove the revoked child is gone page-wide.
+  const report = page.getByRole('region', { name: 'التقرير الأسبوعي للأبناء' });
+  await expect(report.getByText('أحمد', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'تحديث لوحة ولي الأمر' }).click();
-  await expect(page.getByText('سارة', { exact: true }).first()).toBeVisible();
+  await expect(report.getByText('سارة', { exact: true })).toBeVisible();
   await expect(page.getByText('أحمد', { exact: true })).toHaveCount(0);
   expect(weeklyReads).toBeGreaterThanOrEqual(2);
 });

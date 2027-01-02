@@ -201,7 +201,9 @@ test('parent sends weekly report, approves pending payment request, and unlinks 
   await expect(feedback).toContainText('تم إرسال التقرير الأسبوعي');
   await page.getByRole('button', { name: 'إغلاق الرسالة' }).click();
   await expect(feedback).toBeEmpty();
-  await expect(page.getByText('التقرير الأسبوعي المبسط')).toBeVisible();
+  // The print sheet (#parent-weekly-print) duplicates this title while
+  // hidden on screen, so scope to the visible on-screen report region.
+  await expect(page.getByRole('region', { name: 'التقرير الأسبوعي للأبناء' }).getByRole('heading', { name: 'التقرير الأسبوعي المبسط' })).toBeVisible();
 
   await page.getByRole('button', { name: /الموافقات/ }).click();
   await expect(page.getByText('دورة التأسيس الشاملة')).toBeVisible();
@@ -272,7 +274,7 @@ test('parent confirms unlink by name and restores the link inside the undo windo
   // On the link tab the empty state intentionally stays inside the link workflow,
   // with the recent-unlink panel using its compact "link" variant.
   await expect(page.getByRole('heading', { name: 'إجراءات توثيق وربط الأبناء' })).toBeVisible();
-  await expect(page.getByText('لا يوجد أبناء مرتبطون بحسابك حاليًا. اتبع الخطوات أدناه لتوثيق الربط عبر إدارة المدرسة.')).toBeVisible();
+  await expect(page.getByText('لا يوجد أبناء مرتبطون بحسابك حاليًا. اتبع الخطوات أدناه لتوثيق الربط عبر إدارة المنصة.')).toBeVisible();
   await expect(page.getByText('أبناء أُلغي ربطهم مؤخرًا ويمكن التراجع:')).toBeVisible();
   await page.getByRole('button', { name: 'التراجع واستعادة الربط' }).click();
   await expect.poll(() => undoUnlinkCalls).toBe(1);

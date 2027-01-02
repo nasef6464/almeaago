@@ -192,9 +192,18 @@ test('parent browses later children without leaking the previous page and reques
   await expect(page.getByText('ابن رقم 1',{exact:true})).toHaveCount(0);
   expect(reads).toEqual([]);
   await page.getByRole('button',{name:'تقرير الأسبوع',exact:true}).click();
-  const report=page.locator('#parent-weekly-print');
+  // On screen the visible report region carries the current page; the
+  // print sheet duplicates it but stays hidden until print media applies.
+  const report=page.getByRole('region',{name:'التقرير الأسبوعي للأبناء'});
   await expect(report.getByText('ابن رقم 21',{exact:true})).toBeVisible();
   await expect(report).toContainText('الصفحة الحالية فقط');
+  const sheet=page.locator('body > #parent-weekly-print');
+  await expect(sheet).toBeHidden();
+  await page.emulateMedia({media:'print'});
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByText('ابن رقم 21',{exact:true})).toBeVisible();
+  await expect(sheet).toContainText('الصفحة الحالية فقط');
+  await page.emulateMedia({media:'screen'});
   await pager.getByRole('button',{name:'السابق'}).click();
   await expect(report).toContainText('ابن رقم 20');
   await expect(report.getByText('ابن رقم 21',{exact:true})).toHaveCount(0);
