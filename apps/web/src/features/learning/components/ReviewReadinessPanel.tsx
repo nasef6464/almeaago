@@ -7,6 +7,15 @@ const readinessStatusLabel: Record<MasteryReadiness['status'], string> = {
   ready_to_advance: 'جاهز للانتقال',
 };
 
+// A missing or corrupt evaluatedAt must never render "Invalid Date" or be
+// replaced with today's date; say the evaluation time is unavailable.
+function evaluatedAtLabel(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) return 'وقت التقييم غير متاح';
+  const evaluatedAt = new Date(value);
+  if (Number.isNaN(evaluatedAt.getTime())) return 'وقت التقييم غير متاح';
+  return `قُيّم في ${evaluatedAt.toLocaleString('ar-EG')}`;
+}
+
 // Coverage denominator is every active skill in scope, measured or not.
 export function ReviewReadinessPanel({ readiness }: { readiness: MasteryReadiness }) {
   return (
@@ -58,7 +67,7 @@ export function ReviewReadinessPanel({ readiness }: { readiness: MasteryReadines
       </div>
 
       <p className="mt-3 text-[11px] font-bold leading-6 text-sky-700">
-        التغطية محسوبة على كل مهارات النطاق بما فيها غير المقاسة بعد، وهو ليس توقعًا لدرجة اختبار خارجي. سياسة القياس {readiness.policyVersion} · قُيّم في {new Date(readiness.evaluatedAt).toLocaleString('ar-EG')}.
+        التغطية محسوبة على كل مهارات النطاق بما فيها غير المقاسة بعد، وهو ليس توقعًا لدرجة اختبار خارجي. سياسة القياس {readiness.policyVersion?.trim() ? readiness.policyVersion : 'غير متاحة'} · {evaluatedAtLabel(readiness.evaluatedAt)}.
       </p>
     </section>
   );

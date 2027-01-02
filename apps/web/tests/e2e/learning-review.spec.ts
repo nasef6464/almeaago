@@ -456,8 +456,12 @@ test('switching review tabs fetches only cards and preserves the measured scope'
   }));
   await page.goto('/review?pathId=path-1&subjectId=subject-1');
   const summary = page.getByTestId('mastery-readiness');
-  await expect(summary).toContainText('التغطية ضمن المهارات المسجّلة');
-  await expect(summary).toContainText('لا يشمل بالضرورة كل مهارات الهدف');
+  await expect(summary).toContainText('التغطية محسوبة على كل مهارات النطاق بما فيها غير المقاسة بعد');
+  await expect(summary).toContainText('ليس توقعًا لدرجة اختبار خارجي');
+  // This fixture sends no evaluatedAt/policyVersion: no Invalid Date, no
+  // fabricated "today" evaluation time.
+  await expect(summary).toContainText('وقت التقييم غير متاح');
+  await expect(summary).not.toContainText('Invalid Date');
   await expect(page.getByText('سؤال المراجعة المحفوظ')).toBeVisible();
   await expect(page.getByRole('button', { name: 'هدف قصير', exact: true })).toBeEnabled();
   const before = reads.length;
@@ -468,3 +472,23 @@ test('switching review tabs fetches only cards and preserves the measured scope'
   await expect(summary).toContainText('قياس المهارات الثلاث');
   expect(reads.slice(before)).toEqual(['/api/v1/review/library']);
 });
+
+for (const [label, evaluatedAt, expected, unexpected] of [
+  ['valid', '2026-06-15T10:00:00Z', 'قُيّم في', 'وقت التقييم غير متاح'],
+  ['corrupt', 'not-a-date', 'وقت التقييم غير متاح', 'Invalid Date'],
+] as const) {
+  test(`readiness panel handles a ${label} evaluatedAt`, async ({ page }) => {
+    await setupSavedReview(page);
+    await page.route('**/api/v1/mastery/readiness?**', route => json(route, {
+      readiness: { score: 98, status: 'ready_to_advance', mastery: 98, coverage: 1, evidenceConfidence: 1,
+        recency: 1, totalSkills: 3, reliableSkills: 3, totalEvidence: 12, explanation: 'قياس المهارات الثلاث',
+        policyVersion: 'policy-v1', evaluatedAt },
+    }));
+    await page.goto('/review?pathId=path-1&subjectId=subject-1');
+    const summary = page.getByTestId('mastery-readiness');
+    await expect(summary).toContainText('سياسة القياس policy-v1');
+    await expect(summary).toContainText(expected);
+    await expect(summary).not.toContainText(unexpected);
+    if (label === 'valid') await expect(summary).toContainText('٢٠٢٦');
+  });
+}

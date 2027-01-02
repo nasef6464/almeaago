@@ -61,6 +61,13 @@ check(".dump.tmp" in backup_cmd and "mv " in backup_cmd,
       "backup must publish atomically via .tmp + rename")
 check("pg_restore -l" in backup_cmd,
       "backup must verify the dump archive before publishing it")
+# Retention must sit inside the success branch: pruning after a failed
+# dump would eventually delete the last good backup during an outage.
+ok_at = backup_cmd.find('echo "backup ok')
+prune_at = backup_cmd.find("-mtime +14")
+else_at = backup_cmd.find("else", ok_at)
+check(0 <= ok_at < prune_at < else_at,
+      "backup retention prune must run only after a verified successful dump")
 
 # Volume targets must match the image's data directory. PostgreSQL 18
 # images keep PGDATA in a major-version subdirectory, so the named volume

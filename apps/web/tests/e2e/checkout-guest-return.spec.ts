@@ -42,7 +42,9 @@ for (const width of [390, 820, 1440]) {
         purchaseWrites += 1;
         return route.fulfill({ status: 403, json: { message: 'Purchase forbidden in login regression' } });
       }
-      return route.fulfill({ json: { items: [] } });
+      const q = new URL(route.request().url()).searchParams;
+      return route.fulfill({ json: { items: [], page: Number(q.get('page')) || 1,
+        limit: Number(q.get('limit')) || 50, hasMore: false, total: 0 } });
     });
 
     const destination = '/course/course-guest?tab=tests';

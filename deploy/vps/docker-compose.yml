@@ -195,11 +195,13 @@ services:
               && pg_restore -l "/backups/almeaa-$$stamp.dump.tmp" >/dev/null \
               && mv "/backups/almeaa-$$stamp.dump.tmp" "/backups/almeaa-$$stamp.dump"; then
               echo "backup ok $$stamp"
+              # Retention runs only after a verified new dump exists, so a
+              # repeated failure can never age out the last good backup.
+              find /backups -name 'almeaa-*.dump' -mtime +14 -delete
             else
               echo "backup FAILED $$stamp"
               rm -f "/backups/almeaa-$$stamp.dump.tmp"
             fi
-            find /backups -name 'almeaa-*.dump' -mtime +14 -delete
             find /backups -name 'almeaa-*.dump.tmp' -mtime +1 -delete
             sleep 3600
           fi

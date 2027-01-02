@@ -366,17 +366,34 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
         }
         if (mode !== 'text') {
           const illustrations = grid.locator('.automatic-choice-artwork img');
-          expect(await illustrations.evaluateAll(images => images.every(image => {
+          const artworkChecks = await illustrations.evaluateAll(images => images.map(image => {
             const art = image.closest('.automatic-choice-artwork')!;
             const content = art.previousElementSibling!;
-            const tile = art.closest('.automatic-choice-grid > *')!;
+            // The bordered tile sits between the artwork and the grid-cell
+            // wrapper at a surface-dependent depth; measure that tile.
+            const cell = art.closest('.automatic-choice-grid > *')!;
+            let tile: Element = cell;
+            for (let node: Element | null = art.parentElement; node && node !== cell.parentElement; node = node.parentElement) {
+              if (parseFloat(getComputedStyle(node).borderTopWidth) > 0) { tile = node; break; }
+            }
             const box = tile.getBoundingClientRect();
             const figure = art.getBoundingClientRect();
             const label = content.getBoundingClientRect();
-            return figure.left >= box.left && figure.right <= box.right &&
-              label.bottom <= figure.top + 1 && figure.width >= Math.min(120,box.width - 24) &&
-              parseFloat(getComputedStyle(tile).borderTopWidth) > 0 && getComputedStyle(art).borderTopWidth === '0px';
-          }))).toBe(true);
+            return {
+              figureLeftInsideTile: figure.left >= box.left,
+              figureRightInsideTile: figure.right <= box.right,
+              labelAboveFigure: label.bottom <= figure.top + 1,
+              figureWideEnough: figure.width >= Math.min(120,box.width - 24),
+              tileHasBorder: parseFloat(getComputedStyle(tile).borderTopWidth) > 0,
+              artworkHasNoBorder: getComputedStyle(art).borderTopWidth === '0px',
+            };
+          }));
+          expect(artworkChecks.length, `${surface}/${mode}/${width}px artwork count`).toBeGreaterThan(0);
+          artworkChecks.forEach((checks, index) => {
+            for (const [check, passed] of Object.entries(checks)) {
+              expect(passed, `${surface}/${mode}/${width}px artwork[${index}] ${check}`).toBe(true);
+            }
+          });
         }
         // Declared choice labels, not Arabic stem prose, control tile order.
         expect(geometry.direction).toBe(dual ? 'ltr' : 'rtl');

@@ -369,11 +369,31 @@ test('actual smart classroom starts without questions, two students answer, boar
   expect(classroomRosterReads).toHaveLength(0);
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/classroom/'+session.id+'/projector');
+  // Projector starts in question mode: no student identity, answers or grades
+  // are exposed by default.
+  await expect(page.getByText(text,{exact:true})).toBeVisible();
+  await expect(page.getByText('طالب رحلة أ',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('طالب رحلة ب',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('صحيح',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('خطأ',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('100%',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('0%',{exact:true})).toHaveCount(0);
+  // Names/completion live only behind the explicit progress action.
+  await page.getByRole('button',{name:'متابعة الإنجاز',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'متابعة إنجاز الطلاب'})).toBeVisible();
   await expect(page.getByText('طالب رحلة أ',{exact:true})).toBeVisible();
   await expect(page.getByText('طالب رحلة ب',{exact:true})).toBeVisible();
   await expect(page.getByText('أكمل',{exact:true})).toHaveCount(2);
   await expect(page.getByText('صحيح',{exact:true})).toHaveCount(0);
   await expect(page.getByText('خطأ',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('100%',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('0%',{exact:true})).toHaveCount(0);
+  // Returning to question mode removes the progress view entirely.
+  await page.getByRole('button',{name:'السؤال',exact:true}).click();
+  await expect(page.getByText(text,{exact:true})).toBeVisible();
+  await expect(page.getByText('أكمل',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('طالب رحلة أ',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('طالب رحلة ب',{exact:true})).toHaveCount(0);
   await page.goto('/classroom/'+session.id+'/teacher');
   await page.getByRole('button',{name:'تفاصيل إجابات طالب رحلة أ'}).click();
   const privateDetail=page.getByRole('region',{name:'الإجابات الخاصة طالب رحلة أ'});

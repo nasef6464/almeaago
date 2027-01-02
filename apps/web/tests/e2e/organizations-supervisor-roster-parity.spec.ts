@@ -189,24 +189,29 @@ test('supervisor student list uses original show-more and show-less controls wit
 test('supervisor failed context and roster reads fail closed, preserve search and retry',async({page})=>{
  await auth(page);
  await page.route('**/api/v1/schools/*/classes?*',route=>json(route,{classes:[],pagination:{page:1,totalPages:1}}));
+ // Fail until the test flips the flag, not fail-once: dev StrictMode mounts
+ // the dashboard effect twice and aborts the duplicate request, which would
+ // otherwise consume a fail-once mock and let the live request succeed.
  let contextFail=true;
  await page.route('**/api/v1/schools/context',route=>{
-  if(contextFail){contextFail=false;return json(route,{message:'فشل النطاق'},503);}
+  if(contextFail)return json(route,{message:'فشل النطاق'},503);
   return json(route,{contexts});
  });
- let rosterFailures=2;
+ let rosterFail=true;
  await page.route('**/api/v1/schools/*/roster?*',route=>{
-  if(rosterFailures>0){rosterFailures--;return json(route,{message:'فشل الطلاب'},503);}
+  if(rosterFail)return json(route,{message:'فشل الطلاب'},503);
   return json(route,{members:students['school-1'],pagination:{page:1,limit:20,total:1,totalPages:1}});
  });
  await page.goto('/supervisor-dashboard');
  await expect(page.getByRole('alert')).toContainText('فشل النطاق');
  await expect(page.getByText('طالب الأولى')).toHaveCount(0);
+ contextFail=false;
  await page.getByRole('button',{name:'إعادة المحاولة'}).click();
  await expect(page.getByRole('alert')).toContainText('فشل الطلاب');
  await expect(page.getByText('طالب الأولى')).toHaveCount(0);
  await page.getByLabel('بحث عن طالب').fill('طالب');
  await expect(page.getByRole('alert')).toContainText('فشل الطلاب');
+ rosterFail=false;
  await page.getByRole('button',{name:'إعادة المحاولة'}).click();
  await expect(page.getByText('طالب الأولى')).toBeVisible();
  await expect(page.getByLabel('بحث عن طالب')).toHaveValue('طالب');
@@ -346,7 +351,7 @@ test('supervisor overview and selected-school report show scoped results without
  const perfect = page.getByRole('article').filter({ hasText: 'طالب آخر في المدرسة الثانية · تقييم تركيبي للمدرسة الثانية' });
  await expect(zero.getByText('0%', { exact: true })).toBeVisible();
  await expect(perfect.getByText('100%', { exact: true })).toBeVisible();
- await expect(page.getByText('متوسط الدرجة', { exact: true }).locator('..').getByText('50%', { exact: true })).toBeVisible();
+ await expect(page.locator('main').getByText('متوسط الدرجة', { exact: true }).locator('..').getByText('50%', { exact: true })).toBeVisible();
  await expect(zero.getByText('50%', { exact: true })).toHaveCount(0);
  expect(requestedSchools).toEqual(expect.arrayContaining(['overview:school-2', 'results:school-2']));
  expect(requestedSchools.every(item => item.endsWith(':school-2'))).toBe(true);
@@ -661,7 +666,7 @@ for (const width of [390, 820, 1440]) {
     });
 
     await page.goto('/supervisor-dashboard?tab=overview');
-    await expect(page.getByText('75%', { exact: true })).toBeVisible();
+    await expect(page.locator('main').getByText('75%', { exact: true })).toBeVisible();
     await expect(page.getByText('فصول تحت الإشراف').locator('..')).toContainText('2');
     expect(overviewRequests).toContain('school-1:');
     expect(forbiddenStatuses).toEqual([]);
@@ -670,13 +675,13 @@ for (const width of [390, 820, 1440]) {
     await page.goto('/reports?schoolId=school-1');
     await expect(page.getByText('طالب الأول أ · تقييم الفصل أ')).toBeVisible();
     await expect(page.getByText('طالب الأول ب · تقييم الفصل ب')).toBeVisible();
-    await expect(page.getByText('75%', { exact: true })).toBeVisible();
+    await expect(page.locator('main').getByText('75%', { exact: true })).toBeVisible();
     expect(forbiddenStatuses).toEqual([]);
 
     await page.getByLabel('فصل التقرير').selectOption('class-a');
     await expect(page.getByText('طالب الأول أ · تقييم الفصل أ')).toBeVisible();
     await expect(page.getByText('طالب الأول ب · تقييم الفصل ب')).toHaveCount(0);
-    await expect(page.getByText('90%', { exact: true }).first()).toBeVisible();
+    await expect(page.locator('main').getByText('متوسط الدرجة', { exact: true }).locator('..').getByText('90%', { exact: true })).toBeVisible();
 
     await page.getByLabel('فصل التقرير').selectOption('');
     await expect(page.getByText('طالب الأول ب · تقييم الفصل ب')).toBeVisible();

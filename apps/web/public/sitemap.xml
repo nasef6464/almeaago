@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://almeaago.vercel.app/</loc>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
-  </url>
+  <url><loc>https://almeaago.vercel.app/</loc></url>
+  <url><loc>https://almeaago.vercel.app/courses</loc></url>
+  <url><loc>https://almeaago.vercel.app/mock-exams</loc></url>
+  <url><loc>https://almeaago.vercel.app/for-schools</loc></url>
+  <url><loc>https://almeaago.vercel.app/blog</loc></url>
+  <url><loc>https://almeaago.vercel.app/about</loc></url>
+  <url><loc>https://almeaago.vercel.app/faq</loc></url>
+  <url><loc>https://almeaago.vercel.app/contact</loc></url>
+  <url><loc>https://almeaago.vercel.app/terms</loc></url>
+  <url><loc>https://almeaago.vercel.app/privacy</loc></url>
 </urlset>
