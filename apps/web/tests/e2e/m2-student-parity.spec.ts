@@ -149,7 +149,7 @@ async function installStudentFlowMocks(page: Page) {
   );
 
   await page.route('**/api/v1/mastery/readiness*', (route) =>
-    json(route, { readiness: { readySkillsCount: 0, totalSkillsCount: 1, percentage: 0, status: 'building' } }),
+    json(route, { readiness: { score: 0, status: 'building', mastery: 0, coverage: 0, evidenceConfidence: 0, recency: 0.5, totalSkills: 1, reliableSkills: 0, totalEvidence: 0, explanation: 'نحتاج أدلة أكثر.', policyVersion: 'policy-v1', evaluatedAt: '2026-06-15T10:00:00Z' } }),
   );
 
   await page.route('**/api/v1/mastery/goals*', (route) =>

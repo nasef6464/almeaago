@@ -32,7 +32,7 @@ async function setup(page: Page) {
     levels: [],
   }));
   await page.route('**/api/v1/mastery/progress*', route => json(route, { items: [] }));
-  await page.route('**/api/v1/mastery/readiness*', route => json(route, {}));
+  await page.route('**/api/v1/mastery/readiness*', route => json(route, { readiness: null }));
   await page.route('**/api/v1/mastery/goals*', route => json(route, { items: [] }));
   await page.route('**/api/v1/reports/overview*', route => json(route, {
     scope: { kind: 'student', canDetail: true, canExport: false },

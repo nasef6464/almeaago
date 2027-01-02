@@ -181,7 +181,7 @@ test('mobile review library shows mistake, mastery next action and toggles saved
     }),
   );
 
-  await page.route('**/api/v1/mastery/readiness?**', (route) => json(route,{readiness:{score:54,status:'building',mastery:40,coverage:1,evidenceConfidence:1,recency:1,totalSkills:1,reliableSkills:1,totalEvidence:3,explanation:'استمر في العلاج والتدريب قبل إعادة القياس.'}}));
+  await page.route('**/api/v1/mastery/readiness?**', (route) => json(route,{readiness:{score:54,status:'building',mastery:40,coverage:1,evidenceConfidence:1,recency:1,totalSkills:1,reliableSkills:1,totalEvidence:3,explanation:'استمر في العلاج والتدريب قبل إعادة القياس.',policyVersion:'policy-v1',evaluatedAt:'2026-06-15T10:00:00Z'}}));
 
   await page.route('**/api/v1/mastery/next-action?**', (route) =>
     json(route, {
@@ -297,7 +297,7 @@ async function setupSavedReview(page: Page) {
   );
   await page.route('**/api/v1/mastery/next-action?**', (route) => json(route, { item: null }));
   await page.route('**/api/v1/mastery/readiness?**', (route) =>
-    json(route, { readiness: { score: 0, status: 'needs_measurement', mastery: 0, coverage: 0, evidenceConfidence: 0, recency: .5, totalSkills: 0, reliableSkills: 0, totalEvidence: 0, explanation: 'نحتاج أدلة أكثر.' } }),
+    json(route, { readiness: { score: 0, status: 'needs_measurement', mastery: 0, coverage: 0, evidenceConfidence: 0, recency: .5, totalSkills: 0, reliableSkills: 0, totalEvidence: 0, explanation: 'نحتاج أدلة أكثر.', policyVersion: 'policy-v1', evaluatedAt: '2026-06-15T10:00:00Z' } }),
   );
   await page.route('**/api/v1/mastery/goals?**', (route) =>
     json(route, { items: [], page: 1, limit: 20, hasMore: false }),
@@ -452,15 +452,14 @@ test('switching review tabs fetches only cards and preserves the measured scope'
   });
   await page.route('**/api/v1/mastery/readiness?**', route => json(route, {
     readiness: { score: 98, status: 'ready_to_advance', mastery: 98, coverage: 1, evidenceConfidence: 1,
-      recency: 1, totalSkills: 3, reliableSkills: 3, totalEvidence: 12, explanation: 'قياس المهارات الثلاث' },
+      recency: 1, totalSkills: 3, reliableSkills: 3, totalEvidence: 12, explanation: 'قياس المهارات الثلاث',
+      policyVersion: 'policy-v1', evaluatedAt: '2026-06-15T10:00:00Z' },
   }));
   await page.goto('/review?pathId=path-1&subjectId=subject-1');
   const summary = page.getByTestId('mastery-readiness');
   await expect(summary).toContainText('التغطية محسوبة على كل مهارات النطاق بما فيها غير المقاسة بعد');
   await expect(summary).toContainText('ليس توقعًا لدرجة اختبار خارجي');
-  // This fixture sends no evaluatedAt/policyVersion: no Invalid Date, no
-  // fabricated "today" evaluation time.
-  await expect(summary).toContainText('وقت التقييم غير متاح');
+  await expect(summary).toContainText('قُيّم في');
   await expect(summary).not.toContainText('Invalid Date');
   await expect(page.getByText('سؤال المراجعة المحفوظ')).toBeVisible();
   await expect(page.getByRole('button', { name: 'هدف قصير', exact: true })).toBeEnabled();
@@ -473,22 +472,35 @@ test('switching review tabs fetches only cards and preserves the measured scope'
   expect(reads.slice(before)).toEqual(['/api/v1/review/library']);
 });
 
-for (const [label, evaluatedAt, expected, unexpected] of [
-  ['valid', '2026-06-15T10:00:00Z', 'قُيّم في', 'وقت التقييم غير متاح'],
-  ['corrupt', 'not-a-date', 'وقت التقييم غير متاح', 'Invalid Date'],
+test('readiness panel renders a valid evaluatedAt from the contract', async ({ page }) => {
+  await setupSavedReview(page);
+  await page.route('**/api/v1/mastery/readiness?**', route => json(route, {
+    readiness: { score: 98, status: 'ready_to_advance', mastery: 98, coverage: 1, evidenceConfidence: 1,
+      recency: 1, totalSkills: 3, reliableSkills: 3, totalEvidence: 12, explanation: 'قياس المهارات الثلاث',
+      policyVersion: 'policy-v1', evaluatedAt: '2026-06-15T10:00:00Z' },
+  }));
+  await page.goto('/review?pathId=path-1&subjectId=subject-1');
+  const summary = page.getByTestId('mastery-readiness');
+  await expect(summary).toContainText('سياسة القياس policy-v1');
+  await expect(summary).toContainText('قُيّم في');
+  await expect(summary).toContainText('٢٠٢٦');
+  await expect(summary).not.toContainText('Invalid Date');
+});
+
+for (const [label, readiness] of [
+  ['missing', { score: 98, status: 'ready_to_advance', mastery: 98, coverage: 1, evidenceConfidence: 1,
+    recency: 1, totalSkills: 3, reliableSkills: 3, totalEvidence: 12, explanation: 'قياس المهارات الثلاث',
+    policyVersion: 'policy-v1' }],
+  ['corrupt', { score: 98, status: 'ready_to_advance', mastery: 98, coverage: 1, evidenceConfidence: 1,
+    recency: 1, totalSkills: 3, reliableSkills: 3, totalEvidence: 12, explanation: 'قياس المهارات الثلاث',
+    policyVersion: 'policy-v1', evaluatedAt: 'not-a-date' }],
 ] as const) {
-  test(`readiness panel handles a ${label} evaluatedAt`, async ({ page }) => {
+  test(`readiness contract rejects a ${label} evaluatedAt instead of rendering it`, async ({ page }) => {
     await setupSavedReview(page);
-    await page.route('**/api/v1/mastery/readiness?**', route => json(route, {
-      readiness: { score: 98, status: 'ready_to_advance', mastery: 98, coverage: 1, evidenceConfidence: 1,
-        recency: 1, totalSkills: 3, reliableSkills: 3, totalEvidence: 12, explanation: 'قياس المهارات الثلاث',
-        policyVersion: 'policy-v1', evaluatedAt },
-    }));
+    await page.route('**/api/v1/mastery/readiness?**', route => json(route, { readiness }));
     await page.goto('/review?pathId=path-1&subjectId=subject-1');
-    const summary = page.getByTestId('mastery-readiness');
-    await expect(summary).toContainText('سياسة القياس policy-v1');
-    await expect(summary).toContainText(expected);
-    await expect(summary).not.toContainText(unexpected);
-    if (label === 'valid') await expect(summary).toContainText('٢٠٢٦');
+    await expect(page.getByTestId('mastery-readiness')).toHaveCount(0);
+    await expect(page.getByText(/تعذّر تحميل مؤشرات التعلم/)).toBeVisible();
+    await expect(page.locator('body')).not.toContainText('Invalid Date');
   });
 }

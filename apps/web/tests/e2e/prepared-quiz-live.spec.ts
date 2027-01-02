@@ -1966,7 +1966,10 @@ test('Student report scope, evidence copy and remedial controls on real Go and P
   expect(readiness.status()).toBe(200);
   // MEAS v2 denominator is every skill in scope (fixture subject has
   // LIVE-MAIN, LIVE-SUB and LIVE-RETAG), including skills with no evidence.
-  expect((await readiness.json()).readiness).toMatchObject({mastery:0,reliableSkills:1,totalSkills:3,totalEvidence:3});
+  const readinessBody=(await readiness.json()).readiness;
+  expect(readinessBody).toMatchObject({mastery:0,reliableSkills:1,totalSkills:3,totalEvidence:3});
+  expect(readinessBody.policyVersion).toBeTruthy();
+  expect(Number.isNaN(Date.parse(readinessBody.evaluatedAt))).toBe(false);
   await expect(page.getByText('مهارات بأدلة كافية للقياس: 1 من 3 مهارة',{exact:true})).toBeVisible();
   await expect(page.getByText(/الجاهزية الحالية:.*متقنة/)).toHaveCount(0);
   await page.getByRole('button',{name:'هذا الشهر'}).click();

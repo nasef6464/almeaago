@@ -1,5 +1,6 @@
 import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { request } from './learning-request';
+import { parseMasteryReadiness } from './readiness-contract';
 
 export type ReviewTab = 'saved' | 'mistakes' | 'all';
 export type MasteryGoalHorizon = 'short' | 'long';
@@ -260,7 +261,7 @@ export const learningClient = {
     return request<SkillProgressPage>(`/api/v1/mastery/progress?${params.toString()}`, { signal });
   },
 
-  readiness(pathId:string,subjectId:string,signal?:AbortSignal){const params=new URLSearchParams({pathId});if(subjectId)params.set('subjectId',subjectId);return request<{readiness:MasteryReadiness}>(`/api/v1/mastery/readiness?${params.toString()}`,{signal});},
+  async readiness(pathId:string,subjectId:string,signal?:AbortSignal){const params=new URLSearchParams({pathId});if(subjectId)params.set('subjectId',subjectId);const result=await request<{readiness:unknown}>(`/api/v1/mastery/readiness?${params.toString()}`,{signal});return{readiness:parseMasteryReadiness(result?.readiness)};},
 
   nextAction(pathId: string, subjectId: string, signal?: AbortSignal) {
     const params = new URLSearchParams({ pathId });
