@@ -4,6 +4,7 @@ import 'plyr/dist/plyr.css';
 
 import { VideoQuestionOverlay, type InteractiveQuestionItem } from './VideoQuestionOverlay';
 import { checkpointNeedsSignIn } from './checkpointAssets';
+import { checkpointOutcome } from '../../../shared/studentGrade';
 import { resolveVideoSource } from './videoSource';
 import { PLYR_ARABIC_LABELS, PLYR_ICON_URL } from './videoPlayerLocale';
 
@@ -75,7 +76,7 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
       () => new Set(initialAnsweredQuestionIds || []),
     );
     const [selectedOptionIndex, setSelectedOptionIndex] = useState<number | null>(null);
-    const [feedback, setFeedback] = useState<{ isCorrect: boolean; message: string; correctOptionIndex?: number; explanation?: string } | null>(null);
+    const [feedback, setFeedback] = useState<{ isCorrect: boolean; neutral?: boolean; message: string; correctOptionIndex?: number; explanation?: string } | null>(null);
     const [answerError, setAnswerError] = useState('');
     const [pending, setPending] = useState(false);
     const gate = useRef({ busy: false, epoch: 0, timer: 0 });
@@ -302,11 +303,15 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
           setActiveQuestion(null); setSelectedOptionIndex(null); setFeedback(null);
           lock.busy = false; setPending(false); void playerRef.current?.play();
         }
-        if (index === undefined) { resume(); return; }
-        if (result.correct) {
+        const outcome = checkpointOutcome(result, question.actionOnFail, index === undefined);
+        if (outcome === 'dismiss') { resume(); return; }
+        if (outcome === 'ungraded') {
+          setFeedback({ isCorrect: false, neutral: true, message: result.explanation || 'معاينة فقط.', explanation: result.explanation });
+          lock.timer = window.setTimeout(() => resume(), 2200);
+        } else if (outcome === 'correct') {
           setFeedback({ isCorrect: true, message: result.explanation || 'أحسنت! إجابة صحيحة وممتازة.', correctOptionIndex: result.correctOptionIndex, explanation: result.explanation });
           lock.timer = window.setTimeout(() => resume(), 1300);
-        } else if (question.actionOnFail === 'rewatch') {
+        } else if (outcome === 'rewatch') {
           const rewatch = Math.max(0, question.rewatchTimestamp ?? (playerRef.current?.currentTime || 15) - 15);
           setFeedback({ isCorrect: false, message: 'إجابة غير صحيحة. ستعود لمراجعة الشرح ثم تعيد المحاولة.', correctOptionIndex: result.correctOptionIndex, explanation: result.explanation });
           lock.timer = window.setTimeout(() => resume(rewatch), 2200);

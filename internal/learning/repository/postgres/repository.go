@@ -338,13 +338,17 @@ func (r *Repository) ListSkillProgress(ctx context.Context, student, pathID, sub
 // ReadinessSnapshot returns measured rows and the full skill universe in
 // scope (including unmeasured skills) from one MVCC snapshot, so the
 // readiness coverage denominator cannot drift between two reads.
-func (r *Repository) ReadinessSnapshot(ctx context.Context, student, pathID, subjectID string, limit int) (learning.SkillProgressPage, int, error) {
+func (r *Repository) ReadinessSnapshot(ctx context.Context, student, pathID, subjectID string, limit int, asOf time.Time) (learning.SkillProgressPage, int, error) {
 	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return learning.SkillProgressPage{}, 0, err
 	}
 	defer tx.Rollback(ctx)
 	page, err := listSkillProgress(ctx, tx, student, pathID, subjectID, 1, limit)
+	if err != nil {
+		return learning.SkillProgressPage{}, 0, err
+	}
+	page.Items, err = skillProgressAsOf(ctx, tx, student, pathID, subjectID, page.Items, asOf)
 	if err != nil {
 		return learning.SkillProgressPage{}, 0, err
 	}

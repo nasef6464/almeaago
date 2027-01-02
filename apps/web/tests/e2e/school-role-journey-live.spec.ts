@@ -346,7 +346,7 @@ test('actual smart classroom starts without questions, two students answer, boar
   await expect(questionPicker).toBeVisible();
   await questionPicker.fill(text);
   await page.getByRole('button',{name:new RegExp(text)}).click();
-  await expect(page.getByText('تم اختيار 1',{exact:true})).toBeVisible();
+  await expect(page.getByText('تم اختيار 1 / 20 (حد الدفعة)',{exact:true})).toBeVisible();
   console.log('ACTUAL_CLASSROOM_SELECTED_APPROVED_QUESTION');
   const append=page.waitForResponse(r=>r.url().endsWith('/'+session.id+'/batches')&&r.request().method()==='POST');
   const publishConfirmed=page.waitForResponse(r=>r.url().includes('/'+session.id+'/publish/')&&r.request().method()==='POST');
@@ -963,7 +963,9 @@ test('actual teacher appreciation uses current roster and prints an unregistered
   await teacherPage.emulateMedia({media:'print'});
   const paper=teacherPage.locator('#teacher-appreciation-print .teacher-appreciation');
   await expect(paper).toHaveCSS('background-color','rgb(255, 255, 255)');
-  await expect(paper).toHaveCSS('color','rgb(17, 17, 17)');
+  // Document variant keeps the designed certificate (slate-800 on white),
+  // restored from dark remaps, rather than report flattening to #111.
+  await expect(paper).toHaveCSS('color','rgb(30, 41, 59)');
   await expect(teacherPage.locator('#teacher-appreciation-print')).toContainText('قالب تقدير يدوي غير معتمد أو مسجل');
   await teacherPage.pdf({path:testInfo.outputPath('actual-manual-appreciation.pdf'),format:'A4'});
   await teacherPage.emulateMedia({media:'screen'});

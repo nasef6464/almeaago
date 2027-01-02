@@ -293,6 +293,13 @@ func MasteryReadinessInScope(rows []SkillProgress, totalSkillsInScope int, now t
 	weighted := 0.0
 	latest := time.Time{}
 	for _, row := range rows {
+		// Filter before every aggregate: a future-dated row is not evidence
+		// available at evaluation time, so it must not raise mastery,
+		// confidence, evidence totals, coverage, or recency. Its skill
+		// remains in the scope denominator above.
+		if row.LastEvidenceAt.After(now) {
+			continue
+		}
 		if row.EvidenceCount >= MinReliableEvidence &&
 			freshEvidence(row.LastEvidenceAt, now, MasteredMaxEvidenceAgeDays) {
 			reliable++

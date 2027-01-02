@@ -25,7 +25,7 @@ export interface InteractiveQuestionItem {
 interface OverlayProps {
   activeQuestion: InteractiveQuestionItem;
   selectedOptionIndex: number | null;
-  feedback: { isCorrect: boolean; message: string; correctOptionIndex?: number; explanation?: string } | null;
+  feedback: { isCorrect: boolean; neutral?: boolean; message: string; correctOptionIndex?: number; explanation?: string } | null;
   protectedCheckpointLoginUrl?: string;
   pending?: boolean;
   error?: string;
@@ -75,7 +75,7 @@ export function VideoQuestionOverlay({
             let optionStyle =
               'border-slate-200 bg-slate-50 text-slate-800 hover:border-indigo-400 hover:bg-indigo-50/70 hover:text-indigo-900 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-200';
 
-            if (selectedOptionIndex !== null) {
+            if (selectedOptionIndex !== null && !feedback?.neutral) {
               if (isSelected && isCorrect) {
                 optionStyle =
                   'border-emerald-500 bg-emerald-50 text-emerald-900 font-black shadow-xs dark:bg-emerald-950/60 dark:text-emerald-200';
@@ -102,10 +102,10 @@ export function VideoQuestionOverlay({
                   {labelsVisible?<span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-200/60 text-xs font-black text-slate-700 dark:bg-slate-700 dark:text-slate-200">{label}</span>:null}
                   {text}
                 </div>
-                {isSelected && isCorrect ? (
+                {isSelected && isCorrect && !feedback?.neutral ? (
                   <CheckCircle2 size={19} className="shrink-0 text-emerald-600" />
                 ) : null}
-                {isSelected && !isCorrect ? (
+                {isSelected && !isCorrect && !feedback?.neutral ? (
                   <X size={19} className="shrink-0 text-rose-600" />
                 ) : null}
               </button>
@@ -123,12 +123,16 @@ export function VideoQuestionOverlay({
         {feedback ? (
           <div
             className={`mt-4 flex items-center gap-2 rounded-2xl p-3.5 text-xs font-bold leading-6 animate-fadeIn ${
-              feedback.isCorrect
-                ? 'bg-emerald-50 text-emerald-900 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
-                : 'bg-rose-50 text-rose-900 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300'
+              feedback.neutral
+                ? 'bg-indigo-50 text-indigo-900 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300'
+                : feedback.isCorrect
+                  ? 'bg-emerald-50 text-emerald-900 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
+                  : 'bg-rose-50 text-rose-900 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300'
             }`}
           >
-            {feedback.isCorrect ? (
+            {feedback.neutral ? (
+              <HelpCircle size={18} className="shrink-0 text-indigo-600" />
+            ) : feedback.isCorrect ? (
               <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
             ) : (
               <RotateCcw size={18} className="shrink-0 text-rose-600" />

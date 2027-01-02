@@ -64,6 +64,7 @@ export function lessonPreviewGrader(
       return {
         correct: false,
         completed: true,
+        ungraded: true,
         explanation: 'معاينة فقط: هذا سؤال من بنك الأسئلة ويُصحَّح على الخادم عند الطالب.',
       };
     }

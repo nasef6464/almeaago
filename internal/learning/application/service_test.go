@@ -59,7 +59,7 @@ func (r *repoStub) ListSkillProgress(_ context.Context, student, path, subject s
 	}
 	return r.progress, r.err
 }
-func (r *repoStub) ReadinessSnapshot(ctx context.Context, student, path, subject string, limit int) (learning.SkillProgressPage, int, error) {
+func (r *repoStub) ReadinessSnapshot(ctx context.Context, student, path, subject string, limit int, _ time.Time) (learning.SkillProgressPage, int, error) {
 	page, err := r.ListSkillProgress(ctx, student, path, subject, 1, limit)
 	return page, r.totalInScope, err
 }
@@ -266,8 +266,8 @@ type cancelAfterReadRepo struct {
 	cancel context.CancelFunc
 }
 
-func (r *cancelAfterReadRepo) ReadinessSnapshot(ctx context.Context, student, path, subject string, limit int) (learning.SkillProgressPage, int, error) {
-	result, total, err := r.repoStub.ReadinessSnapshot(ctx, student, path, subject, limit)
+func (r *cancelAfterReadRepo) ReadinessSnapshot(ctx context.Context, student, path, subject string, limit int, asOf time.Time) (learning.SkillProgressPage, int, error) {
+	result, total, err := r.repoStub.ReadinessSnapshot(ctx, student, path, subject, limit, asOf)
 	r.cancel()
 	return result, total, err
 }

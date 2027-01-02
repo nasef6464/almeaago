@@ -251,7 +251,7 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
                 <div className="mt-3.5 flex items-center justify-center gap-2 overflow-x-auto px-1 pb-1">
                   {heroGallery.map((thumb,index)=>(
                     <button key={thumb.url} type="button" aria-label={`عرض صورة المعرض ${index + 1}`} onClick={()=>setCurrentHeroIndex(index)} className={`relative h-[38px] w-[56px] shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 shadow-sm transition-all duration-300 ${index===currentHeroIndex?'scale-105 border-amber-500 ring-2 ring-amber-400/50':'border-white/90 bg-white opacity-70 hover:border-indigo-300 hover:opacity-100'}`}>
-                      <img src={heroThumbImage(thumb.url)} alt="" width={56} height={38} className="h-full w-full object-cover" loading="lazy" decoding="async"/>
+                      <img src={heroThumbImage(thumb.url)} alt="" width={56} height={38} className="h-full w-full object-cover" loading="lazy" decoding="async" onError={(event)=>{const img=event.currentTarget;if(img.dataset.thumbFallback)return;img.dataset.thumbFallback='1';img.src=resolveHomepageHeroImage(thumb.url);}}/>
                     </button>
                   ))}
                 </div>

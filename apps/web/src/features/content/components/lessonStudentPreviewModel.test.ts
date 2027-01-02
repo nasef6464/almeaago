@@ -54,6 +54,9 @@ test('bank-pinned preview question without a local key never traps the player', 
   const grade = lessonPreviewGrader(questions);
   const result = await grade('q-bank', 0);
   assert.equal(result.completed, true);
+  // Ungraded, not failed: the player must not rewind a rewatch checkpoint or
+  // mark the author's pick wrong when no local key exists to grade it.
+  assert.equal(result.ungraded, true);
   assert.equal(result.correctOptionIndex, undefined);
   assert.match(result.explanation || '', /معاينة/);
   await assert.rejects(() => grade('missing', 0));

@@ -25,7 +25,7 @@ var (
 type Repository interface {
 	ApplyAssessmentEvidence(context.Context, learning.SubmissionEvidence) (learning.ApplyResult, error)
 	ListSkillProgress(context.Context, string, string, string, int, int) (learning.SkillProgressPage, error)
-	ReadinessSnapshot(context.Context, string, string, string, int) (learning.SkillProgressPage, int, error)
+	ReadinessSnapshot(context.Context, string, string, string, int, time.Time) (learning.SkillProgressPage, int, error)
 	WeakestSkillProgress(context.Context, string, string, string) (*learning.SkillProgress, error)
 	ListReviewCards(context.Context, string, learning.ReviewTab, string, string, int, int) ([]learning.ReviewCard, bool, error)
 	SetSavedReview(context.Context, string, string, bool) error
@@ -150,7 +150,8 @@ func (s *Service) Readiness(ctx context.Context, actor identity.User, pathID, su
 	if err := ctx.Err(); err != nil {
 		return learning.MasteryReadiness{}, err
 	}
-	page, totalSkillsInScope, err := s.repo.ReadinessSnapshot(ctx, actor.ID, pathID, subjectID, maxSkills)
+	evaluatedAt := time.Now().UTC()
+	page, totalSkillsInScope, err := s.repo.ReadinessSnapshot(ctx, actor.ID, pathID, subjectID, maxSkills, evaluatedAt)
 	if err != nil {
 		return learning.MasteryReadiness{}, err
 	}
@@ -173,7 +174,7 @@ func (s *Service) Readiness(ctx context.Context, actor identity.User, pathID, su
 			seenSkills[key] = struct{}{}
 		}
 	}
-	result := learning.MasteryReadinessInScope(page.Items, totalSkillsInScope, time.Now().UTC())
+	result := learning.MasteryReadinessInScope(page.Items, totalSkillsInScope, evaluatedAt)
 	if err := ctx.Err(); err != nil {
 		return learning.MasteryReadiness{}, err
 	}

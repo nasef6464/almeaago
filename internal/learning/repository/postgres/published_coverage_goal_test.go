@@ -365,6 +365,37 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 	exec("UPDATE foundation_topics SET is_visible=false WHERE id=$1", linkedTopic)
 	assertTopic("")
 
+	// Future-dated source evidence must not raise current-path mastery or
+	// confidence, and recomputing as-of must preserve the valid past mixed
+	// into the same stored aggregate.
+	exec("UPDATE mastery_evidence SET is_correct=false WHERE student_id=$1 AND question_id=$2", student, questions[0])
+	futureRow := []learning.SkillProgress{{
+		PathID: path, SubjectID: subject, SkillID: familySkill,
+		Mastery: 100, EvidenceCount: 99, LastEvidenceAt: at.Add(5 * 24 * time.Hour),
+	}}
+	pastOnly, err := skillProgressAsOf(ctx, tx, student, path, subject, futureRow, at.Add(time.Second))
+	if err != nil || len(pastOnly) != 1 || pastOnly[0].Mastery != 75 || pastOnly[0].EvidenceCount != 4 ||
+		!pastOnly[0].LastEvidenceAt.Equal(at) {
+		t.Fatalf("as-of source aggregate must keep only valid past: %+v %v", pastOnly, err)
+	}
+	var futureEvidence string
+	if err := tx.QueryRow(ctx, `INSERT INTO mastery_evidence(student_id,evidence_type,source_attempt_id,assessment_id,assessment_version,
+		question_id,question_version,path_id,subject_id,answered,is_correct,occurred_at)
+		VALUES ($1,'practice',$2,$3,1,$4,1,$5,$6,true,true,$7) RETURNING id::text`,
+		student, attempt, exam, questions[0], path, subject, at.Add(5*24*time.Hour)).Scan(&futureEvidence); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO mastery_evidence_skills(evidence_id,skill_id) VALUES ($1,$2)", futureEvidence, familySkill)
+	withFuture, err := skillProgressAsOf(ctx, tx, student, path, subject, futureRow, at.Add(time.Second))
+	if err != nil || !reflect.DeepEqual(withFuture, pastOnly) {
+		t.Fatalf("future source evidence changed as-of progress: past=%+v future=%+v err=%v", pastOnly, withFuture, err)
+	}
+	baselineReadiness := learning.MasteryReadinessInScope(pastOnly, 1, at.Add(time.Second))
+	futureReadiness := learning.MasteryReadinessInScope(withFuture, 1, at.Add(time.Second))
+	if futureReadiness != baselineReadiness {
+		t.Fatalf("future source evidence changed readiness decision: %+v vs %+v", baselineReadiness, futureReadiness)
+	}
+
 	// A populated goal must not be destroyed by rolling the migration back.
 	down, err := os.ReadFile("../../../../migrations/000105_published_coverage_goals.down.sql")
 	if err != nil {

@@ -41,15 +41,28 @@ func TestMasteryReadinessRecencyAffectsScore(t *testing.T) {
 func TestMasteryReadinessIgnoresFutureEvidenceRecency(t *testing.T) {
 	now := time.Date(2026, 12, 31, 20, 30, 0, 0, time.UTC)
 	futureOnly := MasteryReadinessFrom([]SkillProgress{{Mastery: 100, EvidenceCount: 3, LastEvidenceAt: now.Add(5 * 24 * time.Hour)}}, now)
-	if futureOnly.Recency != .5 {
-		t.Fatalf("future evidence must not grant recency: %+v", futureOnly)
+	if futureOnly.Recency != .5 || futureOnly.Mastery != 0 || futureOnly.EvidenceConfidence != 0 ||
+		futureOnly.TotalEvidence != 0 || futureOnly.ReliableSkills != 0 || futureOnly.Status != "needs_measurement" {
+		t.Fatalf("future evidence must not grant mastery, confidence, or recency: %+v", futureOnly)
 	}
 	mixed := MasteryReadinessFrom([]SkillProgress{
 		{Mastery: 100, EvidenceCount: 1, LastEvidenceAt: now.Add(-24 * time.Hour)},
 		{Mastery: 100, EvidenceCount: 3, LastEvidenceAt: now.Add(5 * 24 * time.Hour)},
 	}, now)
-	if mixed.Recency != 1 {
-		t.Fatalf("past evidence within 14 days keeps full recency: %+v", mixed)
+	if mixed.Recency != 1 || mixed.TotalEvidence != 1 {
+		t.Fatalf("valid past evidence must remain while future evidence is ignored: %+v", mixed)
+	}
+}
+
+func TestMasteryReadinessFutureEvidenceDoesNotChangeDecision(t *testing.T) {
+	now := time.Date(2026, 12, 31, 20, 30, 0, 0, time.UTC)
+	past := []SkillProgress{{Mastery: 60, EvidenceCount: 3, LastEvidenceAt: now}}
+	baseline := MasteryReadinessInScope(past, 2, now)
+	withFuture := MasteryReadinessInScope(append(past, SkillProgress{
+		Mastery: 100, EvidenceCount: 3, LastEvidenceAt: now.Add(5 * 24 * time.Hour),
+	}), 2, now)
+	if withFuture != baseline {
+		t.Fatalf("future evidence changed readiness: baseline=%+v withFuture=%+v", baseline, withFuture)
 	}
 }
 
