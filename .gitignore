@@ -22,3 +22,5 @@ test-results/
 scratch/
 .playwright-cli/
 apps/web/.playwright-cli/
+.local-dev/
+.local-media/

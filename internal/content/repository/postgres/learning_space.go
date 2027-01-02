@@ -511,14 +511,14 @@ func (r *Repository) ValidateStudyPlanCourses(
 			SELECT 1
 			FROM unnest($2::text[]) requested(course_id)
 			LEFT JOIN courses c
-			  ON c.id::text=requested.course_id
+			  ON c.id=CASE WHEN requested.course_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN requested.course_id::uuid END
 			 AND c.path_id=$1::uuid
 			 AND c.workflow_status='approved'
 			 AND c.is_published=true
 			 AND c.is_visible=true
 			 AND (
 				cardinality($3::text[])=0
-				OR c.subject_id::text=ANY($3::text[])
+				OR c.subject_id=ANY(SELECT CASE WHEN x ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN x::uuid END FROM unnest($3::text[]) AS x)
 			 )
 			WHERE c.id IS NULL
 		)
@@ -558,8 +558,8 @@ func (r *Repository) ListStudyPlanResources(
 			  AND c.workflow_status='approved'
 			  AND c.is_published=true
 			  AND c.is_visible=true
-			  AND (COALESCE(cardinality($2::text[]),0)=0 OR c.subject_id::text=ANY($2::text[]))
-			  AND (COALESCE(cardinality($3::text[]),0)=0 OR c.id::text=ANY($3::text[]))
+			  AND (COALESCE(cardinality($2::text[]),0)=0 OR c.subject_id=ANY(SELECT CASE WHEN x ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN x::uuid END FROM unnest($2::text[]) AS x))
+			  AND (COALESCE(cardinality($3::text[]),0)=0 OR c.id=ANY(SELECT CASE WHEN x ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN x::uuid END FROM unnest($3::text[]) AS x))
 		),
 		lesson_rows AS (
 			SELECT DISTINCT ON (l.id,c.id)
@@ -595,7 +595,7 @@ func (r *Repository) ListStudyPlanResources(
 			  AND li.workflow_status='approved'
 			  AND li.is_visible=true
 			  AND li.is_locked=false AND NOT vs.library_locked
-			  AND (COALESCE(cardinality($2::text[]),0)=0 OR li.subject_id::text=ANY($2::text[]))
+			  AND (COALESCE(cardinality($2::text[]),0)=0 OR li.subject_id=ANY(SELECT CASE WHEN x ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN x::uuid END FROM unnest($2::text[]) AS x))
 		)
 		SELECT kind,id,course_id,subject_id,title,external_url,duration_minutes,sort_order
 		FROM (

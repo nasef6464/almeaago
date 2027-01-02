@@ -79,6 +79,7 @@ export function useContentWorkspace() {
     bulkDeleting,
     deleteSingleRow,
     bulkDeleteSelected,
+    confirmDialog,
   } = useContentAdminData({
     tab,
     page,
@@ -150,7 +151,7 @@ export function useContentWorkspace() {
     scopedHasMore, scopedLoading, searchPending, loadedListScope,
     error, deleteError, deleteErrorScope, teacherRequiresExactScope,
     waitingForTeacherScope, selectedIds, setSelectedIds, toggleSelectRow,
-    bulkDeleting, deleteSingleRow, bulkDeleteSelected, mutatingCourseId,
+    bulkDeleting, deleteSingleRow, bulkDeleteSelected, confirmDialog, mutatingCourseId,
     mutatingLessonId, mutatingLibraryId, mutatingQuestionId, rejectionTarget,
     setRejectionTarget, rejectionNotes, setRejectionNotes, rejectionSubmitting,
     actionError, actionNotice, actionErrorScope, setCourseWorkflow,

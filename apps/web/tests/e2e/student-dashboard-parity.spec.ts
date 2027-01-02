@@ -167,7 +167,7 @@ test.describe('Student Dashboard (P0.3) Authentic Parity Suite', () => {
 
     // 3. Parent linkage is handled by the school; no fabricated pairing code.
     await expect(page.getByRole('heading', { name: 'ربط حساب ولي الأمر' })).toBeVisible();
-    await expect(page.getByText(/لا يتوفر الربط باستخدام رمز/)).toBeVisible();
+    await expect(page.getByText(/لا يتوفر الربط الذاتي أو باستخدام رمز/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'نسخ الكود' })).toHaveCount(0);
 
     // 5. My Paths Progress

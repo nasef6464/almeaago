@@ -25,7 +25,7 @@ func (r *Repository) CountNotificationAudience(
 		FROM users u
 		WHERE u.status='active'
 		  AND (
-			(cardinality($1::text[]) > 0 AND u.id::text=ANY($1::text[]))
+			(cardinality($1::uuid[]) > 0 AND u.id=ANY($1::uuid[]))
 			OR
 			(cardinality($2::text[]) > 0 AND EXISTS(
 				SELECT 1
@@ -66,7 +66,7 @@ func (r *Repository) ResolveNotificationAudiencePage(
 		FROM users u
 		WHERE u.status='active'
 		  AND (
-			(cardinality($1::text[]) > 0 AND u.id::text=ANY($1::text[]))
+			(cardinality($1::uuid[]) > 0 AND u.id=ANY($1::uuid[]))
 			OR
 			(cardinality($2::text[]) > 0 AND EXISTS(
 				SELECT 1

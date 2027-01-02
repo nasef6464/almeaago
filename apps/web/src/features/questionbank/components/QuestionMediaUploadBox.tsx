@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../../shared/upload/unifiedUpload';
 import { ImageUp, Sparkles, Trash2 } from 'lucide-react';
 import type { ClipboardEvent, Dispatch, SetStateAction } from 'react';
 import type { MediaAsset } from '../api/questionbank-client';
@@ -14,7 +16,7 @@ export interface QuestionMediaUploadBoxProps {
   showDrawingPad: boolean;
   setShowDrawingPad: Dispatch<SetStateAction<boolean>>;
   handlePasteImage: (event: ClipboardEvent) => void;
-  handleInsertDrawing: (dataUrl: string) => void | Promise<void>;
+  handleInsertDrawing: (dataUrl: string, remember?:(id:string,csrf?:string)=>Promise<boolean>) => void | Promise<void>;
   selectImage: (file: File) => void;
   removeImage: () => void;
   uploadMedia: () => Promise<void>;
@@ -55,6 +57,7 @@ export function QuestionMediaUploadBox({
           <button
             type="button"
             onClick={() => setShowDrawingPad((prev) => !prev)}
+            disabled={pending==='media'||pending==='create'}
             className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 hover:bg-indigo-100 transition"
             data-testid="question-editor-toggle-drawing"
           >
@@ -76,7 +79,7 @@ export function QuestionMediaUploadBox({
       {showDrawingPad && (
         <div className="mt-3">
           <LazyQuestionDrawingPad
-            onInsertImage={(dataUrl) => void handleInsertDrawing(dataUrl)}
+            assetId={imageAssetId} onInsertImage={handleInsertDrawing}
             onClose={() => setShowDrawingPad(false)}
           />
         </div>
@@ -95,16 +98,11 @@ export function QuestionMediaUploadBox({
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-          <input
-            aria-label="ملف صورة السؤال"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
+          <UnifiedFileInput
+            policy={UPLOAD_POLICIES.questionImage}
+            ariaLabel="ملف صورة السؤال"
             disabled={pending === 'media' || pending === 'create'}
-            onChange={(e) => {
-              const file = e.target.files?.[0] || null;
-              if (file) selectImage(file);
-              e.target.value = '';
-            }}
+            onFile={({ file }) => selectImage(file)}
             className="block w-full min-w-0 text-xs text-slate-700"
           />
           <button

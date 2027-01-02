@@ -84,7 +84,9 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 	const goal = "00000000-0000-4000-8000-000000000065"
 	exec(`INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days)
 	VALUES ($1,'v1',$2,'pilot-policy',3,30)`, goal, path)
-	at := time.Now().UTC()
+	// PostgreSQL timestamptz stores microseconds; truncate so Equal(at)
+	// compares the same instant the database round-trips.
+	at := time.Now().UTC().Truncate(time.Microsecond)
 	if _, _, err := readPublishedCoverageGoal(ctx, tx, goal, "v1", at); !errors.Is(err, ErrCoverageGoalUnavailable) {
 		t.Fatalf("draft must be unavailable: %v", err)
 	}
@@ -185,10 +187,14 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 		StudentID: student, EvaluatedAt: at.Add(time.Second), DataRevision: "fixture",
 		Goal: learning.GoalSkillSet{ID: goal, Version: "v2"},
 	})
-	if err != nil || comparison.CurrentPath.Coverage != 1 || comparison.GoalCoverage.Coverage != .3 ||
+	// MEAS policy v2: current-path denominator is every active skill in
+	// scope (parent + ten goal skills + sibling = 12), not only measured
+	// rows, so 3 reliable of 12 = 0.25 while the published goal is 3/10.
+	if err != nil || comparison.CurrentPath.Coverage != .25 || comparison.CurrentPath.TotalSkills != 12 ||
+		comparison.CurrentPath.ReliableSkills != 3 || comparison.GoalCoverage.Coverage != .3 ||
 		comparison.GoalCoverage.CoveredSkills != 3 || comparison.GoalCoverage.TotalSkills != 10 ||
 		len(comparison.GoalCoverage.MissingSkills) != 7 {
-		t.Fatalf("want current 3/3 vs published 3/10: %+v %v", comparison, err)
+		t.Fatalf("want current 3/12 vs published 3/10: %+v %v", comparison, err)
 	}
 	t.Logf("current path %.0f%% vs published goal %.0f%% (%d/%d)", comparison.CurrentPath.Coverage*100, comparison.GoalCoverage.Coverage*100, comparison.GoalCoverage.CoveredSkills, comparison.GoalCoverage.TotalSkills)
 
@@ -237,7 +243,9 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 	input.Goal.Version = "v3"
 	allWrong, err := comparePublishedCoverageGoal(ctx, tx, input)
 	if err != nil || allWrong.GoalCoverage.Coverage != 1 || allWrong.GoalCoverage.CoveredSkills != 3 ||
-		allWrong.GoalCoverage.TotalSkills != 3 || allWrong.CurrentPath.Mastery != 0 || allWrong.CurrentPath.Status != "building" {
+		allWrong.GoalCoverage.TotalSkills != 3 || allWrong.CurrentPath.Mastery != 0 ||
+		allWrong.CurrentPath.Coverage != .25 || allWrong.CurrentPath.TotalSkills != 12 ||
+		allWrong.CurrentPath.Status != "needs_measurement" {
 		t.Fatalf("incorrect answers must cover measured skills without indicating mastery or readiness: %+v, %v", allWrong, err)
 	}
 	t.Logf("all-wrong: %d/%d covered, current mastery %.0f, current status %s; personal goal independent",
@@ -358,6 +366,37 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 	assertTopic(linkedTopic)
 	exec("UPDATE foundation_topics SET is_visible=false WHERE id=$1", linkedTopic)
 	assertTopic("")
+
+	// Future-dated source evidence must not raise current-path mastery or
+	// confidence, and recomputing as-of must preserve the valid past mixed
+	// into the same stored aggregate.
+	exec("UPDATE mastery_evidence SET is_correct=false WHERE student_id=$1 AND question_id=$2", student, questions[0])
+	futureRow := []learning.SkillProgress{{
+		PathID: path, SubjectID: subject, SkillID: familySkill,
+		Mastery: 100, EvidenceCount: 99, LastEvidenceAt: at.Add(5 * 24 * time.Hour),
+	}}
+	pastOnly, err := skillProgressAsOf(ctx, tx, student, path, subject, futureRow, at.Add(time.Second))
+	if err != nil || len(pastOnly) != 1 || pastOnly[0].Mastery != 75 || pastOnly[0].EvidenceCount != 4 ||
+		!pastOnly[0].LastEvidenceAt.Equal(at) {
+		t.Fatalf("as-of source aggregate must keep only valid past: %+v %v", pastOnly, err)
+	}
+	var futureEvidence string
+	if err := tx.QueryRow(ctx, `INSERT INTO mastery_evidence(student_id,evidence_type,source_attempt_id,assessment_id,assessment_version,
+		question_id,question_version,path_id,subject_id,answered,is_correct,occurred_at)
+		VALUES ($1,'practice',$2,$3,1,$4,1,$5,$6,true,true,$7) RETURNING id::text`,
+		student, attempt, exam, questions[0], path, subject, at.Add(5*24*time.Hour)).Scan(&futureEvidence); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO mastery_evidence_skills(evidence_id,skill_id) VALUES ($1,$2)", futureEvidence, familySkill)
+	withFuture, err := skillProgressAsOf(ctx, tx, student, path, subject, futureRow, at.Add(time.Second))
+	if err != nil || !reflect.DeepEqual(withFuture, pastOnly) {
+		t.Fatalf("future source evidence changed as-of progress: past=%+v future=%+v err=%v", pastOnly, withFuture, err)
+	}
+	baselineReadiness := learning.MasteryReadinessInScope(pastOnly, 1, at.Add(time.Second))
+	futureReadiness := learning.MasteryReadinessInScope(withFuture, 1, at.Add(time.Second))
+	if futureReadiness != baselineReadiness {
+		t.Fatalf("future source evidence changed readiness decision: %+v vs %+v", baselineReadiness, futureReadiness)
+	}
 
 	// A populated goal must not be destroyed by rolling the migration back.
 	down, err := os.ReadFile("../../../../migrations/000105_published_coverage_goals.down.sql")

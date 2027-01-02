@@ -5,6 +5,7 @@ import type { TrainerScopeState } from './useTrainerScopeState';
 import type { TrainerUiState } from './useTrainerUi';
 import { LIVE_LESSON_TYPES } from './trainerDashboardUtils';
 import { useAuth } from '../../../auth/state/AuthProvider';
+import { fetchAllPages } from '../../../../shared/fetchAllPages';
 
 export type TrainerLiveSessionsState = ReturnType<typeof useTrainerLiveSessionsState>;
 
@@ -16,6 +17,7 @@ export function useTrainerLiveSessionsState(scope: TrainerScopeState, ui: Traine
   const [liveLessons, setLiveLessons] = useState<LessonSummary[]>([]);
 
   const [liveLoading, setLiveLoading] = useState(false);
+  const [liveTruncated, setLiveTruncated] = useState(false);
 
   const [showScheduleLiveModal, setShowScheduleLiveModal] = useState(false);
 
@@ -76,11 +78,11 @@ export function useTrainerLiveSessionsState(scope: TrainerScopeState, ui: Traine
 
   const loadLiveLessons = (signal?: AbortSignal) => {
       setLiveLoading(true);
-      contentClient
-        .lessons({ page: 1, limit: 50 }, signal)
+      fetchAllPages((page) => contentClient.lessons({ page, limit: 50 }, signal), { limit: 50 })
         .then((res) => {
           if (!signal?.aborted) {
-            setLiveLessons((res.items || []).filter((l) => LIVE_LESSON_TYPES.has(l.type as LessonType)));
+            setLiveLessons(res.items.filter((l) => LIVE_LESSON_TYPES.has(l.type as LessonType)));
+            setLiveTruncated(res.truncated);
           }
         })
         .catch((err) => {
@@ -180,6 +182,7 @@ export function useTrainerLiveSessionsState(scope: TrainerScopeState, ui: Traine
     liveLessons,
     setLiveLessons,
     liveLoading,
+    liveTruncated,
     setLiveLoading,
     showScheduleLiveModal,
     setShowScheduleLiveModal,

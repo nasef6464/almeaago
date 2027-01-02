@@ -1,0 +1,221 @@
+# ALMEAA single-VPS bundle: API + notification worker + Postgres + Redis.
+# The web frontend stays on Vercel (apps/web); point its API base at this host
+# behind a TLS reverse proxy. Copy .env.example to .env and fill secrets.
+# Structural validation only in CI/dev without Docker: see README.md.
+name: almeaa
+
+x-app-env: &app-env
+  APP_ENV: production
+  HTTP_ADDR: :8080
+  DATABASE_URL: postgres://${POSTGRES_USER:-almeaa}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-almeaa}?sslmode=disable
+  REDIS_URL: redis://redis:6379/0
+  WEB_ORIGIN: ${WEB_ORIGIN:?set WEB_ORIGIN in .env}
+  COOKIE_SECURE: "true"
+  CLASSROOM_PIN_SECRET: ${CLASSROOM_PIN_SECRET:?set CLASSROOM_PIN_SECRET in .env}
+  AUTH_OTP_PEPPER: ${AUTH_OTP_PEPPER:-}
+  MEDIA_STORAGE_PROVIDER: ${MEDIA_STORAGE_PROVIDER:-r2}
+  R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+  R2_BUCKET: ${R2_BUCKET:-}
+  R2_PRIVATE_BUCKET: ${R2_PRIVATE_BUCKET:-}
+  R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-}
+  WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+  WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+  NOTIFICATION_WORKER_BATCH: ${NOTIFICATION_WORKER_BATCH:-50}
+  NOTIFICATION_WORKER_POLL_SECONDS: ${NOTIFICATION_WORKER_POLL_SECONDS:-5}
+  # Memory profile (docs/deployment/VPS_MEMORY_BUDGET_AR.md, 600-student
+  # profile): soft Go heap limit + Argon2 gate + bounded pools. The
+  # per-service mem_limit below is the hard outer guard, not the target.
+  # Raise via .env only with the tradeoffs in that document (e.g. Argon2
+  # concurrency 4 needs GOMEMLIMIT ~170MiB and may exceed 200MB RSS).
+  GOMAXPROCS: ${GOMAXPROCS:-2}
+  GOMEMLIMIT: ${GOMEMLIMIT:-160MiB}
+  GOGC: ${GOGC:-50}
+  AUTH_ARGON2_MAX_CONCURRENCY: ${AUTH_ARGON2_MAX_CONCURRENCY:-2}
+  AUTH_ARGON2_MAX_QUEUE: ${AUTH_ARGON2_MAX_QUEUE:-1024}
+  AUTH_ARGON2_WAIT_TIMEOUT: ${AUTH_ARGON2_WAIT_TIMEOUT:-20s}
+  DB_MAX_CONNS: ${DB_MAX_CONNS:-20}
+  DB_MIN_CONNS: ${DB_MIN_CONNS:-2}
+  REDIS_POOL_SIZE: ${REDIS_POOL_SIZE:-16}
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-almeaa}
+      POSTGRES_USER: ${POSTGRES_USER:-almeaa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    # Loopback only: reachable by the host-network migrate job and local
+    # admin, never from the internet.
+    ports:
+      - "127.0.0.1:${PGPORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18 images moved PGDATA under a major-version
+      # subdirectory (/var/lib/postgresql/18/docker); the named volume
+      # must mount the parent /var/lib/postgresql or the entrypoint
+      # refuses the pre-18 layout at /var/lib/postgresql/data.
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-almeaa} -d ${POSTGRES_DB:-almeaa}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 2g
+    cpus: 2.0
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    # Cache/presence only: bounded memory with LRU eviction, AOF on so a
+    # restart does not cold-start every cache at once.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 768m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # One-shot schema migration. cmd/migrate refuses non-loopback hosts by
+  # design, so it runs on the host network against the loopback-published
+  # Postgres port instead of the compose service name.
+  migrate:
+    build:
+      context: ../..
+      dockerfile: deploy/vps/Dockerfile
+    image: almeaa-api:local
+    network_mode: host
+    entrypoint: ["/app/almeaa-migrate", "up"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-almeaa}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@127.0.0.1:${PGPORT:-5432}/${POSTGRES_DB:-almeaa}?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    restart: "no"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/vps/Dockerfile
+    image: almeaa-api:local
+    restart: unless-stopped
+    environment: *app-env
+    # Loopback only: terminate TLS in a reverse proxy (Caddy/nginx) on the
+    # host and forward to 127.0.0.1:8080. Never publish the API directly.
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health/ready >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
+    mem_limit: 1536m
+    cpus: 2.0
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: deploy/vps/Dockerfile
+    image: almeaa-api:local
+    restart: unless-stopped
+    entrypoint: ["/app/almeaa-worker"]
+    # Worker profile from the same memory budget: smaller heap and pool
+    # than the API; it serves no logins, so Argon2 settings are inert.
+    environment:
+      <<: *app-env
+      GOMAXPROCS: ${WORKER_GOMAXPROCS:-1}
+      GOMEMLIMIT: ${WORKER_GOMEMLIMIT:-64MiB}
+      DB_MAX_CONNS: ${WORKER_DB_MAX_CONNS:-5}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+    mem_limit: 512m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Nightly logical backup into ./backups on the host, 14-day retention.
+  # Restore drill is documented in README.md; an untested backup is a hope.
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-almeaa}
+      PGUSER: ${POSTGRES_USER:-almeaa}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-1}
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          if [ "$$(date -u +%H)" = "$$(printf '%02d' "$$BACKUP_HOUR_UTC")" ]; then
+            stamp=$$(date -u +%Y%m%dT%H%M%SZ)
+            # Atomic publish: dump to .tmp, verify the archive listing,
+            # then rename. A crash mid-dump must never leave a truncated
+            # file under the final .dump name looking restorable.
+            if pg_dump -Fc -f "/backups/almeaa-$$stamp.dump.tmp" \
+              && pg_restore -l "/backups/almeaa-$$stamp.dump.tmp" >/dev/null \
+              && mv "/backups/almeaa-$$stamp.dump.tmp" "/backups/almeaa-$$stamp.dump"; then
+              echo "backup ok $$stamp"
+              # Retention runs only after a verified new dump exists, so a
+              # repeated failure can never age out the last good backup.
+              find /backups -name 'almeaa-*.dump' -mtime +14 -delete
+            else
+              echo "backup FAILED $$stamp"
+              rm -f "/backups/almeaa-$$stamp.dump.tmp"
+            fi
+            find /backups -name 'almeaa-*.dump.tmp' -mtime +1 -delete
+            sleep 3600
+          fi
+          sleep 300
+        done
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  postgres_data:
+  redis_data:

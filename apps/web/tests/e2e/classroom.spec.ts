@@ -140,7 +140,17 @@ test('teacher runs QR lobby roster attendance challenge reveal and immutable rep
  await expect(page.getByText('لأن ٢ + ٢ = ٤')).toBeVisible();
  await page.getByRole('button',{name:'إنهاء الحصة وحفظ التقرير'}).click();
  await expect(page.getByRole('heading',{name:'التقرير النهائي'})).toBeVisible();
- await expect(page.getByText('بعذر')).toBeVisible();
+ await expect(page.getByText('بعذر',{exact:true}).first()).toBeVisible();
+ await page.emulateMedia({media:'print'});
+ const sessionSheet=page.locator('body > #classroom-session-report-print');
+ await expect(sessionSheet).toBeVisible();
+ await expect(sessionSheet).toContainText('سجل الحضور الرسمي للحصة (130)');
+ await expect(sessionSheet).toContainText('طالب رقم 121');
+ await expect(sessionSheet.locator('button')).toHaveCount(0);
+ await expect(page.locator('body > :visible')).toHaveCount(1);
+ const sessionPdf=await page.pdf({format:'A4',preferCSSPageSize:true});
+ expect(sessionPdf.length).toBeGreaterThan(1000);
+ await page.emulateMedia({media:'screen'});
  expect(headers.every(x=>x==='csrf-token')).toBeTruthy();
  await page.screenshot({path:'test-results/classroom-teacher-desktop.png',fullPage:true});
 });
@@ -272,7 +282,12 @@ test('projector lobby exposes PIN and QR without student identity',async({page})
  }}));
  await page.route('**/api/v1/classroom/sessions/session-1/presentation?view=projector',route=>json(route,{status:'live',progress:[{studentId:'student-1',studentName:'سارة',answered:1,expected:1},{studentId:'student-2',studentName:'طالب ثان',answered:0,expected:1}]}));
  await page.goto('/classroom/session-1/projector');
+ // Names/completion are hidden in question mode and appear only after the
+ // teacher explicitly opens progress; answers and grades stay hidden.
+ await expect(page.getByText('سارة',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'متابعة الإنجاز'}).click();
  await expect(page.getByText('سارة',{exact:true})).toBeVisible();
+ await expect(page.getByText('طالب ثان',{exact:true})).toBeVisible();
  await expect(page.getByText('أكمل',{exact:true})).toBeVisible();
  await expect(page.getByText('بانتظار الإجابة',{exact:true})).toBeVisible();
  await expect(page.getByText('درجة',{exact:true})).toHaveCount(0);
@@ -449,7 +464,8 @@ test('M4 teacher tools: whiteboard, live poll, roster drawer, remedial scheduler
  await page.getByRole('button',{name:'إنهاء الحصة وحفظ التقرير'}).click();
  await expect(page.getByRole('heading',{name:'التقرير النهائي'})).toBeVisible();
  await page.getByRole('button',{name:'خريطة المهارات وحصص الدعم'}).click();
- await expect(page.getByText('جمع الكسور')).toBeVisible();
+ // The hidden print sheet repeats the skill name; assert the visible card.
+ await expect(page.getByText('جمع الكسور',{exact:true}).filter({visible:true})).toBeVisible();
  await page.getByRole('button',{name:/جدولة حصة دعم/}).click();
  await page.getByRole('button',{name:'اعتماد وجدولة حصة الدعم فوراً'}).click();
  await expect(page.getByText(/حصص الدعم المجدولة لهذه الجلسة/)).toBeVisible();

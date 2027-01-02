@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import {
   questionBankClient,
@@ -17,6 +17,7 @@ import { useQuestionBankBulkActions } from './useQuestionBankBulkActions';
 import { useQuestionMediaUpload } from './useQuestionMediaUpload';
 import { useQuestionWorkflowActions } from './useQuestionWorkflowActions';
 import { checkQuestionAuthoringSave } from '../utils/questionAuthoringSaveCheck';
+import { useConfirmDialog } from '../../../shared/components/ConfirmDialog';
 
 interface UseQuestionBankMutationsOptions {
   userId: string;
@@ -53,6 +54,15 @@ export function useQuestionBankMutations({
   setReload,
   getCsrfToken,
 }: UseQuestionBankMutationsOptions) {
+  const { askConfirm, confirmDialog } = useConfirmDialog();
+  // Fences the async archive confirm dialog: a filter/user scope change
+  // while it is open must write nothing (generation pattern, as in the
+  // question bulk actions).
+  const scopeGeneration = useRef(0);
+  useLayoutEffect(() => {
+    scopeGeneration.current += 1;
+    return () => { scopeGeneration.current += 1; };
+  }, [filterScopeKey, userId]);
   const [detail, setDetail] = useState<QuestionDetail | null>(null);
   const [previewOnly, setPreviewOnly] = useState(false);
   const latestDetailRequest = useRef<AbortController | null>(null);
@@ -159,6 +169,7 @@ export function useQuestionBankMutations({
     run,
     workflow: workflowActions.workflow,
     openRejectionDialog: workflowActions.openRejectionDialog,
+    askConfirm,
   });
   const { setSelectedQuestionIds } = bulk;
   useEffect(() => {
@@ -218,53 +229,25 @@ export function useQuestionBankMutations({
     });
   }
 
-  function removeRowFromState(rowId: string) {
-    setRows((prev) => prev.filter((r) => r.id !== rowId));
-    bulk.setSelectedQuestionIds((prev) => {
-      if (!prev.has(rowId)) return prev;
-      const next = new Set(prev);
-      next.delete(rowId);
-      return next;
-    });
-  }
-
-  async function deleteQuestion(rowId: string) {
+  // Archive-only (owner decision): no hard delete from the bank UI. The
+  // unified confirm dialog and scope fence from the compose are preserved;
+  // a filter/user change while the dialog is open writes nothing.
+  async function archiveQuestion(rowId: string) {
     const row = rows.find((r) => r.id === rowId);
     const code = row?.questionCode || 'هذا السؤال';
+    const generationBeforeConfirm = scopeGeneration.current;
+    const isCurrent = () => scopeGeneration.current === generationBeforeConfirm;
     if (
-      !window.confirm(
-        `هل أنت متأكد من حذف السؤال ${code} نهائيًا؟ (إذا كان مرتبطًا باختبارات أو محاولات نشطة ستتمكن من أرشفته بدل الحذف)`,
-      )
+      !(await askConfirm({
+        title: 'تأكيد أرشفة السؤال',
+        description: `أرشفة السؤال ${code}؟ سيبقى محفوظًا مع تاريخه ولا يظهر في الاستهلاك.`,
+        confirmLabel: 'أرشفة',
+      }))
     ) {
       return;
     }
-    await run('delete-' + rowId, async (csrf) => {
-      try {
-        await questionBankClient.deleteQuestion(rowId, csrf);
-        removeRowFromState(rowId);
-        setReload(value => value + 1);
-        setNotice(`تم حذف السؤال ${code} نهائيًا بنجاح`);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : '';
-        if (
-          (msg.includes('مرتبط') || msg.includes('نشطة')) &&
-          window.confirm(`${msg}\nهل تريد أرشفة السؤال ${code} بدلًا من الحذف النهائي؟`)
-        ) {
-          await questionBankClient.workflow(
-            rowId,
-            row ? row.currentVersion : 1,
-            'archived',
-            'تمت الأرشفة لوجود ارتباطات نشطة',
-            csrf,
-          );
-          removeRowFromState(rowId);
-          setReload(value => value + 1);
-          setNotice(`تمت أرشفة السؤال ${code} بنجاح`);
-          return;
-        }
-        throw err;
-      }
-    });
+    if (scopeGeneration.current !== generationBeforeConfirm) return;
+    await workflowActions.workflow('archived', rowId, 'تمت الأرشفة من بنك الأسئلة', { isCurrent });
   }
 
   async function createQuestion(keepOpen = false, keepMediaAndPassage = false) {
@@ -285,7 +268,7 @@ export function useQuestionBankMutations({
         const isCurrent = () => active.current && latestCreate.current.showCreate && latestCreate.current.create === create;
         const check = await checkQuestionAuthoringSave({ version: built.payload.version, csrf, isCurrent,
           lookup: (items, token, signal) => questionBankClient.duplicateStemPreflight(items, token, signal),
-          confirm: (message) => window.confirm(message),
+          confirm: (message) => askConfirm({ title: 'تنبيهات قبل الحفظ', description: message, confirmLabel: 'متابعة الحفظ', variant: 'primary' }),
         });
         if (!check.accepted) { if (active.current) setNotice(check.notice); return; }
         if (!isCurrent() || (reservationId && mediaUpload.creationReservationId() !== reservationId)) {
@@ -312,7 +295,8 @@ export function useQuestionBankMutations({
     showCreate, setShowCreate, create, setCreate,
     createCollections, createSubjects, createMainSkills, createSubSkills,
     autoGenerateCode, updateOption, openQuestion, cloneToBuilder,
-    duplicateQuestion, deleteQuestion, createQuestion,
+    duplicateQuestion, archiveQuestion, createQuestion,
     ...bulk, ...workflowActions, ...mediaUpload,
+    confirmDialog,
   };
 }

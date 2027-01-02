@@ -26,6 +26,7 @@ type SessionStore interface {
 	FinalizeSession(context.Context, string, string, []string) (realtime.ReportSnapshot, error)
 	GetReport(context.Context, string) (realtime.ReportSnapshot, error)
 	PeriodReport(context.Context, realtime.PeriodReportFilter) (realtime.PeriodReport, error)
+	ParentClassroomSessions(context.Context, string, string) ([]realtime.ParentClassroomSession, bool, error)
 }
 
 type QuestionStore interface {

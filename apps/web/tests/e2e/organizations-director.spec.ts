@@ -48,7 +48,7 @@ async function openDirectorSection(page:Page,label:string){
   const nav=page.getByRole('navigation',{name:'أقسام لوحة مدير المدرسة'});
   const button=nav.getByRole('button',{name:label,exact:true});
   if(!(await button.isVisible())){
-    const group=label==='الملخص العام'?'البداية':['اختبارات المدرسة','الحصص الذكية المدرسية'].includes(label)?'التعلم والمتابعة':['رادار مهارات المدرسة','مركز التدخلات العلاجية'].includes(label)?'الذكاء الأكاديمي والتدخلات':'إدارة المدرسة';
+    const group=label==='الملخص العام'?'البداية':['اختبارات المدرسة','الحصص الذكية المدرسية'].includes(label)?'التعلم والمتابعة':['رادار مهارات المدرسة','مركز التدخلات العلاجية','التقارير والتصدير التنفيذي'].includes(label)?'الذكاء الأكاديمي والتدخلات':'إدارة المدرسة';
     await nav.locator('summary').filter({hasText:group}).click();
   }
   await button.click();
@@ -154,15 +154,19 @@ test('director smart classrooms use the school session list with scoped retry an
 });
 
 test('Noor import counts saved students, protects credentials and retries only failed rows', async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(180_000);
   await mockDirector(page);
   const writes: string[] = [];
   const saved = [student];
   const newEmail = 'new@example.test';
   const existingEmail = student.email;
   const failedEmail = 'retry@example.test';
+  const lostEmail = 'lost@example.test';
   const missingClassEmail = 'class@example.test';
   let available = false;
+  // Server contract: a stable operationId per row makes an uncertain retry
+  // replay the stored result exactly once instead of creating a duplicate.
+  const completedOperations = new Map<string, (typeof saved)[number]>();
   await page.route('**/api/school-access/director/schools/school-1/classes', route =>
     available ? json(route, { classroom: { classId: 'new-class', className: 'الفصل الجديد' } }, 201)
       : json(route, { message: 'Failed to create class' }, 403));
@@ -171,15 +175,56 @@ test('Noor import counts saved students, protects credentials and retries only f
     const input = route.request().postDataJSON();
     writes.push(input.email);
     expect(route.request().headers()['x-csrf-token']).toBe('csrf-director');
+    if (input.operationId && completedOperations.has(input.operationId)) {
+      return json(route, { student: completedOperations.get(input.operationId), created: true, replayed: true, credentialState: 'provided' });
+    }
     if (input.email === existingEmail) return json(route, { student, created: false });
-    if (input.email === failedEmail && !available) return json(route, { message: 'Unavailable' }, 503);
+    // Connection drops before the save: nothing is persisted for this row yet.
+    if (input.email === failedEmail && !available) return route.abort('connectionreset');
     const row = { ...student, email: input.email, name: input.name, studentId: input.email, classId: input.classId };
     saved.push(row);
+    if (input.operationId) completedOperations.set(input.operationId, row);
+    if (input.email === lostEmail) return route.abort();
     return json(route, { student: row, created: true }, 201);
   });
   await page.goto('/school-director-dashboard');
   await openDirectorSection(page, 'الطلاب');
   await page.getByRole('button', { name: 'استيراد كشف نور' }).click();
+  const input = page.getByLabel('رفع ملف الكشف');
+  const sample = Buffer.from('name,email\nطالب تجريبي,preview@example.test');
+  const start = page.getByRole('button', { name: 'بدء إنشاء حسابات الطلاب والفصول' });
+  await input.setInputFiles({name:'noor.csv', mimeType:'text/csv', buffer:sample});
+  await expect(start).toBeEnabled();
+  // Cancelling the previewed file writes nothing and removes the start action.
+  await page.getByRole('button', { name: 'إلغاء الملف' }).click();
+  await expect(start).toHaveCount(0);
+  expect(writes).toEqual([]);
+  // UTF-8 TSV and semicolon TXT previews parse like CSV.
+  await input.setInputFiles({ name: 'noor.tsv', mimeType: 'text/tab-separated-values',
+    buffer: Buffer.from('\uFEFFname\temail\tclassName\nطالب تبويب\ttsv@example.test\tالأول أ') });
+  await expect(start).toBeEnabled();
+  await expect(page.getByText('tsv@example.test', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'إلغاء الملف' }).click();
+  await input.setInputFiles({ name: 'noor.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('name;email;className\nطالب نصي;txt@example.test;الأول أ') });
+  await expect(start).toBeEnabled();
+  await expect(page.getByText('txt@example.test', { exact: true })).toBeVisible();
+  // Duplicate emails inside one roster block the import before any write.
+  await input.setInputFiles({ name: 'dup.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('name,email,className\nطالب أول,dup@example.test,الأول أ\nطالب ثانٍ,DUP@example.test,الأول ب') });
+  await expect(page.getByRole('alert').filter({ hasText: 'مكرر' }).first()).toBeVisible();
+  await expect(start).toBeDisabled();
+  expect(writes).toEqual([]);
+  for (const [name, buffer, reason] of [
+    ['noor.pdf', sample, 'صيغة غير مدعومة'],
+    ['noor.xlsx', sample, 'احفظ كشف Excel'],
+    ['noor.csv', Buffer.from('name,email\n"طالب,test@example.test'), 'الصف 2'],
+    ['noor.csv', Buffer.from([0xff, 0x80]), 'UTF-8'],
+  ] as const) {
+    await input.setInputFiles({ name, mimeType:'text/csv', buffer });
+    await expect(page.getByRole('alert').filter({hasText:reason})).toBeVisible();
+    await expect(start).toHaveCount(0);
+  }
   await page.getByLabel('رفع ملف الكشف').setInputFiles({
     name: 'incomplete.csv', mimeType: 'text/csv',
     buffer: Buffer.from('name,email,className\nطالب صالح,new@example.test,الأول أ\nطالب ناقص,,الأول أ'),
@@ -194,15 +239,17 @@ test('Noor import counts saved students, protects credentials and retries only f
       `طالب جديد,${newEmail},الأول أ,Fixture@123`,
       `طالب موجود,${existingEmail},الأول أ,WrongFixture@123`,
       `طالب إعادة,${failedEmail},الأول أ,Fixture@123`,
+      `طالب رد مفقود,${lostEmail},الأول أ,Fixture@123`,
       `طالب فصل,${missingClassEmail},الفصل الجديد,Fixture@123`,
     ].join('\n')),
   });
   await page.getByRole('button', { name: 'بدء إنشاء حسابات الطلاب والفصول' }).click();
-  await expect(page.getByText('تم استيراد 2 من 4 طلاب.')).toBeVisible();
+  await expect(page.getByText('تم استيراد 2 من 5 طلاب.')).toBeVisible();
   await expect(page.getByText('حسابات موجودة تم ربطها: 1')).toBeVisible();
   await expect(page.getByText(failedEmail, { exact: true })).toBeVisible();
+  await expect(page.getByText('نتيجة الحفظ غير مؤكدة.', {exact:false})).toHaveCount(2);
   await expect(page.getByText(missingClassEmail, { exact: true })).toBeVisible();
-  expect(writes).toEqual([newEmail, existingEmail, failedEmail]);
+  expect(writes).toEqual([newEmail, existingEmail, failedEmail, lostEmail]);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'تحميل بيانات الدخول (Excel / CSV)' }).click();
   const csv = await readFile((await (await download).path())!, 'utf8');
@@ -213,12 +260,62 @@ test('Noor import counts saved students, protects credentials and retries only f
 
   available = true;
   await page.getByRole('button', { name: 'إعادة محاولة الصفوف المتعثرة' }).click();
-  await expect(page.getByText('تم استيراد 4 من 4 طلاب.')).toBeVisible();
-  expect(writes).toEqual([newEmail, existingEmail, failedEmail, failedEmail, missingClassEmail]);
+  await expect(page.getByText('تم استيراد 5 من 5 طلاب.')).toBeVisible();
+  // The lost-response row is replayed with the same operationId: one extra
+  // POST, but the stored result returns without a second account (asserted
+  // by the unique saved emails below).
+  expect(writes).toEqual([newEmail, existingEmail, failedEmail, lostEmail, failedEmail, lostEmail, missingClassEmail]);
+  const retriedDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'تحميل بيانات الدخول (Excel / CSV)' }).click();
+  const retriedCsv = await readFile((await (await retriedDownload).path())!, 'utf8');
+  expect(retriedCsv).toContain(failedEmail);
+  expect(retriedCsv).toContain(lostEmail);
+  // Before-save drop retried once, after-save drop replayed by operationId
+  // without a second account: every persisted email exists exactly once.
+  const savedEmails = saved.map(row => row.email);
+  expect(new Set(savedEmails).size).toBe(savedEmails.length);
+  expect(savedEmails.filter(email => email === lostEmail)).toHaveLength(1);
+  expect(savedEmails.filter(email => email === failedEmail)).toHaveLength(1);
   await page.getByRole('button', { name: 'إغلاق استيراد كشف نور' }).click();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await openDirectorSection(page, 'الطلاب');
   await expect(page.getByText('طالب فصل', { exact: true })).toBeVisible();
+});
+
+test('Noor import cannot be cancelled mid-save and writes the row exactly once', async ({ page }) => {
+  test.setTimeout(180_000);
+  await mockDirector(page);
+  const writes: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let started!: () => void;
+  const postStarted = new Promise<void>(resolve => { started = resolve; });
+  await page.route('**/api/school-access/director/schools/school-1/students*', async route => {
+    if (route.request().method() === 'GET') return json(route, { students: [student], total: 1 });
+    const input = route.request().postDataJSON();
+    writes.push(input.email);
+    started();
+    await gate;
+    const row = { ...student, email: input.email, name: input.name, studentId: input.email, classId: input.classId };
+    // No password column: server-generated credential contract.
+    return json(route, { student: row, created: true, credentialState: 'generated_issued', generatedPassword: 'Fixture@123' }, 201);
+  });
+  await page.goto('/school-director-dashboard');
+  await openDirectorSection(page, 'الطلاب');
+  await page.getByRole('button', { name: 'استيراد كشف نور' }).click();
+  await page.getByLabel('رفع ملف الكشف').setInputFiles({
+    name: 'noor.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('name,email,className\nطالب وحيد,once@example.test,الأول أ'),
+  });
+  await page.getByRole('button', { name: 'بدء إنشاء حسابات الطلاب والفصول' }).click();
+  await postStarted;
+  // Neither closing nor cancelling the file is possible while a save is in flight,
+  // so the uncertain state can never be discarded and re-imported blindly.
+  await expect(page.getByRole('button', { name: 'إغلاق استيراد كشف نور' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'إلغاء الملف' })).toBeDisabled();
+  release();
+  await expect(page.getByText('تم استيراد 1 من 1 طلاب.')).toBeVisible();
+  expect(writes).toEqual(['once@example.test']);
 });
 
 test('school director desktop runs bounded student class and teacher operations',async({page})=>{
@@ -453,7 +550,7 @@ test('detailed school assessment roster filters real results and opens redacted 
   await page.getByRole('button',{name:'النتائج والإدارة'}).click();
   const dialog=page.getByRole('dialog',{name:'النتائج والإدارة — الاختبار المركزي'});
   await dialog.getByRole('button',{name:'نتائج الطلاب'}).click();
-  const roster=dialog.getByRole('region',{name:'نتائج الطلاب'});
+  const roster=dialog.getByRole('region',{name:'نتائج الطلاب',exact:true});
   await expect(roster.getByText('متعلم أ')).toBeVisible();
   await expect(roster.getByText('متعلم ب')).toBeVisible();
   await roster.getByRole('button',{name:'عرض النتيجة'}).click();
@@ -1286,4 +1383,55 @@ test('director previews provisional support sessions from scoped active interven
  wrongTeacher=true;await page.getByRole('button',{name:'معاينة تنسيق الحصص'}).click();
  await expect(page.getByRole('alert')).toContainText('تعذر اعتماد المعاينة');await expect(result).toHaveCount(0);expect(previews).toBe(2);
  await page.getByRole('button',{name:'إزالة',exact:true}).first().click();expect(previews).toBe(2);
+});
+
+test('director executive summary prints through the unified A4 sheet with long school name',async({page})=>{
+ const longName='مدرسة الاختبار التنفيذي '+'LONGDIRECTORMARKER'+'Y'.repeat(90);
+ await mockDirector(page,['SCHOOL_CORE','EXECUTIVE_ANALYTICS']);
+ await page.route('**/api/v1/schools/context',route=>json(route,{contexts:[
+  {schoolId:'school-1',schoolName:longName,role:'school_admin',permissions:[...permissions,'SCHOOL_REPORTS_EXPORT'],modules:['SCHOOL_CORE','EXECUTIVE_ANALYTICS'],source:'membership'},
+ ]}));
+ await page.route('**/api/school-access/director/schools/school-1/overview',route=>json(route,{
+  school:{schoolId:'school-1',schoolName:longName},
+  metrics:{students:1234,classes:56,teachers:78,supervisors:9,schoolAssessments:101,completedSmartClasses:202},
+  classes:[{classId:'class-1',className:'الأول أ'}],
+ }));
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/school-director-dashboard');
+ await openDirectorSection(page,'التقارير والتصدير التنفيذي');
+ await expect(page.getByRole('heading',{name:'الملخص التشغيلي للمدرسة'})).toBeVisible();
+ await expect(page.locator('#director-executive-report')).toContainText(longName);
+ const printButton=page.getByRole('button',{name:'طباعة الملخص / حفظ PDF'});
+ await expect(printButton).toBeVisible();
+ expect((await printButton.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+ await printButton.focus();await expect(printButton).toBeFocused();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await page.screenshot({path:test.info().outputPath('director-executive-screen-390.png'),fullPage:true});
+ await page.emulateMedia({media:'print'});
+ const paper=page.locator('#director-executive-print');
+ await expect(paper).toBeVisible();
+ await expect(paper).toContainText(longName);
+ await expect(paper).toContainText('1234');
+ await expect(paper.locator('button,input,select,textarea')).toHaveCount(0);
+ await expect(page.locator('body > :visible')).toHaveCount(1);
+ await expect(page.locator('#director-executive-report')).toBeHidden();
+ const sheetStyle=await paper.locator('style').textContent();
+ expect(sheetStyle).toContain('@page');expect(sheetStyle).toContain('size:A4');
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await page.screenshot({path:test.info().outputPath('director-executive-print-390.png')});
+ const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+ const pdf=await page.pdf({path:test.info().outputPath('director-executive.pdf'),format:'A4',preferCSSPageSize:true});
+ const doc=await pdfjs.getDocument({data:new Uint8Array(pdf)}).promise;
+ let text='';let width=0;let height=0;
+ for(let i=1;i<=doc.numPages;i++){const pdfPage=await doc.getPage(i);const viewport=pdfPage.getViewport({scale:1});width=viewport.width;height=viewport.height;const content=await pdfPage.getTextContent();text+=content.items.map((item:any)=>item.str).join(' ');}
+ const compact=text.replace(/\s+/g,'');
+ expect(Math.round(width)).toBe(595);expect(Math.round(height)).toBe(842);
+ expect(compact).toContain('LONGDIRECTORMARKER');expect(compact).toContain('1234');
+ await page.emulateMedia({media:'screen'});
+ await page.setViewportSize({width:1440,height:900});
+ await expect(page.getByRole('heading',{name:'الملخص التشغيلي للمدرسة'})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await page.emulateMedia({media:'print'});
+ await expect(paper).toBeVisible();
+ await page.screenshot({path:test.info().outputPath('director-executive-print-1440.png')});
 });

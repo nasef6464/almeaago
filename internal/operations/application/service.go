@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -29,13 +30,14 @@ type Repository interface {
 }
 
 type Config struct {
-	Integrations       []operations.IntegrationCheck
-	Environment        string
-	ReleaseSHA         string
-	DeploymentProvider string
-	SentryConfigured   bool
-	OTelConfigured     bool
-	Metrics            *observability.HTTPMetrics
+	Integrations        []operations.IntegrationCheck
+	FormulaStartupProbe func() string
+	Environment         string
+	ReleaseSHA          string
+	DeploymentProvider  string
+	SentryConfigured    bool
+	OTelConfigured      bool
+	Metrics             *observability.HTTPMetrics
 }
 
 type Service struct {
@@ -132,11 +134,12 @@ func (s *Service) Readiness(
 	if err != nil {
 		return operations.Readiness{}, err
 	}
+	integrations := s.integrationChecks()
 	status := "ready"
 	if !dependencies.Postgres || !dependencies.Redis {
 		status = "blocked"
 	} else {
-		for _, item := range s.cfg.Integrations {
+		for _, item := range integrations {
 			if item.Required && !item.Configured {
 				status = "blocked"
 				break
@@ -208,7 +211,7 @@ func (s *Service) Readiness(
 		CheckedAt:           s.now().UTC(),
 		Status:              status,
 		Dependencies:        dependencies,
-		Integrations:        append([]operations.IntegrationCheck(nil), s.cfg.Integrations...),
+		Integrations:        integrations,
 		Counts:              counts,
 		ReleaseIdentity:     releaseIdentity,
 		ReleaseEvidence:     evidence,
@@ -218,9 +221,30 @@ func (s *Service) Readiness(
 	}, nil
 }
 
+func (s *Service) integrationChecks() []operations.IntegrationCheck {
+	checks := append([]operations.IntegrationCheck(nil), s.cfg.Integrations...)
+	if s.cfg.FormulaStartupProbe == nil {
+		return checks
+	}
+	state := s.cfg.FormulaStartupProbe()
+	detail := "مدقق المعادلات: لم يُفحص بدء التشغيل"
+	switch state {
+	case "disabled":
+		detail = "مدقق المعادلات: متوقف حسب الإعداد"
+	case "checking":
+		detail = "مدقق المعادلات: جارٍ فحص بدء التشغيل"
+	case "startup_verified":
+		detail = "مدقق المعادلات: نجح فحص بدء التشغيل فقط؛ لا يثبت التوافر المستمر"
+	case "startup_degraded":
+		detail = "مدقق المعادلات: تعذر فحص بدء التشغيل"
+	}
+	return append(checks, operations.IntegrationCheck{ID: "formula_worker", Configured: state == "startup_verified", Required: false, Detail: detail})
+}
+
 func (s *Service) integrationRuntimeStatus() map[string]operations.IntegrationRuntimeStatus {
-	out := make(map[string]operations.IntegrationRuntimeStatus, len(s.cfg.Integrations))
-	for _, check := range s.cfg.Integrations {
+	checks := s.integrationChecks()
+	out := make(map[string]operations.IntegrationRuntimeStatus, len(checks))
+	for _, check := range checks {
 		out[check.ID] = operations.IntegrationRuntimeStatus{
 			Configured: check.Configured,
 			Detail:     check.Detail,
@@ -357,7 +381,26 @@ func (s *Service) ExportBackup(
 	if err := requireAdmin(actor); err != nil {
 		return operations.BackupExportResult{}, err
 	}
-	return s.repo.CreateBackupExport(ctx, actor.ID, strings.TrimSpace(actor.Email))
+	result, err := s.repo.CreateBackupExport(ctx, actor.ID, strings.TrimSpace(actor.Email))
+	if err != nil {
+		return operations.BackupExportResult{}, err
+	}
+	// Measure the payload the admin is about to download against the
+	// validate ceiling, so headroom is visible at export time rather than
+	// discovered when a restore inspection is rejected. The payload is
+	// already fully in memory; this is one extra marshal on a rare
+	// admin-only operation.
+	if encoded, marshalErr := json.Marshal(result.Payload); marshalErr == nil {
+		result.PayloadBytes = int64(len(encoded))
+	}
+	result.ValidateMaxBytes = operations.BackupValidateMaxBytes
+	return result, nil
+}
+
+// CanValidateBackup lets the transport reject non-admins before streaming
+// a potentially large validate body. ValidateBackup re-checks authority.
+func (s *Service) CanValidateBackup(actor identity.User) bool {
+	return requireAdmin(actor) == nil
 }
 
 func (s *Service) ValidateBackup(
@@ -368,17 +411,31 @@ func (s *Service) ValidateBackup(
 	if err := requireAdmin(actor); err != nil {
 		return operations.BackupValidateResult{}, err
 	}
-	if input.Kind != "almeaa-platform-backup" || input.SchemaVersion != 1 || input.Collections == nil {
+	if input.Kind != "almeaa-platform-backup" || input.SchemaVersion != 1 ||
+		len(input.CollectionCounts) == 0 || len(input.CollectionCounts) > 64 {
 		return operations.BackupValidateResult{}, ErrInvalidInput
 	}
-	summary := make(map[string]int, len(input.Collections))
+	summary := make(map[string]int, len(input.CollectionCounts))
 	totalRecords := 0
-	for k, items := range input.Collections {
-		if len(k) == 0 || len(k) > 80 {
+	for k, count := range input.CollectionCounts {
+		if len(k) == 0 || len(k) > 80 || count < 0 {
 			return operations.BackupValidateResult{}, ErrInvalidInput
 		}
-		summary[k] = len(items)
-		totalRecords += len(items)
+		summary[k] = count
+		totalRecords += count
+	}
+	// A summary that disagrees with the collections it describes is a
+	// corrupted or hand-edited file; exports always generate both from the
+	// same rows, so equality is the integrity check.
+	if len(input.Summary) > 0 {
+		if len(input.Summary) != len(summary) {
+			return operations.BackupValidateResult{}, ErrInvalidInput
+		}
+		for k, count := range summary {
+			if input.Summary[k] != count {
+				return operations.BackupValidateResult{}, ErrInvalidInput
+			}
+		}
 	}
 	if err := s.repo.RecordBackupValidation(ctx, actor.ID, summary, totalRecords); err != nil {
 		return operations.BackupValidateResult{}, err

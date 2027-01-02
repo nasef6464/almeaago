@@ -142,6 +142,13 @@ func validatePublishable(row question.Question) error {
 	if v.QuestionType != question.QuestionEssay && v.CorrectOptionIndex == nil {
 		return ErrInvalidInput
 	}
+	presentation, err := question.ParseLearnerPresentation(v.SourceMeta)
+	if err != nil {
+		return ErrInvalidInput
+	}
+	// Duplicate choices warn at authoring/import; approval preserves the
+	// source exactly (book exception), so it is not a publish blocker.
+	_ = presentation
 	// Existing approved revisions remain readable and pinned attempts are not
 	// changed. Newly reviewed binary items need exact persisted positions.
 	if v.QuestionType == question.QuestionTrueFalse {

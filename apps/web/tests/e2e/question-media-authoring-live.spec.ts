@@ -19,9 +19,23 @@ async function artwork(page: Page, color: string) {
   }, color);
   return {name: color+'.png', mimeType:'image/png', buffer:Buffer.from(data, 'base64')};
 }
+// The option artwork also renders in the bank/review surfaces behind the
+// editor, so an unscoped page-level img lookup can pass on a stale copy.
+// Scope to the editor section (nearest section ancestor of its file input)
+// and require every artwork image it shows for option 1 to resolve to the
+// exact asset id, via the draft-figure preview path the API presents.
+async function expectEditorOptionArtwork(page: Page, assetId: string) {
+  const editor = page.getByLabel('تعديل صورة الخيار 1').locator('xpath=ancestor::section[1]');
+  const images = editor.getByRole('img', {name: 'صورة الخيار 1', exact: true});
+  await expect(images.first()).toBeVisible();
+  const srcs = await images.evaluateAll(imgs => imgs.map(img => img.getAttribute('src')));
+  expect(srcs.length).toBeGreaterThan(0);
+  expect(new Set(srcs)).toEqual(new Set([`/api/v1/media/question-figures/${assetId}`]));
+  return editor;
+}
 test('manual drawing and per-option media in version one; edit removes only new stem and independently replaces options', async ({page,browser,baseURL}) => {
   test.skip(process.env.QF7_LIVE !== '1', 'requires disposable real stack');
-  test.setTimeout(120000);
+  test.setTimeout(180000);
   await signIn(page, 'ADMIN');
   await page.goto('/admin-dashboard/questions');
   await page.getByRole('button',{name:'سؤال جديد'}).click();
@@ -62,9 +76,11 @@ test('manual drawing and per-option media in version one; edit removes only new 
   await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
   const saveCreate = page.getByRole('button',{name:'حفظ السؤال كمسودة'});
   await page.getByLabel('ملف صورة الخيار 1').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('not an image')});
-  await expect(page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'})).toBeVisible();
-  await expect(saveCreate).toBeDisabled();
-  await page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'}).click();
+  // Unified upload inspection rejects mismatched content before any upload
+  // attempt exists, so there is no failed attempt to cancel and saving the
+  // otherwise-valid draft is not blocked.
+  await expect(page.getByRole('alert').filter({hasText:'محتوى الملف لا يطابق نوعه المعلن'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'})).toHaveCount(0);
   await expect(saveCreate).toBeEnabled();
   // Real local test storage delays its PUT response; never intercept the product API.
   const pendingOption=page.waitForRequest(r => /question-figures\/.+\/1$/.test(r.url()) && r.method()==='PUT');
@@ -129,13 +145,27 @@ test('manual drawing and per-option media in version one; edit removes only new 
   await guest.close();
   await page.getByRole('button',{name:'تعديل نص السؤال والمعادلات والخيارات'}).click();
   await page.getByRole('button',{name:'إزالة صورة السؤال الحالية'}).click();
+  let editPutCount=0;
+  page.on('request',r=>{ if(r.method()==='PUT' && /question-figures\/.+\/2$/.test(r.url())) editPutCount++; });
   await page.getByLabel('تعديل صورة الخيار 1').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('invalid')});
-  await expect(page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'})).toBeVisible();
-  await expect(page.getByRole('button',{name:'حفظ التعديل كإصدار جديد'})).toBeDisabled();
-  await page.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'}).click();
+  // Same unified-inspection rejection as creation: no upload attempt, no
+  // cancel affordance, original option artwork retained, and the edit save
+  // is not blocked by the bad file.
+  await expect(page.getByRole('alert').filter({hasText:'محتوى الملف لا يطابق نوعه المعلن'})).toBeVisible();
+  expect(editPutCount).toBe(0);
+  // Retained artwork is the original published asset, proven inside the
+  // editor itself rather than by any same-named image elsewhere on the page.
+  const editor = await expectEditorOptionArtwork(page, original.options[0].assetId);
+  await expect(editor.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'})).toHaveCount(0);
+  await expect(editor.getByRole('button',{name:'حفظ التعديل كإصدار جديد'})).toBeEnabled();
   const uploaded = page.waitForResponse(r => /question-figures\/.+\/2$/.test(r.url()) && r.request().method()==='PUT');
   await page.getByLabel('تعديل صورة الخيار 1').setInputFiles(await artwork(page,'green'));
-  expect((await uploaded).status()).toBe(200);
+  const uploadedResponse = await uploaded;
+  expect(uploadedResponse.status()).toBe(200);
+  expect(editPutCount).toBe(1);
+  const replacementAsset = (await uploadedResponse.json()).asset;
+  expect(replacementAsset.id).toBeTruthy();
+  expect(replacementAsset.id).not.toBe(original.options[0].assetId);
   await expect(page.getByRole('button',{name:'حفظ التعديل كإصدار جديد'})).toBeEnabled();
   await page.getByLabel('تعديل الخيار 3').fill('قيمة بديلة');
   await page.getByRole('button',{name:'إزالة صورة الخيار 3'}).click();
@@ -146,8 +176,7 @@ test('manual drawing and per-option media in version one; edit removes only new 
   const next=(await appended.json()).question;
   expect(next.currentVersion).toBe(2);
   expect(next.version.imageAssetId).toBeFalsy();
-  expect(next.options[0].assetId).toBeTruthy();
-  expect(next.options[0].assetId).not.toBe(q.options[0].assetId);
+  expect(next.options[0].assetId).toBe(replacementAsset.id);
   expect(next.options[2].assetId).toBeFalsy();
   expect(next.version.correctOptionIndex).toBe(2);
   const stillOriginal=(await (await student.request.get('/api/v1/questions/'+q.id)).json()).question;
@@ -164,6 +193,14 @@ test('manual drawing and per-option media in version one; edit removes only new 
   expect(released.status()).toBe(200);
   expect(released.headers()['content-type']).toContain('image/webp');
   expect((await released.body()).toString('ascii',0,4)).toBe('RIFF');
+  expect(editPutCount).toBe(1);
+  await page.getByRole('button',{name:'تعديل نص السؤال والمعادلات والخيارات'}).click();
+  // Reopening the editor shows the replacement asset itself (the one the
+  // single PUT created and version 2 published), not the original artwork
+  // still visible in the retained version-1 surfaces.
+  const reopenedEditor = await expectEditorOptionArtwork(page, replacementAsset.id);
+  await expect(reopenedEditor.getByRole('button',{name:'إلغاء محاولة رفع صورة الخيار 1'})).toHaveCount(0);
+  await expect(reopenedEditor.getByRole('button',{name:'حفظ التعديل كإصدار جديد'})).toBeEnabled();
   await student.close();
   console.log('MANUAL_MEDIA_REAL: drawing and options saved v1; independent removal and replacement v2 pending; published v1 retained');
 });

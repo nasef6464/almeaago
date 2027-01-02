@@ -13,7 +13,7 @@ import (
 type SelfQuizRepository interface {
 	CreateSelfQuizSnapshot(context.Context, string, assessment.SelfQuizInput, []assessment.EligibleSelfQuizQuestion) (string, error)
 	ResolveSelfQuizSkills(context.Context, []string) ([]assessment.SelfQuizSkillScope, error)
-	ListSelfQuizCandidates(context.Context, assessment.SelfQuizInput) ([]assessment.EligibleSelfQuizQuestion, error)
+	ListSelfQuizCandidates(context.Context, assessment.SelfQuizInput, []assessment.SelfQuizSkillScope) ([]assessment.EligibleSelfQuizQuestion, error)
 	GetAttempt(context.Context, string) (assessment.Attempt, error)
 }
 
@@ -76,7 +76,7 @@ func (s *SelfQuizService) Start(ctx context.Context, actor identity.User, input 
 	if err != nil {
 		return assessment.Attempt{}, err
 	}
-	candidates, err := s.repo.ListSelfQuizCandidates(ctx, in)
+	candidates, err := s.repo.ListSelfQuizCandidates(ctx, in, scopes)
 	if err != nil {
 		return assessment.Attempt{}, err
 	}

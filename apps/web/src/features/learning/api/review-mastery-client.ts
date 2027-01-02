@@ -1,5 +1,6 @@
 import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { request } from './learning-request';
+import { parseMasteryReadiness } from './readiness-contract';
 
 export type ReviewTab = 'saved' | 'mistakes' | 'all';
 export type MasteryGoalHorizon = 'short' | 'long';
@@ -48,7 +49,7 @@ export interface SkillProgress {
   topicTitle?: string;
 }
 
-export interface MasteryReadiness{score:number;status:'needs_measurement'|'building'|'ready_for_recheck'|'ready_to_advance';mastery:number;coverage:number;evidenceConfidence:number;recency:number;totalSkills:number;reliableSkills:number;totalEvidence:number;explanation:string}
+export interface MasteryReadiness{score:number;status:'needs_measurement'|'building'|'ready_for_recheck'|'ready_to_advance';mastery:number;coverage:number;evidenceConfidence:number;recency:number;totalSkills:number;reliableSkills:number;totalEvidence:number;explanation:string;policyVersion:string;evaluatedAt:string}
 
 export type GoalCoverageGapReason = 'NOT_MEASURED' | 'INSUFFICIENT_EVIDENCE' | 'STALE_EVIDENCE';
 export interface GoalCoverage {
@@ -126,7 +127,8 @@ export interface ReviewPracticeQuestion {
   imageAssetId: string;
   imageAlt: string;
   optionsEmbeddedInImage: boolean;
-  videoUrl: string;
+  // No solution video field: due practice is pre-attempt, and the video
+  // is a secret until after the answer, like the key and explanation.
   difficulty: string;
   options: Array<{ index: number; text: string; assetId: string }>;
   learnerPresentation?: LearnerQuestionPresentation;
@@ -259,7 +261,7 @@ export const learningClient = {
     return request<SkillProgressPage>(`/api/v1/mastery/progress?${params.toString()}`, { signal });
   },
 
-  readiness(pathId:string,subjectId:string,signal?:AbortSignal){const params=new URLSearchParams({pathId});if(subjectId)params.set('subjectId',subjectId);return request<{readiness:MasteryReadiness}>(`/api/v1/mastery/readiness?${params.toString()}`,{signal});},
+  async readiness(pathId:string,subjectId:string,signal?:AbortSignal){const params=new URLSearchParams({pathId});if(subjectId)params.set('subjectId',subjectId);const result=await request<{readiness:unknown}>(`/api/v1/mastery/readiness?${params.toString()}`,{signal});return{readiness:parseMasteryReadiness(result?.readiness)};},
 
   nextAction(pathId: string, subjectId: string, signal?: AbortSignal) {
     const params = new URLSearchParams({ pathId });

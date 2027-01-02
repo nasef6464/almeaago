@@ -13,12 +13,10 @@ import {
 import { AppErrorBoundary } from './AppErrorBoundary';
 import { AuthModal } from '../features/auth/components/AuthModal';
 import { useAuth } from '../features/auth/state/AuthProvider';
-import { SupervisorDashboardPage } from '../features/organizations/pages/SupervisorDashboardPage';
-import { ParentDashboardPage } from '../features/parents/pages/ParentDashboardPage';
+import { RequireRole } from '../features/auth/components/RequireRole';
+import { hasPersona } from '../features/auth/utils/role-guard';
 import { PwaInstallBanner } from '../features/presentation/PwaInstallBanner';
 import { PublicLandingPage } from '../features/public/pages/PublicLandingPage';
-import { CoursesPage } from '../features/public/pages/CoursesPage';
-import { MockExamsPage } from '../features/public/header/pages/MockExamsPage';
 import { LegacySiteFooter, showPublicFooter } from '../features/public/components/LegacySiteFooter';
 import { Header as OriginalHeader } from '../features/public/header/OriginalHeader';
 import { StudentNavigationProvider, StudentPathBar } from '../features/learning/navigation';
@@ -30,7 +28,13 @@ import { AnnouncementAdsOverlay } from '../features/presentation/AnnouncementAds
 import { isHomepageLocation, isPlatformFontsLocation } from '../features/presentation/navigation';
 
 // Lazy-load route modules without changing the role and refresh contracts.
-// Parent and supervisor dashboards remain eager to preserve auth initialization order.
+// AuthProvider wraps App in main.tsx, so route chunks never gate auth init;
+// keeping parent/supervisor/courses/mock-exams out of the entry chunk saves
+// every student/visitor from downloading dashboards they may never open.
+const SupervisorDashboardPage = React.lazy(() => import('../features/organizations/pages/SupervisorDashboardPage').then(m => ({ default: m.SupervisorDashboardPage })));
+const ParentDashboardPage = React.lazy(() => import('../features/parents/pages/ParentDashboardPage').then(m => ({ default: m.ParentDashboardPage })));
+const CoursesPage = React.lazy(() => import('../features/public/pages/CoursesPage').then(m => ({ default: m.CoursesPage })));
+const MockExamsPage = React.lazy(() => import('../features/public/header/pages/MockExamsPage').then(m => ({ default: m.MockExamsPage })));
 const ChatWidget = React.lazy(() => import('../features/ai/components/ChatWidget').then(m => ({ default: m.ChatWidget })));
 const FloatingContactWidget = React.lazy(() => import('../features/support/FloatingContactWidget').then(m => ({ default: m.FloatingContactWidget })));
 const AssessmentAttemptPage = React.lazy(() => import('../features/assessment/pages/AssessmentAttemptPage').then(m => ({ default: m.AssessmentAttemptPage })));
@@ -145,27 +149,6 @@ function LegacyCategorySubrouteRedirect({ mode }: { mode: 'packages' | 'subject'
   );
 }
 
-function RequireStaffRoles({
-  roles,
-  children,
-}: {
-  roles: string[];
-  children: React.ReactNode;
-}) {
-  const { user, loading } = useAuth();
-  const location = useLocation();
-  if (loading) {
-    return <RouteLoadingFallback />;
-  }
-  if (!user) {
-    return <Navigate replace to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} />;
-  }
-  if (!user.roles.some((r) => roles.includes(r))) {
-    return <Navigate replace to="/dashboard" />;
-  }
-  return <>{children}</>;
-}
-
 type ModalMode = 'login' | 'signup' | null;
 
 function RouteLoadingFallback() {
@@ -202,6 +185,35 @@ function NotFoundPage() {
       </section>
     </main>
   );
+}
+
+// Every platform-admin route goes through the shared role guard before the
+// shell (or any admin page inside it) mounts: guests are sent to login with
+// a return path and signed-in non-admins get an explicit denial. The shell
+// alone only hid some nav items while still rendering its children.
+function PlatformAdminRoute({ children }: { children: React.ReactNode }) {
+  return (
+    <RequireRole allowed={['admin']}>
+      <AdminDashboardShell>{children}</AdminDashboardShell>
+    </RequireRole>
+  );
+}
+
+// Authoring surfaces whose backend already scopes a teacher/trainer to their
+// own records and assigned path/subject (content, question bank, assessments).
+// Taxonomy/skills stay admin-only: their backend mutations are admin-only, so
+// opening the route would only render a dead page for a trainer.
+function TrainerAuthoringRoute({ children }: { children: React.ReactNode }) {
+  return (
+    <RequireRole allowed={['trainer']}>
+      <AdminDashboardShell>{children}</AdminDashboardShell>
+    </RequireRole>
+  );
+}
+
+function LegacySchoolDirectorRedirect() {
+  const { hash, search } = useLocation();
+  return <Navigate replace to={{ pathname: '/school-director-dashboard', search, hash }} />;
 }
 
 function LegacyPricingRedirect() {
@@ -363,7 +375,7 @@ export function App() {
         <Route path="/faq" element={<StaticInfoPage kind="faq" />} />
         <Route path="/notifications" element={<NotificationInboxPage />} />
         <Route path="/reports" element={<ReportsPage />} />
-        <Route path="/dashboard" element={<StudentDashboardPage />} />
+        <Route path="/dashboard" element={<RequireRole allowed={['student']}><StudentDashboardPage /></RequireRole>} />
         <Route path="/courses" element={<CoursesPage />} />
         {/* Courses are bought from the course page. The old tier/membership pricing page is retired. */}
         <Route path="/pricing" element={<LegacyPricingRedirect />} />
@@ -375,33 +387,34 @@ export function App() {
         <Route path="/blog" element={<BlogPage />} />
         <Route path="/mock-exams" element={<MockExamsPage />} />
         <Route path="/quizzes" element={<MockExamsPage />} />
-        <Route path="/admin-dashboard" element={<AdminDashboardShell>{isHomepageLocation(location) ? <HomepagePage /> : isPlatformFontsLocation(location) ? <PlatformFontsPage /> : new URLSearchParams(location.search).get('tab') === 'skills' ? <SkillsAdminPage /> : <AdminOverviewPage />}</AdminDashboardShell>} />
-        <Route path="/admin-dashboard/homepage" element={<AdminDashboardShell><HomepagePage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/platform-fonts" element={<AdminDashboardShell><PlatformFontsPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/content" element={<AdminDashboardShell><ContentAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/taxonomy" element={<AdminDashboardShell><TaxonomyAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/questions" element={<AdminDashboardShell><QuestionBankAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/assessments" element={<AdminDashboardShell><AssessmentAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/assessments/:assessmentId/prepared" element={<AdminDashboardShell><PreparedQuizAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/rewards" element={<AdminDashboardShell><RewardsAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/commerce" element={<AdminDashboardShell><CommerceAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/users" element={<AdminDashboardShell><UsersAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/trainers" element={<AdminDashboardShell><UsersAdminPage defaultRoleFilter="platform_trainer" pageTitle="إدارة المدربين والمعلمين" /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/schools" element={<AdminDashboardShell><SchoolsAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/notifications" element={<AdminDashboardShell><NotificationsAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/classroom" element={<AdminDashboardShell><ClassroomContractsAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/ai" element={<AdminDashboardShell><AiAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/reports" element={<AdminDashboardShell><OwnerReportsPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/operations" element={<AdminDashboardShell><OperationsAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/announcements" element={<AdminDashboardShell><AnnouncementAdsAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/integrations" element={<AdminDashboardShell><PlatformIntegrationsAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/backups" element={<AdminDashboardShell><BackupAdminPage /></AdminDashboardShell>} />
+        <Route path="/admin-dashboard" element={<PlatformAdminRoute>{isHomepageLocation(location) ? <HomepagePage /> : isPlatformFontsLocation(location) ? <PlatformFontsPage /> : new URLSearchParams(location.search).get('tab') === 'skills' ? <SkillsAdminPage /> : <AdminOverviewPage />}</PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/homepage" element={<PlatformAdminRoute><HomepagePage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/platform-fonts" element={<PlatformAdminRoute><PlatformFontsPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/content" element={<TrainerAuthoringRoute><ContentAdminPage /></TrainerAuthoringRoute>} />
+        <Route path="/admin-dashboard/taxonomy" element={<PlatformAdminRoute><TaxonomyAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/questions" element={<TrainerAuthoringRoute><QuestionBankAdminPage /></TrainerAuthoringRoute>} />
+        <Route path="/admin-dashboard/assessments" element={<TrainerAuthoringRoute><AssessmentAdminPage /></TrainerAuthoringRoute>} />
+        <Route path="/admin-dashboard/assessments/:assessmentId/prepared" element={<PlatformAdminRoute><PreparedQuizAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/rewards" element={<PlatformAdminRoute><RewardsAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/commerce" element={<PlatformAdminRoute><CommerceAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/users" element={<PlatformAdminRoute><UsersAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/trainers" element={<PlatformAdminRoute><UsersAdminPage defaultRoleFilter="platform_trainer" pageTitle="إدارة المدربين والمعلمين" /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/schools" element={<PlatformAdminRoute><SchoolsAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/notifications" element={<PlatformAdminRoute><NotificationsAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/classroom" element={<PlatformAdminRoute><ClassroomContractsAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/ai" element={<PlatformAdminRoute><AiAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/reports" element={<PlatformAdminRoute><OwnerReportsPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/operations" element={<PlatformAdminRoute><OperationsAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/announcements" element={<PlatformAdminRoute><AnnouncementAdsAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/integrations" element={<PlatformAdminRoute><PlatformIntegrationsAdminPage /></PlatformAdminRoute>} />
+        <Route path="/admin-dashboard/backups" element={<PlatformAdminRoute><BackupAdminPage /></PlatformAdminRoute>} />
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route path="/assessments" element={<AssessmentAvailabilityPage />} />
         <Route path="/quiz" element={<SelfQuizPage />} />
         <Route path="/assessment-assignments" element={<AssessmentAssignmentsPage />} />
         <Route path="/barcode-test" element={<PublicBarcodeAssessmentPage />} />
         <Route path="/barcode-test/:slug" element={<PublicBarcodeAssessmentPage />} />
+        <Route path="/b" element={<PublicBarcodeAssessmentPage />} />
         <Route path="/b/:slug" element={<PublicBarcodeAssessmentPage />} />
         <Route path="/live-assessment" element={<LiveAssessmentJoinPage />} />
         <Route path="/quiz/:quizId" element={<LegacyQuizRedirect />} />
@@ -416,7 +429,7 @@ export function App() {
         <Route path="/book-session" element={<BookSessionPage />} />
         <Route path="/live-sessions" element={<LiveSessionsPage />} />
         <Route path="/live-sessions/:lessonId" element={<LiveSessionLobbyPage />} />
-        <Route path="/admin/quiz-gen" element={<RequireStaffRoles roles={['admin', 'teacher']}><QuizGeneratorPage /></RequireStaffRoles>} />
+        <Route path="/admin/quiz-gen" element={<RequireRole allowed={['admin', 'teacher']}><QuizGeneratorPage /></RequireRole>} />
         <Route path="/learning" element={<LearningSpacePage />} />
         <Route path="/category/:pathId" element={<LegacyCategoryPage />} />
         <Route path="/category/:pathId/packages" element={<LegacyCategorySubrouteRedirect mode="packages" />} />
@@ -431,25 +444,25 @@ export function App() {
         <Route path="/favorites" element={<ReviewLibraryPage />} />
         <Route path="/review/practice" element={<ReviewPracticePage />} />
         <Route path="/plan" element={<StudyPlanPage />} />
-        <Route path="/school-teacher-dashboard" element={<TeacherWorkspacePage />} />
-        <Route path="/school-teacher-dashboard/classroom" element={<ClassroomTeacherPage />} />
-        <Route path="/classroom/teacher" element={<ClassroomTeacherPage />} />
-        <Route path="/classroom/:sessionId/teacher" element={<ClassroomTeacherPage />} />
-        <Route path="/instructor-dashboard" element={<PlatformTrainerDashboardPage />} />
-        <Route path="/trainer-dashboard" element={<PlatformTrainerDashboardPage />} />
-        <Route path="/coach-dashboard" element={<PlatformTrainerDashboardPage />} />
+        <Route path="/school-teacher-dashboard" element={<RequireRole allowed={['teacher', 'admin']}><TeacherWorkspacePage /></RequireRole>} />
+        <Route path="/school-teacher-dashboard/classroom" element={<RequireRole allowed={['teacher', 'admin']}><ClassroomTeacherPage /></RequireRole>} />
+        <Route path="/classroom/teacher" element={<RequireRole allowed={['teacher', 'admin']}><ClassroomTeacherPage /></RequireRole>} />
+        <Route path="/classroom/:sessionId/teacher" element={<RequireRole allowed={['teacher', 'admin']}><ClassroomTeacherPage /></RequireRole>} />
+        <Route path="/instructor-dashboard" element={<RequireRole allowed={['trainer']}><PlatformTrainerDashboardPage /></RequireRole>} />
+        <Route path="/trainer-dashboard" element={<RequireRole allowed={['trainer']}><PlatformTrainerDashboardPage /></RequireRole>} />
+        <Route path="/coach-dashboard" element={<RequireRole allowed={['trainer']}><PlatformTrainerDashboardPage /></RequireRole>} />
         <Route path="/classroom/join" element={<ClassroomJoinPage />} />
         <Route path="/classroom/:sessionId" element={<ClassroomStudentPage />} />
         <Route path="/classroom/:sessionId/projector" element={<ClassroomProjectorPage />} />
-        <Route path="/supervisor-dashboard" element={<SupervisorDashboardPage />} />
-        <Route path="/supervisor-dashboard/interventions" element={<SchoolInterventionsPage />} />
-        <Route path="/school-director" element={<SchoolDirectorDashboardPage />} />
-        <Route path="/school-director-dashboard" element={<SchoolDirectorDashboardPage />} />
-        <Route path="/school-director-dashboard/interventions" element={<SchoolInterventionsPage />} />
+        <Route path="/supervisor-dashboard" element={<RequireRole allowed={['supervisor']}><SupervisorDashboardPage /></RequireRole>} />
+        <Route path="/supervisor-dashboard/interventions" element={<RequireRole allowed={['supervisor', 'school_admin', 'admin']}><SchoolInterventionsPage /></RequireRole>} />
+        <Route path="/school-director" element={<LegacySchoolDirectorRedirect />} />
+        <Route path="/school-director-dashboard" element={<RequireRole allowed={['school_admin']}><SchoolDirectorDashboardPage /></RequireRole>} />
+        <Route path="/school-director-dashboard/interventions" element={<RequireRole allowed={['supervisor', 'school_admin', 'admin']}><SchoolInterventionsPage /></RequireRole>} />
         <Route path="/certificate/:code" element={<CertificatePage />} />
         <Route path="/verify/cert/:code" element={<CertificatePage />} />
         <Route path="/verify/:code" element={<CertificatePage />} />
-        <Route path="/parent-dashboard" element={<ParentDashboardPage />} />
+        <Route path="/parent-dashboard" element={<RequireRole allowed={['parent']}><ParentDashboardPage /></RequireRole>} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/achievements" element={<AchievementsPage />} />
         <Route path="*" element={<NotFoundPage />} />
@@ -463,7 +476,7 @@ export function App() {
 
         {!inCoursePlayer && !inAssessmentResult && location.pathname !== '/quiz' ? (
           <Suspense fallback={null}>
-            <ChatWidget publicHomepage={location.pathname === '/'} belowDialogs={inAdminWorkspace} canPrepareBankDraft={user?.role === 'admin' || user?.roles?.includes('admin')} />
+            <ChatWidget publicHomepage={location.pathname === '/'} belowDialogs={inAdminWorkspace} canPrepareBankDraft={hasPersona(user, 'admin')} />
             <FloatingContactWidget />
           </Suspense>
         ) : null}

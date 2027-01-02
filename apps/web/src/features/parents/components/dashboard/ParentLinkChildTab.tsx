@@ -6,6 +6,7 @@ import { RecentlyUnlinkedChildren } from '../RecentlyUnlinkedChildren';
 
 interface ParentLinkChildTabProps {
   children: ParentChildSummary[];
+  totalChildren: number;
   linkError: string;
   unlinkBusyId: string;
   unlinkTarget: { studentId: string; name: string } | null;
@@ -20,6 +21,7 @@ interface ParentLinkChildTabProps {
 
 export function ParentLinkChildTab({
   children,
+  totalChildren,
   linkError,
   unlinkBusyId,
   unlinkTarget,
@@ -39,7 +41,7 @@ export function ParentLinkChildTab({
         </span>
         <h2 className="text-xl font-black text-slate-900">إجراءات توثيق وربط الأبناء</h2>
         <p className="mt-1 text-xs text-slate-500 font-bold max-w-md mx-auto leading-relaxed">
-          يتم ربط حساب ولي الأمر بالطلاب مركزياً عبر إدارة المدرسة وسجلات نظام نور لحماية خصوصية بيانات الطلاب وضمان صحة السجلات الأكاديمية.
+          يتم ربط حساب ولي الأمر بالطلاب مركزياً عبر إدارة المنصة لحماية خصوصية بيانات الطلاب وضمان صحة السجلات الأكاديمية.
         </p>
       </div>
 
@@ -51,11 +53,12 @@ export function ParentLinkChildTab({
         ) : null}
 
         <div className="rounded-2xl bg-slate-50 p-5 border border-slate-200/80 space-y-3">
-          <h3 className="text-xs font-black text-slate-900">الأبناء المرتبطون حالياً ({children.length}):</h3>
+          <h3 className="text-xs font-black text-slate-900">الأبناء المرتبطون حالياً ({totalChildren}):</h3>
+          {totalChildren > children.length && <p className="text-[11px] font-bold text-slate-500">تُعرض أسماء الصفحة الحالية فقط.</p>}
           <div className="divide-y divide-slate-200/70 rounded-xl border border-slate-200 bg-white">
             {children.length === 0 ? (
               <div className="p-3 text-center text-xs font-bold text-slate-500">
-                لا يوجد أبناء مرتبطون بحسابك حاليًا. اتبع الخطوات أدناه لتوثيق الربط عبر إدارة المدرسة.
+                {totalChildren > 0 ? 'لا يوجد أبناء في الصفحة الحالية؛ الأبناء المرتبطون في صفحات أخرى.' : 'لا يوجد أبناء مرتبطون بحسابك حاليًا. اتبع الخطوات أدناه لتوثيق الربط عبر إدارة المنصة.'}
               </div>
             ) : (
               children.map((child) => (
@@ -94,9 +97,9 @@ export function ParentLinkChildTab({
         <div className="rounded-2xl bg-slate-50 p-5 border border-slate-200/80 space-y-3">
           <h3 className="text-xs font-black text-slate-900">خطوات إضافة ابن غير ظاهر في حسابك:</h3>
           <ol className="list-decimal list-inside space-y-2 text-xs font-medium text-slate-700 leading-relaxed">
-            <li>تواصل مع إدارة المدرسة أو المشرف الأكاديمي التابع لها الابن.</li>
+            <li>تواصل مع إدارة المنصة واطلب ربط حسابك بابنك.</li>
             <li>تزويد المدرسة برقم السجل المدني لولي الأمر ورقم الهوية الوطنية للطالب لمطابقة بيانات نظام نور.</li>
-            <li>بمجرد اعتماد المشرف للعلاقة في نظام إدارة المدرسة، ستظهر بيانات الابن ونتائجه وتقاريره الأسبوعية تلقائياً في هذه اللوحة دون الحاجة لأي إدخال يدوي.</li>
+            <li>بمجرد اعتماد إدارة المنصة للعلاقة، ستظهر بيانات الابن ونتائجه وتقاريره الأسبوعية تلقائياً في هذه اللوحة دون الحاجة لأي إدخال يدوي.</li>
           </ol>
         </div>
 

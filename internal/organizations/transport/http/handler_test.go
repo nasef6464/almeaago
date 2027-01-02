@@ -217,6 +217,21 @@ func (r *repoStub) DirectorAddStudent(
 	}, nil
 }
 
+func (r *repoStub) ReissueGeneratedStudentPassword(
+	_ context.Context, _, _, studentID, _, _ string,
+) (orgdomain.GeneratedPasswordReissueResult, error) {
+	return orgdomain.GeneratedPasswordReissueResult{
+		Student:         orgdomain.DirectorStudent{StudentID: studentID, Active: true},
+		CredentialState: orgdomain.CredentialGeneratedIssued,
+	}, nil
+}
+
+func (r *repoStub) AckGeneratedStudentPassword(
+	_ context.Context, _, _, _, _ string,
+) (string, error) {
+	return orgdomain.CredentialGeneratedDelivered, nil
+}
+
 func (r *repoStub) DirectorMoveStudent(
 	_ context.Context,
 	_ string,
@@ -412,7 +427,7 @@ func TestRosterReturnsFrontendFieldNames(t *testing.T) {
 	}}
 	handler := New(orgapp.NewService(repo), authStub{auth: adminAuth()})
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/school-1/roster?role=student", nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/00000000-0000-0000-0000-000000000101/roster?role=student", nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("read roster: %d %s", response.Code, response.Body)
 	}
@@ -438,7 +453,7 @@ func TestMembershipMutationRequiresCSRF(t *testing.T) {
 	handler := New(service, authStub{auth: adminAuth(), csrfErr: identityapp.ErrCSRF})
 	request := httptest.NewRequest(
 		http.MethodPut,
-		"/school-1/memberships",
+		"/00000000-0000-0000-0000-000000000101/memberships",
 		strings.NewReader(`{"userId":"student-1","role":"student","status":"active"}`),
 	)
 	request.Header.Set("Content-Type", "application/json")
@@ -457,7 +472,7 @@ func TestExplicitEmptyDirectorPermissionsArePreserved(t *testing.T) {
 	handler := New(service, authStub{auth: adminAuth()})
 	request := httptest.NewRequest(
 		http.MethodPut,
-		"/school-1/directors/director-1",
+		"/00000000-0000-0000-0000-000000000101/directors/00000000-0000-0000-0000-000000000301",
 		strings.NewReader(`{"status":"active","permissions":[]}`),
 	)
 	request.Header.Set("Content-Type", "application/json")
@@ -482,7 +497,7 @@ func TestAssignmentRejectsActiveSubjectAgnosticPayload(t *testing.T) {
 	handler := New(service, authStub{auth: adminAuth()})
 	request := httptest.NewRequest(
 		http.MethodPut,
-		"/school-1/assignments",
+		"/00000000-0000-0000-0000-000000000101/assignments",
 		strings.NewReader(`{"teacherId":"teacher-1","classId":"class-1","subjectId":"","status":"active"}`),
 	)
 	request.Header.Set("Content-Type", "application/json")
@@ -643,7 +658,7 @@ func TestAdminCanAddSchoolStudentViaAdminEndpointWithoutWeakeningDirectorRBAC(t 
 	payload := `{"name":"سارة خالد","email":"sara@school.test","password":"Password1","classId":"class-1"}`
 
 	// Platform admin succeeds on POST /api/v1/schools/{schoolId}/students
-	req := httptest.NewRequest(http.MethodPost, "/school-1/students", strings.NewReader(payload))
+	req := httptest.NewRequest(http.MethodPost, "/00000000-0000-0000-0000-000000000101/students", strings.NewReader(payload))
 	req.Header.Set("X-CSRF-Token", "csrf-ok")
 	rec := httptest.NewRecorder()
 	adminHandler.ServeHTTP(rec, req)
@@ -652,7 +667,7 @@ func TestAdminCanAddSchoolStudentViaAdminEndpointWithoutWeakeningDirectorRBAC(t 
 	}
 
 	// Platform admin WITHOUT school_admin still receives 403 on legacy director endpoint
-	reqLegacy := httptest.NewRequest(http.MethodPost, "/director/schools/school-1/students", strings.NewReader(payload))
+	reqLegacy := httptest.NewRequest(http.MethodPost, "/director/schools/00000000-0000-0000-0000-000000000101/students", strings.NewReader(payload))
 	reqLegacy.Header.Set("X-CSRF-Token", "csrf-ok")
 	recLegacy := httptest.NewRecorder()
 	legacyHandler.ServeHTTP(recLegacy, reqLegacy)

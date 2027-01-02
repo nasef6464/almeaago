@@ -84,7 +84,7 @@ export const learnerContentClient = {
 
   submitCheckpoint(kind: 'courses' | 'foundation', contextId: string, lessonId: string,
     input: { accountId: string; questionId: string; checkpointRevision: number; selectedOptionIndex?: number; dismiss?: boolean }, csrfToken: string, signal?: AbortSignal) {
-    return request<{ accountId: string; correct: boolean; completed: boolean }>(
+    return request<{ accountId: string } & import('../../../shared/studentGrade').StudentGradeResult>(
       `/api/v1/learning-spaces/${kind}/${encodeURIComponent(contextId)}/lessons/${encodeURIComponent(lessonId)}/interactive-answers/submit`, {
         method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify(input),
       });

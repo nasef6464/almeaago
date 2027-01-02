@@ -1,6 +1,7 @@
 import {Activity,CheckCircle2,Loader2,Plus,RefreshCcw,School,Target,Users} from 'lucide-react';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useAuth} from '../../auth/state/AuthProvider';
+import {hasPersona} from '../../auth/utils/role-guard';
 import {contentClient} from '../../content/api/content-client';
 import type {TaxonomyFull} from '../../content/api/content-types';
 import {organizationsClient,type SchoolClass,type SchoolContext} from '../../organizations/api/organizations-client';
@@ -9,6 +10,7 @@ import {ScopedRosterControls} from '../../organizations/components/ScopedRosterC
 import {interventionEvidenceSummary} from '../utils/interventionEvidence';
 import {InterventionSchedulePreview} from '../components/InterventionSchedulePreview';
 import {interventionClient,type InterventionStatus,type SchoolIntervention} from '../api/learning-client';
+import {pickAllowedSchoolId} from '../../content/components/adminNavActive';
 
 const interventionStatusLabels: Record<InterventionStatus,string> = {
   active: 'قيد المتابعة',
@@ -22,7 +24,7 @@ function localISO(v:string){return v?new Date(v).toISOString():null}
 export function SchoolInterventionsPage(){
  const {user,loading}=useAuth();
  if(loading)return <main className="p-10 text-center font-black">جاري تحميل التدخلات...</main>;
- if(!user?.id||(!user.roles.includes('school_admin')&&!user.roles.includes('supervisor')&&!user.roles.includes('admin')))return <main className="p-10 text-center font-black text-rose-700">لا تملك صلاحية تدخلات المدرسة.</main>;
+ if(!user?.id||(!hasPersona(user,'school_admin')&&!hasPersona(user,'supervisor')&&!hasPersona(user,'admin')))return <main className="p-10 text-center font-black text-rose-700">لا تملك صلاحية تدخلات المدرسة.</main>;
  return <ScopedSchoolInterventionsPage key={JSON.stringify([user.id,[...user.roles].sort()])}/>;
 }
 function ScopedSchoolInterventionsPage(){
@@ -59,7 +61,7 @@ function ScopedSchoolInterventionsPage(){
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;writeTicket.current=undefined}},[]);
   const clearScope=()=>{++scopeEpoch.current;writeTicket.current=undefined;setRows([]);setHasMore(false);setInterventionPage(1);setBusy(true);setListError('');setError('');setNotice('');setSaving(false);setStudent(undefined)};
 
-  const isSupervisor=Boolean(user?.roles.includes('supervisor'));
+  const isSupervisor=hasPersona(user,'supervisor');
   const selectedContext=contexts.find(x=>x.schoolId===schoolId);
   const canManage=Boolean(
     selectedContext?.modules.includes('INTERVENTION_CENTER') && (
@@ -68,7 +70,7 @@ function ScopedSchoolInterventionsPage(){
     )
   );
 
-  const canSeeRoster=Boolean(user?.roles.includes('admin')||(user?.roles.includes('school_admin')?selectedContext?.permissions.includes('SCHOOL_STUDENTS_VIEW'):user?.roles.includes('supervisor')));
+  const canSeeRoster=Boolean(hasPersona(user,'admin')||(hasPersona(user,'school_admin')?selectedContext?.permissions.includes('SCHOOL_STUDENTS_VIEW'):hasPersona(user,'supervisor')));
   const canCreate=canManage&&canSeeRoster;
   const classPending=Boolean(schoolId&&(classRequest?.schoolId!==schoolId||classRequest.status==='loading'));
   const classError=classRequest?.schoolId===schoolId&&classRequest.status==='error'?(classRequest.message||'تعذر تحميل الفصول'):'';
@@ -94,7 +96,7 @@ function ScopedSchoolInterventionsPage(){
         if(c.signal.aborted)return;
         const allowed=org.contexts.filter(x=>x.modules.includes('INTERVENTION_CENTER')&&(x.role==='supervisor'||x.permissions.includes('SCHOOL_INTERVENTIONS_VIEW')||x.permissions.includes('SCHOOL_INTERVENTIONS_MANAGE')));
         setContexts(allowed);setTaxonomy(tax);
-        if(allowed.length)setSchoolId(x=>x||allowed[0].schoolId);
+        if(allowed.length)setSchoolId(x=>x||pickAllowedSchoolId(new URLSearchParams(window.location.search).get('schoolId'),allowed.map(a=>a.schoolId)));
         if(tax.paths.length)setPathId(x=>x||tax.paths[0].id);
       })
       .catch(e=>{if(!c.signal.aborted)setBootError(e instanceof Error?e.message:'تعذر تحميل نطاق المدرسة')})
@@ -182,7 +184,7 @@ function ScopedSchoolInterventionsPage(){
   }
 
   if(authLoading||bootBusy)return <main className="p-10 text-center font-black">جاري تحميل التدخلات...</main>;
-  if(!user||(!user.roles.includes('school_admin')&&!user.roles.includes('supervisor')&&!user.roles.includes('admin')))return <main className="p-10 text-center font-black text-rose-700">لا تملك صلاحية تدخلات المدرسة.</main>;
+  if(!user||(!hasPersona(user,'school_admin')&&!hasPersona(user,'supervisor')&&!hasPersona(user,'admin')))return <main className="p-10 text-center font-black text-rose-700">لا تملك صلاحية تدخلات المدرسة.</main>;
 
   return <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-gray-50 px-3 py-6 sm:px-6"><div className="mx-auto max-w-6xl space-y-5">
     <header className="rounded-3xl bg-slate-950 p-5 text-white sm:p-7">

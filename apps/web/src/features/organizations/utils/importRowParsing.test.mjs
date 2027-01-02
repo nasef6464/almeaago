@@ -74,3 +74,18 @@ test('inspectImportData accurately detects duplicates and unique classes', () =>
   assert.deepEqual(stats.classNames.sort(), ['صف أ', 'صف ب'].sort());
   assert.equal(stats.rowsWithoutPassword, 3);
 });
+
+test('Noor reads escaped quotes and quoted separators without shifting classes', () => {
+  for (const sep of [';', ',', '\t']) {
+    const csv = ['name','email','className'].join(sep) + '\n' +
+      ['"محمد ""علي"""', 'student@example.test', '"أ' + sep + 'ب"'].join(sep);
+    assert.deepEqual(parseTextToRows(csv)[1], ['محمد "علي"', 'student@example.test', 'أ' + sep + 'ب']);
+  }
+});
+
+test('Noor rejects unbalanced quotes, shifted extra columns and ambiguous fields', () => {
+  for (const row of ['"طالب,s@example.test', 'طالب,s@example.test,فصل', '"طالب"x,s@example.test']) {
+    assert.throws(() => parseTextToRows('name,email\n' + row), /الصف 2/);
+  }
+  assert.throws(() => parseImportRows([['name','email','email'],['طالب','a@x','b@x']]), /مكرر/);
+});

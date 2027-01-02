@@ -13,6 +13,7 @@ import { DesktopNavMenu } from './dependencies/DesktopNavMenu';
 import { MobileMenu } from './dependencies/MobileMenu';
 import { UserMenu } from './dependencies/UserMenu';
 import type { DashboardPathResolver } from './dependencies/header-types';
+import { PERSONA_DASHBOARD_PATH, homePathForUser, type GuardPersona } from '../../auth/utils/role-guard';
 
 const HeaderAuthModal = lazy(() =>
   import('./dependencies/HeaderAuthModal').then((module) => ({ default: module.HeaderAuthModal })),
@@ -81,23 +82,19 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
 
   const getDashboardPathForRole: DashboardPathResolver = (role, targetUser) => {
     const activeUser = targetUser || user;
-    switch (role) {
-      case 'admin':
-        return '/admin-dashboard';
-      case 'teacher':
-        if (activeUser?.schoolId || (activeUser?.groupIds && activeUser.groupIds.length > 0) || !(activeUser?.managedPathIds?.length)) {
-          return '/school-teacher-dashboard';
-        }
-        return '/instructor-dashboard';
-      case 'supervisor':
-        return '/supervisor-dashboard';
-      case 'school_admin':
-        return '/school-director-dashboard';
-      case 'parent':
-        return '/parent-dashboard';
-      default:
-        return '/dashboard';
+    // Legacy scope hint only: the session payload does not carry managed
+    // paths, so a pure platform trainer normally lands on the school
+    // dashboard first and its guard redirects them to the trainer one.
+    if (
+      role === 'teacher' &&
+      !activeUser?.schoolId &&
+      !(activeUser?.groupIds && activeUser.groupIds.length > 0) &&
+      (activeUser?.managedPathIds?.length || activeUser?.managedSubjectIds?.length)
+    ) {
+      return PERSONA_DASHBOARD_PATH.trainer;
     }
+    if (activeUser) return homePathForUser(activeUser);
+    return PERSONA_DASHBOARD_PATH[role as GuardPersona] ?? PERSONA_DASHBOARD_PATH.student;
   };
 
   useEffect(() => {

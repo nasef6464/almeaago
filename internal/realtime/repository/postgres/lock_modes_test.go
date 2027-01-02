@@ -22,6 +22,10 @@ func runWithLockRecorder(
 	t.Helper()
 	var sqls []string
 	tx := &stubTx{
+		queryFn: func(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+			sqls = append(sqls, sql)
+			return &closeAwareRows{}, nil
+		},
 		queryRowFn: func(_ context.Context, sql string, _ ...any) pgx.Row {
 			sqls = append(sqls, sql)
 			return respond(t, sql)
@@ -163,7 +167,7 @@ func TestTeacherStateChangingLocksRemainForUpdate(t *testing.T) {
 				_, err := r.StartSession(ctx, sessionID, actorID, 0)
 				return err
 			},
-			wantLocked: 1,
+			wantLocked: 2, // own session + stale-live sweep
 		},
 		{
 			name: "RevealQuestion",

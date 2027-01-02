@@ -49,7 +49,7 @@ func (r *Repository) ResetCircuitBreakers(ctx context.Context, actorID string) (
 	return r.ListProviderSettings(ctx)
 }
 
-func (r *Repository) ListSchoolQuotas(ctx context.Context) ([]ai.SchoolQuota, error) {
+func (r *Repository) ListSchoolQuotas(ctx context.Context, page, limit int) ([]ai.SchoolQuota, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT
 			s.id::text,
@@ -68,8 +68,8 @@ func (r *Repository) ListSchoolQuotas(ctx context.Context) ([]ai.SchoolQuota, er
 		LEFT JOIN ai_school_quotas q ON q.school_id = s.id
 		WHERE s.status <> 'archived'
 		ORDER BY s.created_at DESC, s.id DESC
-		LIMIT 100
-	`)
+		LIMIT $1 OFFSET $2
+	`, limit+1, (page-1)*limit)
 	if err != nil {
 		return nil, err
 	}

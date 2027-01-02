@@ -133,11 +133,22 @@ test('TeacherCertificateModal binds student by ID/class, resets on school switch
   await expect(page.getByRole('status').filter({hasText:'تم نسخ المسودة. لم تُرسل.'})).toBeVisible();
   const copied=await page.evaluate(()=>(window as unknown as {__copied:string}).__copied);
   expect(copied).toContain('ماجد الدوسري');expect(copied).not.toContain('فيصل الحربي');
+  const paper=page.locator('#teacher-appreciation-print');
+  // Alert/disclaimer computed colors must be identical in light and dark
+  // print: dark remaps amber-800/900 text and amber-50 panels to pale tints.
+  const alert=paper.getByText('قالب تقدير يدوي غير معتمد أو مسجل',{exact:true});
+  for(const dark of [false,true]){
+    await page.evaluate(d=>document.documentElement.classList.toggle('dark',d),dark);
+    await page.emulateMedia({media:'print'});
+    await expect(alert).toHaveCSS('color','rgb(120, 53, 15)'); // amber-900
+    await expect(alert).toHaveCSS('background-color','rgb(255, 251, 235)'); // amber-50
+    await expect(paper.getByText('مدرسة البيان النموذجية',{exact:true})).toHaveCSS('color','rgb(146, 64, 14)'); // amber-800
+    await page.emulateMedia({media:'screen'});
+  }
   await page.evaluate(()=>document.documentElement.classList.add('dark'));
   await page.emulateMedia({media:'print'});
-  const paper=page.locator('#teacher-appreciation-print');
   await expect(paper.locator('article')).toHaveCSS('background-color','rgb(255, 255, 255)');
-  await expect(paper.locator('article')).toHaveCSS('color','rgb(17, 17, 17)');
+  await expect(paper.locator('article')).toHaveCSS('color','rgb(30, 41, 59)');
   await expect(paper).toBeVisible();await expect(paper).toContainText('قالب تقدير يدوي غير معتمد أو مسجل');
   await expect(paper).not.toContainText('فيصل الحربي');
   await page.pdf({path:testInfo.outputPath('manual-appreciation.pdf'),format:'A4'});

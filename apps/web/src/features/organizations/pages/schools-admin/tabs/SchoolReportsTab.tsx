@@ -1,5 +1,5 @@
 import { useEffect,useState } from 'react';
-import {createPortal} from 'react-dom';
+import { ReportPrintSheet } from '../../../../../shared/components/ReportPrintSheet';
 import { Check, Printer, Download } from 'lucide-react';
 import { useSchoolsAdmin } from '../SchoolsAdminContext';
 import { organizationsClient,type SchoolContractData,type SchoolSummary } from '../../../api/organizations-client';
@@ -113,17 +113,7 @@ export function SchoolReportsTab() {
    {waiting&&<p role="status">جارٍ تحميل التقرير...</p>}
    {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
    <section id="school-handover-report" aria-label="وثيقة تسليم المدرسة" className="rounded-2xl border bg-gray-50 p-5 space-y-4">{reportContent(true)}</section>
-   {createPortal(<div id="school-handover-print" className="hidden space-y-4" dir="rtl" aria-hidden="true">
-    <style>{`@media print {
-      @page {size:A4;margin:12mm}
-      html,html.dark,body,html.dark body{color-scheme:light!important;background:#fff!important;color:#111!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important}
-      body > :not(#school-handover-print){display:none!important}
-      #school-handover-print{display:block!important;position:static!important;width:100%!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important}
-      #school-handover-print,#school-handover-print *{color:#111!important;background-color:#fff!important;border-color:#d1d5db!important;box-shadow:none!important}
-      #school-handover-print dl>div{break-inside:avoid}
-    }`}</style>
-    {reportContent(false)}
-   </div>,document.body)}
+   <ReportPrintSheet id="school-handover-print">{reportContent(false)}</ReportPrintSheet>
   </div>
  </div>;
 }

@@ -18,7 +18,7 @@ export function OperationsAdminPage(){
  const[busy,setBusy]=useState(true);
  const[error,setError]=useState('');
  const[reload,setReload]=useState(0);
- const[status,setStatus]=useState<AuditStatus|''>('');
+ const[status,setStatus]=useState<AuditStatus|''>('');const[auditPage,setAuditPage]=useState(1);
  const[action,setAction]=useState('');
  const[resourceType,setResourceType]=useState('');
 
@@ -27,12 +27,12 @@ export function OperationsAdminPage(){
   const controller=new AbortController();setBusy(true);setError('');
   Promise.all([
    operationsClient.readiness(controller.signal),
-   operationsClient.audit({page:1,limit:50,status,action:action.trim()||undefined,resourceType:resourceType.trim()||undefined},controller.signal),
+   operationsClient.audit({page:auditPage,limit:50,status,action:action.trim()||undefined,resourceType:resourceType.trim()||undefined},controller.signal),
   ]).then(([ready,logs])=>{if(!controller.signal.aborted){setReadiness(ready);setAudit(logs)}})
    .catch(e=>{if(!controller.signal.aborted){setReadiness(null);setAudit(null);setError(e instanceof Error?e.message:'تعذر تحميل مركز العمليات')}})
    .finally(()=>{if(!controller.signal.aborted)setBusy(false)});
   return()=>controller.abort();
- },[action,authLoading,reload,resourceType,status,user]);
+ },[action,auditPage,authLoading,reload,resourceType,status,user]);
  const isAdmin=Boolean(user?.roles.includes('admin'));
  const adminId=user?.id;
  useEffect(()=>{
@@ -108,10 +108,10 @@ export function OperationsAdminPage(){
 
    <section className="overflow-hidden rounded-3xl border bg-white shadow-sm">
     <div className="border-b p-5"><div className="flex items-center gap-2"><ScrollText size={18}/><h2 className="text-lg font-black">سجل التدقيق</h2></div><p className="mt-1 text-xs font-bold text-gray-500">قراءة إدارية bounded؛ السجل الأصلي لا يُعدّل من هذه الشاشة.</p>
-     <div className="mt-4 grid gap-2 md:grid-cols-3"><select aria-label="حالة التدقيق" value={status} onChange={e=>setStatus(e.target.value as AuditStatus|'')} className="rounded-xl border p-2.5 text-sm font-bold"><option value="">كل الحالات</option><option value="success">ناجح</option><option value="blocked">محجوب</option><option value="failed">فشل</option></select><input aria-label="إجراء التدقيق" value={action} onChange={e=>setAction(e.target.value)} placeholder="action exact" className="rounded-xl border p-2.5 text-sm font-bold"/><input aria-label="نوع المورد" value={resourceType} onChange={e=>setResourceType(e.target.value)} placeholder="resource type exact" className="rounded-xl border p-2.5 text-sm font-bold"/></div>
+     <div className="mt-4 grid gap-2 md:grid-cols-3"><select aria-label="حالة التدقيق" value={status} onChange={e=>{setStatus(e.target.value as AuditStatus|'');setAuditPage(1)}} className="rounded-xl border p-2.5 text-sm font-bold"><option value="">كل الحالات</option><option value="success">ناجح</option><option value="blocked">محجوب</option><option value="failed">فشل</option></select><input aria-label="إجراء التدقيق" value={action} onChange={e=>{setAction(e.target.value);setAuditPage(1)}} placeholder="action exact" className="rounded-xl border p-2.5 text-sm font-bold"/><input aria-label="نوع المورد" value={resourceType} onChange={e=>{setResourceType(e.target.value);setAuditPage(1)}} placeholder="resource type exact" className="rounded-xl border p-2.5 text-sm font-bold"/></div>
     </div>
     <div className="border-b bg-slate-50 px-5 py-3 text-xs font-black text-slate-600">الإجمالي {audit.total} · محجوب 24س {audit.blockedCount24h} · فشل 24س {audit.failedCount24h}</div>
-    {audit.items.length?<div className="divide-y">{audit.items.map(item=><article key={item.id} className="grid gap-3 p-4 md:grid-cols-[1fr_auto] md:items-center"><div className="min-w-0"><div className="truncate font-black">{item.action}</div><div className="mt-1 text-xs font-bold text-gray-500">{item.resourceType}{item.resourceId?` · ${item.resourceId}`:''} · {item.actorName||item.actorUserId||'system'}</div><div className="mt-1 text-[11px] font-bold text-gray-400">{new Date(item.createdAt).toLocaleString('ar-SA')}</div></div><span className={`self-start rounded-full px-3 py-1 text-xs font-black md:self-auto ${item.status==='success'?'bg-emerald-50 text-emerald-700':item.status==='blocked'?'bg-amber-50 text-amber-800':'bg-rose-50 text-rose-700'}`}>{auditText[item.status]}</span></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500">لا توجد سجلات تطابق الفلاتر الحالية.</div>}
+    {audit.items.length?<div className="divide-y">{audit.items.map(item=><article key={item.id} className="grid gap-3 p-4 md:grid-cols-[1fr_auto] md:items-center"><div className="min-w-0"><div className="truncate font-black">{item.action}</div><div className="mt-1 text-xs font-bold text-gray-500">{item.resourceType}{item.resourceId?` · ${item.resourceId}`:''} · {item.actorName||item.actorUserId||'system'}</div><div className="mt-1 text-[11px] font-bold text-gray-400">{new Date(item.createdAt).toLocaleString('ar-SA')}</div></div><span className={`self-start rounded-full px-3 py-1 text-xs font-black md:self-auto ${item.status==='success'?'bg-emerald-50 text-emerald-700':item.status==='blocked'?'bg-amber-50 text-amber-800':'bg-rose-50 text-rose-700'}`}>{auditText[item.status]}</span></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500">لا توجد سجلات تطابق الفلاتر الحالية.</div>}{(auditPage>1||audit.hasMore)?<nav aria-label="صفحات سجل التدقيق" className="flex items-center justify-between border-t px-5 py-3 text-xs font-black"><button type="button" disabled={auditPage<=1} onClick={()=>setAuditPage(x=>Math.max(1,x-1))} className="rounded-xl border px-3 py-2 disabled:opacity-40">الأحدث</button><span>صفحة {auditPage} · المعروض {audit.items.length} من {audit.total}</span><button type="button" disabled={!audit.hasMore} onClick={()=>setAuditPage(x=>x+1)} className="rounded-xl border px-3 py-2 disabled:opacity-40">الأقدم</button></nav>:null}
    </section>
   </>:null}
  </div></main>;

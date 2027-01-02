@@ -1,4 +1,5 @@
 import React from 'react';
+import { TruncationNotice } from '../../../../shared/components/TruncationNotice';
 import type { CourseQAItem, CourseQAReply } from './useCourseOverviewQA';
 
 interface CourseOverviewQaTabProps {
@@ -18,6 +19,10 @@ interface CourseOverviewQaTabProps {
   onToggleReplies: (questionId: string) => void;
   onSubmitReply: (questionId: string) => void;
   onNavigateBookSession: () => void;
+  qaHasMore?: boolean;
+  qaLoadingMore?: boolean;
+  onLoadMoreQA?: () => void;
+  repliesTruncatedByQuestion?: Record<string, boolean>;
 }
 
 export function CourseOverviewQaTab({
@@ -37,6 +42,10 @@ export function CourseOverviewQaTab({
   onToggleReplies,
   onSubmitReply,
   onNavigateBookSession,
+  qaHasMore,
+  qaLoadingMore,
+  onLoadMoreQA,
+  repliesTruncatedByQuestion,
 }: CourseOverviewQaTabProps) {
   return (
     <div className="space-y-6">
@@ -127,6 +136,9 @@ export function CourseOverviewQaTab({
                     )}
                     {isExpanded && (
                       <div className="space-y-2 border-t border-slate-100 pt-3">
+                        {repliesTruncatedByQuestion?.[item.id] ? (
+                          <TruncationNotice shown={threadReplies.length} label="الردود" />
+                        ) : null}
                         {threadReplies.map((rep) => (
                           <div
                             key={rep.id}
@@ -161,6 +173,16 @@ export function CourseOverviewQaTab({
                   </article>
                 );
               })}
+              {qaHasMore && onLoadMoreQA ? (
+                <button
+                  type="button"
+                  disabled={qaLoadingMore}
+                  onClick={onLoadMoreQA}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-black text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                >
+                  {qaLoadingMore ? 'جاري تحميل أسئلة أقدم...' : 'عرض أسئلة أقدم'}
+                </button>
+              ) : null}
             </div>
           )}
         </>

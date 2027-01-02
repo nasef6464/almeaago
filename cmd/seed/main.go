@@ -346,7 +346,7 @@ func main() {
 			ON CONFLICT (school_id, user_id, role) DO UPDATE SET status = 'active'
 		`, schoolID, m.userID, m.role)
 		if err != nil {
-			log.Printf("[seed] school_membership %s: %v", m.role, err)
+			log.Fatalf("[seed] school_membership %s: %v", m.role, err)
 		}
 	}
 
@@ -354,10 +354,10 @@ func main() {
 	_, err = tx.Exec(ctx, `
 		INSERT INTO parent_student_relationships (id, parent_user_id, student_user_id, school_id, status, source, created_at, updated_at)
 		VALUES (uuidv7(), '018f0000-0000-7000-8000-000000000006'::uuid, '018f0000-0000-7000-8000-000000000005'::uuid, $1::uuid, 'active', 'admin', now(), now())
-		ON CONFLICT (id) DO NOTHING
+		ON CONFLICT DO NOTHING
 	`, schoolID)
 	if err != nil {
-		log.Printf("[seed] parent_student_relationship: %v", err)
+		log.Fatalf("[seed] parent_student_relationship: %v", err)
 	}
 
 	// Seed core taxonomy
@@ -368,7 +368,7 @@ func main() {
 		ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, status = 'active'
 	`, qudratPathID)
 	if err != nil {
-		log.Printf("[seed] seed qudrat path: %v", err)
+		log.Fatalf("[seed] seed qudrat path: %v", err)
 	}
 
 	tahsiliPathID := "018f0000-0000-7000-a000-000000000002"
@@ -435,7 +435,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("[seed] seed school_contract: %v", err)
 	}
-	for _, mod := range []string{"SCHOOL_CORE", "QUESTION_BANK", "SCHOOL_ASSESSMENTS", "PATHS_AND_COURSES", "SMART_CLASSROOM"} {
+	for _, mod := range []string{"SCHOOL_CORE", "QUESTION_BANK", "SCHOOL_ASSESSMENTS", "PATHS_AND_COURSES", "SMART_CLASSROOM", "SCHOOL_INTELLIGENCE", "INTERVENTION_CENTER", "EXECUTIVE_ANALYTICS"} {
 		_, err = tx.Exec(ctx, `
 			INSERT INTO school_contract_modules (contract_id, module_code, enabled)
 			SELECT id, $2, true FROM school_contracts WHERE school_id = $1::uuid
@@ -444,6 +444,68 @@ func main() {
 		if err != nil {
 			log.Fatalf("[seed] seed school_contract_module %s: %v", mod, err)
 		}
+	}
+
+	// School access grants the dashboards actually authorize on. Membership
+	// alone is not enough: the supervisor needs an active supervisor scope
+	// (else classes answer 403), the teacher needs an active teaching
+	// assignment to a class+subject (else the workspace shows no school),
+	// and the director's sections are gated by membership permissions
+	// (else the dashboard renders with no sections at all).
+	classID := "018f0000-0000-7000-9200-000000000001"
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO classes (id, school_id, code, name, status, created_at, updated_at)
+		VALUES ($1::uuid, $2::uuid, 'CLS-QNT-01', 'فصل القدرات الأول', 'active', now(), now())
+		ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, status = 'active'
+	`, classID, schoolID); err != nil {
+		log.Fatalf("[seed] seed class: %v", err)
+	}
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO class_memberships (class_id, user_id, status)
+		VALUES ($1::uuid, '018f0000-0000-7000-8000-000000000005'::uuid, 'active')
+		ON CONFLICT (class_id, user_id) DO UPDATE SET status = 'active'
+	`, classID); err != nil {
+		log.Fatalf("[seed] seed class membership: %v", err)
+	}
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO school_supervisor_scopes (school_id, supervisor_user_id, scope_type, status)
+		SELECT $1::uuid, '018f0000-0000-7000-8000-000000000003'::uuid, 'school', 'active'
+		WHERE NOT EXISTS (
+			SELECT 1 FROM school_supervisor_scopes
+			WHERE school_id = $1::uuid
+			  AND supervisor_user_id = '018f0000-0000-7000-8000-000000000003'::uuid
+			  AND scope_type = 'school' AND status = 'active'
+		)
+	`, schoolID); err != nil {
+		log.Fatalf("[seed] seed supervisor scope: %v", err)
+	}
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO teaching_assignments (school_id, teacher_id, class_id, subject_id, status)
+		VALUES ($1::uuid, '018f0000-0000-7000-8000-000000000004'::uuid, $2::uuid, $3::uuid, 'active')
+		ON CONFLICT (school_id, teacher_id, class_id, subject_id) DO UPDATE SET status = 'active'
+	`, schoolID, classID, quantSubjectID); err != nil {
+		log.Fatalf("[seed] seed teaching assignment: %v", err)
+	}
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO school_membership_permissions (membership_id, permission)
+		SELECT sm.id, permission
+		FROM school_memberships sm
+		CROSS JOIN unnest(ARRAY[
+			'SCHOOL_OVERVIEW_VIEW', 'SCHOOL_REPORTS_AGGREGATE_VIEW',
+			'SCHOOL_STUDENTS_VIEW', 'SCHOOL_STUDENTS_ADD',
+			'SCHOOL_STUDENTS_MOVE_CLASS', 'SCHOOL_STUDENTS_UPDATE_BASIC',
+			'SCHOOL_STUDENTS_DEACTIVATE', 'SCHOOL_CLASSES_MANAGE',
+			'SCHOOL_TEACHERS_ASSIGN', 'SCHOOL_REPORTS_DETAILED_VIEW',
+			'SCHOOL_REPORTS_EXPORT', 'SCHOOL_ASSESSMENTS_MANAGE',
+			'SCHOOL_SMART_CLASSROOM_VIEW', 'SCHOOL_INTERVENTIONS_VIEW',
+			'SCHOOL_INTERVENTIONS_MANAGE', 'SCHOOL_STUDENTS_TRANSFER_SCHOOL'
+		]) AS permission
+		WHERE sm.school_id = $1::uuid
+		  AND sm.user_id = '018f0000-0000-7000-8000-000000000002'::uuid
+		  AND sm.role = 'school_admin' AND sm.status = 'active'
+		ON CONFLICT (membership_id, permission) DO NOTHING
+	`, schoolID); err != nil {
+		log.Fatalf("[seed] seed director permissions: %v", err)
 	}
 
 	// Seed platform trainer scopes & permissions for coach@almeaa.com
@@ -473,6 +535,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("[seed] seed trainer permissions: %v", err)
 	}
+
+	seedRichDemo(ctx, tx, passwordHash)
 
 	if err := tx.Commit(ctx); err != nil {
 		log.Fatalf("[seed] commit tx: %v", err)

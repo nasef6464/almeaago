@@ -5,6 +5,9 @@ import { useAuth } from '../../../auth/state/AuthProvider';
 import { commerceClient } from '../../../commerce/api/commerce-client';
 import type { CommercePaymentRequest } from '../../../commerce/api/commerce-types';
 import { sessionBookingsClient, type SessionBooking } from '../../api/learning-client';
+import { fetchAllPages } from '../../../../shared/fetchAllPages';
+import { TruncationNotice } from '../../../../shared/components/TruncationNotice';
+import { WindowedList } from '../../../../shared/components/WindowedList';
 
 type RequestFilter = 'all' | 'pending' | 'paid' | 'cancelled';
 
@@ -33,19 +36,27 @@ export const MyRequestsTab: React.FC = () => {
   const [filter, setFilter] = useState<RequestFilter>('all');
   const [reload, setReload] = useState(0);
   const [cancellingId, setCancellingId] = useState('');
+  const [truncated, setTruncated] = useState(false);
 
   const loadRequests = useCallback((signal?: AbortSignal) => {
     setLoading(true);
     setError('');
 
     Promise.all([
-      commerceClient.myPaymentRequests(1, 50, signal),
-      sessionBookingsClient.mine(50, signal).catch(() => ({ bookings: [] as SessionBooking[] })),
+      fetchAllPages((page) => commerceClient.myPaymentRequests(page, 50, signal), { limit: 50 }),
+      fetchAllPages(
+        async (page) => {
+          const res = await sessionBookingsClient.mine(50, signal, page);
+          return { items: res.bookings || [], page: res.page, limit: res.limit, hasMore: Boolean(res.hasMore) };
+        },
+        { limit: 50 },
+      ).catch(() => ({ items: [] as SessionBooking[], truncated: false })),
     ])
       .then(([payRes, bookRes]) => {
         if (signal?.aborted) return;
-        setRequests(payRes.items || []);
-        setBookings(bookRes.bookings || []);
+        setRequests(payRes.items);
+        setBookings(bookRes.items || []);
+        setTruncated(payRes.truncated || bookRes.truncated);
       })
       .catch((err) => {
         if (!signal?.aborted) {
@@ -172,6 +183,8 @@ export const MyRequestsTab: React.FC = () => {
         </div>
       </div>
 
+      {truncated && !loading ? <TruncationNotice shown={unifiedItems.length} label="طلباتك (العدّادات أدناه للمعروض فقط)" /> : null}
+
       <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 dark:border-slate-800 pb-3">
         {(
           [
@@ -238,7 +251,7 @@ export const MyRequestsTab: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredRequests.map((entry) => {
+          <WindowedList items={filteredRequests}>{(entry) => {
             if (entry.kind === 'booking') {
               const booking = entry.booking;
               return (
@@ -339,7 +352,7 @@ export const MyRequestsTab: React.FC = () => {
                 </div>
               </article>
             );
-          })}
+          }}</WindowedList>
         </div>
       )}
     </div>

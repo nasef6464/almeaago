@@ -13,7 +13,9 @@ const issueLabels: Readonly<Record<string, string>> = {
   INVALID_SOURCE_IDENTITY: 'راجع صفحة المصدر ورقم السؤال وبصمة الصورة.',
   QUESTION_CODE_MISMATCH: 'رمز السؤال لا يطابق بيانات المصدر.',
   SOURCE_ITEM_MISMATCH: 'معرف عنصر المصدر لا يطابق بيانات السؤال.',
+  OPTION_TOO_LONG: 'تجاوز نص أحد الاختيارات ٢٠٠٠٠ بايت. اختصره قبل الاستيراد.',
   INVALID_QUESTION: 'راجع بيانات السؤال وإجابته وتصنيفه.',
+  REVISION_NOTE_TOO_LONG: 'ملاحظة التعديل (revisionNote) تتجاوز 1000 بايت بترميز UTF-8. اختصرها وأعد الفحص.',
   IMAGE_REQUIRED: 'أرفق صورة WebP موثقة للسؤال.',
   MEDIA_NOT_VERIFIED: 'صورة السؤال غير متاحة. تحقق من رفعها وتوثيقها.',
   MEDIA_IDENTITY_MISMATCH: 'الصورة الموثقة لا تطابق رمز السؤال أو بصمة الصورة.',
@@ -78,7 +80,7 @@ export function ImportReport({ result }: { result: ImportResult }) {
       {Boolean(result.warnings?.length) && (
         <ul aria-label="تنبيهات تكرار النص" className="mt-3 list-disc space-y-2 ps-5 text-amber-950">
           {result.warnings?.map(warning => (
-            <li key={warning.index}>العنصر {warning.index + 1}: {warning.existing && 'له نص مطابق في بنك الأسئلة. '}{warning.withinBatch && 'له نص مطابق في الدفعة. '}راجع الاختيارات والرسم قبل الاستيراد؛ التنبيه لا يمنع الحفظ.</li>
+            <li key={warning.index}>العنصر {warning.index + 1}: {warning.existing && 'له نص مطابق في بنك الأسئلة. '}{warning.withinBatch && 'له نص مطابق في الدفعة. '}{warning.duplicateChoices && 'فيه اختياران ظاهران متطابقان؛ إن كانا كذلك في المصدر أبقهما كما هما. '}راجع الاختيارات والرسم قبل الاستيراد؛ التنبيه لا يمنع الحفظ.</li>
           ))}
         </ul>
       )}

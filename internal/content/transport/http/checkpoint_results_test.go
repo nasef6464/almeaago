@@ -54,10 +54,12 @@ func TestCheckpointHTTPGradesServerOnly(t *testing.T) {
 		{`{"accountId":"student-1","questionId":"q1","checkpointRevision":7,"selectedOptionIndex":5}`, 400, ""},
 		{`{"accountId":"student-1","questionId":"q1","checkpointRevision":7,"dismiss":true}`, 400, ""},
 		{`{"accountId":"student-1","questionId":"q1","checkpointRevision":7,"selectedOptionIndex":0}`, 200, `"completed":false`},
-		{`{"accountId":"student-1","questionId":"q1","checkpointRevision":7,"selectedOptionIndex":1}`, 200, `"completed":true`},
+		{`{"accountId":"student-1","questionId":"q1","checkpointRevision":7,"selectedOptionIndex":1}`, 200, `"completed":true,"correctOptionIndex":1`},
 	} {
 		w = request(http.MethodPost, path, tc.body)
-		if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.contains) || strings.Contains(w.Body.String(), "correctOptionIndex") {
+		// The key stays absent (never null) until the attempt completes.
+		leaksKey := !strings.Contains(tc.contains, "correctOptionIndex") && strings.Contains(w.Body.String(), "correctOptionIndex")
+		if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.contains) || leaksKey {
 			t.Fatalf("status %d expected %d: %s", w.Code, tc.status, w.Body.String())
 		}
 	}

@@ -39,8 +39,11 @@ type QAStats struct {
 }
 
 type QAListResult struct {
-	Items []QAQuestion `json:"items"`
-	Stats QAStats      `json:"stats"`
+	Items   []QAQuestion `json:"items"`
+	Stats   QAStats      `json:"stats"`
+	Page    int          `json:"page"`
+	Limit   int          `json:"limit"`
+	HasMore bool         `json:"hasMore"`
 }
 
 type LearnerLiveLesson struct {

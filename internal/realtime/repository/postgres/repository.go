@@ -90,6 +90,9 @@ func mapError(err error) error {
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
+		if pgErr.Code == "23505" && pgErr.ConstraintName == "classroom_sessions_active_pin_idx" {
+			return realtime.ErrPINCollision
+		}
 		switch pgErr.Code {
 		case "23505", "23503", "23514", "23P01", "22P02":
 			return realtime.ErrConflict

@@ -8,9 +8,11 @@ import {assessmentClient} from '../api/assessment-client';
 import type {AssessmentSummary,AssessmentWorkflowStatus} from '../api/assessment-types';
 import {parseBankDraftCommand, type BankDraftCommand} from '../bankDraftCommand';
 import {assessmentReadinessIssue} from '../assessmentReadiness';
+import {parseListParams} from '../../../shared/listParams';
 import {AssessmentEditorPanel} from '../components/AssessmentEditorPanel';
 import {AssessmentPlacementPanel} from '../components/AssessmentPlacementPanel';
 import {AssessmentSessionPanel} from '../components/AssessmentSessionPanel';
+import {useConfirmDialog} from '../../../shared/components/ConfirmDialog';
 const labels:Record<AssessmentWorkflowStatus,string>={draft:'مسودة',pending_review:'بانتظار المراجعة',approved:'معتمد',rejected:'مرفوض',archived:'مؤرشف'};
 export function AssessmentAdminPage(){
   const [params]=useSearchParams();
@@ -31,9 +33,9 @@ function AssessmentAdminPageContent(){
   const[subjectId,setSubjectId]=useState(()=>searchParams.get('subjectId')||'');
   const[status,setStatus]=useState<AssessmentWorkflowStatus|''>('');
   const[kind,setKind]=useState<'normal'|'mock'|''>(()=>searchParams.get('kind')==='mock'?'mock':searchParams.get('kind')==='normal'?'normal':'');
-  const[search,setSearch]=useState('');
+  const[search,setSearch]=useState(()=>parseListParams(searchParams).q);
   const[debounced,setDebounced]=useState('');
-  const[page,setPage]=useState(1);
+  const[page,setPage]=useState(()=>parseListParams(searchParams).page);
   const[rows,setRows]=useState<AssessmentSummary[]>([]);
   const[hasMore,setHasMore]=useState(false);
   const[busy,setBusy]=useState(false);
@@ -55,9 +57,10 @@ function AssessmentAdminPageContent(){
   const[selectedIds,setSelectedIds]=useState<string[]>([]);
   const[bulkDeleting,setBulkDeleting]=useState(false);
   const[notice,setNotice]=useState('');
+  const{askConfirm,confirmDialog}=useConfirmDialog();
   const toggleSelected=(id:string)=>setSelectedIds(cur=>cur.includes(id)?cur.filter(x=>x!==id):[...cur,id]);
   async function deleteSingle(item:AssessmentSummary){
-    if(!window.confirm(`هل أنت متأكد من حذف الاختبار «${item.title}» نهائيًا؟ لن يُحذف إذا كان مرتبطًا بمحاولات أو تعيينات نشطة.`))return;
+    if(!(await askConfirm({title:'تأكيد حذف الاختبار',description:`هل أنت متأكد من حذف الاختبار «${item.title}» نهائيًا؟ لن يُحذف إذا كان مرتبطًا بمحاولات أو تعيينات نشطة.`,confirmLabel:'حذف نهائي'})))return;
     setError('');setNotice('');
     try{
       await assessmentClient.deleteAssessment(item.id,await getCsrfToken());
@@ -70,7 +73,7 @@ function AssessmentAdminPageContent(){
   }
   async function bulkDeleteSelected(){
     if(selectedIds.length===0||bulkDeleting)return;
-    if(!window.confirm(`هل أنت متأكد من حذف ${selectedIds.length} اختبار محدد نهائيًا؟ الاختبارات المرتبطة بمحاولات أو تعيينات نشطة لن تُحذف.`))return;
+    if(!(await askConfirm({title:'تأكيد حذف الاختبارات المحددة',description:`هل أنت متأكد من حذف ${selectedIds.length} اختبار محدد نهائيًا؟ الاختبارات المرتبطة بمحاولات أو تعيينات نشطة لن تُحذف.`,confirmLabel:'حذف نهائي'})))return;
     setBulkDeleting(true);setError('');setNotice('');
     try{
       const res=await assessmentClient.bulkDelete(selectedIds,await getCsrfToken());
@@ -102,7 +105,7 @@ if(sessioning)return <AssessmentSessionPanel assessment={sessioning} getCsrfToke
 if(placing)return <AssessmentPlacementPanel assessment={placing} getCsrfToken={getCsrfToken} onBack={()=>{setPlacing(null);setReload(x=>x+1)}}/>;
 if(editing!==null)return <AssessmentEditorPanel key={draftRequest?location.key:editing} bankDraftCommand={admin&&!editing?draftRequest:undefined} assessmentId={editing||undefined} taxonomy={taxonomy} initialPathId={pathId} initialSubjectId={subjectId} initialSubjectMock={subjectMockLaunch&&!editing} isAdmin={admin} lockScope={(teacher&&!admin)||(subjectMockLaunch&&!editing)} getCsrfToken={getCsrfToken} onCancel={()=>{setDraftRequest(undefined);setEditing(null);clearEdit()}} onSaved={()=>{setDraftRequest(undefined);setEditing(null);clearEdit();setReload(x=>x+1)}} onManagePlacements={(assessment)=>{setDraftRequest(undefined);setEditing(null);clearEdit();setPlacing(assessment)}}/>;
 const safeRows = rows || [];
-return <main dir="rtl" className="mx-auto max-w-7xl space-y-4">
+return <main dir="rtl" className="mx-auto max-w-7xl space-y-4">{confirmDialog}
   <section className="rounded-3xl bg-slate-950 p-5 text-white shadow-sm">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>

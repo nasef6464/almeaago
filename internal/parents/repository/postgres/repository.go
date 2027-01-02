@@ -64,7 +64,7 @@ func (r *Repository) ListPendingApprovals(ctx context.Context, studentIDs []stri
 		  ON u.id = req.user_id
 		LEFT JOIN commerce_products prod
 		  ON prod.id = req.product_id
-		WHERE req.user_id::text = ANY($1::text[])
+		WHERE req.user_id = ANY($1::uuid[])
 		  AND req.status = 'pending'
 		  AND req.parent_approval_status = 'pending'
 		ORDER BY req.created_at DESC, req.id DESC
@@ -251,8 +251,8 @@ func (r *Repository) RevokeStudentLink(ctx context.Context, parentUserID, studen
 			revoked_by_user_id = $1::uuid,
 			undo_until = $3,
 			updated_at = now()
-		WHERE parent_user_id::text = $1
-		  AND student_user_id::text = $2
+		WHERE parent_user_id = $1::uuid
+		  AND student_user_id = $2::uuid
 		  AND status = 'active'
 		RETURNING id::text, revoked_at
 	`, strings.TrimSpace(parentUserID), strings.TrimSpace(studentUserID), undoUntil)
@@ -310,8 +310,8 @@ func (r *Repository) RestoreStudentLink(ctx context.Context, parentUserID, stude
 			SELECT DISTINCT ON (COALESCE(ps.school_id, '00000000-0000-0000-0000-000000000000'::uuid))
 				ps.id
 			FROM parent_student_relationships ps
-			WHERE ps.parent_user_id::text = $1
-			  AND ps.student_user_id::text = $2
+			WHERE ps.parent_user_id = $1::uuid
+			  AND ps.student_user_id = $2::uuid
 			  AND ps.status = 'revoked'
 			  AND ps.undo_until IS NOT NULL
 			  AND ps.undo_until > now()
@@ -394,7 +394,7 @@ func (r *Repository) RecentlyUnlinkedStudents(ctx context.Context, parentUserID 
 			MAX(ps.undo_until)
 		FROM parent_student_relationships ps
 		JOIN users u ON u.id = ps.student_user_id AND u.status = 'active'
-		WHERE ps.parent_user_id::text = $1
+		WHERE ps.parent_user_id = $1::uuid
 		  AND ps.status = 'revoked'
 		  AND ps.undo_until IS NOT NULL
 		  AND ps.undo_until > now()

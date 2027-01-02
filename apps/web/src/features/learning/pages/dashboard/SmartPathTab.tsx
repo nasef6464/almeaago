@@ -6,6 +6,7 @@ import { useAuth } from '../../../auth/state/AuthProvider';
 import { contentClient } from '../../../content/api/content-client';
 import type { TaxonomyCore } from '../../../content/api/content-types';
 import { DailyLearningActionCard } from './DailyLearningActionCard';
+import { ExamReadinessChecklistCard } from './ExamReadinessChecklistCard';
 import { SmartPathProgressRows } from './SmartPathProgressRows';
 
 type Read<T> = { status: 'pending' } | { status: 'failed' } | { status: 'loaded'; value: T };
@@ -92,6 +93,6 @@ function SmartPathProgress({learnerId,pathId,subjectId}:{learnerId:string;pathId
       <p className="mt-1 text-sm">لا يمكن الحكم على جاهزية الاختبار من سجل المهارات وحده. تحتاج إلى تغطية هدف محدد وأدلة كافية وحديثة ونتائج قياس مناسبة. ما يلي يصف سجل تعلمك فقط.</p>
     </section>
     <GoalCoverageCard pathId={pathId} learnerId={learnerId} showUnavailable/>
-    {read.status==='pending' ? <p role="status" className="rounded-2xl border p-4">جارٍ تحليل مستوى المهارات...</p> : read.status==='failed' ? <div role="alert" className="rounded-2xl border p-4">تعذر تحميل سجل المهارات. <button type="button" className="underline" onClick={retry}>إعادة تحميل سجل المهارات</button></div> : <><DailyLearningActionCard rows={read.value.items??[]} pathId={pathId} subjectId={subjectId}/><SmartPathProgressRows rows={read.value.items??[]} hasMore={Boolean(read.value.hasMore)} pathId={pathId} subjectId={subjectId}/></>}
+    {read.status==='pending' ? <p role="status" className="rounded-2xl border p-4">جارٍ تحليل مستوى المهارات...</p> : read.status==='failed' ? <div role="alert" className="rounded-2xl border p-4">تعذر تحميل سجل المهارات. <button type="button" className="underline" onClick={retry}>إعادة تحميل سجل المهارات</button></div> : <><DailyLearningActionCard rows={read.value.items??[]} pathId={pathId} subjectId={subjectId}/><ExamReadinessChecklistCard rows={read.value.items??[]} hasMore={Boolean(read.value.hasMore)}/><SmartPathProgressRows rows={read.value.items??[]} hasMore={Boolean(read.value.hasMore)} pathId={pathId} subjectId={subjectId}/></>}
   </>;
 }

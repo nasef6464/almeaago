@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../../auth/state/AuthProvider';
 import { contentClient } from '../../../content/api/content-client';
 import type { TaxonomyCore } from '../../../content/api/content-types';
+import { TruncationNotice } from '../../../../shared/components/TruncationNotice';
 
 type QAResult = Awaited<ReturnType<typeof contentClient.qaList>>;
 type QAItem = QAResult['items'][number];
@@ -20,6 +21,10 @@ export const QATab: React.FC = () => {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [qaList, setQaList] = useState<QAItem[]>([]);
+  const [qaStats, setQaStats] = useState({ total: 0, answered: 0, pending: 0 });
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [taxonomy, setTaxonomy] = useState<TaxonomyCore>({ paths: [], subjects: [] });
   const [requestId, setRequestId] = useState(() => `qa-tab-${Date.now()}`);
 
@@ -28,8 +33,11 @@ export const QATab: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const res = await contentClient.qaList({ filter, q: search.trim(), limit: 50 }, signal);
+      const res = await contentClient.qaList({ filter, q: search.trim(), page: 1, limit: 50 }, signal);
       setQaList(res.items || []);
+      if (res.stats) setQaStats(res.stats);
+      setPage(1);
+      setHasMore(Boolean(res.hasMore));
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         setError(err instanceof Error ? err.message : 'تعذر تحميل الأسئلة والأجوبة.');
@@ -38,6 +46,26 @@ export const QATab: React.FC = () => {
       setLoading(false);
     }
   }, [filter, search, user]);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const next = page + 1;
+      const res = await contentClient.qaList({ filter, q: search.trim(), page: next, limit: 50 });
+      setQaList((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...(res.items || []).filter((x) => !seen.has(x.id))];
+      });
+      if (res.stats) setQaStats(res.stats);
+      setPage(next);
+      setHasMore(Boolean(res.hasMore));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تحميل أسئلة أقدم.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [filter, hasMore, loadingMore, page, search]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,6 +150,15 @@ export const QATab: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {!loading && hasMore ? (
+        <>
+          <TruncationNotice shown={filtered.length} total={filter === 'all' ? qaStats.total : filter === 'answered' ? qaStats.answered : qaStats.pending} label="الأسئلة المطابقة" />
+          <button type="button" disabled={loadingMore} onClick={() => void loadMore()} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-black text-slate-700 hover:bg-slate-100 disabled:opacity-60">
+            {loadingMore ? 'جاري تحميل أسئلة أقدم...' : 'عرض أسئلة أقدم'}
+          </button>
+        </>
+      ) : null}
 
       {submittedMessage && (
         <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/60 p-4 font-bold text-emerald-800 dark:text-emerald-300 animate-fade-in">

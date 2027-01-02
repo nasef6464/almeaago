@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 
@@ -64,8 +65,11 @@ func New(service *questionapp.Service, auth Authenticator, options ...Options) h
 	r.Post("/bulk-delete", h.bulkDeleteQuestions)
 	if h.importService != nil {
 		r.Post("/import-batches", h.importBatch)
-		r.Get("/import-batches/{batchId}", h.getImportBatch)
-		r.Post("/import-batches/{batchId}/rollback", h.rollbackImportBatch)
+		// batchCode, not batchId: the import batch identifier is a text code
+		// (8-160 chars), and the platform UUID guard rejects non-UUID values
+		// for id-like path parameter names before the handler runs.
+		r.Get("/import-batches/{batchCode}", h.getImportBatch)
+		r.Post("/import-batches/{batchCode}/rollback", h.rollbackImportBatch)
 		r.Get("/import-similarity-candidates", h.listImportSimilarityCandidates)
 	}
 	return r
@@ -221,12 +225,16 @@ func presentStaff(row question.Question) map[string]any {
 
 func presentLearner(row question.Question) map[string]any {
 	presentation, _ := question.ParseLearnerPresentation(row.Version.SourceMeta)
+	// Pre-attempt allowlist: no answer key, explanation, hint, solving
+	// strategy or solution video. GetPublished already blanks the video in
+	// SQL; withholding it here too keeps the leak closed if either layer
+	// changes. The video is delivered only in post-attempt feedback/review.
 	out := map[string]any{
 		"id": row.ID, "questionCode": row.QuestionCode, "version": row.CurrentVersion,
 		"pathId": row.PathID, "pathCode": row.PathCode, "subjectId": row.SubjectID, "type": row.Version.QuestionType,
 		"text": row.Version.TextContent, "imageAssetId": row.Version.ImageAssetID, "imageUrl": row.Version.ImageURL, "imageAlt": row.Version.ImageAlt,
-		"optionsEmbeddedInImage": row.Version.OptionsEmbeddedInImage, "videoUrl": row.Version.VideoURL,
-		"difficulty": row.Version.Difficulty, "examType": row.Version.ExamType,
+		"optionsEmbeddedInImage": row.Version.OptionsEmbeddedInImage,
+		"difficulty":             row.Version.Difficulty, "examType": row.Version.ExamType,
 		"embeddedOptionTexts": learnerEmbeddedOptionTexts(row.Version.AIContext),
 		"options":             presentOptions(row.Options), "skillLinks": presentSkillLinks(row.SkillLinks),
 	}
@@ -302,6 +310,10 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض السؤال حتى يعرف المؤلف ما يجب إصلاحه."})
 	case errors.Is(err, questionapp.ErrSeparateFigureRequired):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "استخدم الرسم كصورة منفصلة، واكتب نص السؤال وكل اختيار أو صورته، وأظهر نصوص الاختيارات عند تحويل الصورة المجمعة."})
+	case errors.Is(err, questionapp.ErrOptionTooLong):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": fmt.Sprintf("تجاوز نص أحد الاختيارات %d بايت. اختصره قبل الحفظ.", questionapp.OptionMaxBytes)})
+	case errors.Is(err, questionapp.ErrRevisionNoteTooLong):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": fmt.Sprintf("ملاحظة التعديل (revisionNote) تتجاوز الحد المسموح: %d بايت بترميز UTF-8. اختصر الملاحظة ثم أعد الحفظ.", questionapp.RevisionNoteMaxBytes)})
 	case errors.Is(err, questionapp.ErrInvalidInput), errors.Is(err, question.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid question request"})
 	case errors.Is(err, questionapp.ErrForbidden):

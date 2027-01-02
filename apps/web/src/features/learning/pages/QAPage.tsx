@@ -5,6 +5,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyCore } from '../../content/api/content-types';
+import { TruncationNotice } from '../../../shared/components/TruncationNotice';
 
 type QAData = Awaited<ReturnType<typeof contentClient.qaList>>;
 type QAItem = QAData['items'][number];
@@ -18,6 +19,9 @@ export default function QAPage() {
   const [filter, setFilter] = useState<'all' | 'answered' | 'pending'>('all');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
 
   const [taxonomy, setTaxonomy] = useState<TaxonomyCore>({ paths: [], subjects: [] });
@@ -32,9 +36,11 @@ export default function QAPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await contentClient.qaList({ filter, q: search.trim(), limit: 60 }, signal);
+      const res = await contentClient.qaList({ filter, q: search.trim(), page: 1, limit: 60 }, signal);
       setItems(res.items);
       setStats(res.stats);
+      setPage(1);
+      setHasMore(Boolean(res.hasMore));
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         setError(err instanceof Error ? err.message : 'تعذر تحميل الأسئلة والأجوبة.');
@@ -43,6 +49,26 @@ export default function QAPage() {
       setLoading(false);
     }
   }, [filter, search]);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const next = page + 1;
+      const res = await contentClient.qaList({ filter, q: search.trim(), page: next, limit: 60 });
+      setItems((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...(res.items || []).filter((x) => !seen.has(x.id))];
+      });
+      setStats(res.stats);
+      setPage(next);
+      setHasMore(Boolean(res.hasMore));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تحميل أسئلة أقدم.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [filter, hasMore, loadingMore, page, search]);
 
   useEffect(() => {
     if (!user) return;
@@ -181,6 +207,15 @@ export default function QAPage() {
             </div>
           </div>
         </header>
+
+        {!loading && hasMore ? (
+          <>
+            <TruncationNotice shown={items.length} total={filter === 'all' ? stats.total : filter === 'answered' ? stats.answered : stats.pending} label="الأسئلة المطابقة" />
+            <button type="button" disabled={loadingMore} onClick={() => void loadMore()} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-black text-slate-700 hover:bg-slate-100 disabled:opacity-60">
+              {loadingMore ? 'جاري تحميل أسئلة أقدم...' : 'عرض أسئلة أقدم'}
+            </button>
+          </>
+        ) : null}
 
         {error && (
           <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700">

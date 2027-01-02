@@ -67,6 +67,7 @@ func presentLesson(row content.Lesson) map[string]any {
 	body["contentText"] = row.ContentText
 	body["videoUrl"] = row.VideoURL
 	body["videoSource"] = row.VideoSource
+	body["previewVideoUrl"] = row.PreviewVideoURL
 	body["meetingUrl"] = row.MeetingURL
 	body["meetingAt"] = row.MeetingAt
 	body["recordingUrl"] = row.RecordingURL

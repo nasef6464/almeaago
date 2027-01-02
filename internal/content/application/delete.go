@@ -56,22 +56,29 @@ func (s *Service) canDeleteKind(ctx context.Context, actor identity.User, kind, 
 	return nil
 }
 
-func (s *Service) scopeForRecord(ctx context.Context, kind, id string) (string, string, error) {
+// scopeForRecord also returns whether actor owns/is assigned the record.
+// Non-admin delete requires ownership in addition to permission+scope, so a
+// scoped trainer cannot delete platform/school/other-teacher records.
+// Foundation topics have no owner: non-admin delete is never allowed.
+func (s *Service) scopeForRecord(ctx context.Context, actor identity.User, kind, id string) (string, string, bool, error) {
+	owns := func(ownerType content.OwnerType, ownerUserID, assignedTeacherID string) bool {
+		return (ownerType == content.OwnerTeacher && ownerUserID == actor.ID) || assignedTeacherID == actor.ID
+	}
 	switch kind {
 	case "course":
 		c, err := s.repo.GetCourse(ctx, id)
-		return c.PathID, c.SubjectID, err
+		return c.PathID, c.SubjectID, owns(c.OwnerType, c.OwnerUserID, c.AssignedTeacherID), err
 	case "lesson":
 		l, err := s.repo.GetLesson(ctx, id)
-		return l.PathID, l.SubjectID, err
+		return l.PathID, l.SubjectID, owns(l.OwnerType, l.OwnerUserID, l.AssignedTeacherID), err
 	case "foundation_topic":
 		t, err := s.repo.GetTopic(ctx, id)
-		return t.PathID, t.SubjectID, err
+		return t.PathID, t.SubjectID, false, err
 	case "library_item":
 		i, err := s.repo.GetLibraryItem(ctx, id)
-		return i.PathID, i.SubjectID, err
+		return i.PathID, i.SubjectID, owns(i.OwnerType, i.OwnerUserID, i.AssignedTeacherID), err
 	default:
-		return "", "", ErrInvalidInput
+		return "", "", false, ErrInvalidInput
 	}
 }
 
@@ -81,9 +88,12 @@ func (s *Service) DeleteRecord(ctx context.Context, actor identity.User, kind, i
 		return ErrInvalidInput
 	}
 	if !actor.HasRole(identity.RoleAdmin) {
-		pathID, subjectID, err := s.scopeForRecord(ctx, kind, id)
+		pathID, subjectID, owns, err := s.scopeForRecord(ctx, actor, kind, id)
 		if err != nil {
 			return err
+		}
+		if !owns {
+			return ErrForbidden
 		}
 		if err := s.canDeleteKind(ctx, actor, kind, pathID, subjectID); err != nil {
 			return err

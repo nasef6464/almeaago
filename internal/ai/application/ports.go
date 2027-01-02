@@ -37,7 +37,7 @@ type UsageStore interface {
 }
 
 type SchoolQuotaStore interface {
-	ListSchoolQuotas(context.Context) ([]ai.SchoolQuota, error)
+	ListSchoolQuotas(context.Context, int, int) ([]ai.SchoolQuota, error)
 	ResetSchoolQuota(context.Context, string, string) (ai.SchoolQuota, error)
 	UpdateSchoolQuota(context.Context, string, string, ai.SchoolQuotaWrite) (ai.SchoolQuota, error)
 }

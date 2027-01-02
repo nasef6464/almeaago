@@ -286,7 +286,7 @@ test('actual school teacher composes from a skill and publishes, learner receive
   const csv=await readFile(await(await download).path(),'utf8');
   expect(csv).toContain(studentEmail);expect(csv).toContain(student2Email);
   await expect(page.getByRole('heading',{name:'الملخص التشغيلي للمدرسة'})).toBeVisible();
-  await expect(page.getByText('لقطة تشغيلية عند العرض، وليست تقريرًا شهريًا أو مقارنة زمنية.')).toBeVisible();
+  await expect(page.locator('#director-executive-report').getByText('لقطة تشغيلية عند العرض، وليست تقريرًا شهريًا أو مقارنة زمنية.')).toBeVisible();
   console.log('ACTUAL_SCHOOL_SUPERVISOR_SCOPED_PUBLISH_DIRECTOR_WORKSPACE');
 });
 
@@ -346,7 +346,7 @@ test('actual smart classroom starts without questions, two students answer, boar
   await expect(questionPicker).toBeVisible();
   await questionPicker.fill(text);
   await page.getByRole('button',{name:new RegExp(text)}).click();
-  await expect(page.getByText('تم اختيار 1',{exact:true})).toBeVisible();
+  await expect(page.getByText('تم اختيار 1 / 20 (حد الدفعة)',{exact:true})).toBeVisible();
   console.log('ACTUAL_CLASSROOM_SELECTED_APPROVED_QUESTION');
   const append=page.waitForResponse(r=>r.url().endsWith('/'+session.id+'/batches')&&r.request().method()==='POST');
   const publishConfirmed=page.waitForResponse(r=>r.url().includes('/'+session.id+'/publish/')&&r.request().method()==='POST');
@@ -369,11 +369,31 @@ test('actual smart classroom starts without questions, two students answer, boar
   expect(classroomRosterReads).toHaveLength(0);
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/classroom/'+session.id+'/projector');
+  // Projector starts in question mode: no student identity, answers or grades
+  // are exposed by default.
+  await expect(page.getByText(text,{exact:true})).toBeVisible();
+  await expect(page.getByText('طالب رحلة أ',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('طالب رحلة ب',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('صحيح',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('خطأ',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('100%',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('0%',{exact:true})).toHaveCount(0);
+  // Names/completion live only behind the explicit progress action.
+  await page.getByRole('button',{name:'متابعة الإنجاز',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'متابعة إنجاز الطلاب'})).toBeVisible();
   await expect(page.getByText('طالب رحلة أ',{exact:true})).toBeVisible();
   await expect(page.getByText('طالب رحلة ب',{exact:true})).toBeVisible();
   await expect(page.getByText('أكمل',{exact:true})).toHaveCount(2);
   await expect(page.getByText('صحيح',{exact:true})).toHaveCount(0);
   await expect(page.getByText('خطأ',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('100%',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('0%',{exact:true})).toHaveCount(0);
+  // Returning to question mode removes the progress view entirely.
+  await page.getByRole('button',{name:'السؤال',exact:true}).click();
+  await expect(page.getByText(text,{exact:true})).toBeVisible();
+  await expect(page.getByText('أكمل',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('طالب رحلة أ',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('طالب رحلة ب',{exact:true})).toHaveCount(0);
   await page.goto('/classroom/'+session.id+'/teacher');
   await page.getByRole('button',{name:'تفاصيل إجابات طالب رحلة أ'}).click();
   const privateDetail=page.getByRole('region',{name:'الإجابات الخاصة طالب رحلة أ'});
@@ -963,7 +983,9 @@ test('actual teacher appreciation uses current roster and prints an unregistered
   await teacherPage.emulateMedia({media:'print'});
   const paper=teacherPage.locator('#teacher-appreciation-print .teacher-appreciation');
   await expect(paper).toHaveCSS('background-color','rgb(255, 255, 255)');
-  await expect(paper).toHaveCSS('color','rgb(17, 17, 17)');
+  // Document variant keeps the designed certificate (slate-800 on white),
+  // restored from dark remaps, rather than report flattening to #111.
+  await expect(paper).toHaveCSS('color','rgb(30, 41, 59)');
   await expect(teacherPage.locator('#teacher-appreciation-print')).toContainText('قالب تقدير يدوي غير معتمد أو مسجل');
   await teacherPage.pdf({path:testInfo.outputPath('actual-manual-appreciation.pdf'),format:'A4'});
   await teacherPage.emulateMedia({media:'screen'});

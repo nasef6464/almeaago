@@ -53,7 +53,7 @@ func createGoalPolicyDraftTx(ctx context.Context, tx pgx.Tx, actorID string, in 
 	}
 	rows, err := tx.Query(ctx, `SELECT s.id::text,s.subject_id::text,coalesce(s.parent_skill_id::text,'')
  FROM skills s JOIN subjects sub ON sub.id=s.subject_id
- WHERE s.id::text=ANY($1::text[]) AND sub.path_id=$2::uuid AND sub.status='active' AND s.status='active'
+ WHERE s.id=ANY($1::uuid[]) AND sub.path_id=$2::uuid AND sub.status='active' AND s.status='active'
  ORDER BY s.id FOR SHARE OF s,sub`, ids, path)
 	if err != nil {
 		return learningapp.GoalPolicyDraft{}, err

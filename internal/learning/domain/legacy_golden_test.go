@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 )
 
-// Expectations come from executing pinned Legacy TypeScript, not Go helpers.
+// Band thresholds come from pinned Legacy TypeScript; the mastered label
+// additionally requires the MEAS evidence/distinct/recency gate, so cases
+// are evaluated with sufficient fresh distinct evidence.
 func TestLegacySkillPolicyGolden(t *testing.T) {
 	data, err := os.ReadFile("testdata/legacy_learning_golden.json")
 	if err != nil {
@@ -28,7 +31,8 @@ func TestLegacySkillPolicyGolden(t *testing.T) {
 	}
 	for _, c := range fixture.Cases {
 		t.Run(fmt.Sprintf("mastery=%g/attempts=%d", c.Mastery, c.Attempts), func(t *testing.T) {
-			if got := SkillStatus(c.Mastery); got != c.Status {
+			now := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+			if got := SkillStatusFor(c.Mastery, MinMasteredEvidence, MinMasteredDistinctQuestions, now, now); got != c.Status {
 				t.Errorf("status got %q want Legacy %q", got, c.Status)
 			}
 			if got := RecommendedAction(c.Mastery, c.Attempts); got != c.Action {

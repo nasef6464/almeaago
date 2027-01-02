@@ -3,6 +3,7 @@ import { contentClient } from '../../../content/api/content-client';
 import type { TrainerUiState } from './useTrainerUi';
 import type { QaItem, QaReplyItem } from './trainerDashboardTypes';
 import { useAuth } from '../../../auth/state/AuthProvider';
+import { fetchAllPages } from '../../../../shared/fetchAllPages';
 
 export type TrainerQaState = ReturnType<typeof useTrainerQaState>;
 
@@ -13,17 +14,22 @@ export function useTrainerQaState(ui: TrainerUiState) {
   const [qaItems, setQaItems] = useState<QaItem[]>([]);
 
   const [qaLoading, setQaLoading] = useState(false);
+  const [qaTotal, setQaTotal] = useState<number | null>(null);
 
   const [qaRepliesById, setQaRepliesById] = useState<Record<string, QaReplyItem[]>>({});
 
   const [qaReplyDrafts, setQaReplyDrafts] = useState<Record<string, string>>({});
+  const [qaPage, setQaPage] = useState(1);
+  const [qaHasMore, setQaHasMore] = useState(false);
+  const [qaLoadingMore, setQaLoadingMore] = useState(false);
+  const [qaRepliesTruncatedById, setQaRepliesTruncatedById] = useState<Record<string, boolean>>({});
 
   const loadQa = (signal?: AbortSignal) => {
       setQaLoading(true);
       contentClient
-        .qaList({ limit: 30 }, signal)
+        .qaList({ page: 1, limit: 100 }, signal)
         .then((res) => {
-          if (!signal?.aborted) setQaItems(res.items || []);
+          if (!signal?.aborted) { setQaItems(res.items || []); setQaTotal(typeof res.stats?.total === 'number' ? res.stats.total : null); setQaPage(1); setQaHasMore(Boolean(res.hasMore)); }
         })
         .catch((err) => {
           if (!signal?.aborted) showError(err, 'تعذر تحميل استفسارات الطلاب.');
@@ -33,10 +39,34 @@ export function useTrainerQaState(ui: TrainerUiState) {
         });
     };
 
+  const loadMoreQa = async () => {
+      if (qaLoadingMore || !qaHasMore) return;
+      setQaLoadingMore(true);
+      try {
+        const next = qaPage + 1;
+        const res = await contentClient.qaList({ page: next, limit: 100 });
+        setQaItems((prev) => {
+          const seen = new Set(prev.map((x) => x.id));
+          return [...prev, ...(res.items || []).filter((x) => !seen.has(x.id))];
+        });
+        setQaTotal(typeof res.stats?.total === 'number' ? res.stats.total : null);
+        setQaPage(next);
+        setQaHasMore(Boolean(res.hasMore));
+      } catch (err) {
+        showError(err, 'تعذر تحميل استفسارات أقدم.');
+      } finally {
+        setQaLoadingMore(false);
+      }
+    };
+
   const handleLoadQaReplies = async (qaId: string) => {
       try {
-        const res = await contentClient.qaReplies(qaId);
+        const res = await fetchAllPages(
+          (page) => contentClient.qaReplies(qaId, undefined, page, 100),
+          { limit: 100 },
+        );
         setQaRepliesById((prev) => ({ ...prev, [qaId]: res.items || [] }));
+        setQaRepliesTruncatedById((prev) => ({ ...prev, [qaId]: res.truncated }));
       } catch (err) {
         showError(err, 'تعذر تحميل الردود.');
       }
@@ -82,12 +112,17 @@ export function useTrainerQaState(ui: TrainerUiState) {
     qaItems,
     setQaItems,
     qaLoading,
+    qaTotal,
     setQaLoading,
     qaRepliesById,
     setQaRepliesById,
     qaReplyDrafts,
     setQaReplyDrafts,
     loadQa,
+    qaHasMore,
+    qaLoadingMore,
+    loadMoreQa,
+    qaRepliesTruncatedById,
     handleLoadQaReplies,
     handleSendQaReply,
     handleResolveQa,

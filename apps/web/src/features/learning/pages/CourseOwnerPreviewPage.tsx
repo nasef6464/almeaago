@@ -4,7 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { userFacingError } from '../../../shared/api/http';
-import { PassiveVideo } from '../components/PassiveVideo';
+import { LazySharedVideoPlayer } from '../components/LazySharedVideoPlayer';
+import { resolvePassiveVideoSource } from '../components/passiveVideoSource';
+import {
+  lessonPreviewGrader,
+  lessonPreviewQuestionsFromContentText,
+  lessonPreviewVideoUrl,
+} from '../../content/components/lessonStudentPreviewModel';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import { CheckpointQuestionContent } from '../components/CheckpointQuestionContent';
 import { CHECKPOINT_DECODE_MESSAGE, checkpointPlayerQuestions, decodeCheckpointLessonBody, type CheckpointPlayerQuestion } from '../components/checkpointLessonBody';
@@ -28,11 +34,47 @@ function InteractiveQuestionPreview({ question, index }: { question: CheckpointP
 function LessonContent({ lesson }: { lesson: LessonDetail }) {
   const video = useMemo(() => lesson.type === 'video' ? decodeCheckpointLessonBody(lesson.contentText || '') : null, [lesson.type,lesson.contentText]);
   const questions = useMemo(() => video ? checkpointPlayerQuestions(video) : [], [video]);
+  const gradeQuestion = useMemo(
+    () => lessonPreviewGrader(lessonPreviewQuestionsFromContentText(lesson.contentText || '')),
+    [lesson.contentText],
+  );
+  const candidateUrl = lessonPreviewVideoUrl({
+    videoSource: lesson.videoSource || '',
+    videoUrl: lesson.videoUrl || '',
+    previewVideoUrl: lesson.previewVideoUrl || '',
+  });
+  // Owner preview must not play a URL whose kind contradicts the declared
+  // source (e.g. a direct file saved as YouTube): surface it as invalid
+  // instead of silently playing it through the shared player.
+  const declaredMismatch = Boolean(candidateUrl) && !resolvePassiveVideoSource(candidateUrl, {
+    mode: 'owner',
+    declaredSource: lesson.videoSource || '',
+  });
+  const playableUrl = declaredMismatch ? '' : candidateUrl;
   const textHtml = useMemo(() => DOMPurify.sanitize(video ? video.text : lesson.contentText || ''), [lesson,video]);
   if (lesson.type === 'video') {
     return (
       <div className="space-y-4">
-        <PassiveVideo url={lesson.videoUrl||''} title={lesson.title} context={{mode:'owner',declaredSource:lesson.videoSource||''}} className="aspect-video w-full rounded-2xl bg-black"/>
+        {playableUrl ? (
+          <div className="aspect-video w-full overflow-hidden rounded-2xl bg-black">
+            <LazySharedVideoPlayer
+              url={playableUrl}
+              title={lesson.title}
+              locale="ar"
+              interactiveQuestions={questions}
+              requireControllable={questions.some((question) => question.mustPass)}
+              gradeQuestion={gradeQuestion}
+            />
+          </div>
+        ) : (
+          <p role={declaredMismatch ? 'alert' : 'status'} className="rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-900">
+            {declaredMismatch
+              ? 'رابط الفيديو غير صالح أو مصدره لا يطابق المصدر المعلن لهذا الدرس.'
+              : lesson.videoSource === 'upload' && lesson.assetIds?.length === 1
+              ? 'ملف الفيديو مرتبط، لكن تعذّر إصدار رابط معاينة مؤقت الآن.'
+              : 'لا يوجد فيديو مضاف لهذا الدرس بعد.'}
+          </p>
+        )}
         {textHtml ? <div className="prose prose-sm max-w-none font-medium leading-8 text-slate-700" dangerouslySetInnerHTML={{ __html: textHtml }} /> : null}
         {video?.error ? <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm font-bold text-rose-700">{CHECKPOINT_DECODE_MESSAGE}</p> : null}
         {questions.length ? (

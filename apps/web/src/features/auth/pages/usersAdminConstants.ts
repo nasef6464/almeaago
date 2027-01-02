@@ -13,17 +13,25 @@ export const DEFAULT_TRAINER_PERMISSIONS: TrainerPermissions = {
   canPublish: false,
 };
 
+// Only flags with a real server-side trainer counterpart are offered here,
+// labeled by what they actually gate (see
+// docs/trainer-permissions-inventory-2027-01-01.md). Taxonomy, skills and
+// foundation topics are platform-admin-only, so
+// manageTaxonomy/manageSkills/manageFoundation are not grantable toggles
+// (the fields stay in the payload, always false, for compatibility).
+// The manage* flags below do NOT gate creating/editing content — authoring
+// is gated server-side by path/subject scope and ownership. They gate
+// deletion (together with canDelete), and manageQuestions additionally
+// gates question-bank review approval together with canPublish. Publishing
+// a course or an assessment remains an admin action.
 export const TRAINER_PERMISSION_ITEMS: Array<{ key: keyof TrainerPermissions; label: string }> = [
-  { key: 'manageCourses', label: 'إدارة الدورات' },
-  { key: 'manageLessons', label: 'إدارة الدروس' },
-  { key: 'manageFoundation', label: 'إدارة مواضيع التأسيس' },
-  { key: 'manageLibrary', label: 'إدارة المكتبة' },
-  { key: 'manageQuestions', label: 'إدارة بنك الأسئلة' },
-  { key: 'manageAssessments', label: 'إدارة الاختبارات والتدريبات' },
-  { key: 'manageSkills', label: 'إدارة المهارات' },
-  { key: 'manageTaxonomy', label: 'إدارة المسارات والمواد' },
+  { key: 'manageCourses', label: 'حذف الدورات (مع السماح بالحذف)' },
+  { key: 'manageLessons', label: 'حذف الدروس (مع السماح بالحذف)' },
+  { key: 'manageLibrary', label: 'حذف عناصر المكتبة (مع السماح بالحذف)' },
+  { key: 'manageQuestions', label: 'حذف/أرشفة أسئلة بنك الأسئلة ومراجعتها' },
+  { key: 'manageAssessments', label: 'حذف الاختبارات والتدريبات (مع السماح بالحذف)' },
   { key: 'canDelete', label: 'السماح بالحذف' },
-  { key: 'canPublish', label: 'السماح بالنشر' },
+  { key: 'canPublish', label: 'اعتماد أسئلة بنك الأسئلة (مع إدارة بنك الأسئلة)' },
 ];
 
 export const roleLabels: Record<string, string> = {

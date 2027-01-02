@@ -1,0 +1,68 @@
+# ALMEAA domain ownership.
+#
+# One accountable owner per domain area. Today every domain is owned by the
+# repository owner; the per-domain lines exist so review routing stays explicit
+# and a future co-owner can be added to exactly one domain without touching
+# the rest. Do not add people or teams here that do not exist on GitHub.
+# Last matching pattern wins, so specific domains follow the catch-all.
+
+* @nasef6464
+
+# --- Go domains (internal/) -------------------------------------------------
+/internal/ai/ @nasef6464
+/internal/assessment/ @nasef6464
+/internal/commerce/ @nasef6464
+/internal/communication/ @nasef6464
+/internal/content/ @nasef6464
+/internal/discovery/ @nasef6464
+/internal/identity/ @nasef6464
+/internal/learning/ @nasef6464
+/internal/media/ @nasef6464
+/internal/operations/ @nasef6464
+/internal/organizations/ @nasef6464
+/internal/parents/ @nasef6464
+/internal/platform/ @nasef6464
+/internal/questionbank/ @nasef6464
+/internal/realtime/ @nasef6464
+/internal/reporting/ @nasef6464
+/internal/rewards/ @nasef6464
+/internal/shared/ @nasef6464
+/internal/taxonomy/ @nasef6464
+
+# --- Entry points and schema ------------------------------------------------
+/cmd/ @nasef6464
+/migrations/ @nasef6464
+/api/ @nasef6464
+/db/ @nasef6464
+
+# --- Web app (apps/web/) ----------------------------------------------------
+/apps/web/src/features/ai/ @nasef6464
+/apps/web/src/features/assessment/ @nasef6464
+/apps/web/src/features/auth/ @nasef6464
+/apps/web/src/features/classroom/ @nasef6464
+/apps/web/src/features/commerce/ @nasef6464
+/apps/web/src/features/content/ @nasef6464
+/apps/web/src/features/learning/ @nasef6464
+/apps/web/src/features/notifications/ @nasef6464
+/apps/web/src/features/operations/ @nasef6464
+/apps/web/src/features/organizations/ @nasef6464
+/apps/web/src/features/parents/ @nasef6464
+/apps/web/src/features/presentation/ @nasef6464
+/apps/web/src/features/public/ @nasef6464
+/apps/web/src/features/questionbank/ @nasef6464
+/apps/web/src/features/reporting/ @nasef6464
+/apps/web/src/features/rewards/ @nasef6464
+/apps/web/src/features/support/ @nasef6464
+/apps/web/src/features/taxonomy/ @nasef6464
+/apps/web/src/app/ @nasef6464
+/apps/web/src/components/ @nasef6464
+/apps/web/src/lib/ @nasef6464
+/apps/web/src/shared/ @nasef6464
+
+# --- Governance: plan, map, guards, CI --------------------------------------
+/docs/architecture/PROJECT_MAP.md @nasef6464
+/docs/migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md @nasef6464
+/docs/ @nasef6464
+/scripts/engineering/ @nasef6464
+/.github/ @nasef6464
+/AGENTS.md @nasef6464

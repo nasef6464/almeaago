@@ -1,8 +1,10 @@
-import { apiFetch, externalFetch } from '../../../shared/api/http';
+import { UnifiedFileInput } from '../../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../../shared/upload/unifiedUpload';
 import { ArrowRight, CheckCircle2, Loader2, Save } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
 import { contentClient } from '../api/content-client';
+import { uploadMediaFile } from '../api/media-upload-client';
 import { useQuestionCollections } from '../../questionbank/components/QuestionCollections';
 import type {
   CreateLibraryInput,
@@ -131,60 +133,21 @@ export function LibraryEditorPanel({
   const lockedByWorkflow = Boolean(existing && (existing.workflowStatus === 'approved' || existing.workflowStatus === 'archived'));
   const canMutate = !lockedByWorkflow;
 
-  async function handlePdfUpload(file: File | null) {
-    if (!file || !canMutate || uploadingPdf) return;
+  async function handlePdfUpload(file: File) {
+    if (!canMutate || uploadingPdf) return;
     setError('');
     setUploadStatus('');
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      setError('يرجى اختيار ملف PDF صالح.');
-      return;
-    }
     setUploadingPdf(true);
     try {
-      const bytes = await file.arrayBuffer();
-      const digest = await crypto.subtle.digest('SHA-256', bytes);
-      const sha256 = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
-      const csrf = await getCsrfToken();
-      const code = `LIB-${Date.now()}`;
-      // Upload handshakes opt out of the default 15s API timeout: storage
-      // verification can outlast it for large PDFs (the PUT below is separate).
-      const presignRes = await apiFetch('/api/v1/media/uploads/presign', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-        body: JSON.stringify({
-          kind: 'library_document',
-          questionCode: code,
-          mimeType: 'application/pdf',
-          sizeBytes: file.size,
-          sha256,
-        }),
-      }, { timeoutMs: 0 });
-      if (!presignRes.ok) {
-        const errBody = await presignRes.json().catch(() => ({}));
-        throw new Error(errBody?.message || 'تعذر تهيئة رفع ملف PDF.');
-      }
-      const presigned = await presignRes.json() as {
-        asset: { id: string; publicUrl?: string };
-        uploadRequired: boolean;
-        upload?: { url: string; headers?: Record<string, string> };
-      };
-      if (presigned.uploadRequired) {
-        if (!presigned.upload?.url) throw new Error('رابط الرفع المؤقت غير متوفر.');
-        const putRes = await externalFetch(presigned.upload.url, {
-          method: 'PUT',
-          headers: presigned.upload.headers || { 'Content-Type': 'application/pdf' },
-          body: bytes,
-        });
-        if (!putRes.ok) throw new Error('فشل رفع بايتات ملف PDF إلى التخزين.');
-        const completeRes = await apiFetch(`/api/v1/media/uploads/${encodeURIComponent(presigned.asset.id)}/complete`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'X-CSRF-Token': csrf },
-        }, { timeoutMs: 0 });
-        if (!completeRes.ok) throw new Error('تعذر اعتماد اكتمال رفع ملف PDF.');
-      }
-      setPrimaryAssetId(presigned.asset.id);
+      // Unified presigned-media transport (fingerprint, dedup, storage
+      // PUT, completion verification) instead of a hand-rolled handshake.
+      const uploaded = await uploadMediaFile({
+        file,
+        kind: 'library_document',
+        code: `LIB-${Date.now()}`,
+        getCsrfToken,
+      });
+      setPrimaryAssetId(uploaded.assetId);
       setType('pdf');
       setUploadStatus(`تم رفع الملف بنجاح (${file.name})`);
     } catch (cause: unknown) {
@@ -275,12 +238,13 @@ export function LibraryEditorPanel({
           <label className="space-y-2"><span className="text-sm font-black text-gray-700">رابط المصدر {primaryAssetId ? '(اختياري مع ملف مرفوع)' : '*'}</span><input disabled={!canMutate} type="url" maxLength={2048} value={externalUrl} onChange={(event) => setExternalUrl(event.target.value)} className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold disabled:bg-gray-50" placeholder="https://..." /></label>
           <div className="space-y-2 md:col-span-2">
             <label className="block text-sm font-black text-gray-700">رفع ملف PDF إلى الوسائط
-              <input
-                type="file"
-                accept="application/pdf"
-                aria-label="رفع ملف PDF"
+              <UnifiedFileInput
+                policy={UPLOAD_POLICIES.libraryDocument}
+                ariaLabel="رفع ملف PDF"
                 disabled={!canMutate || uploadingPdf}
-                onChange={(event) => void handlePdfUpload(event.target.files?.[0] || null)}
+                onError={setError}
+                hideInlineError
+                onFile={({ file }) => void handlePdfUpload(file)}
                 className="mt-2 block w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-bold text-gray-700 disabled:opacity-50"
               />
             </label>

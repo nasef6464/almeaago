@@ -340,7 +340,7 @@ test('learner reporting entry opens the already-certified report without duplica
   await expect(page).toHaveURL(/\/dashboard\?tab=reports$/);
   await expect(page.getByRole('heading',{name:'تقارير الأداء'})).toBeVisible();
   await expect(page.getByText('قراءة سريعة للتقرير')).toBeVisible();
-  await expect(page.getByText('لا توجد نتائج في النطاق الحالي.')).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText:'لا توجد نتائج في النطاق الحالي.'})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.screenshot({path:'test-results/ui4-reporting-entry-mobile.png',fullPage:true});
 });

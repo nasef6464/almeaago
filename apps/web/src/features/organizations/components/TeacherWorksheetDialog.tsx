@@ -1,24 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { assessmentClient, AssessmentHttpError } from '../../assessment/api/assessment-client';
 import type { AssessmentSummary, TeacherWorksheet } from '../../assessment/api/assessment-types';
 import { assessmentOptionLabel, pathPresentation, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayout';
+import { QuestionDisplayContent } from '../../../shared/components/QuestionDisplayContent';
+import { ReportPrintSheet } from '../../../shared/components/ReportPrintSheet';
+import { canPrintDocument } from '../../../shared/printDocumentGate';
 
 const printId='teacher-worksheet-print';
-function sameSource(sheet:TeacherWorksheet,draft:AssessmentSummary,schoolId:string,key:boolean){
- if(sheet.assessmentId!==draft.id||sheet.schoolId!==schoolId||sheet.revision!==draft.revision||
-  sheet.assessmentVersion!==draft.currentVersion||!Array.isArray(sheet.questions)||!sheet.questions.length||sheet.questions.length>100)return false;
- if(sheet.description!==undefined&&(typeof sheet.description!=='string'||new TextEncoder().encode(sheet.description).length>8000))return false;
- if(!key)return sheet.answerKey===undefined;
- if(sheet.description!==undefined||!Array.isArray(sheet.answerKey)||sheet.answerKey.length!==sheet.questions.length)return false;
- const keys=new Map(sheet.answerKey.map(answer=>[answer.questionId,answer]));
- return keys.size===sheet.questions.length&&sheet.questions.every(q=>{
-  const answer=keys.get(q.id);
-  return answer?.questionVersion===q.version&&q.options.some(o=>o.index===answer.correctOptionIndex);
- });
-}
 function Sheet({worksheet,keyView}:{worksheet:TeacherWorksheet;keyView:boolean}){
  const keys=new Map((worksheet.answerKey??[]).map(answer=>[answer.questionId,answer]));
  return <article dir="rtl" className="teacher-worksheet space-y-3 rounded-xl border bg-white p-4 text-right text-slate-900">
@@ -39,27 +28,18 @@ function Sheet({worksheet,keyView}:{worksheet:TeacherWorksheet;keyView:boolean})
     return <li key={q.id} className="rounded-lg border p-3"><span className="font-black">س {index+1}: </span><bdi>{assessmentOptionLabel(worksheet.title,q,option,q.options.indexOf(option))}</bdi><span className="text-xs"> (الخيار {option.index+1})</span></li>;
    })}
   </ol>:<ol className="space-y-4">
-   {worksheet.questions.map((q,index)=>{
-    const presentation=pathPresentation(q.learnerPresentation,q.pathCode||worksheet.pathCode);
-    const mathDirection=presentation?.mathDirection;
-    const embedded=q.optionsEmbeddedInImage;
-    return <li key={q.id} className="worksheet-question min-w-0 rounded-lg border p-3">
+   {worksheet.questions.map((q,index)=>(
+    <li key={q.id} className="worksheet-question min-w-0 rounded-lg border p-3">
      <p className="mb-2 text-xs font-black text-slate-600">السؤال {index+1}</p>
-     {!embedded&&q.passage&&<QuestionRichContent as="div" className="mb-2 rounded-lg bg-slate-50 p-2" value={q.passage} mathDirection={mathDirection}/>}
-     <QuestionStemLayout text={!embedded&&q.text?<QuestionRichContent as="div" value={q.text} mathDirection={mathDirection}/>:undefined} figure={q.imageUrl?<img className="mx-auto max-h-72 max-w-full object-contain" alt={q.imageAlt||'رسمة السؤال'} src={q.imageUrl} referrerPolicy="no-referrer"/>:undefined}/>
-     {!embedded&&<ol className="mt-3 grid gap-2 sm:grid-cols-2">{q.options.map((option,i)=>{
-      const label=assessmentOptionLabel(worksheet.title,q,option,i);
-      const visible=showOptionLabels(presentation,false);
-      return <li key={option.index} className="flex min-w-0 gap-2 rounded border p-2">
-       {visible&&<span className="shrink-0 font-bold">{label}</span>}
-       <div className="min-w-0 flex-1">
-        {option.imageUrl&&<img className="max-h-28 max-w-full object-contain" alt={'رسمة الخيار '+(i+1)} src={option.imageUrl} referrerPolicy="no-referrer"/>}
-        {showOptionText(presentation,false)&&option.text&&<QuestionRichContent value={stripDuplicateOptionLabel(option.text,label,Boolean(option.imageUrl),visible)} mathDirection={mathDirection}/>}
-       </div>
-      </li>;
-     })}</ol>}
-    </li>;
-   })}
+     <QuestionDisplayContent question={{...q,pathCode:q.pathCode||worksheet.pathCode}} title={worksheet.title}
+       figure={q.imageUrl?<img className="mx-auto max-h-72 max-w-full object-contain" alt={q.imageAlt||'رسمة السؤال'} src={q.imageUrl} referrerPolicy="no-referrer"/>:undefined}
+       passageNode={!q.optionsEmbeddedInImage&&q.passage?<QuestionRichContent as="div" className="mb-2 rounded-lg bg-slate-50 p-2" value={q.passage} presentation={pathPresentation(q.learnerPresentation,q.pathCode||worksheet.pathCode)}/>:null}
+       gridClassName="mt-3 gap-2"
+       renderArtwork={(option,label)=>option.imageUrl?<img className="max-h-28 max-w-full object-contain" alt={'رسمة الخيار '+label} src={option.imageUrl} referrerPolicy="no-referrer"/>:null}
+       renderChoice={({label,labelsVisible,text,artwork})=>(<div className="flex min-w-0 gap-2 rounded border p-2">{labelsVisible&&<span className="shrink-0 font-bold">{label}</span>}<div className="min-w-0 flex-1">{artwork}{text}</div></div>)}
+     />
+    </li>
+   ))}
   </ol>}
   <footer className="border-t pt-2 text-xs text-slate-500">المصدر: مسودة المعلم وإصدارات الأسئلة المثبتة. لا يغيّر هذا المستند درجات أو حالة الاختبار.</footer>
  </article>;
@@ -86,7 +66,7 @@ export function TeacherWorksheetDialog({draft,schoolId,onClose}:{draft:Assessmen
   assessmentClient.teacherWorksheet(draft.id,draft.revision,keyView,controller.signal)
    .then(({worksheet})=>{
     if(controller.signal.aborted)return;
-    if(!sameSource(worksheet,draft,schoolId,keyView))throw new Error('Worksheet scope/version mismatch');
+    if(!canPrintDocument({kind:'teacher-worksheet',sheet:worksheet,draft,schoolId,answerKey:keyView}))throw new Error('Worksheet scope/version mismatch');
     setResult({key:keyView,retry,sheet:worksheet});
    }).catch(error=>{if(!controller.signal.aborted)setResult({key:keyView,retry,error:errorMessage(error)})});
   return()=>controller.abort();
@@ -111,10 +91,7 @@ export function TeacherWorksheetDialog({draft,schoolId,onClose}:{draft:Assessmen
    </div>
    {printError&&<p role="alert" className="mb-3 text-rose-800">لم تكتمل وسائط الورقة. انتظر التحميل أو أعد المحاولة قبل الطباعة. <button type="button" className="font-bold underline" onClick={()=>{setPrintError(false);setRetry(v=>v+1)}}>إعادة تحميل الورقة</button></p>}
    <Sheet worksheet={current.sheet} keyView={keyView}/>
-   {createPortal(<div id={printId} className="hidden">
-    <style>{`@media print { @page {size:A4; margin:12mm} html,body {color-scheme:light!important;background:#fff!important;color:#111!important} #${printId} article, #${printId} article * {color:#111!important;background-color:transparent!important;border-color:#d1d5db!important} #${printId} article {background-color:#fff!important} body > :not(#${printId}) {display:none!important} #${printId}{display:block!important;color:#111;background:#fff} #${printId} .teacher-worksheet {border:0;padding:0} #${printId} .worksheet-question {break-inside:avoid} }`}</style>
-    <Sheet worksheet={current.sheet} keyView={keyView}/>
-   </div>,document.body)}
+   <ReportPrintSheet id={printId} variant="document"><Sheet worksheet={current.sheet} keyView={keyView}/></ReportPrintSheet>
   </>}
  </dialog>;
 }

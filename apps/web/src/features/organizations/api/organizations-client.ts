@@ -1,190 +1,35 @@
-import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
-import { apiFetch, csrfHeaders } from '../../../shared/api/http';
-export interface SchoolContext {
-  schoolId: string;
-  schoolName: string;
-  role: 'student' | 'teacher' | 'supervisor' | 'school_admin' | 'parent';
-  permissions: string[];
-  modules: string[];
-  allowedPaths?: string[];
-  logoUrl?: string;
-  source: string;
-}
-export interface SchoolContractMetadata {
-  logoUrl?: string;
-  allowedPaths?: string[];
-  maxSeats?: number;
-  maxClasses?: number;
-  packageTier?: string;
-  branding?: {
-    subtitle?: string;
-    reportHeader?: string;
-  };
-  [key: string]: unknown;
-}
-export interface SchoolContractData {
-  id: string;
-  schoolId: string;
-  status: 'active' | 'inactive' | 'expired';
-  modules: string[];
-  validFrom: string | null;
-  validUntil: string | null;
-  revision: number;
-  metadata?: SchoolContractMetadata;
-  createdAt: string;
-  updatedAt: string;
-}
-export interface SchoolClass { id: string; schoolId: string; code: string; name: string; status: string }
-export interface RosterMember { userId: string; name: string; email: string; status: string; roles: string[]; classIds: string[] }
-export interface TeacherWorkspaceAssignment { assignmentId: string; classId: string; className: string; subjectId: string; subjectName?: string; studentCount: number }
-export interface TeacherWorkspaceSchool { schoolId: string; schoolName: string; source: string; modules?:string[]; assignments: TeacherWorkspaceAssignment[] }
-export interface TeacherWorkspace { personas: { platformTrainer: boolean; schoolTeacher: boolean }; schools: TeacherWorkspaceSchool[] }
-export interface SchoolPortfolioStats {
-  classesCount: number;
-  studentsCount: number;
-  teachersCount: number;
-  supervisorsCount: number;
-  activePackagesCount: number;
-  activeAccessCodesCount: number;
-  contractStatus: string;
-  contractEffective?:boolean;
-  factsKnown?:boolean;
-}
-export interface SchoolSummary { id: string; code: string; name: string; status: string; stats?: SchoolPortfolioStats; metadata?: Record<string, unknown> }
-export interface DirectorStudent { studentId: string; name: string; email: string; phone: string; isActive: boolean; classId: string | null; className: string | null }
-export interface SupervisorPlacement { userId:string;name:string;email:string;scope:"school"|"classes"|"none";classIds:string[];enrollmentLimit?:number;enrollmentUsed?:number }
-export interface DirectorTeacher { teacherId: string; name: string; email: string; isActive: boolean }
-export interface DirectorAssignment { assignmentId: string; teacherId: string; classId: string; subjectId: string; status: string }
-export interface SchoolDirectorRecord {
-  membership: {
-    id: string;
-    schoolId: string;
-    userId: string;
-    role: string;
-    status: string;
-    permissions: string[];
-  };
-  user: {
-    name: string;
-    email: string;
-    status: string;
-  };
-}
-export interface DirectorOverview {
-  school: { schoolId: string; schoolName: string };
-  metrics: { students: number; classes: number; teachers: number; supervisors: number; schoolAssessments: number; completedSmartClasses: number };
-  classes: { classId: string; className: string }[];
-}
-export interface DirectorAssessment {
-  id: string;
-  title: string;
-  subjectId?: string;
-  targetGroupIds: string[];
-  isPublished: boolean;
-}
-export interface DirectorAssessmentWorkspace {
-  assessments: DirectorAssessment[];
-  classes: { classId: string; className: string }[];
-}
-export interface DirectorAssessmentMeasuredDimension {
-  id:string;name:string;subjectId:string;evidenceAttempts:number;totalQuestions:number;
-  answered:number;correctAnswers:number;wrongAnswers:number;unanswered:number;accuracy:number|null;
-}
-export interface DirectorAssessmentEvidenceCoverage {completed:number;withEvidence:number;complete:boolean;questionsExpected?:number;questionsWithEvidence?:number}
-export interface DirectorAssessmentSubjectBreakdown {subject:DirectorAssessmentMeasuredDimension;sections:DirectorAssessmentMeasuredDimension[];skills:DirectorAssessmentMeasuredDimension[]}
-export interface DirectorAssessmentReport {
-  coverage: { complete: boolean; missingEvidence: string[]; subjects: DirectorAssessmentEvidenceCoverage;sections?:DirectorAssessmentEvidenceCoverage;skills?:DirectorAssessmentEvidenceCoverage };
-  audience: { targeted: number };
-  participation: { completed: number; notCompleted: number; started: number | null };
-  scores: { average: number | null; passRate: number | null; highest: number | null; lowest: number | null };
-  subjects: DirectorAssessmentMeasuredDimension[]; sections: DirectorAssessmentMeasuredDimension[]; skills: DirectorAssessmentMeasuredDimension[]; subjectBreakdowns: DirectorAssessmentSubjectBreakdown[];
-}
-export type DirectorAssessmentLearnerStatus = 'all' | 'completed' | 'not_completed' | 'needs_support';
-export interface DirectorAssessmentLearnerEvidence { id: string; score: number; passed: boolean; date: string; attemptNumber: number }
-export interface DirectorAssessmentLearner { studentId: string; name: string; result: DirectorAssessmentLearnerEvidence | null }
-export interface DirectorAssessmentLearnerPage {
-  learners: DirectorAssessmentLearner[];
-  pagination: { page: number; limit: number; total: number; totalPages: number };
-}
-export interface DirectorAssessmentResultDimension {
-  id: string; name: string; score: number; totalQuestions: number; correctAnswers: number; wrongAnswers: number; unanswered: number;
-}
-export interface DirectorAssessmentLearnerResult {
-  result: {
-    id: string; studentId: string; score: number; passed: boolean; attemptNumber: number; date: string;
-    totalQuestions: number; correctAnswers: number; wrongAnswers: number; unanswered: number; timeSpentSeconds: number;
-    sectionResults: DirectorAssessmentResultDimension[]; skillsAnalysis: DirectorAssessmentResultDimension[]
-  };
-}
-export interface DirectorAssessmentQuestion {
-  id: string; questionCode: string; text: string; type: string; imageUrl: string; imageAlt: string; currentVersion: number;
-  pathCode?: string; imageAssetId?: string; optionsEmbeddedInImage?: boolean; learnerPresentation?: LearnerQuestionPresentation | null;
-}
-export interface DirectorAssessmentQuestionPage { items: DirectorAssessmentQuestion[]; hasMore: boolean }
-export interface DirectorAssessmentCandidate { studentId: string; name: string; className: string }
-export interface DirectorAssessmentStudentPage { items: DirectorAssessmentCandidate[]; total: number; page: number; limit: number; hasMore: boolean }
-export interface DirectorAssessmentSettings {
-  maxAttempts: number; passingScore: number; timeLimitMinutes: number; optionLayout: 'auto' | 'horizontal' | 'two_columns';
-  randomizeQuestions: boolean; randomizeOptions: boolean; showProgressBar: boolean; requireAnswerBeforeNext: boolean;
-  allowQuestionReview: boolean; showAnswers: boolean; showResultsReport: boolean; showExplanations: boolean;
-}
-export interface DirectorAssessmentCreateInput {
-  title: string; targetScope: 'school' | 'class' | 'classes' | 'selected'; classId: string; classIds?: string[]; studentIds?: string[]; pathId: string; subjectId: string; questionIds: string[]; normalMode?: 'exam' | 'practice'; practiceFeedbackMode?: 'after_submission' | 'after_answer'; settings?: DirectorAssessmentSettings;
-}
-export interface DirectorAssessmentSectionInput {
-  title: string;
-  subjectId: string;
-  timeLimitMinutes?: number;
-  domain?: string;
-  strictLock?: boolean;
-  questionIds: string[];
-}
-export interface DirectorMockAssessmentCreateInput {
-  title: string;
-  classId?: string;
-  classIds?: string[];
-  studentIds?: string[];
-  targetScope: 'school' | 'class' | 'classes' | 'selected';
-  pathId: string;
-  subjectId?: string;
-  questionIds?: string[];
-  assessmentKind: 'mock';
-  mockCategory: 'qudrat' | 'tahsili' | 'specialized';
-  mockTargetScore: number;
-  mockStrictSectionLock: boolean;
-  mockPresentationMode: 'qiyas_strict' | 'flexible';
-  sections: DirectorAssessmentSectionInput[];
-  settings?: Partial<DirectorAssessmentSettings>;
-}
-export interface DirectorMockAssessmentCreated {
-  assessmentId: string;
-  title: string;
-  classId: string;
-  classIds?: string[];
-  studentIds?: string[];
-  targetScope: string;
-  assessmentKind?: string;
-}
-export interface SchoolInquiryPayload {
-  refNumber: string;
-  schoolName: string;
-  city: string;
-  directorName: string;
-  phone: string;
-  email?: string;
-  studentCount: number;
-  tierId: string;
-  tierName: string;
-  paths: string[];
-  notes?: string;
-  totalAnnualEstimate: number;
-}
-export interface SchoolInquiryResponse {
-  success: boolean;
-  refNumber: string;
-  id?: string;
-  message?: string;
-}
+import { apiFetch, csrfHeaders } from '../../../shared/api/http.ts';
+import type {
+  SchoolContext,
+  SchoolContractData,
+  SchoolClass,
+  RosterMember,
+  TeacherWorkspace,
+  SchoolSummary,
+  DirectorStudent,
+  StudentCredentialState,
+  AddStudentPayload,
+  AddStudentResult,
+  ReissueGeneratedPasswordResult,
+  SupervisorPlacement,
+  DirectorTeacher,
+  DirectorAssignment,
+  SchoolDirectorRecord,
+  DirectorOverview,
+  DirectorAssessmentWorkspace,
+  DirectorAssessmentReport,
+  DirectorAssessmentLearnerStatus,
+  DirectorAssessmentLearnerPage,
+  DirectorAssessmentLearnerResult,
+  DirectorAssessmentQuestionPage,
+  DirectorAssessmentStudentPage,
+  DirectorAssessmentCreateInput,
+  DirectorMockAssessmentCreateInput,
+  DirectorMockAssessmentCreated,
+  SchoolInquiryPayload,
+  SchoolInquiryResponse,
+} from './organizations-types';
+export type * from './organizations-types';
 export class OrganizationsApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -201,6 +46,20 @@ export const organizationsClient = {
   schools(signal?: AbortSignal,page=1) {
     return request<{ schools: SchoolSummary[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>(
       `/api/v1/schools?page=${page}&limit=100&status=active`, { signal });
+  },
+  async allActiveSchools(signal?: AbortSignal) {
+    const schools: SchoolSummary[] = [];
+    const ids = new Set<string>();
+    let total: number | undefined;
+    for (let page = 1; page <= 50; page++) {
+      const result = await this.schools(signal, page);
+      total ??= result.pagination?.total ?? result.schools.length;
+      if ((result.pagination && result.pagination.total !== total) || result.schools.some(item => ids.has(item.id))) throw new Error('تغيّر كشف المدارس أثناء التحميل.');
+      for (const item of result.schools) { ids.add(item.id); schools.push(item); }
+      if (schools.length === total) return { schools };
+      if (!result.schools.length || schools.length > total) throw new Error('تعذر تحميل جميع المدارس.');
+    }
+    throw new Error('عدد المدارس أكبر من حد التحميل الآمن؛ استخدم البحث في دليل المدارس.');
   },
   activeSchoolDirectory(search:string,page=1,signal?:AbortSignal){
     const query=new URLSearchParams({page:String(page),limit:'20',status:'active',search:search.trim()});
@@ -293,8 +152,8 @@ export const organizationsClient = {
     return request<{ members: RosterMember[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>(
       `/api/v1/schools/${encodeURIComponent(schoolId)}/roster?${p.toString()}`, { signal });
   },
-  addSchoolStudent(schoolId: string, payload: { name: string; email: string; password: string; classId: string }, csrf: string) {
-    return request<{ student: DirectorStudent; created: boolean }>(`/api/v1/schools/${encodeURIComponent(schoolId)}/students`, { method: 'POST', headers: csrfHeaders(csrf), body: JSON.stringify(payload) });
+  addSchoolStudent(schoolId: string, payload: AddStudentPayload, csrf: string) {
+    return request<AddStudentResult>(`/api/v1/schools/${encodeURIComponent(schoolId)}/students`, { method: 'POST', headers: csrfHeaders(csrf), body: JSON.stringify(payload) });
   },
   roster(schoolId: string, options: { role?: 'student' | 'teacher' | 'supervisor' | 'school_admin'; isActive?: boolean; search?: string; classId?: string; page?: number; limit?: number } = {}, signal?: AbortSignal) {
     const p = new URLSearchParams({ page: String(options.page || 1), limit: String(options.limit || 100) });
@@ -364,8 +223,22 @@ export const organizationsClient = {
       if(!result.students.length||students.length>expected)throw new Error('تعذر تحميل كشف الطلاب كاملاً.');
     }
   },
-  addDirectorStudent(schoolId: string, payload: { name: string; email: string; password: string; classId: string }, csrf: string) {
-    return request<{ student: DirectorStudent; created: boolean }>(`/api/school-access/director/schools/${encodeURIComponent(schoolId)}/students`, { method: 'POST', headers: csrfHeaders(csrf), body: JSON.stringify(payload) });
+  addDirectorStudent(schoolId: string, payload: AddStudentPayload, csrf: string) {
+    return request<AddStudentResult>(`/api/school-access/director/schools/${encodeURIComponent(schoolId)}/students`, { method: 'POST', headers: csrfHeaders(csrf), body: JSON.stringify(payload) });
+  },
+  reissueGeneratedStudentPassword(schoolId: string, studentId: string, operationId: string, csrf: string, mode: 'director' | 'admin' = 'director') {
+    const base = mode === 'admin'
+      ? `/api/v1/schools/${encodeURIComponent(schoolId)}/students/${encodeURIComponent(studentId)}`
+      : `/api/school-access/director/schools/${encodeURIComponent(schoolId)}/students/${encodeURIComponent(studentId)}`;
+    return request<ReissueGeneratedPasswordResult>(`${base}/generated-password/reissue`, { method: 'POST', headers: csrfHeaders(csrf), body: JSON.stringify({ operationId }) });
+  },
+  ackGeneratedStudentPassword(schoolId: string, studentId: string, operationId: string, csrf: string, mode: 'director' | 'admin' = 'director') {
+    const base = mode === 'admin'
+      ? `/api/v1/schools/${encodeURIComponent(schoolId)}/students/${encodeURIComponent(studentId)}`
+      : `/api/school-access/director/schools/${encodeURIComponent(schoolId)}/students/${encodeURIComponent(studentId)}`;
+    // Only called after the director downloaded the credentials file and
+    // explicitly confirmed saving it; the server rejects ack without it.
+    return request<{ credentialState: StudentCredentialState }>(`${base}/generated-password/ack`, { method: 'POST', headers: csrfHeaders(csrf), body: JSON.stringify({ operationId, credentialFileConfirmed: true }) });
   },
   moveDirectorStudent(schoolId: string, studentId: string, classId: string, csrf: string) {
     return request<{ student: DirectorStudent; idempotent: boolean }>(`/api/school-access/director/schools/${encodeURIComponent(schoolId)}/students/${encodeURIComponent(studentId)}/class`, { method: 'PUT', headers: csrfHeaders(csrf), body: JSON.stringify({ classId }) });

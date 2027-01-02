@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nasef6464/almeaago/internal/identity/domain"
+	"github.com/nasef6464/almeaago/internal/platform/mediapolicy"
 	"github.com/nasef6464/almeaago/internal/platform/security"
 )
 
@@ -65,7 +66,7 @@ func (s *AccountService) UpdateProfile(
 	}
 	if input.AvatarURL != nil {
 		value := strings.TrimSpace(*input.AvatarURL)
-		if len(value) > 2000 {
+		if len(value) > 2000 || !mediapolicy.Validate(mediapolicy.Avatar, value) {
 			return domain.User{}, ErrInvalidInput
 		}
 		input.AvatarURL = &value

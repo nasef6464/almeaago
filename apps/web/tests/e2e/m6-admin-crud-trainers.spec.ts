@@ -65,17 +65,18 @@ test('admin can single-delete and bulk-delete skills in Skills Center', async ({
   });
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  page.on('dialog', (dialog) => dialog.accept());
 
   await page.goto('/admin-dashboard?tab=skills');
   await expect(page.getByTestId('admin-skills-center')).toBeVisible();
   await expect(page.getByTestId('skills-counter-main')).toContainText('2');
 
   await page.getByRole('button', { name: 'حذف المهارة الرئيسة الجبر' }).click();
+  await page.getByTestId('confirm-dialog-confirm').click();
   await expect(page.getByTestId('skills-counter-main')).toContainText('1');
 
   await page.getByRole('checkbox', { name: 'تحديد المهارة الرئيسة الهندسة' }).check();
   await page.getByRole('button', { name: /حذف المحدد \(1\)/ }).click();
+  await page.getByTestId('confirm-dialog-confirm').click();
   await expect(page.getByTestId('skills-counter-main')).toContainText('0');
   await assertNoHorizontalOverflow(page);
 });
@@ -117,17 +118,18 @@ test('admin can bulk-delete courses in ContentAdminPage and assessments in Asses
   });
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  page.on('dialog', (dialog) => dialog.accept());
 
   await page.goto('/admin-dashboard/content');
   await expect(page.getByText('دورة أولى')).toBeVisible();
   await page.getByRole('checkbox', { name: 'تحديد دورة أولى' }).check();
   await page.getByRole('button', { name: /حذف المحدد \(1\)/ }).click();
+  await page.getByTestId('confirm-dialog-confirm').click();
   await expect(page.getByText('دورة أولى')).toHaveCount(0);
 
   await page.goto('/admin-dashboard/assessments');
   await expect(page.getByRole('heading', { name: 'اختبار تجريبي' })).toBeVisible();
   await page.getByRole('button', { name: 'حذف' }).first().click();
+  await page.getByTestId('confirm-dialog-confirm').click();
   await expect(page.getByRole('heading', { name: 'اختبار تجريبي' })).toHaveCount(0);
   await expect(page.getByText('تم حذف الاختبار «اختبار تجريبي» بنجاح.')).toBeVisible();
   await assertNoHorizontalOverflow(page);
@@ -143,9 +145,9 @@ test('trainer dashboard displays scoped permissions and management links', async
         pathIds: ['p1'],
         subjectIds: ['s1'],
         permissions: {
-          manageTaxonomy: false,
+          manageTaxonomy: true,
           manageSkills: true,
-          manageFoundation: false,
+          manageFoundation: true,
           manageCourses: true,
           manageLessons: true,
           manageLibrary: false,
@@ -164,7 +166,7 @@ test('trainer dashboard displays scoped permissions and management links', async
   await expect(page.getByRole('link', { name: 'إدارة المحتوى والدورات' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'بنك الأسئلة' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'الاختبارات' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'المهارات' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'المهارات' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'المسارات والمواد' })).toHaveCount(0);
   await assertNoHorizontalOverflow(page);
 });

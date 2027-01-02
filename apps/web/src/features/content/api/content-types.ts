@@ -258,6 +258,9 @@ export interface LessonDetail extends LessonSummary {
   contentText: string;
   videoUrl: string;
   videoSource: '' | 'upload' | 'youtube' | 'vimeo';
+  // Staff-only short-lived signed URL for previewing an uploaded video whose
+  // canonical videoUrl is empty. Never send it back on writes.
+  previewVideoUrl?: string;
   meetingUrl: string;
   meetingAt: string | null;
   recordingUrl: string;

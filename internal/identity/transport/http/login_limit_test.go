@@ -116,3 +116,52 @@ func TestUntrustedForwardedForCannotResetFailedLoginBudget(t *testing.T) {
 		t.Fatalf("an untrusted forwarded-for spoof must not bypass the limit: got %d", w.Code)
 	}
 }
+
+// A school morning: 600 distinct students behind one NAT IP log in at once.
+// The per-IP ceiling must admit them; the account+IP budget still applies.
+func TestSchoolMorningSameIPDistinctAccountsAdmitted(t *testing.T) {
+	limit := newFailedLoginLimit()
+	release := make(chan struct{})
+	entered := make(chan struct{}, 600)
+	h := limit.wrap(func(w http.ResponseWriter, _ *http.Request) {
+		entered <- struct{}{}
+		<-release
+		w.WriteHeader(http.StatusOK)
+	})
+	handler := ratelimit.PreservePeerWithPolicy(ratelimit.ProxyPolicy{})(h)
+	codes := make(chan int, 600)
+	for i := 0; i < 600; i++ {
+		go func(i int) {
+			body := fmt.Sprintf(`{"email":"student%d@school.example"}`, i)
+			r := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(body))
+			r.RemoteAddr = "203.0.113.5:3300"
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			codes <- w.Code
+		}(i)
+	}
+	for i := 0; i < 600; i++ {
+		<-entered
+	}
+	close(release)
+	for i := 0; i < 600; i++ {
+		if got := <-codes; got != http.StatusOK {
+			t.Fatalf("student login got %d, want 200", got)
+		}
+	}
+}
+
+func TestLoginIPLimitEnvClamp(t *testing.T) {
+	t.Setenv("AUTH_LOGIN_IP_LIMIT", "")
+	if got := loginIPLimit(); got != 3000 {
+		t.Fatalf("default = %d, want 3000", got)
+	}
+	t.Setenv("AUTH_LOGIN_IP_LIMIT", "10")
+	if got := loginIPLimit(); got != 300 {
+		t.Fatalf("clamped low = %d, want 300", got)
+	}
+	t.Setenv("AUTH_LOGIN_IP_LIMIT", "999999")
+	if got := loginIPLimit(); got != 20000 {
+		t.Fatalf("clamped high = %d, want 20000", got)
+	}
+}

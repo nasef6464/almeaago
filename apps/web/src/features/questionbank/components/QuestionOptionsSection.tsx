@@ -1,8 +1,11 @@
-import { QuestionFormulaButton } from './QuestionFormulaComposer';
+import { UnifiedFileInput } from '../../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../../shared/upload/unifiedUpload';
+import { QuestionFormulaButton } from './QuestionTextTools';
 import type { FormulaControls } from '../hooks/useRichQuestionFields';
 import type { QuestionFormulaField } from '../utils/questionFormulaComposer';
 import type { ClipboardEvent, Dispatch, FocusEvent, SetStateAction } from 'react';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
+import { OptionDrawing } from './LazyQuestionDrawingPad';
 import type { QuestionCreateState } from '../questionCreate';
 import { hasTrueFalseExtraOptions } from '../utils/questionCreateBuilder';
 
@@ -11,7 +14,7 @@ type RichFocus = (field: TargetField) => (event: FocusEvent<HTMLTextAreaElement 
 type RichPaste = (field: TargetField) => (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => void;
 type CommonProps = { create: QuestionCreateState; setCreate: Dispatch<SetStateAction<QuestionCreateState>> };
 
-type Props = CommonProps & { formula: FormulaControls<TargetField>; allowArtwork: boolean; pending: string; failedOptionUpload: number | null; cancelFailedOptionUpload: () => void; uploadOptionImage: (index: number, file: File) => Promise<void>; updateOption: (index: number, value: string) => void; registerFocus: RichFocus; handleRichPaste: RichPaste };
+type Props = CommonProps & { formula: FormulaControls<TargetField>; allowArtwork: boolean; pending: string; failedOptionUpload: number | null; cancelFailedOptionUpload: () => void; uploadOptionImage: (index: number, file: File, remember?:(id:string,csrf?:string)=>Promise<boolean>) => Promise<boolean>; updateOption: (index: number, value: string) => void; registerFocus: RichFocus; handleRichPaste: RichPaste };
 
 export function QuestionOptionsSection({ create, setCreate, formula, updateOption, registerFocus, handleRichPaste, allowArtwork, pending, uploadOptionImage, failedOptionUpload, cancelFailedOptionUpload }: Props) {
   return (
@@ -82,11 +85,8 @@ export function QuestionOptionsSection({ create, setCreate, formula, updateOptio
                   {allowArtwork && !create.optionsEmbeddedInImage ? (
                     <div className="mt-2 space-y-1">
                       {create.optionAssetIds[i] ? <QuestionAssetImage assetId={create.optionAssetIds[i]} alt={`صورة الخيار ${i + 1}`} className="max-h-24 max-w-full object-contain" /> : null}
-                      <input type="file" aria-label={`ملف صورة الخيار ${i + 1}`} accept="image/jpeg,image/png,image/webp" disabled={Boolean(pending) || (failedOptionUpload !== null && failedOptionUpload !== i)} onChange={event => {
-                        const file = event.currentTarget.files?.[0];
-                        event.currentTarget.value = '';
-                        if (file) void uploadOptionImage(i, file);
-                      }} className="block max-w-full text-xs" />
+                      <OptionDrawing index={i} assetId={create.optionAssetIds[i]} upload={uploadOptionImage} disabled={Boolean(pending)||(failedOptionUpload!==null&&failedOptionUpload!==i)}/>
+                      <UnifiedFileInput policy={UPLOAD_POLICIES.questionImage} ariaLabel={`ملف صورة الخيار ${i + 1}`} disabled={Boolean(pending) || (failedOptionUpload !== null && failedOptionUpload !== i)} onFile={({ file }) => void uploadOptionImage(i, file)} className="block max-w-full text-xs" />
                       {failedOptionUpload === i ? <button type="button" onClick={cancelFailedOptionUpload} className="text-indigo-700 underline">إلغاء محاولة رفع صورة الخيار {i + 1}</button> : null}
                       {create.optionAssetIds[i] ? <button type="button" disabled={Boolean(pending)} onClick={() => setCreate(prev => ({ ...prev, optionAssetIds: prev.optionAssetIds.map((id, index) => index === i ? '' : id) }))} className="text-rose-700 underline">إزالة صورة الخيار {i + 1}</button> : null}
                     </div>

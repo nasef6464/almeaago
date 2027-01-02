@@ -53,3 +53,14 @@ export function heroGallery(hero: HomepageHeroSettings, presets: { url: string; 
     }
     return result;
 }
+
+/** 168px-wide variant for the 56px hero thumb strip (3x for retina).
+ * Only bundled /images/*.webp assets have thumbs (scripts/generate-image-thumbs.py);
+ * admin-supplied URLs keep their original source. If a thumb asset is
+ * missing from a deployment, the gallery img falls back to the original
+ * image on error instead of showing a broken thumb. */
+export function heroThumbImage(imageUrl?: string): string {
+    const resolved = resolveHomepageHeroImage(imageUrl);
+    const match = resolved.match(/^\/images\/([a-z0-9-]+)\.webp(?:\?.*)?$/i);
+    return match ? `/images/thumbs/${match[1]}.webp` : resolved;
+}

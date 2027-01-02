@@ -77,6 +77,17 @@ test('signup route owns one dialog and switches to the original login form', asy
 
 test('hidden admin header keeps one auth dialog and consumes only the auth query on close', async ({ page, baseURL }) => {
   await guest(page, baseURL);
+  // The admin panel is role-guarded, so this modal-ownership case runs as a
+  // platform admin; guests are redirected to login by the guard instead.
+  await page.route('**/api/v1/auth/me', route => route.fulfill({
+    json: {
+      user: {
+        id: 'admin-1', email: 'admin@example.com', name: 'مدير المنصة',
+        status: 'active', avatarUrl: '', emailVerified: true,
+        role: 'admin', roles: ['admin'],
+      },
+    },
+  }));
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/admin-dashboard/questions?scope=keep&auth=login#return');
   await singleDialog(page, 'تسجيل الدخول');

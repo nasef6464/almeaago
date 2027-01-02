@@ -77,6 +77,81 @@ func (preparedBrowserMediaPresigner) PresignGet(_ context.Context, assetID strin
 	return "/review-fixture.webm", nil
 }
 
+type bulkArchivePersistence struct {
+	archived       int
+	revisions      int
+	options        int
+	currentSkills  int
+	history        int
+	historySkills  int
+	linkedArchived int
+	pinned         int
+}
+
+// bulkArchiveSuccessMarkers is the only source of both archive success
+// markers. Every persistence assertion must pass before either marker exists;
+// a query error or any failed count returns no marker at all.
+func bulkArchiveSuccessMarkers(counts bulkArchivePersistence, queryErr error) ([]string, error) {
+	if queryErr != nil || counts.archived != 1 || counts.revisions != 2 || counts.options != 8 ||
+		counts.currentSkills != 1 || counts.history != 1 || counts.historySkills != 1 ||
+		counts.linkedArchived != 1 || counts.pinned < 1 {
+		return nil, fmt.Errorf("bulk archive persistence: %d/%d/%d/%d/%d/%d/%d/%d %v",
+			counts.archived, counts.revisions, counts.options, counts.currentSkills,
+			counts.history, counts.historySkills, counts.linkedArchived, counts.pinned, queryErr)
+	}
+	return []string{
+		"ACTUAL_BULK_ARCHIVE_POSTGRES: independent two-version question archived with versions/options/current and historical taxonomy preserved; assessment-pinned question archived with references preserved",
+		// Compatibility alias for the database workflow definition still on
+		// main, which greps the pre-archive marker name. The verified
+		// operation is archive-only; no rows are deleted. Remove this alias
+		// once the updated database.yml lands with the archive marker.
+		"ACTUAL_BULK_DELETE_POSTGRES: legacy CI marker alias for the archive-only verification above; no rows deleted",
+	}, nil
+}
+
+func TestBulkArchiveSuccessMarkersRequireEveryPersistenceAssertion(t *testing.T) {
+	valid := bulkArchivePersistence{
+		archived: 1, revisions: 2, options: 8, currentSkills: 1,
+		history: 1, historySkills: 1, linkedArchived: 1, pinned: 1,
+	}
+	markers, err := bulkArchiveSuccessMarkers(valid, nil)
+	if err != nil || len(markers) != 2 {
+		t.Fatalf("valid persistence must produce both markers: markers=%v err=%v", markers, err)
+	}
+	for _, marker := range markers {
+		if !strings.Contains(marker, "_POSTGRES:") {
+			t.Fatalf("unexpected success marker %q", marker)
+		}
+	}
+
+	failures := map[string]func(*bulkArchivePersistence){
+		"question not archived":        func(c *bulkArchivePersistence) { c.archived = 0 },
+		"version missing":              func(c *bulkArchivePersistence) { c.revisions = 1 },
+		"option missing":               func(c *bulkArchivePersistence) { c.options = 7 },
+		"current skill link missing":   func(c *bulkArchivePersistence) { c.currentSkills = 0 },
+		"version taxonomy missing":     func(c *bulkArchivePersistence) { c.history = 0 },
+		"historical skill missing":     func(c *bulkArchivePersistence) { c.historySkills = 0 },
+		"pinned question not archived": func(c *bulkArchivePersistence) { c.linkedArchived = 0 },
+		"assessment reference missing": func(c *bulkArchivePersistence) { c.pinned = 0 },
+	}
+	for name, mutate := range failures {
+		t.Run(name, func(t *testing.T) {
+			counts := valid
+			mutate(&counts)
+			markers, err := bulkArchiveSuccessMarkers(counts, nil)
+			if err == nil || len(markers) != 0 {
+				t.Fatalf("failed assertion produced success markers: markers=%v err=%v", markers, err)
+			}
+		})
+	}
+	t.Run("query error", func(t *testing.T) {
+		markers, err := bulkArchiveSuccessMarkers(valid, errors.New("query failed"))
+		if err == nil || len(markers) != 0 {
+			t.Fatalf("query error produced success markers: markers=%v err=%v", markers, err)
+		}
+	})
+}
+
 func TestPreparedQuizLiveBrowser(t *testing.T) {
 	if os.Getenv("PREPARED_QUIZ_LIVE_BROWSER") != "1" {
 		t.Skip("opt-in browser and disposable local database required")
@@ -304,7 +379,13 @@ INSERT INTO topic_lessons(topic_id,lesson_id,sort_order) VALUES ('00000000-0000-
 		t.Fatal(err)
 	}
 	if os.Getenv("PREPARED_STAFF_CONTINUOUS") == "1" {
-		_, err = db.Exec(ctx, `INSERT INTO questions(id,question_code,path_id,subject_id,current_version,published_version,workflow_status)
+		_, err = db.Exec(ctx, `-- Test review permissions and workflow independently of taxonomy rejection.
+INSERT INTO question_skill_links(question_id,skill_id,relation_type)
+SELECT q.id,s.id,s.kind FROM questions q JOIN skills s ON s.subject_id=q.subject_id
+WHERE s.code IN ('LIVE-MAIN','LIVE-SUB')
+  AND (q.question_code LIKE 'LIVE-TRAINER-REVIEW-%' OR q.question_code LIKE 'LIVE-STAFF-BULK-%'
+       OR q.question_code IN ('LIVE-NO-REVIEW-GRANT','LIVE-OWN-TRAINER-REVIEW'));
+INSERT INTO questions(id,question_code,path_id,subject_id,current_version,published_version,workflow_status)
 VALUES ('00000000-0000-4000-8000-000000005001','LIVE-Q-DISPOSABLE','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004',2,2,'approved');
 INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES
 ('00000000-0000-4000-8000-000000005001',1,'mcq','نص قديم تجريبي',0),('00000000-0000-4000-8000-000000005001',2,'mcq','سؤال مستقل قابل للحذف',0);
@@ -792,20 +873,25 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	}
 	t.Logf("prepared live browser: %s", output)
 	if os.Getenv("PREPARED_STAFF_CONTINUOUS") == "1" {
-		var remaining, revisions, options, currentSkills, history, historySkills, linked, pinned int
+		// Archive-only bulk removal: both selected questions stay stored as
+		// archived with versions, options, taxonomy and the assessment pin.
+		var counts bulkArchivePersistence
 		err = db.QueryRow(ctx, `SELECT
-(SELECT COUNT(*) FROM questions WHERE id='00000000-0000-4000-8000-000000005001'),
+(SELECT COUNT(*) FROM questions WHERE id='00000000-0000-4000-8000-000000005001' AND workflow_status='archived'),
 (SELECT COUNT(*) FROM question_versions WHERE question_id='00000000-0000-4000-8000-000000005001'),
 (SELECT COUNT(*) FROM question_options WHERE question_id='00000000-0000-4000-8000-000000005001'),
 (SELECT COUNT(*) FROM question_skill_links WHERE question_id='00000000-0000-4000-8000-000000005001'),
 (SELECT COUNT(*) FROM question_version_taxonomy WHERE question_id='00000000-0000-4000-8000-000000005001'),
 (SELECT COUNT(*) FROM question_version_taxonomy_skills WHERE question_id='00000000-0000-4000-8000-000000005001'),
-(SELECT COUNT(*) FROM questions WHERE id='00000000-0000-0000-0000-000000000005'),
-(SELECT COUNT(*) FROM assessment_version_questions WHERE question_id='00000000-0000-0000-0000-000000000005')`).Scan(&remaining, &revisions, &options, &currentSkills, &history, &historySkills, &linked, &pinned)
-		if err != nil || remaining != 0 || revisions != 0 || options != 0 || currentSkills != 0 || history != 0 || historySkills != 0 || linked != 1 || pinned < 1 {
-			t.Fatalf("bulk deletion persistence: %d/%d/%d/%d/%d/%d/%d/%d %v", remaining, revisions, options, currentSkills, history, historySkills, linked, pinned, err)
+(SELECT COUNT(*) FROM questions WHERE id='00000000-0000-0000-0000-000000000005' AND workflow_status='archived'),
+(SELECT COUNT(*) FROM assessment_version_questions WHERE question_id='00000000-0000-0000-0000-000000000005')`).Scan(&counts.archived, &counts.revisions, &counts.options, &counts.currentSkills, &counts.history, &counts.historySkills, &counts.linkedArchived, &counts.pinned)
+		markers, markerErr := bulkArchiveSuccessMarkers(counts, err)
+		if markerErr != nil {
+			t.Fatal(markerErr)
 		}
-		t.Log("ACTUAL_BULK_DELETE_POSTGRES: disposable question/version/options/current and historical taxonomy removed; assessment-pinned question and references preserved")
+		for _, marker := range markers {
+			t.Log(marker)
+		}
 	}
 
 	if os.Getenv("PREPARED_RESULT_ACTION_AUDIT") == "1" {

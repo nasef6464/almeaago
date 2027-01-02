@@ -108,6 +108,9 @@ export function useQuestionWorkflowActions({
         return { authorNotified: false };
       }
       setError(e instanceof Error ? e.message : 'حدث خطأ غير متوقع');
+      // A version conflict means the visible row is stale; refetch so the
+      // next action sends the current version instead of conflicting again.
+      if (e instanceof QuestionBankRequestError && e.status === 409) setReload((x) => x + 1);
       return null;
     } finally {
       setPending(value => value === ownTag ? '' : value);

@@ -39,12 +39,20 @@ export function ArchivedSchools({search,onReopened}:{search:string;onReopened:()
  const [loading,setLoading]=useState(true);
  const [revision,setRevision]=useState(0);
  const [target,setTarget]=useState<SchoolSummary|null>(null);
- useEffect(()=>{setPage(1);},[search]);
+
  useEffect(()=>{
   const abort=new AbortController();setLoading(true);setError('');setSchools([]);
   const timer=window.setTimeout(()=>{
    void organizationsClient.archivedSchools(search,page,abort.signal).then(result=>{
-    if(!abort.signal.aborted){setSchools(result.schools);setTotalPages(Math.max(1,result.pagination.totalPages));setLoading(false);}
+    if(abort.signal.aborted)return;
+    const {totalPages,page:receivedPage}=result.pagination;
+    if(receivedPage!==page||!Number.isSafeInteger(totalPages)||totalPages<0||!Array.isArray(result.schools)){
+     throw new Error('Invalid archive page');
+    }
+    // A concurrent reopen may have removed the last page. Fetch the new last page.
+    const lastPage=Math.max(1,totalPages);
+    if(page>lastPage){setPage(lastPage);return;}
+    setSchools(result.schools);setTotalPages(lastPage);setLoading(false);
    }).catch(()=>{if(!abort.signal.aborted){setLoading(false);setError('تعذّر تحميل المدارس المؤرشفة.');}});
   },200);
   return()=>{clearTimeout(timer);abort.abort();};
@@ -52,7 +60,7 @@ export function ArchivedSchools({search,onReopened}:{search:string;onReopened:()
  return <section aria-label="المدارس المؤرشفة" className="rounded-2xl bg-white border p-5 space-y-3">
   <h2 className="font-black text-lg">المدارس المؤرشفة</h2>
   {loading?<p role="status">جارٍ التحميل...</p>:error?<p role="alert">{error} <button type="button" className="underline" onClick={()=>setRevision(value=>value+1)}>أعد المحاولة</button></p>:!schools.length?<p className="text-sm text-gray-500">لا توجد مدارس مؤرشفة مطابقة.</p>:schools.map(school=><div key={school.id} className="flex flex-wrap justify-between items-center gap-2 border rounded-xl p-3"><div><p className="font-bold">{school.name}</p><p className="text-xs text-gray-500">{school.code}</p></div><button type="button" onClick={()=>setTarget(school)} className="min-h-10 rounded-lg border px-3 text-xs">إعادة فتح المدرسة</button></div>)}
-  {totalPages>1&&<div className="flex justify-between"><button disabled={loading||page===1} type="button" onClick={()=>setPage(page-1)}>السابق</button><span>{page}/{totalPages}</span><button disabled={loading||page>=totalPages} type="button" onClick={()=>setPage(page+1)}>التالي</button></div>}
+  {!loading&&!error&&totalPages>1&&<div className="flex justify-between"><button disabled={loading||page===1} type="button" onClick={()=>setPage(page-1)}>السابق</button><span>{page}/{totalPages}</span><button disabled={loading||page>=totalPages} type="button" onClick={()=>setPage(page+1)}>التالي</button></div>}
   {target&&<ReopenSchoolDialog school={target} onClose={()=>setTarget(null)} onSaved={()=>{setTarget(null);onReopened();}}/>}
  </section>;
 }

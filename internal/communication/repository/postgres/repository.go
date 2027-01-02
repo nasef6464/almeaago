@@ -506,7 +506,7 @@ func (r *Repository) PreferencesForUsers(
 	rows, err := r.db.Query(ctx, `
 		SELECT user_id::text,parent_whatsapp_digest_enabled,revision,updated_at
 		FROM notification_preferences
-		WHERE user_id::text=ANY($1::text[])
+		WHERE user_id=ANY($1::uuid[])
 	`, userIDs)
 	if err != nil {
 		return nil, err

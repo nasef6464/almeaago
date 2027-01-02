@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../../shared/upload/unifiedUpload';
 import { ProfilePasswordCard } from './ProfilePasswordCard';
 import { ProfileCertificates } from './ProfileCertificates';
 import { useProfileForm } from './useProfileForm';
@@ -105,11 +107,10 @@ export const ProfilePage: React.FC = () => {
             >
               <Upload size={14} />
             </button>
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleImageChange}
-              accept="image/*"
+            <UnifiedFileInput
+              policy={UPLOAD_POLICIES.profileImage}
+              inputRef={fileInputRef}
+              onFile={({ file }) => handleImageChange(file)}
               className="hidden"
             />
           </div>

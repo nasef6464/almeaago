@@ -263,13 +263,13 @@ test('math preflight warns before import, cancellation writes nothing, and Unico
   await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
   await expect(page.getByTestId('question-authoring-math-warnings')).toContainText('الخيار 1');
   await expect(page.getByRole('button',{name:'استيراد الدفعة للمراجعة'})).toBeEnabled();
-  page.once('dialog',dialog=>dialog.dismiss());
   await page.getByRole('button',{name:'استيراد الدفعة للمراجعة'}).click();
+  await page.getByTestId('confirm-dialog-cancel').click();
   expect(calls).toEqual([true]);
   await expect(page.getByRole('button',{name:'استيراد الدفعة للمراجعة'})).toBeEnabled();
   await expect(page.getByLabel('عناصر الدفعة بصيغة JSON')).toHaveValue(/H₂O ⇌ CO₂/);
-  page.once('dialog',dialog=>dialog.accept());
   await page.getByRole('button',{name:'استيراد الدفعة للمراجعة'}).click();
+  await page.getByTestId('confirm-dialog-confirm').click();
   await expect.poll(()=>calls).toEqual([true,false]);
 });
 

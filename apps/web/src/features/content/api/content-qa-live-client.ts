@@ -2,13 +2,14 @@ import { request } from './content-request';
 
 export const qaLiveContentClient = {
   qaList(
-    params: { courseId?: string; filter?: 'all' | 'answered' | 'pending'; q?: string; limit?: number } = {},
+    params: { courseId?: string; filter?: 'all' | 'answered' | 'pending'; q?: string; page?: number; limit?: number } = {},
     signal?: AbortSignal,
   ) {
     const qs = new URLSearchParams();
     if (params.courseId) qs.set('courseId', params.courseId);
     if (params.filter) qs.set('filter', params.filter);
     if (params.q) qs.set('q', params.q);
+    if (params.page) qs.set('page', String(params.page));
     if (params.limit) qs.set('limit', String(params.limit));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<{
@@ -32,6 +33,9 @@ export const qaLiveContentClient = {
         updatedAt: string;
       }>;
       stats: { total: number; answered: number; pending: number };
+      page: number;
+      limit: number;
+      hasMore: boolean;
     }>(`/api/v1/learning-spaces/qa${suffix}`, { signal });
   },
 
@@ -76,7 +80,7 @@ export const qaLiveContentClient = {
     });
   },
 
-  qaReplies(questionId: string, signal?: AbortSignal) {
+  qaReplies(questionId: string, signal?: AbortSignal, page = 1, limit = 100) {
     return request<{
       items: Array<{
         id: string;
@@ -87,7 +91,10 @@ export const qaLiveContentClient = {
         isInstructor: boolean;
         createdAt: string;
       }>;
-    }>(`/api/v1/learning-spaces/qa/${encodeURIComponent(questionId)}/replies`, { signal });
+      page: number;
+      limit: number;
+      hasMore: boolean;
+    }>(`/api/v1/learning-spaces/qa/${encodeURIComponent(questionId)}/replies?page=${page}&limit=${limit}`, { signal });
   },
 
   qaCreateReply(questionId: string, body: string, requestId: string, csrfToken: string) {

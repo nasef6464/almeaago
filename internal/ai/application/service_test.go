@@ -204,7 +204,7 @@ func (r *repoStub) UsageSummary(_ context.Context, now time.Time) (ai.UsageSumma
 func (r *repoStub) ResetCircuitBreakers(context.Context, string) ([]ai.ProviderSetting, error) {
 	return append([]ai.ProviderSetting(nil), r.settings...), nil
 }
-func (r *repoStub) ListSchoolQuotas(context.Context) ([]ai.SchoolQuota, error) {
+func (r *repoStub) ListSchoolQuotas(context.Context, int, int) ([]ai.SchoolQuota, error) {
 	return []ai.SchoolQuota{}, nil
 }
 func (r *repoStub) ResetSchoolQuota(_ context.Context, _ string, schoolID string) (ai.SchoolQuota, error) {
@@ -800,7 +800,7 @@ func TestAIAdminCircuitBreakerResetAndSchoolQuotaRBAC(t *testing.T) {
 	if _, err := service.ResetCircuitBreakers(context.Background(), nonAdmin); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected forbidden for non-admin reset circuit breakers, got %v", err)
 	}
-	if _, err := service.AdminSchoolQuotas(context.Background(), nonAdmin); !errors.Is(err, ErrForbidden) {
+	if _, err := service.AdminSchoolQuotas(context.Background(), nonAdmin, 1, 100); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected forbidden for non-admin school quotas, got %v", err)
 	}
 	if _, err := service.ResetSchoolQuota(context.Background(), nonAdmin, "sch-1"); !errors.Is(err, ErrForbidden) {

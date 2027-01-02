@@ -32,6 +32,12 @@ export function resolveVideoSource(raw: string, options:{includeEmbedPlayback?:b
     let value = (raw || '').trim().replace(/^['"]|['"]$/g, '');
     if (!value) return null;
 
+    // Editor-only local preview of a just-uploaded file (URL.createObjectURL).
+    // Only http(s)-origin blob URLs the app itself minted are playable.
+    if (/^blob:https?:\/\/[^\s'"]+$/i.test(value)) {
+      return { kind: 'file', url: value };
+    }
+
     if (value.startsWith('/') && !value.startsWith('//') && !value.includes('\\')) {
       value = new URL(value, window.location.origin).href;
     }

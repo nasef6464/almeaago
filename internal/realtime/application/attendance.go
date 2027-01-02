@@ -27,7 +27,7 @@ func (s *Service) Attendance(
 	var roster []org.ClassroomRosterStudent
 	// The controlling teacher and platform admin already have individual roster
 	// access. Monitoring-only school roles retain the prior ID-only projection.
-	if actor.HasRole(identity.RoleAdmin) || actor.HasRole(identity.RoleTeacher) {
+	if actor.HasRole(identity.RoleAdmin) || (actor.HasRole(identity.RoleTeacher) && actor.ID == session.TeacherID) {
 		roster, err = s.org.SmartClassroomRosterWithNames(ctx, session.SchoolID, session.ClassID)
 	} else {
 		var ids []string
@@ -96,6 +96,9 @@ func (s *Service) SetAttendance(
 	}
 	if err = s.canControl(ctx, actor, session); err != nil {
 		return realtime.Participant{}, err
+	}
+	if session.Status == realtime.SessionEnded || session.Status == realtime.SessionArchived {
+		return realtime.Participant{}, ErrConflict
 	}
 	if s.org == nil {
 		return realtime.Participant{}, ErrUnavailable

@@ -51,6 +51,7 @@ function load(relative, initialStates = [], cache = new Map()) {
     // CSS side-effect imports affect browser layout, not this isolated SSR renderer.
     if (id.endsWith('.css')) return {};
     if (id === 'react') return seededReact;
+    if (id.endsWith('/ConfirmDialog')) return { useConfirmDialog: () => ({ askConfirm: async () => true, confirmDialog: null }), ConfirmDialog: () => null };
     if (id.endsWith('/AuthProvider')) return { useAuth: () => ({ user: { roles: ['admin'], name: 'مدير المنصة' }, loading: false, getCsrfToken: async () => 'test' }) };
     if (id.endsWith('/useTaxonomyAdminState')) return load('features/taxonomy/pages/useTaxonomyAdminState.ts', initialStates, cache);
     // Subject courses owns an independent paginated query; do not seed its page
@@ -89,7 +90,6 @@ function load(relative, initialStates = [], cache = new Map()) {
       buildPathReadinessSummary: () => ({ total: 0, visible: 0, hidden: 0, subjects: 0, packages: 0 }),
     };
     if (id.endsWith('/lesson-link-write')) return load('features/content/api/lesson-link-write.ts');
-    if (id.endsWith('/packageScope')) return load('features/taxonomy/components/packageScope.ts');
     if (id.endsWith('/LessonEditorPanel')) return load('features/content/components/LessonEditorPanel.tsx');
     if (id.endsWith('/media-upload-client')) return { uploadMediaFile: async () => ({ assetId: '', publicUrl: '', mimeType: '', sizeBytes: 0 }) };
     if (id.endsWith('/VideoQuestionPicker') || id === './VideoQuestionPicker') return { VideoQuestionPicker: () => null };

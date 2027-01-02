@@ -52,7 +52,7 @@ func (studentDirectoryStub) ParentStudentProfiles(_ context.Context, _ []string)
 type assessmentReaderStub struct{}
 
 func (assessmentReaderStub) ParentStudentAssessmentSnapshots(
-	context.Context, []string, time.Time, int,
+	context.Context, []string, time.Time, time.Time, int,
 ) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
 	return map[string]assessment.ParentStudentAssessmentSnapshot{}, nil
 }
@@ -141,7 +141,7 @@ func TestParentWriteRoutesRequireCSRFToken(t *testing.T) {
 		path   string
 		body   string
 	}{
-		{"send weekly report", http.MethodPost, "/weekly-report/send", ""},
+		{"send weekly report", http.MethodPost, "/weekly-report/send", `{"operationId":"018f0000-0000-7000-b000-0000000000d1"}`},
 		{"approve request", http.MethodPost, "/approvals/req-1/approve", `{"expectedRevision":1}`},
 		{"reject request", http.MethodPost, "/approvals/req-1/reject", `{"expectedRevision":1}`},
 		{"link student", http.MethodPost, "/linked-students", ""},

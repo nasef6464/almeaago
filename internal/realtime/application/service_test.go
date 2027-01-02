@@ -35,6 +35,9 @@ type repoStub struct {
 	raisedHands     []realtime.HandRaise
 	remedialList    []realtime.RemedialSchedule
 	xapiStatements  []realtime.XAPIStatement
+	parentSessions  []realtime.ParentClassroomSession
+	parentLinked    bool
+	reportSnapshot  []byte
 }
 
 func (r *repoStub) CreateSession(_ context.Context, record realtime.CreateRecord) (realtime.Session, error) {
@@ -169,6 +172,9 @@ func (r *repoStub) FinalizeSession(_ context.Context, sessionID, _ string, roste
 	return realtime.ReportSnapshot{SessionID: sessionID, Snapshot: []byte(`{"status":"ended"}`)}, nil
 }
 func (r *repoStub) GetReport(context.Context, string) (realtime.ReportSnapshot, error) {
+	if len(r.reportSnapshot) > 0 {
+		return realtime.ReportSnapshot{SessionID: r.session.ID, Snapshot: r.reportSnapshot}, nil
+	}
 	return realtime.ReportSnapshot{SessionID: r.session.ID, Snapshot: []byte(`{"status":"ended"}`)}, nil
 }
 func (r *repoStub) GetWhiteboard(_ context.Context, sessionID string) (realtime.WhiteboardState, error) {
@@ -274,10 +280,14 @@ type orgStub struct {
 	teacherOK     bool
 	studentOK     bool
 	staffOK       bool
+	detailedOK    *bool
 	roster        []string
 }
 
 func (o *orgStub) HasSchoolPermission(context.Context, string, string, string) (bool, error) {
+	if o.detailedOK != nil {
+		return *o.detailedOK, nil
+	}
 	return o.staffOK, nil
 }
 func (o *orgStub) SmartClassroomModuleEnabled(context.Context, string) (bool, error) {
@@ -909,6 +919,27 @@ func (r *repoStub) ProjectorProgress(context.Context, string) ([]realtime.Projec
 
 func (r *repoStub) PeriodReport(context.Context, realtime.PeriodReportFilter) (realtime.PeriodReport, error) {
 	return realtime.PeriodReport{}, nil
+}
+func (r *repoStub) ParentClassroomSessions(context.Context, string, string) ([]realtime.ParentClassroomSession, bool, error) {
+	return r.parentSessions, r.parentLinked, nil
+}
+
+func TestParentClassroomSessionsRequiresLinkedChild(t *testing.T) {
+	child := "018f0000-0000-7000-8000-000000000005"
+	repo := &repoStub{}
+	service := NewService(repo, &orgStub{}, &questionStub{}, nil, "secret")
+	if _, err := service.ParentClassroomSessions(context.Background(), parent(), child); err != ErrForbidden {
+		t.Fatalf("unlinked child: expected ErrForbidden, got %v", err)
+	}
+	if _, err := service.ParentClassroomSessions(context.Background(), teacher(), child); err != ErrForbidden {
+		t.Fatalf("non-parent: expected ErrForbidden, got %v", err)
+	}
+	repo.parentLinked = true
+	repo.parentSessions = []realtime.ParentClassroomSession{{SessionID: "s1", Answered: 5, Correct: 3}}
+	rows, err := service.ParentClassroomSessions(context.Background(), parent(), child)
+	if err != nil || len(rows) != 1 || rows[0].Correct != 3 {
+		t.Fatalf("linked child: rows=%v err=%v", rows, err)
+	}
 }
 
 func TestJoinedStudentLosesLiveAccessAfterMembershipRevocationButCanSeeEndedState(t *testing.T) {

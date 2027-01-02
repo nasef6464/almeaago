@@ -20,11 +20,11 @@ var (
 
 type SessionBookingRepository interface {
 	CreateSessionBooking(context.Context, string, learning.SessionBookingCreate) (learning.SessionBooking, bool, error)
-	ListMySessionBookings(context.Context, string, int) ([]learning.SessionBooking, error)
+	ListMySessionBookings(context.Context, string, int, int) ([]learning.SessionBooking, bool, error)
 	CancelMySessionBooking(context.Context, string, string) (learning.SessionBooking, error)
-	ListTeacherSessionBookings(context.Context, string, int) ([]learning.SessionBooking, error)
+	ListTeacherSessionBookings(context.Context, string, int, int) ([]learning.SessionBooking, bool, error)
 	RejectTeacherSessionBooking(context.Context, string, string) (learning.SessionBooking, error)
-	ListAdminSessionBookings(context.Context, string, int) ([]learning.SessionBooking, error)
+	ListAdminSessionBookings(context.Context, string, int, int) ([]learning.SessionBooking, bool, error)
 	AdminUpdateSessionBooking(context.Context, string, string, learning.SessionBookingAdminPatch) (learning.SessionBooking, error)
 }
 
@@ -113,17 +113,35 @@ func (s *SessionBookingService) Create(ctx context.Context, actor identity.User,
 	return s.repo.CreateSessionBooking(ctx, actor.ID, input)
 }
 
-func (s *SessionBookingService) ListMine(ctx context.Context, actor identity.User, limit int) ([]learning.SessionBooking, error) {
+func (s *SessionBookingService) ListMine(ctx context.Context, actor identity.User, page, limit int) ([]learning.SessionBooking, bool, error) {
 	if strings.TrimSpace(actor.ID) == "" || !actor.HasRole(identity.RoleStudent) {
-		return nil, ErrForbidden
+		return nil, false, ErrForbidden
+	}
+	page, limit, err := normalizeBookingPage(page, limit, 50)
+	if err != nil {
+		return nil, false, err
+	}
+	return s.repo.ListMySessionBookings(ctx, actor.ID, page, limit)
+}
+
+// normalizeBookingPage applies the shared page/limit contract: page is
+// 1-based and capped at the platform-wide 10000 (beyond it the repository
+// offset (page-1)*limit can overflow int into a negative OFFSET), limit
+// defaults per list and is capped at 100.
+func normalizeBookingPage(page, limit, defaultLimit int) (int, int, error) {
+	if page > 10000 {
+		return 0, 0, ErrInvalidInput
+	}
+	if page <= 0 {
+		page = 1
 	}
 	if limit <= 0 {
-		limit = 50
+		limit = defaultLimit
 	}
 	if limit > 100 {
 		limit = 100
 	}
-	return s.repo.ListMySessionBookings(ctx, actor.ID, limit)
+	return page, limit, nil
 }
 
 func (s *SessionBookingService) CancelMine(ctx context.Context, actor identity.User, bookingID string) (learning.SessionBooking, error) {
@@ -137,17 +155,15 @@ func (s *SessionBookingService) CancelMine(ctx context.Context, actor identity.U
 	return s.repo.CancelMySessionBooking(ctx, actor.ID, bookingID)
 }
 
-func (s *SessionBookingService) ListTeacher(ctx context.Context, actor identity.User, limit int) ([]learning.SessionBooking, error) {
+func (s *SessionBookingService) ListTeacher(ctx context.Context, actor identity.User, page, limit int) ([]learning.SessionBooking, bool, error) {
 	if strings.TrimSpace(actor.ID) == "" || (!actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin)) {
-		return nil, ErrForbidden
+		return nil, false, ErrForbidden
 	}
-	if limit <= 0 {
-		limit = 100
+	page, limit, err := normalizeBookingPage(page, limit, 100)
+	if err != nil {
+		return nil, false, err
 	}
-	if limit > 100 {
-		limit = 100
-	}
-	return s.repo.ListTeacherSessionBookings(ctx, actor.ID, limit)
+	return s.repo.ListTeacherSessionBookings(ctx, actor.ID, page, limit)
 }
 
 func (s *SessionBookingService) RejectTeacher(ctx context.Context, actor identity.User, bookingID string) (learning.SessionBooking, error) {
@@ -161,21 +177,19 @@ func (s *SessionBookingService) RejectTeacher(ctx context.Context, actor identit
 	return s.repo.RejectTeacherSessionBooking(ctx, actor.ID, bookingID)
 }
 
-func (s *SessionBookingService) ListAdmin(ctx context.Context, actor identity.User, status string, limit int) ([]learning.SessionBooking, error) {
+func (s *SessionBookingService) ListAdmin(ctx context.Context, actor identity.User, status string, page, limit int) ([]learning.SessionBooking, bool, error) {
 	if strings.TrimSpace(actor.ID) == "" || !actor.HasRole(identity.RoleAdmin) {
-		return nil, ErrForbidden
+		return nil, false, ErrForbidden
 	}
 	status = strings.TrimSpace(status)
 	if status != "" && status != "all" && !learning.ValidBookingStatus(learning.BookingStatus(status)) {
-		return nil, ErrInvalidInput
+		return nil, false, ErrInvalidInput
 	}
-	if limit <= 0 {
-		limit = 50
+	page, limit, err := normalizeBookingPage(page, limit, 50)
+	if err != nil {
+		return nil, false, err
 	}
-	if limit > 100 {
-		limit = 100
-	}
-	return s.repo.ListAdminSessionBookings(ctx, status, limit)
+	return s.repo.ListAdminSessionBookings(ctx, status, page, limit)
 }
 
 func (s *SessionBookingService) AdminUpdate(ctx context.Context, actor identity.User, bookingID string, patch learning.SessionBookingAdminPatch) (learning.SessionBooking, error) {

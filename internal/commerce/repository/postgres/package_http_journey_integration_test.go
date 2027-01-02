@@ -623,7 +623,8 @@ func TestPackageHTTPCheckoutJourney(t *testing.T) {
 	var publicCourse string
 	var visibleTopic, visibleLesson, visibleModule string
 	searchTitle := "visibilitycourse" + suffix
-	if err = db.QueryRow(ctx, `INSERT INTO courses(path_id,subject_id,title,workflow_status,is_published,is_visible,owner_type) VALUES($1,$2,$3,'approved',true,true,'platform') RETURNING id::text`, deletePath, deleteSubject, searchTitle).Scan(&publicCourse); err != nil {
+	arabicTitle := "رياضيات" + suffix
+	if err = db.QueryRow(ctx, `INSERT INTO courses(path_id,subject_id,title,workflow_status,is_published,is_visible,owner_type) VALUES($1,$2,$3,'approved',true,true,'platform') RETURNING id::text`, deletePath, deleteSubject, searchTitle+" "+arabicTitle).Scan(&publicCourse); err != nil {
 		t.Fatal(err)
 	}
 	contentReader := contentpg.New(db, operationspg.NewAuditWriter())
@@ -643,24 +644,26 @@ func TestPackageHTTPCheckoutJourney(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCourseSearch := func(want bool) {
-		rows, err := contentReader.SearchPublicCourses(ctx, searchTitle, 20)
-		if err != nil {
-			t.Fatalf("public course search: %v", err)
-		}
-		found := false
-		for _, row := range rows {
-			if row.ID == publicCourse {
-				found = true
+		for _, term := range []string{searchTitle, arabicTitle} {
+			rows, err := contentReader.SearchPublicCourses(ctx, term, 20)
+			if err != nil {
+				t.Fatalf("public course search %q: %v", term, err)
 			}
-		}
-		if found != want {
-			t.Fatalf("public course search visible=%v want %v", found, want)
+			found := false
+			for _, row := range rows {
+				if row.ID == publicCourse {
+					found = true
+				}
+			}
+			if found != want {
+				t.Fatalf("public course search %q visible=%v want %v", term, found, want)
+			}
 		}
 		courses, err := contentReader.ListPublicCourses(ctx, 100)
 		if err != nil {
 			t.Fatalf("public courses: %v", err)
 		}
-		found = false
+		found := false
 		for _, row := range courses {
 			if row.ID == publicCourse {
 				found = true

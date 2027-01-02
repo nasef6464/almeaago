@@ -55,13 +55,13 @@ func (s *singleShotSubmitStep) resolvePublishedAssessment() (singleShotAssessmen
 			v.time_limit_seconds,v.practice_feedback_mode
 		FROM assessments a
 		JOIN assessment_versions v ON v.assessment_id = a.id AND v.version = a.published_version
-		WHERE (a.id::text = $1 OR a.assessment_code = $1)
+		WHERE (a.id = $2::uuid OR a.assessment_code = $1)
 		  AND a.workflow_status = 'approved'
 		  AND a.is_published = true
 		  AND a.is_visible = true
 		  AND NOT (v.assessment_kind='mock' AND COALESCE(v.mock_category,'')='specialized' AND v.subject_id IS NOT NULL)
 		FOR UPDATE OF a
-	`, s.assessmentID).Scan(
+	`, s.assessmentID, uuidParamOrNil(s.assessmentID)).Scan(
 		&meta.assessmentID,
 		&meta.version,
 		&meta.title,
@@ -203,7 +203,9 @@ func (s *singleShotSubmitStep) persistAnswers(attemptID string, meta singleShotA
 	questionIDs := make([]string, 0, len(s.req.Answers))
 	options := make([]int64, 0, len(s.req.Answers))
 	for id, option := range s.req.Answers {
-		if option >= 0 {
+		// Non-UUID keys never matched a question before (the text join just
+		// missed); skip them so the uuid[] cast below cannot fail the submit.
+		if option >= 0 && uuidParamOrNil(id) != nil {
 			questionIDs = append(questionIDs, id)
 			options = append(options, int64(option))
 		}
@@ -212,7 +214,7 @@ func (s *singleShotSubmitStep) persistAnswers(attemptID string, meta singleShotA
 		INSERT INTO assessment_answers (attempt_id,assessment_id,assessment_version,question_id,question_version,selected_option_index)
 		SELECT $1::uuid,aq.assessment_id,aq.assessment_version,aq.question_id,aq.question_version,input.option_index
 		FROM assessment_attempt_questions($1::uuid,$2::uuid,$3) aq
-		JOIN unnest($4::text[],$5::bigint[]) AS input(question_id,option_index) ON aq.question_id::text=input.question_id
+		JOIN unnest($4::text[]::uuid[],$5::bigint[]) AS input(question_id,option_index) ON aq.question_id=input.question_id
 		ON CONFLICT (attempt_id, question_id) DO UPDATE SET
 			selected_option_index = EXCLUDED.selected_option_index,
 			text_answer = EXCLUDED.text_answer,

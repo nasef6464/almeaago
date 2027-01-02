@@ -169,3 +169,51 @@ func TestLoadGoalCoverageShadowIsExplicitlyOptIn(t *testing.T) {
 		t.Fatal("misspelled shadow settings must fail closed")
 	}
 }
+
+func TestEmailConfiguredFailClosed(t *testing.T) {
+	base := Config{Environment: "production", WebOrigin: "https://almeaa.example", EmailProvider: "http",
+		EmailWebhookURL: "https://hooks.example/mail", EmailWebhookToken: "secret"}
+	if !base.EmailConfigured() {
+		t.Fatal("https webhook + token + https origin should be configured")
+	}
+	for name, mutate := range map[string]func(*Config){
+		"http webhook":   func(c *Config) { c.EmailWebhookURL = "http://hooks.example/mail" },
+		"missing token":  func(c *Config) { c.EmailWebhookToken = "" },
+		"localhost prod": func(c *Config) { c.WebOrigin = "http://localhost:5173" },
+		"http origin":    func(c *Config) { c.WebOrigin = "http://almeaa.example" },
+		"garbage origin": func(c *Config) { c.WebOrigin = "not a url" },
+		"console":        func(c *Config) { c.EmailProvider = "console" },
+	} {
+		cfg := base
+		mutate(&cfg)
+		if cfg.EmailConfigured() {
+			t.Fatalf("%s must not be configured", name)
+		}
+	}
+	dev := base
+	dev.Environment, dev.WebOrigin = "development", "http://localhost:5173"
+	if !dev.EmailConfigured() {
+		t.Fatal("localhost http origin is allowed in development")
+	}
+}
+
+func TestLoadDevOnlyGuards(t *testing.T) {
+	baseEnv(t)
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("DEV_AUTH_ENABLED", "true")
+	if _, err := Load(); err == nil {
+		t.Fatal("dev auth must be refused in production")
+	}
+	t.Setenv("DEV_AUTH_ENABLED", "false")
+	t.Setenv("MEDIA_STORAGE_PROVIDER", "local")
+	if _, err := Load(); err == nil {
+		t.Fatal("local media must be refused in production")
+	}
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("DEV_AUTH_ENABLED", "true")
+	t.Setenv("MEDIA_LOCAL_SECRET", "local-dev-secret-16+")
+	cfg, err := Load()
+	if err != nil || !cfg.DevAuthEnabled || cfg.MediaStorageProvider != "local" || cfg.MediaLocalDir == "" {
+		t.Fatalf("dev guards should allow local development: %+v %v", cfg, err)
+	}
+}

@@ -83,11 +83,24 @@ type PaymentApproval struct {
 
 type WeeklyReportSendResult struct {
 	OK               bool   `json:"ok"`
+	OperationID      string `json:"operationId,omitempty"`
 	CampaignID       string `json:"campaignId,omitempty"`
 	Recipients       int    `json:"recipients"`
 	Created          int    `json:"created"`
+	Parts            int    `json:"parts"`
 	StudentsReported int    `json:"studentsReported"`
+	Replayed         bool   `json:"replayed,omitempty"`
 	Message          string `json:"message,omitempty"`
+}
+
+// WeeklyReportOperation is the durable snapshot of one manual send intent.
+// Bodies are frozen at first claim so a resume after data changes still
+// sends exactly the remaining parts of the original report.
+type WeeklyReportOperation struct {
+	Bodies           []string
+	StudentsReported int
+	Completed        bool
+	Result           WeeklyReportSendResult
 }
 
 type UnlinkStudentResult struct {

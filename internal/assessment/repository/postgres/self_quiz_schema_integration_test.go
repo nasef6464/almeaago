@@ -389,7 +389,7 @@ SELECT id,$3::uuid,path_id,subject_id FROM question_collections WHERE id IN ($1:
 	scoped.CollectionID, scoped.CollectionSurface = skillBank, "skills"
 	scoped.SkillIDs = []string{"00000000-0000-0000-0000-000000000010"}
 	scoped.StartKey = "skill-bank-labels"
-	candidates, err := snapshotRepo.ListSelfQuizCandidates(ctx, scoped)
+	candidates, err := snapshotRepo.ListSelfQuizCandidates(ctx, scoped, []assessment.SelfQuizSkillScope{{ID: scoped.SkillIDs[0], PathID: scoped.PathID, SubjectID: scoped.SubjectID, Active: true}})
 	if err != nil || len(candidates) != 1 || candidates[0].ID != chosen[0].ID {
 		t.Fatalf("smart practice candidates: %+v %v", candidates, err)
 	}

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { authClient } from '../api/auth-client';
 import { X } from 'lucide-react';
 import type { TaxonomyCore } from '../../content/api/content-types';
 import type { SchoolSummary } from '../../organizations/api/organizations-client';
@@ -153,6 +154,10 @@ export function EditUserModal({
             </div>
           )}
 
+
+          {editForm.role === 'parent' && (
+            <ParentLinkSection editForm={editForm} setEditForm={setEditForm} schools={schools} />
+          )}
           <div className="pt-2 flex items-center justify-end gap-2 border-t">
             <button
               type="button"
@@ -171,6 +176,115 @@ export function EditUserModal({
           </div>
         </form>
       </div>
+    </div>
+  );
+}
+
+function ParentLinkSection({ editForm, setEditForm, schools }: {
+  editForm: EditUserFormState;
+  setEditForm: (form: EditUserFormState) => void;
+  schools: SchoolSummary[];
+}) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<AdminUser[]>([]);
+  const [known, setKnown] = useState<Record<string, string>>({});
+  const [searchError, setSearchError] = useState('');
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) { setResults([]); return; }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      authClient.adminListUsers({ role: 'student', search: term, limit: 10 }, controller.signal)
+        .then((page) => {
+          setResults(page.users || []);
+          setSearchError('');
+          setKnown((prev) => {
+            const next = { ...prev };
+            for (const u of page.users || []) next[u.id] = u.name;
+            return next;
+          });
+        })
+        .catch(() => { if (!controller.signal.aborted) setSearchError('تعذر البحث عن الطلاب.'); });
+    }, 300);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [query]);
+
+  const toggle = (student: AdminUser) => {
+    setKnown((prev) => ({ ...prev, [student.id]: student.name }));
+    const selected = editForm.linkedStudentIds.includes(student.id);
+    setEditForm({
+      ...editForm,
+      linkedStudentIds: selected
+        ? editForm.linkedStudentIds.filter((id) => id !== student.id)
+        : [...editForm.linkedStudentIds, student.id],
+    });
+  };
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4">
+      <div>
+        <label className="block text-xs font-black text-emerald-900 mb-1">المدرسة (اختياري)</label>
+        <select
+          value={editForm.schoolId}
+          onChange={(e) => setEditForm({ ...editForm, schoolId: e.target.value })}
+          className="w-full rounded-xl border border-gray-200 bg-white p-2 text-xs font-bold"
+        >
+          <option value="">بدون مدرسة (ربط فردي)</option>
+          {schools.map((s) => (
+            <option key={s.id} value={s.id}>{s.name}</option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="block text-xs font-black text-emerald-900 mb-1" htmlFor="parent-student-search">الأبناء المرتبطون — ابحث بالاسم أو البريد</label>
+        <input
+          id="parent-student-search"
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="اكتب حرفين على الأقل"
+          className="w-full rounded-xl border border-gray-200 bg-white p-2 text-xs font-bold"
+        />
+        {searchError ? <p role="alert" className="mt-1 text-xs font-bold text-rose-700">{searchError}</p> : null}
+        {results.length > 0 && (
+          <ul className="mt-2 space-y-1" aria-label="نتائج بحث الطلاب">
+            {results.map((student) => (
+              <li key={student.id}>
+                <label className="flex items-center gap-2 rounded-lg bg-white px-2 py-1.5 text-xs font-bold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={editForm.linkedStudentIds.includes(student.id)}
+                    onChange={() => toggle(student)}
+                    className="h-3.5 w-3.5 rounded border-gray-300 text-emerald-600"
+                  />
+                  <span>{student.name}</span>
+                  <span className="text-slate-400" dir="ltr">{student.email}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {editForm.linkedStudentIds.length > 0 ? (
+        <ul className="flex flex-wrap gap-1.5" aria-label="الأبناء المختارون">
+          {editForm.linkedStudentIds.map((id) => (
+            <li key={id} className="flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-black text-emerald-900">
+              {known[id] || 'طالب مرتبط'}
+              <button
+                type="button"
+                aria-label={`فك ربط ${known[id] || 'الطالب'}`}
+                onClick={() => setEditForm({ ...editForm, linkedStudentIds: editForm.linkedStudentIds.filter((x) => x !== id) })}
+                className="text-emerald-700 hover:text-rose-700"
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs font-bold text-slate-600">لا أبناء مرتبطين بعد.</p>
+      )}
     </div>
   );
 }

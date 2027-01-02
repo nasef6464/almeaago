@@ -205,3 +205,22 @@ func TestAssessmentListRejectsInvalidMockCategory(t *testing.T) {
 		t.Fatalf("specialized mock filter rejected: %v", err)
 	}
 }
+
+// canPublish/manageAssessments never let a trainer publish (or unpublish)
+// their own approved assessment; publication stays an admin action.
+func TestTrainerCannotPublishOwnApprovedAssessment(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000010"
+	r := &stubRepo{item: assessment.Assessment{
+		ID: id, OwnerType: assessment.OwnerTeacher, OwnerUserID: teacher().ID,
+		AssignedTeacherID: teacher().ID, WorkflowStatus: assessment.WorkflowApproved, Revision: 1,
+		Questions: []assessment.QuestionPlacement{{QuestionID: "00000000-0000-4000-8000-000000000020", QuestionVersion: 1, Points: 1}},
+	}}
+	s := NewService(r)
+	if _, err := s.SetPublication(context.Background(), teacher(), id, 1, true); err != ErrForbidden {
+		t.Fatalf("trainer publish must be forbidden: %v", err)
+	}
+	r.item.IsPublished = true
+	if _, err := s.SetPublication(context.Background(), teacher(), id, 1, false); err != ErrForbidden {
+		t.Fatalf("trainer unpublish must be forbidden: %v", err)
+	}
+}

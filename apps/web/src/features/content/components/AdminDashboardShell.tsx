@@ -31,11 +31,13 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
+import { hasPersona } from '../../auth/utils/role-guard';
 import { HOMEPAGE_ADMIN_HREF,isHomepageLocation,buildHomepageHref, PLATFORM_FONTS_ADMIN_HREF, isPlatformFontsLocation, buildPlatformFontsHref } from '../../presentation/navigation';
 import { ThemeToggle } from '../../public/header/dependencies/ThemeToggle';
 import { SearchModal } from '../../public/header/dependencies/SearchModal';
 import { NotificationBell } from '../../public/header/dependencies/NotificationBell';
 import { useHeaderCart } from '../../public/header/commerce/useHeaderCart';
+import { isAdminNavHrefActive } from './adminNavActive';
 
 interface AdminDashboardShellProps {
   children: ReactNode;
@@ -68,7 +70,6 @@ const navItems = [
   { label: 'إدارة خطوط المنصة', icon: Type, href: PLATFORM_FONTS_ADMIN_HREF },
   { label: 'إدارة التكاملات والتسجيل', icon: Layers, href: '/admin-dashboard/integrations' },
   { label: 'النسخ الاحتياطي', icon: Database, href: '/admin-dashboard/backups' },
-  { label: 'الإعدادات العامة', icon: Settings, href: '/admin-dashboard/integrations' },
 ];
 
 function Brand() {
@@ -92,7 +93,7 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
   const [plannedOpen, setPlannedOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const { count: cartCount } = useHeaderCart();
-  const isAdmin = Boolean(user?.roles.includes('admin'));
+  const isAdmin = hasPersona(user, 'admin');
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -110,10 +111,9 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
       .filter((item) => (item.href !== '/admin-dashboard/rewards' && item.href !== PLATFORM_FONTS_ADMIN_HREF && item.href !== HOMEPAGE_ADMIN_HREF) || isAdmin)
       .map((item) => {
         if (!isAdmin) {
+          // Lessons/library/review tabs live on the teacher-open content
+          // page, so they stay linked; only truly admin surfaces hide.
           const plannedForNonAdmin = [
-            'اعتماد المحتوى',
-            'مركز الدروس',
-            'مركز المكتبة وملفات الدعم',
             'إدارة المستخدمين',
             'الإعدادات العامة',
           ];
@@ -121,6 +121,8 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
             return { ...item, href: undefined };
           }
           const adminOnly = [
+            'نظرة عامة',
+            'مركز الإشعارات',
             'تشغيل المدارس',
             'إدارة المدربين',
             'التجارة والصلاحيات',
@@ -152,20 +154,8 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
   const isActiveHref = (href: string) => {
     if (href === HOMEPAGE_ADMIN_HREF) return isHomepageLocation(location);
     if (href === PLATFORM_FONTS_ADMIN_HREF) return isPlatformFontsLocation(location);
-    if (href.includes('?')) {
-      const [path, search] = href.split('?');
-      if (location.pathname !== path) return false;
-      const targetParams = new URLSearchParams(search);
-      const currentParams = new URLSearchParams(location.search);
-      for (const [k, v] of targetParams.entries()) {
-        if (currentParams.get(k) !== v) return false;
-      }
-      return true;
-    }
-    if (href === '/admin-dashboard') {
-      return location.pathname === href && !isPlatformFontsLocation(location) && !isHomepageLocation(location) && !location.search;
-    }
-    return location.pathname === href || location.pathname.startsWith(href + '/');
+    if (href === '/admin-dashboard' && (isPlatformFontsLocation(location) || isHomepageLocation(location))) return false;
+    return isAdminNavHrefActive(href, location.pathname, location.search);
   };
   const activeItem = availableItems.find((item) => item.href ? isActiveHref(item.href) : false);
 

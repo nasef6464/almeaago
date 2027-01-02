@@ -123,7 +123,7 @@ func TestPlatformFontsHTTPPostgres(t *testing.T) {
 		t.Fatal("clear did not persist")
 	}
 	// Two valid source uploads exceed the old generic content 256KiB limit.
-	upload := `{"name":"LocalFont","size":220000,"mimeType":"font/woff2","dataUrl":"data:font/woff2;base64,` + strings.Repeat("A", 300000) + `"}`
+	upload := `{"name":"LocalFont","size":220000,"mimeType":"font/woff2","dataUrl":"data:font/woff2;base64,d09GMg` + strings.Repeat("A", 299994) + `"}`
 	call("PATCH", path, `{"bodyCustomFont":`+upload+`,"headingCustomFont":`+upload+`}`, csrf, 200)
 	var audits int
 	if err = db.QueryRow(ctx, `SELECT count(*) FROM pg_temp.audit_logs WHERE action='content.platform_fonts.updated'`).Scan(&audits); err != nil || audits != 4 {

@@ -15,7 +15,7 @@ export function extractMounts(source, framework) {
   const pattern = framework === 'express'
     ? /\bapiRouter\.use\s*\(\s*(['"])([^'"]+)\1\s*,\s*([A-Za-z_$][\w$]*)/g
     : framework === 'chi'
-      ? /\brouter\.Mount\s*\(\s*(['"])([^'"]+)\1\s*,\s*(deps\.[A-Za-z_$][\w$]*)/g
+      ? /\b(?:router\.Mount|mountGuarded)\s*\(\s*(?:router\s*,\s*)?(['\"])([^'\"]+)\1\s*,\s*(deps\.[A-Za-z_$][\w$]*)/g
       : null;
   if (!pattern) throw new TypeError(`Unsupported routing framework: ${framework}`);
   return [...clean.matchAll(pattern)].map((match) => ({

@@ -60,6 +60,19 @@ func (r *Repository) SchoolContexts(
 		WHERE sm.user_id = $1::uuid
 		  AND sm.status = 'active'
 		  AND s.status <> 'archived'
+		  -- A supervisor membership alone grants no data access (CanAccessSchool
+		  -- also requires an active supervisor scope); listing the school here
+		  -- would render a dashboard whose roster/classes all answer 403.
+		  AND (
+			sm.role <> 'supervisor'
+			OR EXISTS (
+				SELECT 1
+				FROM school_supervisor_scopes scope
+				WHERE scope.school_id = sm.school_id
+				  AND scope.supervisor_user_id = sm.user_id
+				  AND scope.status = 'active'
+			)
+		  )
 		ORDER BY s.name, sm.role
 	`, userID)
 	if err != nil {

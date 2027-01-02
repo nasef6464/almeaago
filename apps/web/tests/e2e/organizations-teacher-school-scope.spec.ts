@@ -82,7 +82,7 @@ test('non-teacher role never requests teacher workspace', async ({ page }) => {
     return json(route, { personas: { platformTrainer: false, schoolTeacher: false }, schools });
   });
   await page.goto('/school-teacher-dashboard?schoolId=school-b');
-  await expect(page.getByText('هذه المساحة للمعلم المخول.')).toBeVisible();
+  await expect(page.getByText('هذه الصفحة مخصصة لمعلم المدرسة أو لمدير المنصة.')).toBeVisible();
   expect(reads).toBe(0);
 });
 
@@ -571,7 +571,7 @@ test('final classroom evidence is source-linked and printable without student id
   await page.evaluate(()=>document.documentElement.classList.add('dark'));
   await page.emulateMedia({media:'print'});
   const print=page.locator('#classroom-professional-evidence-print');
-  await expect(print.locator('article')).toHaveCSS('color','rgb(17, 17, 17)');
+  await expect(print.locator('article')).toHaveCSS('color','rgb(15, 23, 42)');
   await expect(print.locator('article')).toHaveCSS('background-color','rgb(255, 255, 255)');
   await expect(print).toBeVisible();
   await expect(print).not.toContainText('PRIVATE-NAME');
@@ -634,11 +634,12 @@ test('teacher draft worksheet requests the key separately and prints mutually ex
  await page.evaluate(()=>document.documentElement.classList.add('dark'));
  await page.emulateMedia({media:'print'});
  const print=page.locator('#teacher-worksheet-print');
- await expect(print.locator('article')).toHaveCSS('color','rgb(17, 17, 17)');
+ await expect(print.locator('article')).toHaveCSS('color','rgb(15, 23, 42)');
  await expect(print.locator('article')).toHaveCSS('background-color','rgb(255, 255, 255)');
  await expect(print).toContainText('سؤال ورقة خاص');
  await expect(print).toContainText('حل الأسئلة بهدوء.');
  await expect(print).not.toContainText('نموذج إجابة خاص بالمعلم');
+ await expect(print.getByText('السؤال 1',{exact:true})).toHaveCSS('color','rgb(71, 85, 105)'); // slate-600, not dark-remapped
  await page.pdf({path:testInfo.outputPath('worksheet.pdf'),format:'A4'});
  await page.emulateMedia({media:'screen'});
  await page.evaluate(()=>document.documentElement.classList.remove('dark'));
@@ -647,6 +648,17 @@ test('teacher draft worksheet requests the key separately and prints mutually ex
  await expect(dialog).not.toContainText('سؤال ورقة خاص');
  await expect(dialog).not.toContainText('حل الأسئلة بهدوء.');
  expect(reads.at(-1)).toBe('true');
+ // Answer-key warning computed color identical in light and dark print:
+ // dark remaps rose-800 to a pale pink that washes out on white paper.
+ const warning=print.getByText(/غير مخصص للتوزيع على الطلاب/);
+ for(const dark of [false,true]){
+  await page.evaluate(d=>document.documentElement.classList.toggle('dark',d),dark);
+  await page.emulateMedia({media:'print'});
+  await expect(warning).toHaveCSS('color','rgb(159, 18, 57)'); // rose-800
+  await expect(print.locator('article')).toHaveCSS('background-color','rgb(255, 255, 255)');
+  await page.emulateMedia({media:'screen'});
+ }
+ await page.evaluate(()=>document.documentElement.classList.remove('dark'));
  await page.emulateMedia({media:'print'});
  await expect(print).toContainText('نموذج إجابة خاص بالمعلم');
  await expect(print).not.toContainText('سؤال ورقة خاص');

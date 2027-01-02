@@ -70,11 +70,11 @@ test('published platform exam warns about missing placement and confirms return-
   await expect(page.getByText('منشور بلا مكان ظهور مرئي لهذا الإصدار — قد لا يظهر للطلاب')).toBeVisible();
   await page.getByRole('button',{name:'فتح / تعديل'}).click();
   await expect(page.getByTestId('assessment-approved-edit-warning')).toContainText('الاختبار منشور وظاهر للطلاب.');
-  page.once('dialog',dialog=>dialog.dismiss());
   await page.getByRole('button',{name:'إعادة للمسودة وإلغاء النشر'}).click();
+  await page.getByTestId('confirm-dialog-cancel').click();
   await expect.poll(()=>workflowCalls).toBe(0);
-  page.once('dialog',dialog=>dialog.accept());
   await page.getByRole('button',{name:'إعادة للمسودة وإلغاء النشر'}).click();
+  await page.getByTestId('confirm-dialog-confirm').click();
   await expect.poll(()=>workflowCalls).toBe(1);
   await expect(page.getByTestId('assessment-approved-edit-warning')).toHaveCount(0);
 });

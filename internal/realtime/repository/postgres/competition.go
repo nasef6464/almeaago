@@ -70,16 +70,19 @@ func (r *Repository) ConfigureCompetition(
 	if status != realtime.SessionLive || batchID == "" {
 		return realtime.CompetitionState{}, realtime.ErrConflict
 	}
-	var endedAt *time.Time
+	var endedAt, timerStartedAt *time.Time
 	if err = tx.QueryRow(ctx, `
-		SELECT ended_at
+		SELECT ended_at,timer_started_at
 		FROM classroom_batches
 		WHERE id=$1::uuid AND session_id=$2::uuid
 		FOR UPDATE
-	`, batchID, sessionID).Scan(&endedAt); err != nil {
+	`, batchID, sessionID).Scan(&endedAt, &timerStartedAt); err != nil {
 		return realtime.CompetitionState{}, mapError(err)
 	}
-	if endedAt != nil {
+	// Once a competition timer has run on this batch it cannot be reopened:
+	// earlier answers would silently count into the new round. A new round
+	// is a new batch.
+	if endedAt != nil || timerStartedAt != nil {
 		return realtime.CompetitionState{}, realtime.ErrConflict
 	}
 	now := time.Now().UTC()
@@ -191,6 +194,14 @@ func (r *Repository) Competition(
 		return realtime.Competition{}, err
 	}
 	if state == nil {
+		// Ending the batch clears active_batch_id; the final ranking of the
+		// most recent competition batch must remain readable afterwards.
+		state, err = r.latestCompetitionState(ctx, sessionID)
+		if err != nil {
+			return realtime.Competition{}, err
+		}
+	}
+	if state == nil {
 		return realtime.Competition{State: realtime.CompetitionState{SessionID: sessionID}}, nil
 	}
 
@@ -244,4 +255,34 @@ func (r *Repository) Competition(
 	}
 	out.ParticipantCount = len(out.Leaderboard)
 	return out, nil
+}
+
+func (r *Repository) latestCompetitionState(
+	ctx context.Context,
+	sessionID string,
+) (*realtime.CompetitionState, error) {
+	var state realtime.CompetitionState
+	state.SessionID = sessionID
+	err := r.db.QueryRow(ctx, `
+		SELECT id::text,challenge_duration_seconds,timer_started_at,timer_ends_at
+		FROM classroom_batches
+		WHERE session_id=$1::uuid AND competition_enabled
+		ORDER BY batch_number DESC
+		LIMIT 1
+	`, sessionID).Scan(
+		&state.ActiveBatchID,
+		&state.ChallengeDurationSeconds,
+		&state.TimerStartedAt,
+		&state.TimerEndsAt,
+	)
+	if err != nil {
+		if isNoRows(err) {
+			return nil, nil
+		}
+		return nil, mapError(err)
+	}
+	state.CompetitionEnabled = true
+	state.ServerNow = time.Now().UTC()
+	state.Expired = state.TimerEndsAt != nil && !state.ServerNow.Before(*state.TimerEndsAt)
+	return &state, nil
 }

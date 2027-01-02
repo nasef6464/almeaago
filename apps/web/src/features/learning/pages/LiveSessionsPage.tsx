@@ -13,6 +13,8 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
+import { fetchAllPages } from '../../../shared/fetchAllPages';
+import { TruncationNotice } from '../../../shared/components/TruncationNotice';
 import { type SessionBooking, sessionBookingsClient } from '../api/learning-client';
 
 type LiveFeed = Awaited<ReturnType<typeof contentClient.liveSessions>>;
@@ -30,6 +32,7 @@ export default function LiveSessionsPage() {
 
   const [feed, setFeed] = useState<LiveFeed>({ lessons: [], classroomSessions: [] });
   const [bookings, setBookings] = useState<SessionBooking[]>([]);
+  const [bookingsTruncated, setBookingsTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [cancellingId, setCancellingId] = useState('');
@@ -40,10 +43,14 @@ export default function LiveSessionsPage() {
     try {
       const [liveRes, bookingRes] = await Promise.all([
         contentClient.liveSessions(signal),
-        sessionBookingsClient.mine(50, signal).catch(() => ({ bookings: [] })),
+        fetchAllPages(async (page) => {
+          const res = await sessionBookingsClient.mine(50, signal, page);
+          return { items: res.bookings || [], page: res.page, limit: res.limit, hasMore: Boolean(res.hasMore) };
+        }, { limit: 50 }).catch(() => ({ items: [] as SessionBooking[], truncated: false })),
       ]);
       setFeed(liveRes);
-      setBookings(bookingRes.bookings);
+      setBookings(bookingRes.items);
+      setBookingsTruncated(bookingRes.truncated);
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         setError(err instanceof Error ? err.message : 'تعذر تحميل البثوث والجلسات المباشرة.');
@@ -224,6 +231,7 @@ export default function LiveSessionsPage() {
 
             <section className="space-y-3">
               <h2 className="text-base font-black text-slate-900">حجوزات الحصص الفردية</h2>
+              {bookingsTruncated ? <TruncationNotice shown={bookings.length} label="الحجوزات" /> : null}
               {bookings.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm font-bold text-slate-500">
                   لا توجد حجوزات حصص فردية مسجلة حالياً.

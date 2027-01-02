@@ -67,8 +67,11 @@ test('AI admin edits non-secret routing policy and runs a provider health test',
   await page.route('**/api/v1/ai/admin/providers', (route) =>
     json(route, { items: [gemini] }),
   );
-  await page.route('**/api/v1/ai/admin/school-quotas', (route) =>
-    json(route, { items: [] }),
+  await page.route('**/api/v1/ai/admin/school-quotas?**', (route) =>
+    json(route, { items: [], page: 1, limit: 100, hasMore: false }),
+  );
+  await page.route('**/api/v1/ai/admin/copilot/tools', (route) =>
+    json(route, { tools: [] }),
   );
   await page.route('**/api/v1/ai/admin/interactions?**', (route) =>
     json(route, {
@@ -368,7 +371,7 @@ test('AI admin runs deterministic read and dry-run copilot tools with zero AI co
   await auth(page, admin);
   let lastCopilotBody: Record<string, unknown> | null = null;
   await page.route('**/api/v1/ai/admin/providers', (route) => json(route, { items: [gemini] }));
-  await page.route('**/api/v1/ai/admin/school-quotas', (route) => json(route, { items: [] }));
+  await page.route('**/api/v1/ai/admin/school-quotas?**', (route) => json(route, { items: [], page: 1, limit: 100, hasMore: false }));
   await page.route('**/api/v1/ai/admin/interactions?**', (route) => json(route, { items: [], total: 0, page: 1, limit: 50, hasMore: false }));
   await page.route('**/api/v1/ai/admin/usage', (route) => json(route, { usage: { today: { requestCount: 0, totalTokens: 0 }, last24h: 0, fallback24h: 0, error24h: 0, cacheHit24h: 0, byProvider: [] } }));
   await page.route('**/api/v1/ai/admin/readiness', (route) => json(route, { readiness: { status: 'ready', enabledProviders: 1, configuredProviders: 1, openCircuits: [], todayRequests: 0, globalDailyLimit: 200, userDailyLimit: 20, fallback24h: 0, error24h: 0, notes: [] } }));

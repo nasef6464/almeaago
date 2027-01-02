@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +18,6 @@ import (
 	ai "github.com/nasef6464/almeaago/internal/ai/domain"
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
-	"github.com/nasef6464/almeaago/internal/platform/ratelimit"
 )
 
 type Authenticator interface {
@@ -298,12 +296,34 @@ func (h *Handler) adminSchoolQuotas(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.service.AdminSchoolQuotas(r.Context(), authenticated.User)
+	page, err := parsePositive(r.URL.Query().Get("page"))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	limit, err := parsePositive(r.URL.Query().Get("limit"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	items, err := h.service.AdminSchoolQuotas(r.Context(), authenticated.User, page, limit)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	// The repository probes one row past the page so hasMore/truncated is
+	// exact; `truncated` stays for backward compatibility.
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "truncated": hasMore, "page": page, "limit": limit, "hasMore": hasMore})
 }
 
 func (h *Handler) adminResetSchoolQuota(w http.ResponseWriter, r *http.Request) {
@@ -459,94 +479,6 @@ func (h *Handler) questionAssistant(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
-// Shared via Redis when available; falls back to process-local counters.
-type chatLimits struct {
-	guestMinute, guestHour, guestDay, userMinute *ratelimit.Limiter
-}
-
-func newChatLimits(guestDaily int, clients ...*redis.Client) chatLimits {
-	var client *redis.Client
-	if len(clients) > 0 {
-		client = clients[0]
-	}
-	return chatLimits{
-		guestMinute: ratelimit.NewWithRedis(5, time.Minute, client, "ai-chat-guest-minute"),
-		guestHour:   ratelimit.NewWithRedis(30, time.Hour, client, "ai-chat-guest-hour"),
-		guestDay:    ratelimit.NewWithRedis(guestDaily, 24*time.Hour, client, "ai-chat-guest-day"),
-		userMinute:  ratelimit.NewWithRedis(20, time.Minute, client, "ai-chat-user-minute"),
-	}
-}
-
-func guestChatDailyCap() int {
-	if v, err := strconv.Atoi(os.Getenv("AI_GUEST_CHAT_DAILY_CAP")); err == nil && v > 0 {
-		return v
-	}
-	return 500
-}
-
-func tooManyChats(w http.ResponseWriter, wait time.Duration) {
-	secs := int(wait.Seconds()) + 1
-	w.Header().Set("Retry-After", strconv.Itoa(secs))
-	writeJSON(w, http.StatusTooManyRequests, map[string]string{"message": "Too many chat requests, try again later"})
-}
-
-func (h *Handler) studentChat(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	var studentID string
-	if h.auth != nil {
-		token := identitysession.Token(r)
-		if token != "" {
-			auth, err := h.auth.Authenticate(r.Context(), token)
-			if err == nil {
-				studentID = auth.User.ID
-			}
-		}
-	}
-	if studentID != "" {
-		if ok, wait := h.limits.userMinute.Allow(studentID); !ok {
-			tooManyChats(w, wait)
-			return
-		}
-	} else {
-		ip := ratelimit.PeerIP(r)
-		for _, l := range []*ratelimit.Limiter{h.limits.guestMinute, h.limits.guestHour} {
-			if ok, wait := l.Allow(ip); !ok {
-				tooManyChats(w, wait)
-				return
-			}
-		}
-		if ok, wait := h.limits.guestDay.Allow("all-guests"); !ok {
-			tooManyChats(w, wait)
-			return
-		}
-	}
-
-	var payload struct {
-		Message        string            `json:"message"`
-		TutorSessionID string            `json:"tutorSessionId"`
-		Image          *ai.ChatImageData `json:"image"`
-		History        []ai.ChatTurn     `json:"history"`
-		Context        ai.ChatContext    `json:"context"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&payload); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid request body"})
-		return
-	}
-
-	resp, err := h.service.StudentChat(r.Context(), studentID, ai.StudentChatInput{
-		Message:        payload.Message,
-		Image:          payload.Image,
-		TutorSessionID: payload.TutorSessionID,
-		History:        payload.History,
-		Context:        payload.Context,
-	})
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, resp)
-}
-
 func (h *Handler) generateAssessmentAccess(w http.ResponseWriter, r *http.Request) {
 	auth, ok := h.authn(w, r, false)
 	if !ok {
@@ -583,7 +515,10 @@ func (h *Handler) generateAssessment(w http.ResponseWriter, r *http.Request) {
 	contentType := r.Header.Get("Content-Type")
 	if strings.HasPrefix(contentType, "multipart/form-data") {
 		r.Body = http.MaxBytesReader(w, r.Body, 11<<20)
-		if err := r.ParseMultipartForm(10 << 20); err != nil {
+		// Keep only 1MiB of the form in RAM; larger uploads spill to a temp
+		// file (removed below) instead of holding the whole 10MiB file in
+		// memory next to the ReadAll copy and its base64 form.
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Failed to parse form or file exceeds 10MB limit"})
 			return
 		}

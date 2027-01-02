@@ -16,6 +16,7 @@ import (
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
 	orgapp "github.com/nasef6464/almeaago/internal/organizations/application"
 	orgdomain "github.com/nasef6464/almeaago/internal/organizations/domain"
+	"github.com/nasef6464/almeaago/internal/platform/httpguard"
 )
 
 type Authenticator interface {
@@ -61,6 +62,8 @@ func New(service *orgapp.Service, auth Authenticator, inquiryService ...*orgapp.
 	r.Put("/{schoolId}/students/{studentId}/class", studentControls.directorMoveStudent)
 	r.Patch("/{schoolId}/students/{studentId}", studentControls.directorUpdateStudentBasic)
 	r.Patch("/{schoolId}/students/{studentId}/active", studentControls.directorSetStudentActive)
+	r.Post("/{schoolId}/students/{studentId}/generated-password/reissue", studentControls.reissueGeneratedStudentPassword)
+	r.Post("/{schoolId}/students/{studentId}/generated-password/ack", studentControls.ackGeneratedStudentPassword)
 	r.Get("/{schoolId}/supervisor/enrollment-quota", h.supervisorEnrollmentQuota)
 	r.Post("/{schoolId}/supervisor/students", h.supervisorAddStudent)
 	r.Put("/{schoolId}/supervisor/students/{studentId}/class", h.supervisorMoveStudent)
@@ -73,7 +76,7 @@ func New(service *orgapp.Service, auth Authenticator, inquiryService ...*orgapp.
 	r.Get("/{schoolId}/assignments", h.listAssignments)
 	r.Put("/{schoolId}/assignments", h.upsertAssignment)
 
-	return r
+	return httpguard.GuardUUIDs(r)
 }
 
 type schoolResponse struct {
@@ -317,10 +320,12 @@ func (h *Handler) addStudent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		Name     string `json:"name"`
-		Email    string `json:"email"`
-		Password string `json:"password"`
-		ClassID  string `json:"classId"`
+		Name         string `json:"name"`
+		Email        string `json:"email"`
+		Password     string `json:"password"`
+		ClassID      string `json:"classId"`
+		OperationID  string `json:"operationId"`
+		PasswordMode string `json:"passwordMode"`
 	}
 	if !decodeJSON(w, r, &payload) {
 		return
@@ -330,10 +335,12 @@ func (h *Handler) addStudent(w http.ResponseWriter, r *http.Request) {
 		auth.User,
 		chi.URLParam(r, "schoolId"),
 		orgdomain.DirectorStudentCreate{
-			Name:     payload.Name,
-			Email:    payload.Email,
-			Password: payload.Password,
-			ClassID:  payload.ClassID,
+			Name:         payload.Name,
+			Email:        payload.Email,
+			Password:     payload.Password,
+			ClassID:      payload.ClassID,
+			OperationID:  payload.OperationID,
+			PasswordMode: payload.PasswordMode,
 		},
 	)
 	if err != nil {
@@ -341,10 +348,10 @@ func (h *Handler) addStudent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := http.StatusOK
-	if result.Created {
+	if result.Created && !result.Replayed {
 		status = http.StatusCreated
 	}
-	writeJSON(w, status, map[string]any{
+	body := map[string]any{
 		"student": map[string]any{
 			"studentId": result.Student.StudentID,
 			"name":      result.Student.Name,
@@ -354,8 +361,14 @@ func (h *Handler) addStudent(w http.ResponseWriter, r *http.Request) {
 			"classId":   result.Student.ClassID,
 			"className": result.Student.ClassName,
 		},
-		"created": result.Created,
-	})
+		"created":         result.Created,
+		"replayed":        result.Replayed,
+		"credentialState": result.CredentialState,
+	}
+	if result.GeneratedPassword != "" {
+		body["generatedPassword"] = result.GeneratedPassword
+	}
+	writeJSON(w, status, body)
 }
 
 func (h *Handler) authenticate(

@@ -132,3 +132,62 @@ func TestAdminDraftUploadVerifiesActualStoredBytesBeforeRegistration(t *testing.
 		t.Fatalf("different stored bytes registered using claimed metadata: %v", e)
 	}
 }
+
+type draftVerifyStorage struct {
+	draftTestStorage
+	verifyCalls int
+	readCalls   int
+}
+
+func (p *draftVerifyStorage) ReadDraftFigure(context.Context, string, int64) ([]byte, error) {
+	p.readCalls++
+	return p.data, nil
+}
+
+func (p *draftVerifyStorage) VerifyDraftFigure(_ context.Context, _ string, sha string, size int64) error {
+	p.verifyCalls++
+	if int64(len(p.data)) != size || draftSHA(p.data) != sha {
+		return media.ErrConflict
+	}
+	return nil
+}
+
+// The read-back proof must stream (VerifyDraftFigure) when the provider
+// supports it, not load a second full copy of the figure.
+func TestDraftUploadPrefersStreamingVerify(t *testing.T) {
+	data, err := base64.StdEncoding.DecodeString(validTinyWebP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := &draftTestRepo{}
+	store := &draftVerifyStorage{draftTestStorage: draftTestStorage{providerStub: providerStub{available: true}}}
+	svc := NewService(repo, store, 1024, time.Minute)
+	if _, err := svc.UploadDraftFigure(context.Background(), mediaAdmin(), draftID, 2, draftSHA(data), bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	if store.verifyCalls != 1 || store.readCalls != 0 || repo.registers != 1 {
+		t.Fatalf("verify=%d read=%d registers=%d", store.verifyCalls, store.readCalls, repo.registers)
+	}
+}
+
+// While the single heavy-upload lane is occupied, a queued upload holds no
+// bytes and abandons on context cancellation instead of piling up decodes.
+func TestDraftUploadLaneQueuesAndCancels(t *testing.T) {
+	data, err := base64.StdEncoding.DecodeString(validTinyWebP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := &draftTestRepo{}
+	store := &draftTestStorage{providerStub: providerStub{available: true}}
+	svc := NewService(repo, store, 1024, time.Minute)
+	svc.draftUploadLane <- struct{}{} // occupy the lane
+	defer func() { <-svc.draftUploadLane }()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := svc.UploadDraftFigure(ctx, mediaAdmin(), draftID, 2, draftSHA(data), bytes.NewReader(data)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("queued upload error = %v, want context.Canceled", err)
+	}
+	if store.writes != 0 || repo.registers != 0 {
+		t.Fatal("queued upload reached storage")
+	}
+}

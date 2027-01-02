@@ -34,7 +34,6 @@ type LearnerQuestion struct {
 	OptionsEmbeddedInImage bool                          `json:"optionsEmbeddedInImage"`
 	PathCode               string                        `json:"pathCode,omitempty"`
 	LearnerPresentation    *question.LearnerPresentation `json:"learnerPresentation,omitempty"`
-	VideoURL               string                        `json:"videoUrl"`
 	Passage                string                        `json:"passage,omitempty"`
 	Difficulty             string                        `json:"difficulty"`
 	Banks                  []CollectionLabel             `json:"banks,omitempty"`

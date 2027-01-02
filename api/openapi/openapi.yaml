@@ -216,7 +216,7 @@ paths:
         "201": { description: Draft question created }
         "400": { description: Invalid question/version payload }
         "403": { description: Staff role or CSRF denied }
-        "409": { description: Question code, taxonomy, asset, or hierarchy conflict }
+        "409": { description: "Question code, taxonomy, asset, or hierarchy conflict" }
 
   /api/v1/questions/create-reservations:
     post:
@@ -397,7 +397,7 @@ paths:
         "201": { description: Persisted teacher template }
         "400": { description: Invalid body or challenge IDs }
         "401": { description: Authentication required }
-        "403": { description: Teacher, CSRF or school scope denied }
+        "403": { description: "Teacher, CSRF or school scope denied" }
         "409": { description: One or more questions are unavailable or unapproved }
 
   /api/v1/questions/classroom-templates/{id}:
@@ -486,14 +486,16 @@ paths:
         A write is accepted only after the server has recorded a successful matching durable PostgreSQL preflight for the exact normalized manifest. Maximum 100 items. Dry-run warnings list zero-based item index and existing/withinBatch exact stem flags; warnings do not block import. warningsUnavailable indicates incomplete advisory bank lookup. Imported questions are saved in pending_review so an admin can direct-approve or return them through the question workflow; they are not visible to learners before approval. questionCode must end with a canonical source suffix: <documentCode>-P<printedPageNumber:03>-Q<printedQuestionNumber:02>; any safe path-subject prefix is accepted. Text-only questions are supported: imageAssetId, imageHash and pdfPageIndex are optional, sourceItemId may be any stable non-empty identifier, and printedPageNumber/printedQuestionNumber are still required for the questionCode suffix. Image questions still need photo coordinates, imageHash and bytes uploaded and verified by Media/R2; this endpoint accepts metadata/asset IDs only. Requests from the factory UI must include the current taxonomySnapshot from /api/v1/taxonomy/admin/bootstrap; missing or stale snapshots return an INVALID report with TAXONOMY_SNAPSHOT_MISMATCH. The snapshot is part of the preflight digest, so taxonomy changes require a new dry run.
       responses:
         "200": { description: Dry-run PASS report }
-        "201": { description: Batch imported in pending_review, awaiting admin review }
-        "400": { description: INVALID report with per-item issues, or an error for an invalid request }
+        "201": { description: "Batch imported in pending_review, awaiting admin review" }
+        "400": { description: "INVALID report with per-item issues, or an error for an invalid request" }
         "403": { description: Platform admin or CSRF denied }
-        "409": { description: CONFLICT report with existing question identities, or an error when a matching preflight is required }
+        "409": { description: "CONFLICT report with existing question identities, or an error when a matching preflight is required" }
 
-  /api/v1/questions/import-batches/{batchId}:
+  /api/v1/questions/import-batches/{batchCode}:
     get:
       operationId: questionBankImportBatchStatus
+      parameters:
+        - { name: batchCode, in: path, required: true, schema: { type: string, minLength: 8, maxLength: 160 } }
       description: Platform-admin import report and current question workflow states.
       responses:
         "200": { description: Durable import batch report }
@@ -501,9 +503,11 @@ paths:
         "403": { description: Platform admin required }
         "404": { description: Import batch not found }
 
-  /api/v1/questions/import-batches/{batchId}/rollback:
+  /api/v1/questions/import-batches/{batchCode}/rollback:
     post:
       operationId: questionBankRollbackImportBatch
+      parameters:
+        - { name: batchCode, in: path, required: true, schema: { type: string, minLength: 8, maxLength: 160 } }
       description: >
         Archive-only rollback. The entire batch must still be unapproved (draft or pending_review). Question rows,
         stable IDs, provenance and history are retained rather than hard-deleted.
@@ -544,6 +548,8 @@ paths:
   /api/v1/questions/{id}:
     get:
       operationId: questionBankLearnerGet
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       description: >
         Last published learner-safe question revision, including while a replacement is
         in review. A question with no published revision is unavailable. When present,
@@ -675,6 +681,8 @@ paths:
   /api/v1/questions/{id}/staff:
     get:
       operationId: questionBankStaffGet
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       description: Staff-authorized current version including workflow/private authoring metadata.
       responses:
         "200": { description: Staff question projection }
@@ -685,6 +693,8 @@ paths:
   /api/v1/questions/{id}/versions:
     post:
       operationId: questionBankAppendVersion
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       description: >
         Append an immutable material revision using optimistic expectedCurrentVersion.
         A platform admin may revise an approved question; the new version
@@ -697,11 +707,13 @@ paths:
         "200": { description: New current version appended }
         "400": { description: Invalid version payload or incomplete separate figure conversion }
         "403": { description: Edit scope or CSRF denied }
-        "409": { description: Version, taxonomy, asset, or workflow conflict }
+        "409": { description: "Version, taxonomy, asset, or workflow conflict" }
 
   /api/v1/questions/{id}/workflow:
     patch:
       operationId: questionBankSetWorkflow
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       description: >
         Lifecycle transition for draft/pending_review/approved/rejected/archived using
         optimistic expectedCurrentVersion. Approval requires publishable answer metadata.
@@ -709,7 +721,7 @@ paths:
         the question author in-app; the response reports authorNotified.
       responses:
         "200": { description: Workflow state updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "400": { description: "Invalid workflow payload, or rejection without reviewer notes" }
         "403": { description: Role/scope or CSRF denied }
         "404": { description: Question not found }
         "409": { description: Invalid workflow or version conflict }
@@ -718,6 +730,8 @@ paths:
   /api/v1/questions/{id}/assignment:
     patch:
       operationId: questionBankSetAssignment
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       description: >
         Admin-only academic author (assignedTeacherId) and independent reviewer
         (assignedReviewerId) assignment, validated against content_trainer_path_scopes,
@@ -1314,9 +1328,9 @@ paths:
                   published: { type: boolean, enum: [true] }
         "400": { description: Invalid revision or class selection }
         "401": { description: Authentication required }
-        "403": { description: Role, ownership, school scope or CSRF denied }
+        "403": { description: "Role, ownership, school scope or CSRF denied" }
         "404": { description: Assessment not found }
-        "409": { description: Stale revision, ineligible draft, class scope or unscorable questions }
+        "409": { description: "Stale revision, ineligible draft, class scope or unscorable questions" }
 
   /api/v1/assessments/{id}/school-publication/classes:
     get:
@@ -1327,7 +1341,7 @@ paths:
       responses:
         "200": { description: Scoped list of class IDs and names }
         "401": { description: Authentication required }
-        "403": { description: Supervisor role, school scope or draft eligibility denied }
+        "403": { description: "Supervisor role, school scope or draft eligibility denied" }
         "404": { description: Assessment not found }
 
   /api/v1/assessments/{id}/worksheet:
@@ -1435,11 +1449,11 @@ paths:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: Workflow state updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "400": { description: "Invalid workflow payload, or rejection without reviewer notes" }
         "403": { description: Role/scope or CSRF denied }
         "404": { description: Assessment not found }
         "502": { description: Rejection saved but author notification could not be delivered; body returns saved assessment with authorNotified false so the editor can resend the notification alone }
-        "409": { description: Invalid transition, revision conflict, or empty assessment submitted/approved }
+        "409": { description: "Invalid transition, revision conflict, or empty assessment submitted/approved" }
 
   /api/v1/assessments/{id}/workflow/rejection-notification:
     post:
@@ -1478,6 +1492,8 @@ paths:
         "403": { description: Assessment edit scope denied }
     post:
       operationId: assessmentStaffLearningPlacementCreate
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       description: >
         CSRF-protected placement create. The placement pins the currently published Assessment
         version. For slot=course, expectedPublishedVersion must be the positive published version
@@ -1518,7 +1534,7 @@ paths:
         "201": { description: Learning placement created }
         "400": { description: Invalid placement target shape }
         "403": { description: Staff scope or CSRF denied }
-        "409": { description: Assessment state, duplicate placement, taxonomy or Content target conflict }
+        "409": { description: "Assessment state, duplicate placement, taxonomy or Content target conflict" }
 
   /api/v1/assessment-placements/{id}:
     delete:
@@ -1787,7 +1803,7 @@ paths:
         Student-only bounded due ReviewCard discovery. Requires pathId, optionally narrows by
         subject/tab, defaults to 20 and caps at 50. Exact Question versions are composed in one
         bounded Question Bank batch. Cards carry the path code from their stored scope. The response deliberately omits correctOptionIndex,
-        explanation, hint and solvingStrategy before the learner submits an answer.
+        explanation, hint, solvingStrategy and videoUrl before the learner submits an answer.
       parameters:
         - { in: query, name: tab, schema: { type: string, enum: [saved, mistakes, all], default: all } }
         - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
@@ -1799,6 +1815,36 @@ paths:
         "400": { description: Invalid path scope or pagination }
         "401": { description: Authentication required }
         "403": { description: Student role required }
+
+  /api/v1/review/speed-drill:
+    get:
+      operationId: learningDailySpeedDrill
+      description: >
+        Student-only daily speed drill for the current Asia/Riyadh day. The bank
+        lives on the server; the response carries five questions with options and
+        deliberately omits the answer key and speed trick before the attempt.
+        When today's attempt is already persisted it is returned as `attempt`
+        (recorded=false) for review instead of a fresh attempt.
+      responses:
+        "200": { description: Today's learner-safe speed drill questions }
+        "401": { description: Authentication required }
+        "403": { description: Student role required }
+
+  /api/v1/review/speed-drill/grade:
+    post:
+      operationId: learningGradeSpeedDrill
+      description: >
+        Student-only CSRF-protected whole-drill grading. Only today's drill is
+        graded, answers are five option indexes (-1 for timeout). The single
+        daily attempt is persisted per (student, date) before the score, answer
+        key and speed trick are returned; re-submitting returns the original
+        stored attempt (recorded=false) and never re-grades, so grading is not
+        an answer-key oracle. No mastery, reward or ranking is written.
+      responses:
+        "200": { description: Server-graded speed drill result }
+        "400": { description: Wrong day or invalid answers }
+        "401": { description: Authentication required }
+        "403": { description: Student role or CSRF denied }
 
   /api/v1/review/cards/{id}/answer:
     post:
@@ -2039,14 +2085,14 @@ paths:
         - { in: query, name: version, required: false, schema: { type: string, minLength: 1, maxLength: 128 } }
       responses:
         "200":
-          description: Shadow coverage calculated against the entire frozen skill set
+          description: Shadow coverage against the entire frozen skill set, or null when the shadow feature is disabled or the path has no sole published goal
           headers:
             Cache-Control:
               schema: { type: string, enum: ["private, no-store"] }
           content:
             application/json:
               schema:
-                type: object
+                type: [object, 'null']
                 required: [goalId, goalVersion, policyVersion, dataRevision, evaluatedAt, coverage, coveredSkills, totalSkills, missingSkills]
                 properties:
                   goalId: { type: string, format: uuid }
@@ -2069,7 +2115,7 @@ paths:
         "400": { description: Invalid query parameter (missing or malformed or duplicated or unexpected) }
         "401": { description: Authentication required }
         "403": { description: Student role required }
-        "404": { description: Feature disabled or selected published revision unavailable or path selection ambiguous }
+        "404": { description: Explicitly selected published revision unavailable }
         "500": { description: Coverage unavailable }
 
   /api/v1/mastery/goals:
@@ -2891,6 +2937,33 @@ paths:
         "409": { description: Existing hash metadata conflicts }
         "503": { description: R2 provider not configured or unavailable }
 
+  /api/v1/media/assets/{id}/figure-source:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: mediaGetFigureSource
+      description: Private editable data for authorized question authors, never the learner image.
+      responses:
+        "200":
+          description: Editable figure
+          content:
+            application/json:
+              schema: { type: object }
+        "404": { description: Source unavailable }
+    put:
+      operationId: mediaSaveFigureSource
+      description: Save an immutable scene for a verified question image. Requires CSRF.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200": { description: Source stored }
+        "400": { description: Invalid scene }
+        "403": { description: Not authorized }
+        "409": { description: Different source already exists }
+
   /api/v1/media/question-figures/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -3055,11 +3128,28 @@ paths:
       operationId: parentsWeeklyReportSend
       description: >
         CSRF-protected delivery of the authenticated parent's weekly linked-child report via
-        Communication notifications.
+        Communication notifications. The client supplies one stable operationId per send intent
+        and reuses it on every retry until success is confirmed: the server freezes the report
+        parts under that identity, resumes only unsent parts after a partial failure, and replays
+        the stored result (replayed=true) instead of duplicating parts when a response was lost.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operationId]
+              properties:
+                operationId: { type: string, format: uuid, description: "Canonical lowercase UUID identifying this send intent; reuse unchanged on retry" }
       responses:
-        "200": { description: Weekly report delivered }
+        "200": { description: "Weekly report delivered (or replayed for a completed operationId); includes operationId, parts and replayed" }
+        "400": { description: Missing or invalid operationId }
         "401": { description: Authentication required }
         "403": { description: Parent role or CSRF denied }
+        "502": { description: "Send incomplete; retry with the same operationId to resume without duplicating delivered parts" }
 
   /api/v1/parents/approvals:
     get:
@@ -3757,7 +3847,7 @@ paths:
         - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai, ollama, lmstudio] } }
       responses:
         "200": { description: Updated provider policy }
-        "400": { description: Invalid model, priority, token bound or provider URL }
+        "400": { description: "Invalid model, priority, token bound or provider URL" }
         "403": { description: Platform admin and valid CSRF required }
         "409": { description: Optimistic revision or priority conflict }
 
@@ -3869,9 +3959,12 @@ paths:
   /api/v1/ai/admin/school-quotas:
     get:
       operationId: aiAdminListSchoolQuotas
-      description: Platform-admin-only list of active schools joined with their PostgreSQL ai_school_quotas configuration and usage.
+      description: Platform-admin-only paged list (page/limit, hasMore; truncated mirrors hasMore) of active schools joined with their PostgreSQL ai_school_quotas configuration and usage.
+      parameters:
+        - { in: query, name: page, required: false, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
-        "200": { description: School AI quota rows }
+        "200": { description: School AI quota rows page with hasMore/truncated }
         "401": { description: Authentication required }
         "403": { description: Platform admin required }
 
@@ -3966,7 +4059,7 @@ paths:
                 params: { type: object }
       responses:
         "200": { description: Diagnostic or deterministic tool response plus AI readiness metadata }
-        "400": { description: Invalid JSON, unknown tool/field, or oversized request }
+        "400": { description: "Invalid JSON, unknown tool/field, or oversized request" }
         "401": { description: Authentication required }
         "403": { description: Platform admin and valid CSRF required }
 
@@ -4035,7 +4128,7 @@ paths:
         deduplicated; persistent global/user daily budgets fail to trusted deterministic help before provider calls; the response is advisory and does not mutate scoring/mastery truth.
       responses:
         "200": { description: Progressive question help with provider/fallback/cache metadata }
-        "400": { description: Invalid help level, card identifier or oversized learner message }
+        "400": { description: "Invalid help level, card identifier or oversized learner message" }
         "403": { description: Student role and valid CSRF required }
         "404": { description: ReviewCard/question context is not owned/available }
 
@@ -4153,6 +4246,51 @@ paths:
                         teacherName: { type: string }
                         startedAt: { type: string, format: date-time }
         "403": { description: Student role required }
+
+  /api/v1/classroom/parent/sessions:
+    get:
+      operationId: classroomParentSessions
+      description: >-
+        Authenticated parent-only feedback view of ended classroom sessions for
+        one linked child (studentId query parameter). Only that child's
+        attendance and answer totals; never other students, selected options,
+        or answer keys. Private, no-store.
+      parameters:
+        - name: studentId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Ended sessions for the linked child (empty if none)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions]
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+                      required: [sessionId, schoolName, className, subjectName, teacherName, day, attendanceStatus, joined, joinedMethod, questions, answered, correct]
+                      properties:
+                        sessionId: { type: string, format: uuid }
+                        schoolName: { type: string }
+                        className: { type: string }
+                        subjectName: { type: string }
+                        teacherName: { type: string }
+                        day: { type: string }
+                        period: { type: integer, nullable: true }
+                        startedAt: { type: string, format: date-time, nullable: true }
+                        endedAt: { type: string, format: date-time, nullable: true }
+                        attendanceStatus: { type: string }
+                        joined: { type: boolean }
+                        joinedMethod: { type: string }
+                        questions: { type: integer }
+                        answered: { type: integer }
+                        correct: { type: integer }
+        "403": { description: Parent role and linked child required }
 
   /api/v1/classroom/join-by-pin:
     post:
@@ -5022,19 +5160,84 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [name, email, password, classId]
+              required: [name, email, classId]
               properties:
                 name: { type: string, minLength: 2, maxLength: 120 }
                 email: { type: string, format: email }
+                operationId: { type: string, format: uuid, description: "Stable per-intent identity; required with passwordMode, reuse unchanged on retry" }
+                passwordMode: { type: string, enum: [provided, generated], description: "generated = server creates the password and returns it once in the creating response only" }
                 password: { type: string, minLength: 8, maxLength: 160 }
                 classId: { type: string }
       responses:
-        "200": { description: Existing student attached/reactivated in school }
-        "201": { description: New student account created and attached }
+        "200": { description: "Existing student attached/reactivated, or replayed operation (replayed=true, credentialState reported, generated password never re-disclosed)" }
+        "201": { description: "New student account created and attached; generatedPassword present once when passwordMode=generated" }
         "400": { description: Invalid student or class payload }
         "401": { description: Authentication required }
         "403": { description: Class-management scope or CSRF denied }
-        "409": { description: Student email belongs to non-student or active in another school }
+        "409": { description: "Student email belongs to non-student or active in another school, or operationId reused with a different intent/password" }
+
+  /api/v1/schools/{schoolId}/students/{studentId}/generated-password/reissue:
+    post:
+      operationId: organizationsReissueGeneratedStudentPassword
+      description: >
+        Rotate a server-generated student password whose single disclosure was lost
+        (credentialState=generated_undelivered) and return the new password once. Only the
+        latest issued-undelivered generated credential in this school qualifies: after
+        delivery confirmation, or after the student changed the password, rotation is
+        refused with 409. Sessions are revoked and the action is audited without the
+        password. Replaying the same operationId returns state only and never rotates or
+        discloses again, including after the operation record expires.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operationId]
+              properties:
+                operationId: { type: string, format: uuid }
+      responses:
+        "200": { description: "credentialState plus generatedPassword once for the rotating call; replay returns state only" }
+        "400": { description: Invalid operationId }
+        "403": { description: Platform admin or CSRF denied }
+        "404": { description: Student not in this school }
+        "409": { description: "Latest credential is not issued-undelivered (already delivered, student changed the password, or never generated here), or operationId reused for another student" }
+
+  /api/v1/schools/{schoolId}/students/{studentId}/generated-password/ack:
+    post:
+      operationId: organizationsAckGeneratedStudentPassword
+      description: >
+        Confirm the director downloaded the credentials file and explicitly confirmed
+        saving it (credentialFileConfirmed=true is required; receiving the issuing
+        response alone is not delivery and is rejected). Marks that operation and every
+        earlier generated operation delivered; a stale ack cannot mark a later issued
+        password delivered and reports generated_undelivered instead. Idempotent, and
+        works after the operation record expires.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operationId, credentialFileConfirmed]
+              properties:
+                operationId: { type: string, format: uuid, description: "The add or reissue operation whose password was delivered" }
+                credentialFileConfirmed: { type: boolean, enum: [true], description: "Director downloaded the credentials file and confirmed saving it" }
+      responses:
+        "200": { description: "credentialState=generated_delivered, or generated_undelivered for a stale ack superseded by a later issue" }
+        "400": { description: "Invalid operationId, or credentialFileConfirmed is not true (ack only)" }
+        "403": { description: Platform admin or CSRF denied }
+        "404": { description: "Student not in this school, or no such generated-password operation" }
 
   /api/v1/schools/{schoolId}/students/{studentId}/class:
     put:
@@ -5494,15 +5697,71 @@ paths:
     post:
       deprecated: true
       operationId: legacyDirectorAddStudent
+      description: >
+        Same idempotent contract as organizationsAddSchoolStudent: operationId plus
+        passwordMode=provided|generated; a replayed operationId returns replayed=true and
+        credentialState without duplicating the account or re-disclosing a generated password.
       parameters:
         - { in: path, name: schoolId, required: true, schema: { type: string } }
         - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
       responses:
-        "200": { description: Existing student attached/reactivated in school }
-        "201": { description: New student account created and attached }
+        "200": { description: "Existing student attached/reactivated, or replayed operation" }
+        "201": { description: "New student account created and attached; generatedPassword once when generated" }
         "400": { description: Invalid student/class payload }
         "403": { description: SCHOOL_STUDENTS_ADD or CSRF denied }
-        "409": { description: Email belongs to non-student or student is active in another school }
+        "409": { description: "Email belongs to non-student or student is active in another school, or operationId intent mismatch" }
+
+  /api/school-access/director/schools/{schoolId}/students/{studentId}/generated-password/reissue:
+    post:
+      deprecated: true
+      operationId: legacyDirectorReissueGeneratedStudentPassword
+      description: Director equivalent of organizationsReissueGeneratedStudentPassword (SCHOOL_STUDENTS_ADD).
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string } }
+        - { in: path, name: studentId, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operationId]
+              properties:
+                operationId: { type: string, format: uuid }
+      responses:
+        "200": { description: "credentialState plus generatedPassword once for the rotating call; replay returns state only" }
+        "400": { description: Invalid operationId }
+        "403": { description: SCHOOL_STUDENTS_ADD or CSRF denied }
+        "404": { description: Student not in this school }
+        "409": { description: "Latest credential is not issued-undelivered (already delivered, student changed the password, or never generated here), or operationId reused for another student" }
+
+  /api/school-access/director/schools/{schoolId}/students/{studentId}/generated-password/ack:
+    post:
+      deprecated: true
+      operationId: legacyDirectorAckGeneratedStudentPassword
+      description: Director equivalent of organizationsAckGeneratedStudentPassword (SCHOOL_STUDENTS_ADD). Idempotent.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string } }
+        - { in: path, name: studentId, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operationId, credentialFileConfirmed]
+              properties:
+                operationId: { type: string, format: uuid }
+                credentialFileConfirmed: { type: boolean, enum: [true], description: "Director downloaded the credentials file and confirmed saving it" }
+      responses:
+        "200": { description: "credentialState=generated_delivered, or generated_undelivered for a stale ack superseded by a later issue" }
+        "400": { description: "Invalid operationId, or credentialFileConfirmed is not true (ack only)" }
+        "403": { description: SCHOOL_STUDENTS_ADD or CSRF denied }
+        "404": { description: "Student not in this school, or no such generated-password operation" }
 
   /api/school-access/director/schools/{schoolId}/students/{studentId}/class:
     put:
@@ -6330,6 +6589,15 @@ paths:
         "409": { description: Invalid transition or revision conflict }
         "502": { description: Rejection saved but author notification could not be delivered; body returns saved item with authorNotified false }
 
+
+  /api/v1/content/trainer-scopes/me:
+    get:
+      operationId: contentGetMyTrainerScope
+      description: Authenticated platform trainer (or admin) read of their own canonical authoring scope; explicit self route so "me" never reaches the {userId} UUID guard.
+      responses:
+        "200": { description: Own trainer authoring scope }
+        "403": { description: Trainer or platform admin required }
+        "404": { description: Teacher account not found }
 
   /api/v1/content/trainer-scopes/{userId}:
     get:
@@ -9260,13 +9528,14 @@ paths:
       summary: "Student lists own bookings"
       security: [{SessionCookie: []}, {BearerToken: []}]
       parameters:
+        - {"in": "query", "name": "page", "required": false, "schema": {"type": "integer", "minimum": 1}}
         - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}
       responses:
         "200":
           description: "Success"
           content:
             application/json:
-              schema: {"type": "object", "properties": {"bookings": {"type": "array", "items": {"type": "object"}}}, "required": ["bookings"]}
+              schema: {"type": "object", "properties": {"bookings": {"type": "array", "items": {"type": "object"}}, "page": {"type": "integer"}, "limit": {"type": "integer"}, "hasMore": {"type": "boolean"}}, "required": ["bookings", "page", "limit", "hasMore"]}
         "400": { description: "Invalid request" }
         "401": { description: "Authentication required or credentials rejected" }
         "403": { description: "Insufficient scope or invalid CSRF token" }
@@ -9279,6 +9548,7 @@ paths:
       summary: "Administrator lists bookings with an optional status filter"
       security: [{SessionCookie: []}, {BearerToken: []}]
       parameters:
+        - {"in": "query", "name": "page", "required": false, "schema": {"type": "integer", "minimum": 1}}
         - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}
         - {"in": "query", "name": "status", "required": false, "schema": {"type": "string", "enum": ["all", "pending", "confirmed", "rejected", "cancelled"]}}
       responses:
@@ -9286,7 +9556,7 @@ paths:
           description: "Success"
           content:
             application/json:
-              schema: {"type": "object", "properties": {"bookings": {"type": "array", "items": {"type": "object"}}}, "required": ["bookings"]}
+              schema: {"type": "object", "properties": {"bookings": {"type": "array", "items": {"type": "object"}}, "page": {"type": "integer"}, "limit": {"type": "integer"}, "hasMore": {"type": "boolean"}}, "required": ["bookings", "page", "limit", "hasMore"]}
         "400": { description: "Invalid request" }
         "401": { description: "Authentication required or credentials rejected" }
         "403": { description: "Insufficient scope or invalid CSRF token" }
@@ -9299,13 +9569,14 @@ paths:
       summary: "Teacher or administrator lists assigned bookings"
       security: [{SessionCookie: []}, {BearerToken: []}]
       parameters:
+        - {"in": "query", "name": "page", "required": false, "schema": {"type": "integer", "minimum": 1}}
         - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}
       responses:
         "200":
           description: "Success"
           content:
             application/json:
-              schema: {"type": "object", "properties": {"bookings": {"type": "array", "items": {"type": "object"}}}, "required": ["bookings"]}
+              schema: {"type": "object", "properties": {"bookings": {"type": "array", "items": {"type": "object"}}, "page": {"type": "integer"}, "limit": {"type": "integer"}, "hasMore": {"type": "boolean"}}, "required": ["bookings", "page", "limit", "hasMore"]}
         "400": { description: "Invalid request" }
         "401": { description: "Authentication required or credentials rejected" }
         "403": { description: "Insufficient scope or invalid CSRF token" }
@@ -9905,6 +10176,7 @@ paths:
         - {"in": "query", "name": "courseId", "required": false, "schema": {"type": "string", "format": "uuid"}}
         - {"in": "query", "name": "filter", "required": false, "schema": {"type": "string"}}
         - {"in": "query", "name": "q", "required": false, "schema": {"type": "string"}}
+        - {"in": "query", "name": "page", "required": false, "schema": {"type": "integer", "minimum": 1}}
         - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}
       responses:
         "200":
@@ -9955,16 +10227,18 @@ paths:
   /api/v1/learning-spaces/qa/{questionId}/replies:
     get:
       operationId: listLearningReplies
-      summary: "List up to 100 replies. Hidden or unknown questions return an empty list."
+      summary: "List replies one page at a time (page/limit, hasMore). Hidden or unknown questions return an empty list."
       security: [{SessionCookie: []}, {BearerToken: []}]
       parameters:
         - {"in": "path", "name": "questionId", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "query", "name": "page", "required": false, "schema": {"type": "integer", "minimum": 1}}
+        - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}
       responses:
         "200":
           description: "Success"
           content:
             application/json:
-              schema: {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/QAReply"}}}, "required": ["items"]}
+              schema: {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/QAReply"}}, "page": {"type": "integer"}, "limit": {"type": "integer"}, "hasMore": {"type": "boolean"}}, "required": ["items", "page", "limit", "hasMore"]}
         "400": { description: "Invalid request" }
         "401": { description: "Authentication required or credentials rejected" }
         "403": { description: "Insufficient scope or invalid CSRF token" }
@@ -11860,10 +12134,13 @@ components:
         pending: {"type": "integer"}
     QAListResult:
       type: object
-      required: ["items", "stats"]
+      required: ["items", "stats", "page", "limit", "hasMore"]
       properties:
         items: {"type": "array", "items": {"$ref": "#/components/schemas/QAQuestion"}}
         stats: {"type": "object"}
+        page: {"type": "integer"}
+        limit: {"type": "integer"}
+        hasMore: {"type": "boolean"}
     LessonDiscussionMessage:
       type: object
       required: ["id", "parentId", "authorId", "authorName", "body", "createdAt"]
@@ -11906,7 +12183,7 @@ components:
         issuedAt: {"type": "string", "format": "date-time"}
     MasteryReadiness:
       type: object
-      required: ["score", "status", "mastery", "coverage", "evidenceConfidence", "recency", "totalSkills", "reliableSkills", "totalEvidence", "explanation"]
+      required: ["score", "status", "mastery", "coverage", "evidenceConfidence", "recency", "totalSkills", "reliableSkills", "totalEvidence", "explanation", "policyVersion", "evaluatedAt"]
       properties:
         score: {"type": "number"}
         status: {"type": "string"}
@@ -11918,6 +12195,8 @@ components:
         reliableSkills: {"type": "integer"}
         totalEvidence: {"type": "integer"}
         explanation: {"type": "string"}
+        policyVersion: {"type": "string"}
+        evaluatedAt: {"type": "string", "format": "date-time"}
     LearnerAchievementsSummary:
       type: object
       required: ["completedLessons", "completedQuizzes", "perfectQuizzes", "masteredSkills", "enrolledCourses", "activityCount", "streakDays", "certificatesCount", "points", "level", "timeline"]

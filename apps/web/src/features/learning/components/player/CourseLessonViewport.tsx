@@ -32,7 +32,7 @@ interface CourseLessonViewportProps {
   lessonTextDescription: string;
   onTimeUpdate: (currentTime: number) => void;
   onPauseVideo: (seconds: number) => void;
-  gradeQuestion: (questionId: string, selectedOptionIndex?: number) => Promise<{ correct: boolean; completed: boolean }>;
+  gradeQuestion: (questionId: string, selectedOptionIndex?: number) => Promise<import('../../../../shared/studentGrade').StudentGradeResult>;
   onQuestionAnswered: (questionId: string, isCorrect: boolean, allAnsweredIds: string[]) => void;
   onComplete: () => void;
 }

@@ -43,3 +43,11 @@ test('recognized YouTube forms and signed native media query keep logical identi
   assert.deepEqual(resolveVideoSource(url),{kind:'file',url});
   assert.equal(resolveVideoSource('https://user:pass@media.example.invalid/file.mp4'),null);
 });
+
+test('editor local upload preview blob URLs play as files, other schemes fail closed',()=>{
+  const blob='blob:https://almeaa.example.invalid/9f2c1d4e-0000-4000-8000-000000000001';
+  assert.deepEqual(resolveVideoSource(blob),{kind:'file',url:blob});
+  for(const invalid of ['blob:javascript:alert(1)','blob:','data:video/mp4;base64,AAAA','javascript:alert(1)']){
+    assert.equal(resolveVideoSource(invalid),null);
+  }
+});

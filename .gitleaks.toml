@@ -2,6 +2,7 @@
 [extend]
 useDefault = true
 
+
 [[allowlists]]
 description = "Synthetic AI client credential fixture (no provider call)"
 condition = "AND"
@@ -49,3 +50,110 @@ targetRules = ["generic-api-key"]
 regexTarget = "secret"
 paths = ['''(?:^|/)render\.yaml$''']
 regexes = ['''^R2_PRESIGN_TTL_SECONDS$''']
+
+[[allowlists]]
+description = "Synthetic Noor generated-password fixture in roster import test"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)apps/web/src/features/organizations/utils/importDirectorRoster\.test\.ts$''']
+regexes = ['''^Noor\-TestPass123$''']
+
+[[allowlists]]
+description = "Repeated-hex placeholder content hash in R2 quarantine test"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/media/provider/r2/quarantine_test\.go$''']
+regexes = ['''^0123456789abcdef0123456789abcdef$''']
+
+[[allowlists]]
+description = "Generated-password alphabet constant, not a credential"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/organizations/application/noor_student_operation\.go$''']
+regexes = ['''^ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789$''']
+
+[[allowlists]]
+description = "Synthetic ignored-password fixture in Noor integration test"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/organizations/repository/postgres/student_operation_r4_review_integration_test\.go$''']
+regexes = ['''^Noor\-IgnoredPass9$''']
+
+[[allowlists]]
+description = "Synthetic provided-password fixture in Noor integration test"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/organizations/repository/postgres/student_operation_integration_test\.go$''']
+regexes = ['''^ProvidedPass123$''']
+
+[[allowlists]]
+description = "Synthetic wrong-password fixture in Noor integration test"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/organizations/repository/postgres/student_operation_integration_test\.go$''']
+regexes = ['''^WrongPass12345$''']
+
+[[allowlists]]
+description = "Synthetic strong-password fixture in password test"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/platform/security/password_test\.go$''']
+regexes = ['''^StrongPass123$''']
+
+[[allowlists]]
+description = "Sequential-alphabet test key fixture in password test"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/platform/security/password_test\.go$''']
+regexes = ['''^YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY$''']
+
+[[allowlists]]
+description = "R2 private bucket environment variable name, not a secret"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)render\.yaml$''']
+regexes = ['''^R2_PRIVATE_BUCKET$''']
+
+[[allowlists]]
+description = "Synthetic ignored-password fixture variant in Noor integration test"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/organizations/repository/postgres/student_operation_r4_review_integration_test\.go$''']
+regexes = ['''^Noor\-IgnoredPass8$''']
+[[allowlists]]
+description = "Synthetic student password in PostgreSQL integration fixture"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/organizations/repository/postgres/student_operation_r4_review_integration_test\.go$''']
+regexes = ['''^Noor\-IgnoredPass9$''',
+'''^Noor\-IgnoredPass8$''']
+
+[[allowlists]]
+description = "Synthetic student password in PostgreSQL integration fixture"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/organizations/repository/postgres/student_operation_integration_test\.go$''']
+regexes = ['''^ProvidedPass123$''',
+'''^WrongPass12345$''']
+
+[[allowlists]]
+description = "Synthetic password in hashing unit test"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['''(?:^|/)internal/platform/security/password_test\.go$''']
+regexes = ['''^StrongPass123$''',
+'''^YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY$''']
+

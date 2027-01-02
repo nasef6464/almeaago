@@ -5,6 +5,7 @@ import { LessonInteractiveQuestionsSection } from './LessonInteractiveQuestionsS
 import { LessonLiveMeetingSection } from './LessonLiveMeetingSection';
 import { LessonStudentPreview } from './LessonStudentPreview';
 import { LessonVideoSection } from './LessonVideoSection';
+import { lessonPreviewVideoUrl } from './lessonStudentPreviewModel';
 import { useLessonEditor } from './useLessonEditor';
 
 export type { InteractiveVideoQuestion };
@@ -70,6 +71,8 @@ export function LessonEditorPanel({
     setDurationSeconds,
     videoUrl,
     setVideoUrl,
+    previewVideoUrl,
+    setPreviewVideoUrl,
     videoSource,
     setVideoSource,
     meetingUrl,
@@ -194,13 +197,14 @@ export function LessonEditorPanel({
               contentText={contentText}
               videoSource={videoSource}
               videoUrl={videoUrl}
+              previewVideoUrl={previewVideoUrl}
               assetIds={assetIds}
               liveType={liveType}
               meetingUrl={meetingUrl}
               meetingAt={meetingAt}
               joinInstructions={joinInstructions}
               skillIds={skillIds}
-              interactiveQuestionsCount={interactiveQuestions.length}
+              interactiveQuestions={interactiveQuestions}
             />
           ) : null}
 
@@ -236,6 +240,7 @@ export function LessonEditorPanel({
                   if (type === 'video' && videoSource === 'upload' && next !== 'video') {
                     setAssetIds([]);
                     setVideoUrl('');
+                    setPreviewVideoUrl('');
                     setVideoSource('');
                   }
                   setType(next);
@@ -297,6 +302,8 @@ export function LessonEditorPanel({
               setVideoSource={setVideoSource}
               videoUrl={videoUrl}
               setVideoUrl={setVideoUrl}
+              previewVideoUrl={previewVideoUrl}
+              setPreviewVideoUrl={setPreviewVideoUrl}
               assetIds={assetIds}
               setAssetIds={setAssetIds}
               showVideoPreview={showVideoPreview}
@@ -313,7 +320,7 @@ export function LessonEditorPanel({
               pathId={pathId}
               subjectId={subjectId}
               canMutate={canMutate}
-              videoUrl={videoUrl}
+              videoUrl={lessonPreviewVideoUrl({ videoSource, videoUrl, previewVideoUrl })}
               previewVideoTime={previewVideoTime}
               previewPlayerRef={previewPlayerRef}
               interactiveQuestions={interactiveQuestions}

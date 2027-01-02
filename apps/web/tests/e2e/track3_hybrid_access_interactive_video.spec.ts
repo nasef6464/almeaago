@@ -70,11 +70,13 @@ async function setupTrack3Mocks(page: Page, user = b2bStudent) {
       },
     })
   );
+  // CommercePage contract: fetchAllPages fails closed without
+  // page/limit/hasMore, so the mock must carry the full page shape.
   await page.route('**/api/v1/commerce/checkout/requests**', (route) =>
-    json(route, { items: [], total: 0 })
+    json(route, { items: [], page: 1, limit: 50, hasMore: false, total: 0 })
   );
   await page.route('**/api/v1/commerce/catalog/payment-options**', (route) =>
-    json(route, { options: [{ id: 'opt-tap', provider: 'tap', name: 'بطاقة مدى / ائتمان' }] })
+    json(route, { methods: ['card', 'transfer'], gatewayMode: 'manual_review' })
   );
   // These signed-in scenarios exercise the verified student catalog, not its public fallback.
   await page.route('**/api/v1/learning-progress/courses/summary', (route) =>

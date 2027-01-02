@@ -11,6 +11,10 @@ func (h *Handler) listQAQuestions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	page, ok := parsePositiveInt(w, r.URL.Query().Get("page"))
+	if !ok {
+		return
+	}
 	limit, ok := parsePositiveInt(w, r.URL.Query().Get("limit"))
 	if !ok {
 		return
@@ -21,6 +25,7 @@ func (h *Handler) listQAQuestions(w http.ResponseWriter, r *http.Request) {
 		r.URL.Query().Get("courseId"),
 		r.URL.Query().Get("filter"),
 		r.URL.Query().Get("q"),
+		page,
 		limit,
 	)
 	if err != nil {
@@ -68,12 +73,26 @@ func (h *Handler) listQAReplies(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.service.ListQAReplies(r.Context(), auth.User, chi.URLParam(r, "questionId"))
+	page, ok := parsePositiveInt(w, r.URL.Query().Get("page"))
+	if !ok {
+		return
+	}
+	limit, ok := parsePositiveInt(w, r.URL.Query().Get("limit"))
+	if !ok {
+		return
+	}
+	items, hasMore, err := h.service.ListQAReplies(r.Context(), auth.User, chi.URLParam(r, "questionId"), page, limit)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "page": page, "limit": limit, "hasMore": hasMore})
 }
 
 func (h *Handler) createQAReply(w http.ResponseWriter, r *http.Request) {

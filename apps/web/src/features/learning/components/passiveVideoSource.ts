@@ -21,7 +21,7 @@ export function resolvePassiveVideoSource(raw:string,context:PassiveVideoContext
   if(source.kind==='youtube'){
     const playback=source.embedPlayback;
     const url=new URL('https://'+(playback?.host||'www.youtube.com')+'/embed/'+source.id);
-    for(const name of ['start','end','autoplay'] as const){
+    for(const name of ['start','end'] as const){
       const value=playback?.[name];
       if(value!==undefined)url.searchParams.set(name,String(value));
     }
@@ -29,7 +29,7 @@ export function resolvePassiveVideoSource(raw:string,context:PassiveVideoContext
   }
   if(source.kind==='vimeo'&&context.mode==='owner')return {kind:'iframe',provider:'vimeo',url:source.url};
   if(source.kind==='file')return context.mode==='trailer'
-    ? {kind:'native',url:source.url,autoPlay:true}
+    ? {kind:'native',url:source.url,autoPlay:false,preload:'metadata'}
     : {kind:'native',url:source.url,autoPlay:false,preload:'metadata'};
   return null;
 }

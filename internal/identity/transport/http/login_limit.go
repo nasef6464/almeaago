@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -32,7 +33,12 @@ func newFailedLoginLimit(clients ...*redis.Client) failedLoginLimit {
 	}
 	return failedLoginLimit{
 		accountIP: ratelimit.NewWithRedis(30, 10*time.Minute, client, "auth-login-account-ip"),
-		ip:        ratelimit.NewWithRedis(300, 10*time.Minute, client, "auth-login-ip"),
+		// A whole school shares one NAT public IP: 600 students logging in
+		// on a school morning must not trip the spraying ceiling. The
+		// account+IP budget above still bounds targeted guessing, and the
+		// Argon2 work gate bounds CPU/memory; this ceiling only stops
+		// unbounded cross-account spraying from one address.
+		ip: ratelimit.NewWithRedis(loginIPLimit(), 10*time.Minute, client, "auth-login-ip"),
 	}
 }
 
@@ -123,4 +129,16 @@ func clipIdentifier(value string) string {
 		return value[:loginIdentifierMax]
 	}
 	return value
+}
+
+// loginIPLimit is the per-IP login ceiling (in-flight reservations plus
+// failures in the window). AUTH_LOGIN_IP_LIMIT overrides it for deployments
+// behind larger shared NATs; invalid values fall back to the default and
+// out-of-range values are clamped so the ceiling can never be disabled.
+func loginIPLimit() int {
+	limit := 3000
+	if parsed, err := strconv.Atoi(strings.TrimSpace(os.Getenv("AUTH_LOGIN_IP_LIMIT"))); err == nil {
+		limit = min(20000, max(300, parsed))
+	}
+	return limit
 }

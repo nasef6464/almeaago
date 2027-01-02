@@ -5,6 +5,7 @@ import type { TrainerUiState } from './useTrainerUi';
 import type { TrainerScopeState } from './useTrainerScopeState';
 import { resolveTrainerAssessmentScope } from './trainerAssessmentScope';
 import { useAuth } from '../../../auth/state/AuthProvider';
+import { fetchAllPages } from '../../../../shared/fetchAllPages';
 
 export type TrainerQuizzesState = ReturnType<typeof useTrainerQuizzesState>;
 
@@ -16,6 +17,7 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
   const [quizzes, setQuizzes] = useState<AssessmentSummary[]>([]);
 
   const [quizzesLoading, setQuizzesLoading] = useState(false);
+  const [quizzesTruncated, setQuizzesTruncated] = useState(false);
 
   const [previewQuiz, setPreviewQuiz] = useState<AssessmentDetail | null>(null);
   const [editingQuiz, setEditingQuiz] = useState<AssessmentSummary | null>(null);
@@ -62,10 +64,9 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
 
   const loadQuizzes = (signal?: AbortSignal) => {
       setQuizzesLoading(true);
-      assessmentClient
-        .list({ page: 1, limit: 50 }, signal)
+      fetchAllPages((page) => assessmentClient.list({ page, limit: 50 }, signal), { limit: 50 })
         .then((res) => {
-          if (!signal?.aborted) setQuizzes(res.items || []);
+          if (!signal?.aborted) { setQuizzes(res.items); setQuizzesTruncated(res.truncated); }
         })
         .catch((err) => {
           if (!signal?.aborted) showError(err, 'تعذر تحميل قائمة الاختبارات.');
@@ -222,6 +223,7 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
     quizzes,
     setQuizzes,
     quizzesLoading,
+    quizzesTruncated,
     setQuizzesLoading,
     previewQuiz,
     setPreviewQuiz,

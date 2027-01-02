@@ -103,10 +103,18 @@ func (r scriptedRow) Scan(dest ...any) error {
 // expects, so an unexpected call panics with the offending SQL.
 type stubTx struct {
 	pgx.Tx
+	queryFn    func(context.Context, string, ...any) (pgx.Rows, error)
 	queryRowFn func(context.Context, string, ...any) pgx.Row
 	execFn     func(context.Context, string, ...any) (pgconn.CommandTag, error)
 	commitFn   func(context.Context) error
 	rollbackFn func(context.Context) error
+}
+
+func (t *stubTx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if t.queryFn == nil {
+		panic("unexpected stubTx.Query: " + sql)
+	}
+	return t.queryFn(ctx, sql, args...)
 }
 
 func (t *stubTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {

@@ -120,13 +120,13 @@ func TestQALiveSessionsScopeAndIdempotencyPostgres(t *testing.T) {
 	if _, err := svc.CreateQAReply(ctx, teacher, hidden.ID, "staff reply", "qa-hidden-01"); err != nil {
 		t.Fatal(err)
 	}
-	if rows, err := svc.ListQAReplies(ctx, student, hidden.ID); err != nil || len(rows) != 0 {
+	if rows, _, err := svc.ListQAReplies(ctx, student, hidden.ID, 1, 100); err != nil || len(rows) != 0 {
 		t.Errorf("student read hidden replies: count=%d err=%v", len(rows), err)
 	}
 	if _, err := svc.CreateQAReply(ctx, student, hidden.ID, "student reply", "qa-hidden-02"); !errors.Is(err, content.ErrNotFound) {
 		t.Errorf("hidden reply should be denied: %v", err)
 	}
-	if rows, err := svc.ListQAReplies(ctx, teacher, hidden.ID); err != nil || len(rows) != 1 {
+	if rows, _, err := svc.ListQAReplies(ctx, teacher, hidden.ID, 1, 100); err != nil || len(rows) != 1 {
 		t.Errorf("staff should see exactly one reply: count=%d err=%v", len(rows), err)
 	}
 	q1, err := svc.CreateQAQuestion(ctx, student, courseID, visiblePath, subjectID, "الكمي", "كيف أحل المعادلات التربيعية؟", "qa-req-vis-001")
@@ -142,7 +142,7 @@ func TestQALiveSessionsScopeAndIdempotencyPostgres(t *testing.T) {
 	if _, err := svc.CreateQAQuestion(ctx, student, courseID, visiblePath, subjectID, "changed", "new question", "qa-req-vis-001"); !errors.Is(err, content.ErrConflict) {
 		t.Errorf("changed question should conflict: %v", err)
 	}
-	studentFeed, err := svc.ListQAQuestions(ctx, student, "", "all", "", 50)
+	studentFeed, err := svc.ListQAQuestions(ctx, student, "", "all", "", 1, 50)
 	if err != nil || len(studentFeed.Items) != 1 || studentFeed.Items[0].ID != q1.ID {
 		t.Fatalf("student QA feed must exclude hidden path: %+v err=%v", studentFeed, err)
 	}
@@ -193,13 +193,13 @@ func TestQALiveSessionsScopeAndIdempotencyPostgres(t *testing.T) {
 	if err := svc.ResolveQAQuestion(ctx, teacher, q1.ID); err != nil {
 		t.Fatalf("resolve failed: %v", err)
 	}
-	if rows, err := svc.ListQAReplies(ctx, student, q1.ID); err != nil || len(rows) != 1 || rows[0].ID != rep.ID {
+	if rows, _, err := svc.ListQAReplies(ctx, student, q1.ID, 1, 100); err != nil || len(rows) != 1 || rows[0].ID != rep.ID {
 		t.Errorf("visible reply missing: %v", err)
 	}
 	if _, err := db.Exec(ctx, "UPDATE courses SET is_visible=false WHERE id=$1", courseID); err != nil {
 		t.Fatal(err)
 	}
-	if rows, err := svc.ListQAReplies(ctx, student, q1.ID); err != nil || len(rows) != 0 {
+	if rows, _, err := svc.ListQAReplies(ctx, student, q1.ID, 1, 100); err != nil || len(rows) != 0 {
 		t.Errorf("hidden course replies: %v", err)
 	}
 	if _, err := svc.CreateQAReply(ctx, student, q1.ID, "new reply", "qa-course-hidden"); !errors.Is(err, content.ErrNotFound) {
@@ -208,9 +208,42 @@ func TestQALiveSessionsScopeAndIdempotencyPostgres(t *testing.T) {
 	if _, err := db.Exec(ctx, "UPDATE courses SET is_visible=true WHERE id=$1", courseID); err != nil {
 		t.Fatal(err)
 	}
-	afterReply, err := svc.ListQAQuestions(ctx, student, courseID, "answered", "القانون", 50)
+	afterReply, err := svc.ListQAQuestions(ctx, student, courseID, "answered", "القانون", 1, 50)
 	if err != nil || len(afterReply.Items) != 1 || !afterReply.Items[0].HasAnswer || !afterReply.Items[0].IsResolved {
 		t.Fatalf("after reply/resolve feed unexpected: %+v err=%v", afterReply, err)
+	}
+
+	// Stats must count the whole matching set, not the truncated page, and
+	// keep both buckets while the pending filter is selected.
+	for _, req := range []string{"qa-req-vis-002", "qa-req-vis-003"} {
+		if _, err := svc.CreateQAQuestion(ctx, student, courseID, visiblePath, subjectID, "الكمي", "سؤال إضافي "+req, req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pendingPage, err := svc.ListQAQuestions(ctx, student, courseID, "pending", "", 1, 1)
+	if err != nil || len(pendingPage.Items) != 1 {
+		t.Fatalf("pending page unexpected: %+v err=%v", pendingPage, err)
+	}
+	if pendingPage.Stats.Total != 3 || pendingPage.Stats.Answered != 1 || pendingPage.Stats.Pending != 2 {
+		t.Fatalf("QA stats must exceed the page limit: %+v", pendingPage.Stats)
+	}
+	if !pendingPage.HasMore || pendingPage.Page != 1 || pendingPage.Limit != 1 {
+		t.Fatalf("QA first page must report hasMore exactly: %+v", pendingPage)
+	}
+	pendingSecond, err := svc.ListQAQuestions(ctx, student, courseID, "pending", "", 2, 1)
+	if err != nil || len(pendingSecond.Items) != 1 || pendingSecond.HasMore || pendingSecond.Items[0].ID == pendingPage.Items[0].ID {
+		t.Fatalf("QA second page must be the remaining row without hasMore: %+v err=%v", pendingSecond, err)
+	}
+	if _, err := svc.CreateQAReply(ctx, teacher, q1.ID, "رد ثانٍ", "qa-reply-0002"); err != nil {
+		t.Fatal(err)
+	}
+	replyPage, replyHasMore, err := svc.ListQAReplies(ctx, student, q1.ID, 1, 1)
+	if err != nil || len(replyPage) != 1 || !replyHasMore {
+		t.Fatalf("QA replies first page must report hasMore: %d %v %v", len(replyPage), replyHasMore, err)
+	}
+	replySecond, replyHasMore, err := svc.ListQAReplies(ctx, student, q1.ID, 2, 1)
+	if err != nil || len(replySecond) != 1 || replyHasMore || replySecond[0].ID == replyPage[0].ID {
+		t.Fatalf("QA replies second page unexpected: %+v %v %v", replySecond, replyHasMore, err)
 	}
 
 	// Live sessions: locked meeting URL must be redacted for unenrolled student, visible for free/teacher.

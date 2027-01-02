@@ -14,11 +14,10 @@ import { QuestionAssistantPanel } from '../../../ai/components/QuestionAssistant
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { ResultDetail, ReviewQuestion } from '../../api/attempt-client';
-import { assessmentOptionLabel, pathPresentation, showOptionLabels, showOptionText, stripDuplicateOptionLabel } from '../../questionPresentation';
+import { pathPresentation,  } from '../../questionPresentation';
 import { ReviewFigure } from './ReviewFigure';
 import { QuestionNoteForm } from './QuestionNoteForm';
-import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
-import { QuestionStemLayout } from '../../../../shared/components/QuestionStemLayout';
+import { QuestionDisplayContent } from '../../../../shared/components/QuestionDisplayContent';
 import { ChoiceArtwork } from '../../../learning/components/ChoiceArtwork';
 import { AssessmentReviewVideo } from '../AssessmentReviewVideo';
 import { resolveReviewImage } from './reviewQuestionHelpers';
@@ -61,7 +60,6 @@ export function ReviewQuestionCard({
   const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
   const dualArtwork = Boolean(resolvedImageUrl || question.imageAssetId) && hasChoiceImages;
   const presentation = pathPresentation(question.learnerPresentation, question.pathCode);
-  const choicesShowText = showOptionText(presentation, false);
 
   const reviewActions = (
     <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -109,30 +107,19 @@ export function ReviewQuestionCard({
 
       {!dualArtwork ? reviewActions : null}
 
-      {!imageEmbeddedOptions && question.passage ? (
-        <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs leading-relaxed text-amber-950">
-          <div className="mb-1.5 flex items-center gap-1.5 font-black text-amber-900">
-            <BookOpen size={14} className="text-amber-700" />
-            <span>قطعة استيعاب المقروء:</span>
+      <QuestionDisplayContent
+        question={{ id: question.questionId, version: question.questionVersion, text: question.text, passage: question.passage, options: question.options, optionsEmbeddedInImage: imageEmbeddedOptions, pathCode: question.pathCode, learnerPresentation: question.learnerPresentation }}
+        title={detail.title}
+        passageNode={!imageEmbeddedOptions && question.passage ? (
+          <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs leading-relaxed text-amber-950">
+            <div className="mb-1.5 flex items-center gap-1.5 font-black text-amber-900"><BookOpen size={14} className="text-amber-700" /><span>قطعة استيعاب المقروء:</span></div>
+            <QuestionRichContent as="div" className="whitespace-pre-line rounded-xl border border-amber-100 bg-white/80 p-2.5 text-xs font-medium leading-relaxed text-slate-800" value={question.passage} presentation={presentation} />
           </div>
-          <QuestionRichContent
-            as="div"
-            className="whitespace-pre-line rounded-xl border border-amber-100 bg-white/80 p-2.5 text-xs font-medium leading-relaxed text-slate-800"
-            value={question.passage}
-            presentation={presentation}
-          />
-        </div>
-      ) : null}
-
-      <QuestionStemLayout
-        text={!imageEmbeddedOptions && question.text ? (
-          <h3 className="whitespace-pre-wrap text-base font-black text-gray-900">
-            <QuestionRichContent value={question.text} presentation={presentation} />
-          </h3>
+        ) : null}
+        stemNode={!imageEmbeddedOptions && question.text ? (
+          <h3 className="whitespace-pre-wrap text-base font-black text-gray-900"><QuestionRichContent value={question.text} presentation={presentation} /></h3>
         ) : !resolvedImageUrl && !question.imageAssetId ? (
-          <h3 className="text-base font-black text-gray-900">
-            <QuestionRichContent value={question.text || 'سؤال بصري'} presentation={presentation} />
-          </h3>
+          <h3 className="text-base font-black text-gray-900"><QuestionRichContent value={question.text || 'سؤال بصري'} presentation={presentation} /></h3>
         ) : null}
         figure={resolvedImageUrl || question.imageAssetId ? (
         <div className="overflow-hidden rounded-2xl border border-gray-100 bg-slate-50 p-3 text-center">
@@ -143,55 +130,29 @@ export function ReviewQuestionCard({
           ) : null}
         </div>
         ) : null}
-      />
-
-      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null} presentation={presentation}
-        className={dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-4 gap-3'}
-        changeKey={JSON.stringify([question.questionId, question.questionVersion, choicesShowText, question.options])}
-        count={question.options.length}
-        hasImages={hasChoiceImages}
+        gridClassName={dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-4 gap-3'}
         separatesStemArtwork={dualArtwork}
-      >
-        {question.options.map((option, displayIndex) => {
-          const label = assessmentOptionLabel(detail.title, question, option, displayIndex);
+        renderArtwork={(option, label) => <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الخيار ${label}`} onZoom={onZoomImage} />}
+        renderChoice={(choice) => {
+          const option = choice.option;
           const selected = question.selectedOptionIndex === option.index;
           const correct = detail.showAnswers && question.correctOptionIndex === option.index;
-          const feedback = <>
-              {selected ? <span className="mt-1 block text-[11px] leading-tight">اختيارك</span> : null}
-              {correct ? <span className="mt-1 block text-[11px] leading-tight">الإجابة الصحيحة</span> : null}
-            </>;
+          const feedback = <>{selected ? <span className="mt-1 block text-[11px] leading-tight">اختيارك</span> : null}{correct ? <span className="mt-1 block text-[11px] leading-tight">الإجابة الصحيحة</span> : null}</>;
           return (
-            <div
-              key={option.index}
-              className={`min-w-0 rounded-xl border ${dualArtwork ? 'p-1.5 sm:p-2.5' : 'p-2.5'} text-sm font-bold ${imageEmbeddedOptions ? 'text-center' : ''} ${
-                correct
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                  : selected && !question.correct
-                    ? 'border-rose-300 bg-rose-50 text-rose-900'
-                    : selected
-                      ? 'border-indigo-300 bg-indigo-50 text-indigo-900'
-                      : 'border-gray-100 bg-gray-50 text-gray-700'
-              }`}
-            >
+            <div className={`min-w-0 rounded-xl border ${dualArtwork ? 'p-1.5 sm:p-2.5' : 'p-2.5'} text-sm font-bold ${imageEmbeddedOptions ? 'text-center' : ''} ${correct ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : selected && !question.correct ? 'border-rose-300 bg-rose-50 text-rose-900' : selected ? 'border-indigo-300 bg-indigo-50 text-indigo-900' : 'border-gray-100 bg-gray-50 text-gray-700'}`}>
               <div className={hasChoiceImages ? 'choice-artwork-tile' : undefined}>
                 <div className="min-w-0">
-                  {showOptionLabels(presentation, imageEmbeddedOptions) ? (
-                    <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">
-                      {label}
-                    </span>
-                  ) : null}
-                  {!imageEmbeddedOptions && choicesShowText ? (
-                    <QuestionRichContent className="choice-fit-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.imageUrl || option.assetId), showOptionLabels(presentation, imageEmbeddedOptions))} presentation={presentation} />
-                  ) : null}
+                  {choice.labelsVisible ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{choice.label}</span> : null}
+                  {choice.text}
                   {dualArtwork ? feedback : null}
                 </div>
-                {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الخيار ${label}`} onZoom={onZoomImage} /> : null}
+                {choice.artwork}
               </div>
               {!dualArtwork ? feedback : null}
             </div>
           );
-        })}
-      </AutomaticChoiceGrid>
+        }}
+      />
       {dualArtwork ? reviewActions : null}
 
       {showNotes && (

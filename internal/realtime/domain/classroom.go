@@ -10,6 +10,9 @@ var (
 	ErrNotFound     = errors.New("classroom resource not found")
 	ErrConflict     = errors.New("classroom state conflict")
 	ErrInvalidInput = errors.New("invalid classroom input")
+	// ErrPINCollision means the generated PIN hash already belongs to another
+	// draft/scheduled/live session; the caller regenerates instead of failing.
+	ErrPINCollision = errors.New("classroom PIN collision")
 )
 
 type SessionStatus string
@@ -61,6 +64,9 @@ type Session struct {
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
 	TotalQuestions        int
+	// CreateReplayed is transient: an idempotent create replay returned this
+	// existing session instead of inserting a duplicate.
+	CreateReplayed bool
 }
 
 type PinnedQuestion struct {
@@ -175,17 +181,21 @@ type Presentation struct {
 }
 
 type CreateRecord struct {
-	ActorUserID   string
-	SchoolID      string
-	ClassID       string
-	SubjectID     string
-	TeacherID     string
-	Day           string
-	Period        *int
-	PublishedMode PublishedMode
-	PINHash       string
-	PINExpiresAt  time.Time
-	Questions     []QuestionRef
+	ActorUserID string
+	// IdempotencyKey is the client operation UUID (empty = legacy behaviour);
+	// RequestFingerprint binds it to one exact create payload.
+	IdempotencyKey     string
+	RequestFingerprint string
+	SchoolID           string
+	ClassID            string
+	SubjectID          string
+	TeacherID          string
+	Day                string
+	Period             *int
+	PublishedMode      PublishedMode
+	PINHash            string
+	PINExpiresAt       time.Time
+	Questions          []QuestionRef
 }
 
 type QuestionRef struct {

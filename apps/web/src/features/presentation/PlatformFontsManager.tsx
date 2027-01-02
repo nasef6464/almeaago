@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../shared/upload/unifiedUpload';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, Palette, RotateCcw, Save, Type, Upload } from 'lucide-react';
 import { api } from './api';
@@ -465,12 +467,11 @@ export const PlatformFontsManager: React.FC = () => {
                                     الملف الحالي: {item.customFont.fileName} - {Math.round((item.customFont.size || 0) / 1024)}KB
                                 </span>
                             ) : null}
-                            <input
-                                type="file"
-                                aria-label={`رفع ملف ${item.label}`}
-                                accept=".woff,.woff2,.ttf,.otf,font/woff,font/woff2"
+                            <UnifiedFileInput
+                                policy={UPLOAD_POLICIES.platformFont}
+                                ariaLabel={`رفع ملف ${item.label}`}
                                 className="hidden"
-                                onChange={(event) => void handleFontUpload(item.target, event.target.files?.[0])}
+                                onFile={({ file }) => void handleFontUpload(item.target, file)}
                             />
                         </label>
                     ))}

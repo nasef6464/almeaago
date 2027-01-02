@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -30,20 +31,37 @@ func (s *studentDirectoryStub) ParentStudentProfiles(_ context.Context, ids []st
 }
 
 type assessmentReaderStub struct {
-	snapshotIDs []string
-	resultCalls int
-	snapshots   map[string]assessment.ParentStudentAssessmentSnapshot
-	results     assessment.ParentResultPage
+	snapshotIDs    []string
+	snapshotCalls  [][]string
+	since, through time.Time
+	resultCalls    int
+	resultTotal    int
+	snapshots      map[string]assessment.ParentStudentAssessmentSnapshot
+	results        assessment.ParentResultPage
 }
 
-func (s *assessmentReaderStub) ParentStudentAssessmentSnapshots(_ context.Context, ids []string, _ time.Time, _ int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
+func (s *assessmentReaderStub) ParentStudentAssessmentSnapshots(_ context.Context, ids []string, since, through time.Time, _ int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
 	s.snapshotIDs = append([]string(nil), ids...)
+	s.snapshotCalls = append(s.snapshotCalls, append([]string(nil), ids...))
+	s.since, s.through = since, through
 	return s.snapshots, nil
 }
 
-func (s *assessmentReaderStub) ParentStudentResults(context.Context, string, int, int) (assessment.ParentResultPage, error) {
+func (s *assessmentReaderStub) ParentStudentResults(_ context.Context, _ string, page, limit int) (assessment.ParentResultPage, error) {
 	s.resultCalls++
-	return s.results, nil
+	if s.resultTotal == 0 {
+		return s.results, nil
+	}
+	start := (page - 1) * limit
+	end := start + limit
+	if end > s.resultTotal {
+		end = s.resultTotal
+	}
+	items := []assessment.ParentResultSummary{}
+	for i := start; i < end; i++ {
+		items = append(items, assessment.ParentResultSummary{AttemptID: fmt.Sprintf("attempt-%d", i+1), AttemptNumber: i + 1})
+	}
+	return assessment.ParentResultPage{Items: items, Page: page, Limit: limit, HasMore: end < s.resultTotal}, nil
 }
 
 type learningReaderStub struct {
@@ -229,5 +247,85 @@ func TestResultsRejectsRevokedParentRelationshipBeforeAssessmentRead(t *testing.
 	}
 	if assess.resultCalls != 1 {
 		t.Fatalf("expected only one authorized assessment read, got %d", assess.resultCalls)
+	}
+}
+
+func manyChildren(count int) (org.ParentAuthority, []identity.ParentStudentProfile) {
+	authority := org.ParentAuthority{}
+	profiles := make([]identity.ParentStudentProfile, 0, count)
+	for i := 1; i <= count; i++ {
+		id := fmt.Sprintf("student-%02d", i)
+		authority.Relationships = append(authority.Relationships, org.ParentStudentRelationship{
+			ID: "rel-" + id, StudentID: id, Status: "active",
+		})
+		profiles = append(profiles, identity.ParentStudentProfile{ID: id, Name: fmt.Sprintf("child-%02d", i)})
+	}
+	return authority, profiles
+}
+
+func TestParentPagesTwentyTwoChildrenAndEmptyLaterPage(t *testing.T) {
+	authority, profiles := manyChildren(22)
+	assess := &assessmentReaderStub{}
+	service := NewService(authorityStub{value: authority}, &studentDirectoryStub{rows: profiles}, assess, &learningReaderStub{})
+	now := time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC)
+	service.now = func() time.Time { return now }
+
+	first, err := service.Dashboard(context.Background(), parentActor(), 1, 20)
+	if err != nil || len(first.Children) != 20 || !first.HasMore || first.Summary.TotalChildren != 22 {
+		t.Fatalf("first dashboard page: children=%d hasMore=%v total=%d err=%v", len(first.Children), first.HasMore, first.Summary.TotalChildren, err)
+	}
+	second, err := service.Dashboard(context.Background(), parentActor(), 2, 20)
+	if err != nil || len(second.Children) != 2 || second.HasMore || second.Children[0].StudentID != "student-21" || second.Children[1].StudentID != "student-22" {
+		t.Fatalf("second dashboard page: %+v err=%v", second, err)
+	}
+	if !assess.through.Equal(now) || !assess.since.Equal(now.Add(-7*24*time.Hour)) {
+		t.Fatalf("dashboard assessment window = %v..%v, want %v..%v", assess.since, assess.through, now.Add(-7*24*time.Hour), now)
+	}
+	empty, err := service.Dashboard(context.Background(), parentActor(), 3, 20)
+	if err != nil || len(empty.Children) != 0 || empty.HasMore || empty.Summary.TotalChildren != 22 || empty.Page != 3 {
+		t.Fatalf("empty later dashboard page must keep the linked total: %+v err=%v", empty, err)
+	}
+	weekly, err := service.WeeklyReport(context.Background(), parentActor(), 2, 20)
+	if err != nil || len(weekly.Children) != 2 || weekly.HasMore || !weekly.PeriodStart.Equal(now.Add(-7*24*time.Hour)) || !weekly.PeriodEnd.Equal(now) {
+		t.Fatalf("second weekly page/window: %+v err=%v", weekly, err)
+	}
+	weeklyEmpty, err := service.WeeklyReport(context.Background(), parentActor(), 3, 20)
+	if err != nil || len(weeklyEmpty.Children) != 0 || weeklyEmpty.HasMore || weeklyEmpty.Page != 3 {
+		t.Fatalf("empty later weekly page: %+v err=%v", weeklyEmpty, err)
+	}
+}
+
+func TestResultsPagesFortyFiveResults(t *testing.T) {
+	authority, profiles := manyChildren(1)
+	assess := &assessmentReaderStub{resultTotal: 45}
+	service := NewService(authorityStub{value: authority}, &studentDirectoryStub{rows: profiles}, assess, &learningReaderStub{})
+	for page, want := range []int{20, 20, 5} {
+		out, err := service.Results(context.Background(), parentActor(), "student-01", page+1, 20)
+		if err != nil || len(out.Items) != want || out.HasMore != (page < 2) || out.Items[0].AttemptNumber != page*20+1 {
+			t.Fatalf("results page %d: items=%d hasMore=%v err=%v", page+1, len(out.Items), out.HasMore, err)
+		}
+	}
+}
+
+func TestWeeklyReportsForParentsIncludesMoreThanFiftyChildrenInBoundedBatches(t *testing.T) {
+	authority, profiles := manyChildren(55)
+	batch := &batchAuthorityStub{values: map[string]org.ParentAuthority{"parent-1": authority}}
+	assess := &assessmentReaderStub{}
+	service := NewService(batch, &studentDirectoryStub{rows: profiles}, assess, &learningReaderStub{})
+	out, err := service.WeeklyReportsForParents(context.Background(), []string{"parent-1"}, time.Date(2026, 9, 27, 5, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := out["parent-1"]
+	if len(report.Children) != 55 || report.HasMore || report.Children[54].StudentID != "student-55" {
+		t.Fatalf("scheduled report truncated children: children=%d hasMore=%v", len(report.Children), report.HasMore)
+	}
+	for _, call := range assess.snapshotCalls {
+		if len(call) > 50 {
+			t.Fatalf("assessment batch exceeded 50 students: %d", len(call))
+		}
+	}
+	if len(assess.snapshotCalls) < 2 {
+		t.Fatalf("expected bounded batches for 55 children, got %d calls", len(assess.snapshotCalls))
 	}
 }

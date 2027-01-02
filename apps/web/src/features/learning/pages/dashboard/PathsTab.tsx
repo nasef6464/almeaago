@@ -17,6 +17,7 @@ import {
   PathEnrollmentDialog,
   useStudentExperience,
 } from '../../navigation';
+import { useConfirmDialog } from '../../../../shared/components/ConfirmDialog';
 import {
   resolvePathProgress,
   type DashboardCourse,
@@ -49,6 +50,7 @@ export const PathsTab: React.FC<PathsTabProps> = ({
 }) => {
   const { paths: experiencePaths, enrolledPaths, unenrollPath, user } = useStudentExperience();
   const [searchParams] = useSearchParams();
+  const { askConfirm, confirmDialog } = useConfirmDialog();
   const forceEmpty = searchParams.get('empty') === '1';
 
   const canSeeHiddenPaths = ['admin', 'teacher', 'supervisor'].includes(user?.role || '');
@@ -167,11 +169,24 @@ export const PathsTab: React.FC<PathsTabProps> = ({
                           type="button"
                           data-testid="student-path-unenroll"
                           onClick={() => {
-                            if (window.confirm(`هل تريد إلغاء التسجيل في مسار "${path.title}"؟ سيظل بإمكانك التسجيل فيه مرة أخرى لاحقًا.`)) {
-                              void unenrollPath(path.id).catch((error) =>
-                                window.alert(error instanceof Error ? error.message : 'تعذر حفظ التغيير؛ حاول مرة أخرى.')
-                              );
-                            }
+                            void (async () => {
+                              const confirmed = await askConfirm({
+                                title: 'إلغاء التسجيل في المسار',
+                                description: `هل تريد إلغاء التسجيل في مسار "${path.title}"؟ سيظل بإمكانك التسجيل فيه مرة أخرى لاحقًا.`,
+                                confirmLabel: 'إلغاء التسجيل',
+                              });
+                              if (!confirmed) return;
+                              try {
+                                await unenrollPath(path.id);
+                              } catch (error) {
+                                await askConfirm({
+                                  title: 'تعذر إلغاء التسجيل',
+                                  description: error instanceof Error ? error.message : 'تعذر حفظ التغيير؛ حاول مرة أخرى.',
+                                  confirmLabel: 'حسنًا',
+                                  variant: 'primary',
+                                });
+                              }
+                            })();
                           }}
                           className="text-red-500 text-sm font-bold hover:text-red-600 transition-colors text-center w-full"
                         >
@@ -226,6 +241,7 @@ export const PathsTab: React.FC<PathsTabProps> = ({
 
       {/* Modal Dialog for path enrollment selection */}
       <PathEnrollmentDialog />
+      {confirmDialog}
     </div>
   );
 };

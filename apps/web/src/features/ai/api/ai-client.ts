@@ -116,8 +116,12 @@ export const aiClient = {
       method: 'POST',
       headers: { 'X-CSRF-Token': csrf },
     }),
-  schoolQuotas: (signal?: AbortSignal) =>
-    request<{ items: SchoolAiQuotaRow[] }>('/api/v1/ai/admin/school-quotas', {}, signal),
+  schoolQuotas: (signal?: AbortSignal, page = 1, limit = 100) =>
+    request<{ items: SchoolAiQuotaRow[]; truncated?: boolean; page: number; limit: number; hasMore: boolean }>(
+      `/api/v1/ai/admin/school-quotas?page=${page}&limit=${limit}`,
+      {},
+      signal,
+    ),
   resetSchoolQuota: (schoolId: string, csrf: string) =>
     request<{ quota: SchoolAiQuotaRow }>(`/api/v1/ai/admin/school-quotas/${encodeURIComponent(schoolId)}/reset`, {
       method: 'POST',

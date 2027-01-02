@@ -97,7 +97,7 @@ func TestLearnerSummaryAchievementsCoursesAndCertificatePostgres(t *testing.T) {
 			('` + entID + `','user','` + studentID + `','` + productID + `','admin_manual','seed-1','active',now()-interval '1 day','ent-seed-1')`,
 		`INSERT INTO assessment_versions(assessment_id,version,title,path_id,assessment_kind,normal_mode,version_status,published_at) VALUES
 			('` + assessID + `',1,'اختبار قياس 1','` + pathID + `','normal','exam','published',now())`,
-		`INSERT INTO skill_progress(student_id,path_id,subject_id,skill_id,mastery,evidence_count) VALUES ('` + studentID + `','` + pathID + `','` + subjectID + `','` + skill1 + `',85,6)`,
+		`INSERT INTO skill_progress(student_id,path_id,subject_id,skill_id,mastery,status,evidence_count,last_evidence_at) VALUES ('` + studentID + `','` + pathID + `','` + subjectID + `','` + skill1 + `',95,'mastered',6,now())`,
 	} {
 		if _, err := db.Exec(ctx, sql); err != nil {
 			t.Fatalf("seed failed (%s): %v", sql, err)

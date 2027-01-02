@@ -73,6 +73,10 @@ test('restored editor renders complete source markup for loaded and loading stat
    if(id.endsWith('AuthContext')||id.endsWith('AuthProvider'))return {useAuth:()=>({user:{roles:['admin']},logout:()=>{},signOut:()=>{},getCsrfToken:()=>{}})};
    if(id.endsWith('PlatformFontBootstrap'))return {PLATFORM_FONT_SETTINGS_UPDATED:'platform-font-settings-updated'};
    if(id.endsWith('platformFonts'))return fonts;
+   // Unified upload substitution (deliberate): render the original file
+   // input markup so this parity check still compares the editor surface.
+   if(id.endsWith('UnifiedFileInput'))return {UnifiedFileInput:({ariaLabel,className})=>React.createElement('input',{type:'file','aria-label':ariaLabel,accept:'.woff,.woff2,.ttf,.otf,font/woff,font/woff2',className})};
+   if(id.endsWith('unifiedUpload'))return {UPLOAD_POLICIES:{platformFont:{}}};
    return require(id);
   };
   const render=code=>renderToStaticMarkup(React.createElement(load(code,resolve).PlatformFontsManager));
@@ -96,7 +100,7 @@ test('original font tab URLs retain source hash priority and direct Go compatibi
  assert.ok(existsSync(file),'original font tab navigation adapter missing');
  const {isPlatformFontsLocation:matches,buildPlatformFontsHref:href}=load(readFileSync(file,'utf8'));
  assert.equal(typeof href,'function','source font navigation must preserve outer path/subject context');
- assert.equal(href({pathname:'/admin-dashboard',search:'?path=p1&tab=paths&subject=s1',hash:'#/admin-dashboard?tab=paths'}),'/admin-dashboard?path=p1&subject=s1#/admin-dashboard?tab=platform-fonts');
+ assert.equal(href({pathname:'/admin-dashboard',search:'?path=p1&tab=paths&subject=s1',hash:'#/admin-dashboard?tab=paths'}),'/admin-dashboard/platform-fonts?path=p1&subject=s1');
  for(const [pathname,search,hash,want] of [
   ['/admin-dashboard','?tab=platform-fonts','',true],
   ['/admin-dashboard/','','#/admin-dashboard?tab=platform-fonts',true],

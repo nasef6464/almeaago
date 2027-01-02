@@ -6,6 +6,22 @@ import {AuthProvider,useAuth} from '../../src/features/auth/state/AuthProvider';
 import {StudentNavigationProvider,useStudentExperience} from '../../src/features/learning/navigation';
 import {PlatformFontBootstrap} from '../../src/features/presentation/PlatformFontBootstrap';
 import {Header} from './generated/Header';
+// Same self-hosted Tajawal faces as the app entry (src/main.tsx). Loading
+// the reference font from Google Fonts made pixel comparison depend on
+// external network reachability: offline, the reference fell back to a
+// narrower system font (193px) while the app rendered real Tajawal (210px).
+import '@fontsource/tajawal/arabic-300.css';
+import '@fontsource/tajawal/arabic-400.css';
+import '@fontsource/tajawal/arabic-500.css';
+import '@fontsource/tajawal/arabic-700.css';
+import '@fontsource/tajawal/arabic-800.css';
+import '@fontsource/tajawal/arabic-900.css';
+import '@fontsource/tajawal/latin-300.css';
+import '@fontsource/tajawal/latin-400.css';
+import '@fontsource/tajawal/latin-500.css';
+import '@fontsource/tajawal/latin-700.css';
+import '@fontsource/tajawal/latin-800.css';
+import '@fontsource/tajawal/latin-900.css';
 import '../../src/app/styles.css';
 
 function Reference(){

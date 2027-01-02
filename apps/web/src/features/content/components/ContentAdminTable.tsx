@@ -11,6 +11,7 @@ import {
   workflowLabels,
   type ContentRow,
 } from '../utils/contentAdminHelpers';
+import { DataTable } from '../../../shared/components/DataTable';
 
 interface WorkflowActionButtonsProps {
   workflowStatus: ContentWorkflowStatus;
@@ -117,54 +118,35 @@ export function ContentAdminTable({
   onDeleteRow,
 }: ContentAdminTableProps) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[820px] text-right text-sm">
-        <thead className="bg-gray-50 text-xs font-black text-gray-500">
-          <tr>
-            <th className="w-10 px-3 py-3">
-              <input
+    <DataTable
+      caption="قائمة المحتوى"
+      containerClassName=""
+      scrollClassName="overflow-x-auto"
+      tableClassName="w-full min-w-[820px] text-right text-sm"
+      theadClassName="bg-gray-50 text-xs font-black text-gray-500"
+      tbodyClassName="divide-y divide-gray-100"
+      rowClassName="text-gray-700 hover:bg-gray-50/70"
+      emptyContent={null}
+      rows={scopedRows}
+      rowKey={(row)=>row.id}
+      columns={[
+            {id:'select',header:<><input
                 type="checkbox"
                 aria-label="تحديد جميع العناصر"
                 checked={scopedRows.length > 0 && selectedIds.length === scopedRows.length}
                 onChange={onToggleSelectAll}
                 className="h-4 w-4 rounded border-gray-300 text-indigo-600"
-              />
-            </th>
-            <th className="px-4 py-3">العنوان</th>
-            <th className="px-4 py-3">المسار / المادة</th>
-            <th className="px-4 py-3">الحالة</th>
-            <th className="px-4 py-3">الظهور</th>
-            <th className="px-4 py-3">النوع / المستوى</th>
-            <th className="px-4 py-3">آخر تحديث</th>
-            <th className="px-4 py-3">إجراءات</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-100">
-          {scopedRows.map((row) => {
-            const path = taxonomy.paths.find((item) => item.id === row.pathId);
-            const subject = taxonomy.subjects.find((item) => item.id === row.subjectId);
-            const status = workflow(row);
-            const type = 'level' in row ? row.level : 'type' in row ? row.type : 'code' in row ? row.code : '-';
-            return (
-              <tr key={row.id} className="text-gray-700 hover:bg-gray-50/70">
-                <td className="px-3 py-4">
-                  <input
+              /></>,headerClassName:'w-10 px-3 py-3',className:'px-3 py-4',cell:(row)=>{ const type = 'level' in row ? row.level : 'type' in row ? row.type : 'code' in row ? row.code : '-'; return <><input
                     type="checkbox"
                     aria-label={`تحديد ${row.title}`}
                     checked={selectedIds.includes(row.id)}
                     onChange={() => onToggleSelectRow(row.id)}
                     className="h-4 w-4 rounded border-gray-300 text-indigo-600"
-                  />
-                </td>
-                <td className="px-4 py-4">
-                  <div className="font-black text-gray-900">{row.title}</div>
-                </td>
-                <td className="px-4 py-4">
-                  <div className="font-bold">{path?.name || row.pathId}</div>
-                  <div className="mt-1 text-xs text-gray-500">{subject?.name || row.subjectId}</div>
-                </td>
-                <td className="px-4 py-4">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  /></>; }},
+            {id:'title',header:'العنوان',headerClassName:'px-4 py-3',className:'px-4 py-4',cell:(row)=>{ return <><div className="font-black text-gray-900">{row.title}</div></>; }},
+            {id:'pathSubject',header:'المسار / المادة',headerClassName:'px-4 py-3',className:'px-4 py-4',cell:(row)=>{ const path = taxonomy.paths.find((item) => item.id === row.pathId); const subject = taxonomy.subjects.find((item) => item.id === row.subjectId); return <><div className="font-bold">{path?.name || row.pathId}</div>
+                  <div className="mt-1 text-xs text-gray-500">{subject?.name || row.subjectId}</div></>; }},
+            {id:'status',header:'الحالة',headerClassName:'px-4 py-3',className:'px-4 py-4',cell:(row)=>{ const status = workflow(row); return <><div className="flex flex-wrap items-center gap-1.5">
                     {status ? (
                       <span className={`rounded-full px-3 py-1 text-xs font-black ${workflowClass(status)}`}>
                         {workflowLabels[status]}
@@ -187,21 +169,15 @@ export function ContentAdminTable({
                           </span>
                         );
                       })()}
-                  </div>
-                </td>
-                <td className="px-4 py-4">
-                  <span
+                  </div></>; }},
+            {id:'visibility',header:'الظهور',headerClassName:'px-4 py-3',className:'px-4 py-4',cell:(row)=>{ return <><span
                     className={`rounded-full px-3 py-1 text-xs font-black ${row.isVisible ? 'bg-sky-50 text-sky-700' : 'bg-gray-100 text-gray-500'}`}
                   >
                     {row.isVisible ? 'ظاهر' : 'مخفي'}
-                  </span>
-                </td>
-                <td className="px-4 py-4 font-bold text-gray-600">{type || '-'}</td>
-                <td className="px-4 py-4 text-xs font-bold text-gray-500">
-                  {new Date(row.updatedAt).toLocaleString('ar-SA')}
-                </td>
-                <td className="px-4 py-4">
-                  {isCourseRow(row) ? (
+                  </span></>; }},
+            {id:'type',header:'النوع / المستوى',headerClassName:'px-4 py-3',className:'px-4 py-4 font-bold text-gray-600',cell:(row)=>{ const type = 'level' in row ? row.level : 'type' in row ? row.type : 'code' in row ? row.code : '-'; return <>{type || '-'}</>; }},
+            {id:'updated',header:'آخر تحديث',headerClassName:'px-4 py-3',className:'px-4 py-4 text-xs font-bold text-gray-500',cell:(row)=>{ return <>{new Date(row.updatedAt).toLocaleString('ar-SA')}</>; }},
+            {id:'actions',header:'إجراءات',headerClassName:'px-4 py-3',className:'px-4 py-4',cell:(row)=>{ const type = 'level' in row ? row.level : 'type' in row ? row.type : 'code' in row ? row.code : '-'; return <>{isCourseRow(row) ? (
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -335,13 +311,8 @@ export function ContentAdminTable({
                     </div>
                   ) : (
                     <span className="text-xs font-bold text-gray-400">—</span>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                  )}</>; }},
+      ]}
+    />
   );
 }

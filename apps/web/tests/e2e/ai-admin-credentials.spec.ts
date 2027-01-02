@@ -31,7 +31,7 @@ test('AI admin manages provider keys with masked keyHint and never retains plain
   await page.route('**/api/v1/ai/admin/readiness', (r) => json(r, {
     readiness: { checkedAt: '2026-12-26T00:00:00Z', status: 'ready', enabledProviders: 1, configuredProviders: creds.length > 0 ? 1 : 0, openCircuits: [], todayRequests: 0, globalDailyLimit: 800, userDailyLimit: 80, fallback24h: 0, error24h: 0, notes: [] },
   }));
-  await page.route('**/api/v1/ai/admin/school-quotas', (r) => json(r, { items: [] }));
+  await page.route('**/api/v1/ai/admin/school-quotas?*', (r) => json(r, { items: [], page: 1, limit: 100, hasMore: false }));
   await page.route('**/api/v1/ai/admin/copilot/tools', (r) => json(r, { tools: [] }));
 
   await page.route('**/api/v1/ai/admin/providers/gemini/credentials', async (r) => {

@@ -5,7 +5,8 @@ import (
 	"time"
 )
 
-func TestSkillStatusThresholdsMatchLegacyPolicy(t *testing.T) {
+func TestSkillStatusThresholdsWithSufficientEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
 	cases := []struct {
 		mastery float64
 		want    string
@@ -18,7 +19,7 @@ func TestSkillStatusThresholdsMatchLegacyPolicy(t *testing.T) {
 		{90, "mastered"},
 	}
 	for _, tc := range cases {
-		if got := SkillStatus(tc.mastery); got != tc.want {
+		if got := SkillStatusFor(tc.mastery, MinMasteredEvidence, MinMasteredDistinctQuestions, now, now); got != tc.want {
 			t.Fatalf("mastery %.1f: want %s got %s", tc.mastery, tc.want, got)
 		}
 	}
@@ -51,5 +52,38 @@ func TestSM2InitialEvidenceScheduling(t *testing.T) {
 	wrong := SM2(SM2Card{EaseFactor: 2.5, Interval: 1}, 2, now)
 	if wrong.Repetitions != 0 || wrong.Interval != 1 {
 		t.Fatalf("wrong schedule mismatch: %#v", wrong)
+	}
+}
+
+// Numeric MEAS examples: a high average alone never earns "mastered".
+func TestMasteredGateEvidenceDistinctRecency(t *testing.T) {
+	now := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		mastery            float64
+		evidence, distinct int
+		ageDays            int
+		want               string
+	}{
+		{100, 1, 1, 0, "good"}, // one correct answer
+		{100, 4, 4, 0, "good"}, // below evidence minimum
+		{100, 5, 1, 0, "good"}, // same question repeated
+		{100, 5, 5, 0, "mastered"},
+		{90, 9, 9, 60, "mastered"}, // recency boundary
+		{90, 9, 9, 61, "good"},     // stale
+		{90, 9, 9, -1, "good"},     // future-dated
+		{89.9, 20, 20, 0, "good"},
+	}
+	for _, tc := range cases {
+		last := now.Add(-time.Duration(tc.ageDays) * 24 * time.Hour)
+		if got := SkillStatusFor(tc.mastery, tc.evidence, tc.distinct, last, now); got != tc.want {
+			t.Fatalf("mastery=%v evidence=%d distinct=%d age=%dd: want %s got %s",
+				tc.mastery, tc.evidence, tc.distinct, tc.ageDays, tc.want, got)
+		}
+	}
+	if got := EffectiveSkillStatus("mastered", 9, now.Add(-61*24*time.Hour), now); got != "good" {
+		t.Fatalf("stale stored mastered must downgrade, got %s", got)
+	}
+	if got := EffectiveSkillStatus("mastered", 9, now, now); got != "mastered" {
+		t.Fatalf("fresh stored mastered must stay, got %s", got)
 	}
 }

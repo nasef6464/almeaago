@@ -1,7 +1,11 @@
+import { rosterMaxMiB } from '../utils/noorRosterFile';
+import { UnifiedFileInput } from '../../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../../shared/upload/unifiedUpload';
 import React from 'react';
 import { Download, CheckCircle, FileSpreadsheet, Plus, ShieldAlert, FileText, RefreshCw } from 'lucide-react';
 import type { ImportRow } from '../utils/importRowParsing';
 import type { DirectorImportFailure } from '../utils/importDirectorRoster';
+import { DataTable } from '../../../shared/components/DataTable';
 
 export interface ImportSummary {
   totalRows: number;
@@ -15,7 +19,12 @@ export interface ImportCredentialItem {
   email: string;
   password?: string;
   className?: string;
+  studentId?: string;
+  operationId?: string;
+  generated?: boolean;
 }
+
+export type CredentialAckStatus = 'idle' | 'downloaded' | 'confirming' | 'confirmed' | 'error';
 
 export interface SchoolImportPanelProps {
   importRows: ImportRow[];
@@ -33,9 +42,11 @@ export interface SchoolImportPanelProps {
   handleStartImport: () => Promise<void>;
   downloadTemplate: () => void;
   downloadCredentials: () => void;
+  credentialAckStatus?: CredentialAckStatus;
+  pendingCredentialCount?: number;
+  onConfirmCredentialsSaved?: () => void | Promise<void>;
   onReset?: () => void;
   failures?: DirectorImportFailure[];
-  textFilesOnly?: boolean;
 }
 
 export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
@@ -49,9 +60,11 @@ export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
   handleStartImport,
   downloadTemplate,
   downloadCredentials,
+  credentialAckStatus = 'idle',
+  pendingCredentialCount = 0,
+  onConfirmCredentialsSaved,
   onReset,
   failures,
-  textFilesOnly,
 }) => {
   const hasFailures = Boolean(failures?.length);
   return (
@@ -59,7 +72,7 @@ export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
       <div className="text-center">
         <h2 className="text-2xl font-black text-gray-900 mb-2">كشف الطلاب والفصول (استيراد كشوف نظام نور)</h2>
         <p className="text-sm font-bold text-gray-500 max-w-xl mx-auto">
-          {textFilesOnly ? 'احفظ كشف Excel بصيغة CSV أو TSV وارفعه؛ النظام يطابق أسماء الفصول وينشئ غير الموجود ويعرض أي صف تعذر ربطه.' : 'ارفع كشف المدرسة كاملاً مرة واحدة بصيغة Excel أو CSV؛ النظام يطابق أسماء الفصول تلقائياً وينشئ غير الموجود ويربط الطلاب بها فوراً.'}
+          احفظ كشف Excel بصيغة CSV أو TSV وارفعه؛ النظام يطابق أسماء الفصول وينشئ غير الموجود ويعرض أي صف تعذر ربطه.
         </p>
       </div>
 
@@ -101,7 +114,7 @@ export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
             </div>
             <h3 className="font-black text-gray-900 mb-2">1. تحميل النموذج المعتمد</h3>
             <p className="text-xs font-bold text-gray-500 mb-4 leading-5">
-              نموذج Excel جاهز متوافق مع نظام نور بالأعمدة الأساسية: الاسم، البريد (أو السجل المدني)، الفصل، وكلمة المرور الاختيارية.
+              نموذج CSV جاهز متوافق مع نظام نور بالأعمدة الأساسية: الاسم، البريد (أو السجل المدني)، الفصل، وكلمة المرور الاختيارية.
             </p>
           </div>
           <button
@@ -121,18 +134,11 @@ export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
               : 'border-indigo-200 hover:border-indigo-400 hover:bg-indigo-50/30 bg-white'
           }`}
         >
-          {!importSummary && !isImporting ? <input
-            type="file"
-            accept={textFilesOnly ? '.csv,.tsv,.txt' : '.xlsx,.xls,.csv,.tsv,.txt'}
-            aria-label="رفع ملف الكشف"
+          {!importSummary && !isImporting ? <UnifiedFileInput
+            policy={UPLOAD_POLICIES.schoolImportText}
+            ariaLabel="رفع ملف الكشف"
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) {
-                void handleImportFile(file);
-              }
-            }}
+            onFile={({ file }) => void handleImportFile(file)}
           /> : null}
 
           {isImporting ? (
@@ -153,6 +159,26 @@ export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
               </p>
               {failures && importSummary.classesTouched > 0 ? <p className="mb-2 text-xs">الفصول التي تم ربط الطلاب بها: {importSummary.classesTouched}</p> : null}
               {importSummary.linked ? <p className="mb-2 text-xs">حسابات موجودة تم ربطها: {importSummary.linked}</p> : null}
+              {pendingCredentialCount > 0 && (credentialAckStatus === 'idle' || credentialAckStatus === 'confirmed') ? (
+                <p role="status" className="mb-2 text-xs font-bold text-amber-800">
+                  كلمات المرور المولدة لا تُعد مسلمة إلا بعد تنزيل ملف بيانات الدخول وتأكيد حفظه.
+                </p>
+              ) : null}
+              {pendingCredentialCount > 0 && credentialAckStatus === 'downloaded' ? (
+                <p role="status" className="mb-2 text-xs font-bold text-amber-800">
+                  نزّلت الملف؟ اضغط تأكيد الحفظ حتى لا تُستبدل كلمات المرور عند إعادة الاستيراد.
+                </p>
+              ) : null}
+              {credentialAckStatus === 'error' ? (
+                <p role="alert" className="mb-2 text-xs font-bold text-rose-700">
+                  تعذر تأكيد تسليم بعض كلمات المرور. نزّل الملف من جديد ثم أكد الحفظ، أو أعد الاستيراد.
+                </p>
+              ) : null}
+              {credentialAckStatus === 'confirmed' && pendingCredentialCount === 0 ? (
+                <p role="status" className="mb-2 text-xs font-bold text-emerald-700">
+                  تم تأكيد حفظ ملف بيانات الدخول وتسليم كلمات المرور المولدة.
+                </p>
+              ) : null}
               <div className="flex flex-wrap items-center gap-2">
                 {importCredentials.length > 0 ? <button
                   type="button"
@@ -160,6 +186,16 @@ export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
                   className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl text-xs font-black flex items-center gap-2 hover:bg-emerald-700 shadow-sm"
                 >
                   <Download size={15} /> تحميل بيانات الدخول (Excel / CSV)
+                </button> : null}
+                {pendingCredentialCount > 0 && onConfirmCredentialsSaved &&
+                  (credentialAckStatus === 'downloaded' || credentialAckStatus === 'error' ||
+                    credentialAckStatus === 'confirming') ? <button
+                  type="button"
+                  disabled={credentialAckStatus === 'confirming'}
+                  onClick={() => void onConfirmCredentialsSaved()}
+                  className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl text-xs font-black flex items-center gap-2 hover:bg-indigo-700 shadow-sm disabled:opacity-50"
+                >
+                  <CheckCircle size={15} /> أكدت تنزيل ملف بيانات الدخول وحفظه
                 </button> : null}
                 {hasFailures ? <button type="button" onClick={() => void handleStartImport()} className="rounded-xl border border-amber-400 bg-white px-4 py-2 text-xs font-black text-amber-900">
                   إعادة محاولة الصفوف المتعثرة
@@ -182,7 +218,7 @@ export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
               </div>
               <h3 className="font-black text-gray-900 mb-1">2. اسحب ملف الكشف وأفلته هنا</h3>
               <p className="text-xs font-bold text-gray-500 mb-4">
-                {textFilesOnly ? 'ارفع كشف نور بصيغة CSV أو TSV. احفظ ملف Excel بصيغة CSV أولًا.' : 'يدعم كشوفات نظام نور بصيغ (.xlsx, .csv, .tsv) حتى 5,000 طالب'}
+                CSV أو TSV أو TXT بترميز UTF-8. حد المعاينة {rosterMaxMiB} ميجابايت. احفظ ملف Excel بصيغة CSV أولًا.
               </p>
               <span className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-black text-white shadow-sm pointer-events-none">
                 <Plus size={15} /> اختيار ملف من الجهاز
@@ -310,39 +346,29 @@ export const SchoolImportPanel: React.FC<SchoolImportPanelProps> = ({
           </div>
 
           {/* Preview Table */}
-          <div className="rounded-2xl border border-gray-200 overflow-hidden">
-            <table className="w-full text-right text-xs">
-              <thead className="bg-gray-50 text-gray-600 text-[11px] font-black border-b border-gray-200">
-                <tr>
-                  <th className="p-3.5">الاسم</th>
-                  <th className="p-3.5">البريد الإلكتروني</th>
-                  <th className="p-3.5">الفصل المستهدف</th>
-                  <th className="p-3.5">كلمة المرور</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 font-bold">
-                {importRows.slice(0, 8).map((row, index) => (
-                  <tr key={`${row.email}-${index}`} className="hover:bg-slate-50/50">
-                    <td className="p-3.5 text-gray-900 font-black">{row.name}</td>
-                    <td className="p-3.5 text-gray-500 font-mono text-[11px]">{row.email}</td>
-                    <td className="p-3.5">
-                      <span className="rounded-lg bg-indigo-50 px-2 py-0.5 font-bold text-indigo-700">
-                        {row.className || 'بدون فصل'}
-                      </span>
-                    </td>
-                    <td className="p-3.5 text-gray-500 font-mono text-[11px]">
-                      {row.password || 'توليد آلي تلقائي'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {importRows.length > 8 && (
+          <DataTable
+            caption="معاينة كشف الاستيراد"
+            containerClassName="rounded-2xl border border-gray-200 overflow-hidden"
+            scrollClassName=""
+            tableClassName="w-full text-right text-xs"
+            theadClassName="bg-gray-50 text-gray-600 text-[11px] font-black border-b border-gray-200"
+            tbodyClassName="divide-y divide-gray-100 font-bold"
+            rowClassName="hover:bg-slate-50/50"
+            emptyContent={null}
+            rows={importRows.slice(0, 8).map((row, index) => ({ row, index }))}
+            rowKey={({ row, index })=>`${row.email}-${index}`}
+            footer={importRows.length > 8 ? (
               <div className="p-3 text-center text-xs font-bold text-gray-400 bg-gray-50/50 border-t border-gray-100">
                 يظهر أول 8 طلاب من إجمالي {importRows.length} طالب في الكشف.
               </div>
-            )}
-          </div>
+            ) : undefined}
+            columns={[
+              {id:'name',header:'الاسم',headerClassName:'p-3.5',className:'p-3.5 text-gray-900 font-black',cell:({row})=>row.name},
+              {id:'email',header:'البريد الإلكتروني',headerClassName:'p-3.5',className:'p-3.5 text-gray-500 font-mono text-[11px]',cell:({row})=>row.email},
+              {id:'class',header:'الفصل المستهدف',headerClassName:'p-3.5',className:'p-3.5',cell:({row})=><span className="rounded-lg bg-indigo-50 px-2 py-0.5 font-bold text-indigo-700">{row.className || 'بدون فصل'}</span>},
+              {id:'password',header:'كلمة المرور',headerClassName:'p-3.5',className:'p-3.5 text-gray-500 font-mono text-[11px]',cell:({row})=>row.password || 'توليد آلي تلقائي'},
+            ]}
+          />
         </div>
       )}
     </div>

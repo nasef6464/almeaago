@@ -35,9 +35,11 @@ func (r *Repository) JoinSession(
 			joined_at=COALESCE(classroom_participants.joined_at,EXCLUDED.joined_at),
 			joined_method=COALESCE(classroom_participants.joined_method,EXCLUDED.joined_method),
 			attendance_status=CASE
-				WHEN classroom_participants.attendance_overridden_by IS NULL
-					THEN EXCLUDED.attendance_status
-				ELSE classroom_participants.attendance_status
+				WHEN classroom_participants.attendance_overridden_by IS NOT NULL
+					THEN classroom_participants.attendance_status
+				WHEN classroom_participants.attendance_status='present'
+					THEN 'present'
+				ELSE EXCLUDED.attendance_status
 			END
 		RETURNING session_id::text,student_id::text,joined_at,COALESCE(joined_method,''),attendance_status,
 		          COALESCE(attendance_overridden_by::text,''),attendance_overridden_at

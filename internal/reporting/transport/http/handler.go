@@ -1,7 +1,6 @@
 package reportinghttp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -210,17 +209,21 @@ func (h *Handler) exportResultsFormat(w http.ResponseWriter, r *http.Request, xl
 		writeError(w, err)
 		return
 	}
-	var buffer bytes.Buffer
 	name := "assessment-results"
 	if query.SchoolID != "" {
 		name = "school-assessment-results"
 	}
 	suffix, contentType := ".csv", "text/csv; charset=utf-8"
+	// Prepare first: every authorization/size/content error is known before
+	// any byte is written, so it can still become a JSON error. The file
+	// itself then streams to the socket instead of being buffered whole in
+	// memory next to the already-loaded rows.
+	var prepared *reportingapp.PreparedExport
 	if xlsx {
 		suffix, contentType = ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-		_, err = h.service.ExportXLSX(r.Context(), authenticated.User, query, &buffer)
+		prepared, err = h.service.PrepareExportXLSX(r.Context(), authenticated.User, query)
 	} else {
-		_, err = h.service.ExportCSV(r.Context(), authenticated.User, query, &buffer)
+		prepared, err = h.service.PrepareExportCSV(r.Context(), authenticated.User, query)
 	}
 	if err != nil {
 		writeError(w, err)
@@ -231,7 +234,7 @@ func (h *Handler) exportResultsFormat(w http.ResponseWriter, r *http.Request, xl
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fileName))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(buffer.Bytes())
+	_ = prepared.Write(r.Context(), w)
 }
 
 func writeError(w http.ResponseWriter, err error) {

@@ -235,7 +235,7 @@ func TestReportingSupervisorHTTPScopeAllowAndDeny(t *testing.T) {
 func TestXLSXReportHTTPUsesExistingScopeAndNoPartialDownload(t *testing.T) {
 	admin := identitydomain.User{ID: "00000000-0000-0000-0000-000000000001", Roles: []identitydomain.Role{identitydomain.RoleAdmin}}
 	auth := &stubAuthenticator{authenticated: identityapp.Authenticated{User: admin}}
-	repo := &stubReportRepo{scope: reporting.ResolvedScope{Kind: reporting.ScopeSchool, CanExport: true}, exportTot: 1, exportRows: []reporting.ResultItem{{StudentName: "=اسم آمن"}}}
+	repo := &stubReportRepo{scope: reporting.ResolvedScope{Kind: reporting.ScopeSchool, CanDetail: true, CanExport: true}, exportTot: 1, exportRows: []reporting.ResultItem{{StudentName: "=اسم آمن"}}}
 	h := New(reportingapp.NewService(repo), auth)
 	req := httptest.NewRequest(http.MethodGet, "/results.xlsx?schoolId=0199aabb-ccdd-7eee-8fff-001122334455", nil)
 	w := httptest.NewRecorder()

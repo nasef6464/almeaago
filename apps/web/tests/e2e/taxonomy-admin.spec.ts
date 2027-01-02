@@ -140,7 +140,7 @@ test('taxonomy admin page denies teacher persona before issuing admin bootstrap'
   await page.route('**/api/v1/taxonomy/admin/bootstrap',route=>{adminBootstrapCalls+=1;return json(route,seed())});
   await page.goto('/admin-dashboard/taxonomy');
 
-  await expect(page.getByText('إدارة التصنيف متاحة لمدير المنصة فقط.')).toBeVisible();
+  await expect(page.getByText('هذه الصفحة مخصصة لمدير المنصة.')).toBeVisible();
   expect(adminBootstrapCalls).toBe(0);
 });
 

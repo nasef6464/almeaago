@@ -141,8 +141,14 @@ export function useTaxonomyLinkedResources({
     if (saved && scopeRef.current.generation===generation) setIsPackageModalOpen(false);
   };
 
-  const togglePackageVisibility = async (pkg: CommerceProduct) => {
-    const generation=scopeRef.current.generation;
+  // Callers that confirm first capture this BEFORE their dialog and pass it
+  // back, so a path/subject/user change while the dialog was open writes
+  // nothing instead of fencing from the post-dialog generation.
+  const packageScopeGeneration = () => scopeRef.current.generation;
+
+  const togglePackageVisibility = async (pkg: CommerceProduct, expectedGeneration?: number) => {
+    if (expectedGeneration !== undefined && expectedGeneration !== scopeRef.current.generation) return;
+    const generation=expectedGeneration ?? scopeRef.current.generation;
     const targetVisible=!pkg.isVisible;
     await run(`package-visibility-${pkg.id}`, async (csrf) => {
       if(scopeRef.current.generation!==generation)throw new Error('تغير نطاق المسار.');
@@ -281,6 +287,7 @@ export function useTaxonomyLinkedResources({
     setIsLibraryModalOpen,
     setLibraryForm,
     createPathPackage,
+    packageScopeGeneration,
     togglePackageVisibility,
     createMockExam,
     createLibraryItem,

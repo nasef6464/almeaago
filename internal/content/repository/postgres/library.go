@@ -208,7 +208,7 @@ func replaceLibraryCollectionsTx(ctx context.Context, tx pgx.Tx, libraryItemID, 
 	if err := tx.QueryRow(ctx, `
 		SELECT COUNT(DISTINCT c.id)
 		FROM unnest($1::text[]) AS u(cid)
-		JOIN question_collections c ON c.id::text = u.cid AND c.path_id = $2::uuid AND c.subject_id = $3::uuid AND NOT c.is_archived
+		JOIN question_collections c ON c.id = CASE WHEN u.cid ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN u.cid::uuid END AND c.path_id = $2::uuid AND c.subject_id = $3::uuid AND NOT c.is_archived
 	`, uniqueIDs, pathID, subjectID).Scan(&matched); err != nil {
 		return mapError(err)
 	}
@@ -217,7 +217,7 @@ func replaceLibraryCollectionsTx(ctx context.Context, tx pgx.Tx, libraryItemID, 
 	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM library_collection_members
-		WHERE library_item_id=$1::uuid AND NOT (collection_id::text = ANY($2::text[]))
+		WHERE library_item_id=$1::uuid AND NOT (collection_id = ANY(SELECT CASE WHEN x ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN x::uuid END FROM unnest($2::text[]) AS x))
 	`, libraryItemID, uniqueIDs); err != nil {
 		return err
 	}
@@ -226,7 +226,7 @@ func replaceLibraryCollectionsTx(ctx context.Context, tx pgx.Tx, libraryItemID, 
 		SELECT c.id, $1::uuid, c.path_id, c.subject_id,
 		       COALESCE((SELECT MAX(m.sort_order) + 1 FROM library_collection_members m WHERE m.collection_id = c.id), 0)
 		FROM unnest($4::text[]) AS u(cid)
-		JOIN question_collections c ON c.id::text = u.cid AND c.path_id = $2::uuid AND c.subject_id = $3::uuid AND NOT c.is_archived
+		JOIN question_collections c ON c.id = CASE WHEN u.cid ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN u.cid::uuid END AND c.path_id = $2::uuid AND c.subject_id = $3::uuid AND NOT c.is_archived
 		ON CONFLICT (collection_id, library_item_id) DO NOTHING
 	`, libraryItemID, pathID, subjectID, uniqueIDs); err != nil {
 		return mapError(err)
@@ -263,7 +263,7 @@ func (r *Repository) ReorderLibraryCollectionItems(ctx context.Context, actorUse
 			UPDATE library_collection_members lcm
 			SET sort_order = u.sort_order
 			FROM unnest($2::text[], $3::int4[]) AS u(item_id, sort_order)
-			WHERE lcm.collection_id = $1::uuid AND lcm.library_item_id::text = u.item_id
+			WHERE lcm.collection_id = $1::uuid AND lcm.library_item_id = CASE WHEN u.item_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN u.item_id::uuid END
 		`, collectionID, itemIDs, sortOrders)
 		if err != nil {
 			return mapError(err)
@@ -302,7 +302,7 @@ func (r *Repository) ChangeLibraryCollectionMembers(ctx context.Context, actorUs
 			if err := tx.QueryRow(ctx, `
 				SELECT COUNT(DISTINCT li.id)
 				FROM unnest($1::text[]) AS u(iid)
-				JOIN library_items li ON li.id::text = u.iid AND li.path_id = $2::uuid AND li.subject_id = $3::uuid
+				JOIN library_items li ON li.id = CASE WHEN u.iid ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN u.iid::uuid END AND li.path_id = $2::uuid AND li.subject_id = $3::uuid
 			`, uniqueIDs, pathID, subjectID).Scan(&matched); err != nil {
 				return 0, mapError(err)
 			}
@@ -314,7 +314,7 @@ func (r *Repository) ChangeLibraryCollectionMembers(ctx context.Context, actorUs
 				SELECT $1::uuid, li.id, $2::uuid, $3::uuid,
 				       COALESCE((SELECT MAX(m.sort_order) + 1 FROM library_collection_members m WHERE m.collection_id = $1::uuid), 0) + (u.ord - 1)::integer
 				FROM unnest($4::text[]) WITH ORDINALITY AS u(iid, ord)
-				JOIN library_items li ON li.id::text = u.iid AND li.path_id = $2::uuid AND li.subject_id = $3::uuid
+				JOIN library_items li ON li.id = CASE WHEN u.iid ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN u.iid::uuid END AND li.path_id = $2::uuid AND li.subject_id = $3::uuid
 				ON CONFLICT (collection_id, library_item_id) DO NOTHING
 			`, collectionID, pathID, subjectID, uniqueIDs)
 			if err != nil {
@@ -324,7 +324,7 @@ func (r *Repository) ChangeLibraryCollectionMembers(ctx context.Context, actorUs
 		} else {
 			res, err := tx.Exec(ctx, `
 				DELETE FROM library_collection_members
-				WHERE collection_id=$1::uuid AND library_item_id::text = ANY($2::text[])
+				WHERE collection_id=$1::uuid AND library_item_id = ANY(SELECT CASE WHEN x ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN x::uuid END FROM unnest($2::text[]) AS x)
 			`, collectionID, uniqueIDs)
 			if err != nil {
 				return 0, mapError(err)

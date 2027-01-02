@@ -95,3 +95,23 @@ func TestDraftFigureHTTPDoesNotDiscloseAStorageURL(t *testing.T) {
 		t.Fatalf("unexpected signature count %d", pro.reads)
 	}
 }
+
+func TestPresentAssetDraftFigurePathAndPrivateBlanking(t *testing.T) {
+	const id = "11111111-2222-7333-8444-555555555555"
+	cases := []struct {
+		name  string
+		asset media.Asset
+		want  string
+	}{
+		{"active draft figure gets gated preview path", media.Asset{ID: id, ObjectKey: media.DraftFigurePrefix + "q/2/abc.webp", Status: media.StatusActive}, media.DraftFigurePath(id)},
+		{"pending draft figure stays hidden", media.Asset{ID: id, ObjectKey: media.DraftFigurePrefix + "q/2/abc.webp", Status: media.StatusPendingUpload, PublicURL: "https://example.invalid/x"}, ""},
+		{"quarantine stays hidden", media.Asset{ID: id, ObjectKey: media.QuarantinePrefix + "abc", Status: media.StatusActive, PublicURL: "https://example.invalid/x"}, ""},
+		{"library document stays hidden", media.Asset{ID: id, ObjectKey: "library/documents/abc.pdf", Status: media.StatusActive, PublicURL: "https://example.invalid/x"}, ""},
+		{"public asset unchanged", media.Asset{ID: id, ObjectKey: "courses/images/abc.webp", Status: media.StatusActive, PublicURL: "https://example.invalid/x"}, "https://example.invalid/x"},
+	}
+	for _, tc := range cases {
+		if got := presentAsset(tc.asset)["publicUrl"]; got != tc.want {
+			t.Errorf("%s: publicUrl=%v want %q", tc.name, got, tc.want)
+		}
+	}
+}

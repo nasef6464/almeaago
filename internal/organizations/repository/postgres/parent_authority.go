@@ -42,7 +42,7 @@ func (r *Repository) ParentAuthorities(
 		JOIN users student
 		  ON student.id = ps.student_user_id
 		 AND student.status = 'active'
-		WHERE ps.parent_user_id::text=ANY($1::text[])
+		WHERE ps.parent_user_id=ANY($1::uuid[])
 		  AND ps.status = 'active'
 		  AND EXISTS (
 			  SELECT 1

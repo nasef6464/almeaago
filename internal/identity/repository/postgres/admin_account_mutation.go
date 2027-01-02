@@ -85,7 +85,7 @@ func (r *Repository) AdminUpsertUser(
 			    last_failed_login_at = NULL,
 			    login_locked_until = NULL,
 			    updated_at = now()
-			WHERE id::text = $1
+			WHERE id = $1::uuid
 		`, userID, input.Name, input.Email, input.PasswordHash)
 		if err != nil {
 			if isUniqueViolation(err) {
@@ -97,7 +97,7 @@ func (r *Repository) AdminUpsertUser(
 		if _, err := tx.Exec(ctx, `
 			UPDATE auth_sessions
 			SET revoked_at = COALESCE(revoked_at, now())
-			WHERE user_id::text = $1
+			WHERE user_id = $1::uuid
 			  AND revoked_at IS NULL
 		`, userID); err != nil {
 			return domain.AdminUserRecord{}, err
@@ -190,7 +190,7 @@ func (r *Repository) AdminUpdateUser(
 				WHERE ur.user_id = u.id AND ur.role = 'admin'
 			)
 		FROM users u
-		WHERE u.id::text = $1
+		WHERE u.id = $1::uuid
 		FOR UPDATE OF u
 	`, targetID).Scan(&currentStatus, &currentRole, &currentIsAdmin)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -217,7 +217,7 @@ func (r *Repository) AdminUpdateUser(
 
 	if input.Name != nil {
 		if _, err := tx.Exec(ctx,
-			"UPDATE users SET name = $2, updated_at = now() WHERE id::text = $1",
+			"UPDATE users SET name = $2, updated_at = now() WHERE id = $1::uuid",
 			targetID,
 			*input.Name,
 		); err != nil {
@@ -226,7 +226,7 @@ func (r *Repository) AdminUpdateUser(
 	}
 	if input.AvatarURL != nil {
 		if _, err := tx.Exec(ctx,
-			"UPDATE users SET avatar_url = $2, updated_at = now() WHERE id::text = $1",
+			"UPDATE users SET avatar_url = $2, updated_at = now() WHERE id = $1::uuid",
 			targetID,
 			*input.AvatarURL,
 		); err != nil {
@@ -239,7 +239,7 @@ func (r *Repository) AdminUpdateUser(
 			status = "active"
 		}
 		if _, err := tx.Exec(ctx,
-			"UPDATE users SET status = $2, updated_at = now() WHERE id::text = $1",
+			"UPDATE users SET status = $2, updated_at = now() WHERE id = $1::uuid",
 			targetID,
 			status,
 		); err != nil {
@@ -282,7 +282,7 @@ func (r *Repository) AdminUpdateUser(
 		if _, err := tx.Exec(ctx, `
 			UPDATE auth_sessions
 			SET revoked_at = COALESCE(revoked_at, now())
-			WHERE user_id::text = $1
+			WHERE user_id = $1::uuid
 			  AND revoked_at IS NULL
 		`, targetID); err != nil {
 			return domain.AdminUserRecord{}, err

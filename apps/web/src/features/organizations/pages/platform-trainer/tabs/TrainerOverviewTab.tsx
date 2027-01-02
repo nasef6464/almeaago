@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
 
 export function TrainerOverviewTab() {
-  const { trainerScope, overview, overviewLoading, loadOverview } = useTrainerDashboard();
+  const { user, trainerScope, overview, overviewLoading, loadOverview } = useTrainerDashboard();
+  const isAdmin = Boolean(user?.roles?.includes('admin'));
 
   return (
     <div className="mt-6 space-y-6">
@@ -81,7 +82,6 @@ export function TrainerOverviewTab() {
             <div className="flex flex-wrap gap-2 text-xs font-black">
               {(trainerScope.permissions.manageCourses ||
                 trainerScope.permissions.manageLessons ||
-                trainerScope.permissions.manageFoundation ||
                 trainerScope.permissions.manageLibrary) ? (
                 <Link to="/admin-dashboard/content" className="rounded-xl bg-indigo-50 px-3 py-2 text-indigo-700 hover:bg-indigo-100">
                   إدارة المحتوى والدورات
@@ -100,12 +100,12 @@ export function TrainerOverviewTab() {
                   الاختبارات
                 </Link>
               ) : null}
-              {trainerScope.permissions.manageSkills ? (
-                <Link to="/admin-dashboard/skills" className="rounded-xl bg-sky-50 px-3 py-2 text-sky-700 hover:bg-sky-100">
+              {isAdmin ? (
+                <Link to="/admin-dashboard?tab=skills" className="rounded-xl bg-sky-50 px-3 py-2 text-sky-700 hover:bg-sky-100">
                   المهارات
                 </Link>
               ) : null}
-              {trainerScope.permissions.manageTaxonomy ? (
+              {isAdmin ? (
                 <Link to="/admin-dashboard/taxonomy" className="rounded-xl bg-purple-50 px-3 py-2 text-purple-700 hover:bg-purple-100">
                   المسارات والمواد
                 </Link>

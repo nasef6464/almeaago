@@ -1,12 +1,16 @@
 import { Copy, Eye, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { useAuth } from '../../../../auth/state/AuthProvider';
+import { TruncationNotice } from '../../../../../shared/components/TruncationNotice';
+import { WindowedList } from '../../../../../shared/components/WindowedList';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
 
 const AssessmentEditorPanel = lazy(() => import('../../../../assessment/components/AssessmentEditorPanel').then(module => ({ default: module.AssessmentEditorPanel })));
 
 export function TrainerQuizzesTab() {
-  const { showToast, showError, quizzes, quizzesLoading, setShowCreateQuizModal, toggleQuizStatus, handleOpenQuizPreview, handleDeleteQuiz, editingQuiz, setEditingQuiz, taxonomy, trainerScope, canCreateQuiz, loadQuizzes } = useTrainerDashboard();
+  // Up to 1000 quizzes can be loaded; WindowedList reveals cards in pages
+  // instead of mounting every card at once.
+  const { showToast, showError, quizzes, quizzesLoading, quizzesTruncated, setShowCreateQuizModal, toggleQuizStatus, handleOpenQuizPreview, handleDeleteQuiz, editingQuiz, setEditingQuiz, taxonomy, trainerScope, canCreateQuiz, loadQuizzes } = useTrainerDashboard();
   const { getCsrfToken } = useAuth();
 
   if (editingQuiz && taxonomy && trainerScope) {
@@ -30,6 +34,7 @@ export function TrainerQuizzesTab() {
 
   return (
     <div className="mt-6 space-y-6">
+      {quizzesTruncated ? <TruncationNotice shown={quizzes.length} label="الاختبارات" /> : null}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-xl font-black text-slate-900">اختباراتي وتقييماتي التدريبية</h2>
@@ -55,7 +60,7 @@ export function TrainerQuizzesTab() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {quizzes.map((quiz) => (
+          <WindowedList items={quizzes} moreClassName="md:col-span-2 lg:col-span-3">{(quiz) => (
             <div key={quiz.id} className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -139,11 +144,11 @@ export function TrainerQuizzesTab() {
               </div>
 
               <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-500">
-                <span>{quiz.isPublished ? 'منشور للطلاب' : 'غير منشور'}</span>
+                <span>{quiz.isPublished ? 'منشور للطلاب' : quiz.workflowStatus === 'approved' ? 'معتمد — النشر بيد الإدارة' : 'غير منشور'}</span>
                 <span>المراجعة #{quiz.revision}</span>
               </div>
             </div>
-          ))}
+          )}</WindowedList>
         </div>
       )}
     </div>

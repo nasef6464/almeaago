@@ -105,7 +105,7 @@ func TestAICircuitBreakersAndSchoolQuotasPostgres(t *testing.T) {
 		t.Fatalf("expected zeroed usage after reset, got %+v", reset)
 	}
 
-	quotas, err := repo.ListSchoolQuotas(ctx)
+	quotas, err := repo.ListSchoolQuotas(ctx, 1, 100)
 	if err != nil {
 		t.Fatalf("list school quotas: %v", err)
 	}

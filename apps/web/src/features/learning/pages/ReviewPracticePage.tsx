@@ -8,8 +8,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
-import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
-import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayout';
+import { QuestionDisplayContent } from '../../../shared/components/QuestionDisplayContent';
 import { ChoiceArtwork } from '../components/ChoiceArtwork';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
@@ -196,48 +195,30 @@ function ScopedReviewPractice() {
           )}
         </div>
 
-        <QuestionStemLayout
-          text={!current.question.optionsEmbeddedInImage ? (
-            <h1 className="text-base font-black text-gray-900 sm:text-xl">
-              <QuestionRichContent value={current.question.text || current.question.imageAlt || 'سؤال مراجعة'} presentation={presentation} />
-            </h1>
-          ) : null}
-          figure={current.question.imageAssetId ? (
-            <QuestionAssetImage assetId={current.question.imageAssetId} alt={current.question.imageAlt || 'صورة السؤال'} onZoom={hasImages ? setZoomImage : undefined} />
-          ) : null}
-        />
-        {!current.question.optionsEmbeddedInImage && current.question.passage ? (
-          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm font-medium leading-7 text-amber-950">
-            <QuestionRichContent as="div" className="whitespace-pre-line" value={current.question.passage} presentation={presentation} />
-          </div>
-        ) : null}
-        <AutomaticChoiceGrid stemText={!current.question.optionsEmbeddedInImage ? current.question.text || current.question.imageAlt : null} presentation={presentation} className="mt-3 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
-          changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
-          {question.options.map((option, displayIndex) => {
-            const chosen = selected === option.index;
-            const label = assessmentOptionLabel(undefined, { ...question, pathCode: current.card.pathCode, learnerPresentation: presentation }, option, displayIndex);
-            const isCorrect = result?.correctOptionIndex === option.index;
+        <QuestionDisplayContent
+          question={{...question, pathCode: current.card.pathCode, text: question.text || question.imageAlt || 'سؤال مراجعة'}}
+          figure={question.imageAssetId ? <QuestionAssetImage assetId={question.imageAssetId} alt={question.imageAlt || 'صورة السؤال'} onZoom={hasImages ? setZoomImage : undefined} /> : undefined}
+          passageNode={!embedded && question.passage ? <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm font-medium leading-7 text-amber-950"><QuestionRichContent as="div" className="whitespace-pre-line" value={question.passage} presentation={presentation} /></div> : null}
+          stemNode={!embedded ? <h1 className="text-base font-black text-gray-900 sm:text-xl"><QuestionRichContent value={question.text || question.imageAlt || 'سؤال مراجعة'} presentation={presentation} /></h1> : null}
+          gridClassName="mt-3 gap-2" separatesStemArtwork={dualArtwork}
+          renderArtwork={(option,label)=><ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage} />}
+          renderChoice={({option,index,label,labelsVisible,text,artwork,hasImages:choiceImages})=>{
+            const chosen = selected === index;
+            const isCorrect = result?.correctOptionIndex === index;
             const chosenWrong = Boolean(result && chosen && !result.correct);
-            return (
-              <div key={option.index} className={`relative rounded-xl border transition ${hasImages ? 'choice-artwork-tile p-1' : 'flex'} ${
-                isCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                  : chosenWrong ? 'border-rose-300 bg-rose-50 text-rose-900'
-                    : chosen ? 'border-indigo-400 bg-indigo-50 font-black text-indigo-800'
-                      : 'border-gray-100 bg-gray-50 text-gray-700 hover:border-indigo-200'
-              }`}>
-                <button type="button" disabled={Boolean(result) || submitting} aria-pressed={chosen}
-                  aria-label={!embedded && option.assetId ? `${showLabels ? label : ''} ${showText ? option.text : ''} صورة الخيار ${label}`.trim() : undefined}
-                  onClick={() => setSelected(option.index)}
-                  className={`min-w-0 flex-1 rounded-xl px-2 py-2 disabled:cursor-default ${hasImages ? 'choice-stretched-select' : ''} ${embedded ? 'text-center text-lg font-black' : 'text-right text-sm'}`}>
-                  {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
-                  {showText ? <QuestionRichContent className="choice-fit-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.assetId), showLabels)} presentation={presentation} /> : null}
-                  {result && isCorrect ? <span className="mr-2 text-xs font-black">الإجابة الصحيحة</span> : null}
-                </button>
-                {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage} /> : null}
-              </div>
-            );
-          })}
-        </AutomaticChoiceGrid>
+            return <div className={`relative rounded-xl border transition ${choiceImages ? 'choice-artwork-tile p-1' : 'flex'} ${isCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : chosenWrong ? 'border-rose-300 bg-rose-50 text-rose-900' : chosen ? 'border-indigo-400 bg-indigo-50 font-black text-indigo-800' : 'border-gray-100 bg-gray-50 text-gray-700 hover:border-indigo-200'}`}>
+              <button type="button" disabled={Boolean(result) || submitting} aria-pressed={chosen}
+                aria-label={!embedded && option.assetId ? `${labelsVisible ? label : ''} ${showText ? option.text : ''} صورة الخيار ${label}`.trim() : undefined}
+                onClick={() => setSelected(index)}
+                className={`min-w-0 flex-1 rounded-xl px-2 py-2 disabled:cursor-default ${choiceImages ? 'choice-stretched-select' : ''} ${embedded ? 'text-center text-lg font-black' : 'text-right text-sm'}`}>
+                {labelsVisible ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
+                {text}
+                {result && isCorrect ? <span className="mr-2 text-xs font-black">الإجابة الصحيحة</span> : null}
+              </button>
+              {artwork}
+            </div>;
+          }}
+        />
         <QuestionImageZoomModal imageUrl={zoomImage} onClose={() => setZoomImage(null)} />
       </section>
 

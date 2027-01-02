@@ -50,12 +50,19 @@ func TestClassroomTemplateHTTPPersistenceAndIsolationPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, table := range []string{"users", "schools", "school_memberships", "teaching_assignments", "questions"} {
+	for _, table := range []string{"users", "schools", "school_memberships", "teaching_assignments", "questions", "question_versions"} {
 		if _, err := db.Exec(ctx, "CREATE TEMP TABLE "+table+" AS SELECT * FROM public."+table+" WITH NO DATA"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := db.Exec(ctx, "CREATE TEMP TABLE audit_logs (LIKE public.audit_logs INCLUDING ALL); CREATE TEMP TABLE classroom_prepared_templates (LIKE public.classroom_prepared_templates INCLUDING ALL)"); err != nil {
+		t.Fatal(err)
+	}
+	// Template creation validates against the published-revision view; shadow
+	// it over the temp questions table like the other fixture tables.
+	if _, err := db.Exec(ctx, `CREATE TEMP VIEW published_question_revisions AS
+		SELECT id, owner_type, owner_id, current_version AS version, subject_id
+		FROM questions WHERE workflow_status='approved'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -71,9 +78,11 @@ func TestClassroomTemplateHTTPPersistenceAndIsolationPostgres(t *testing.T) {
 		VALUES ('%s','%s','teacher','active'), ('%s','%s','teacher','active');
 		INSERT INTO teaching_assignments(school_id,teacher_id,status)
 		VALUES ('%s','%s','active'), ('%s','%s','active');
-		INSERT INTO questions(id,workflow_status) VALUES ('%s','approved');
+		INSERT INTO questions(id,workflow_status,current_version,subject_id,owner_type)
+		VALUES ('%s','approved',1,'10000000-0000-4000-8000-000000000006','platform');
+		INSERT INTO question_versions(question_id,version,question_type) VALUES ('%s',1,'mcq');
 	`, teacher, otherTeacher, ownSchool, otherSchool, ownSchool, teacher, ownSchool, otherTeacher,
-		ownSchool, teacher, ownSchool, otherTeacher, questionID)
+		ownSchool, teacher, ownSchool, otherTeacher, questionID, questionID)
 	if _, err := db.Exec(ctx, fixture); err != nil {
 		t.Fatal(err)
 	}

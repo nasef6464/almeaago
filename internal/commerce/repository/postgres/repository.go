@@ -540,7 +540,7 @@ WITH active_entitlements AS (
     AND (
       (e.subject_type='user' AND e.user_id=$1::uuid `+schoolBoundUserAccessSQL+`)
       OR
-      (e.subject_type='school' AND e.school_id::text = ANY($2::text[]))
+      (e.subject_type='school' AND e.school_id = ANY($2::uuid[]))
     )
     AND (
       e.product_id=$3::uuid

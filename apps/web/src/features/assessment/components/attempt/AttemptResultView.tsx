@@ -1,7 +1,12 @@
+import { lazy, Suspense } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Attempt, Result } from '../../api/attempt-client';
-import { AssessmentResultsPage } from '../../pages/AssessmentResultsPage';
+// The full results/review page is only needed after submission; keeping it
+// out of the attempt chunk saves ~23KB gzip on the exam critical path.
+const AssessmentResultsPage = lazy(() =>
+  import('../../pages/AssessmentResultsPage').then((m) => ({ default: m.AssessmentResultsPage })),
+);
 
 interface AttemptResultViewProps {
   attempt: Attempt | null;
@@ -49,7 +54,9 @@ export function AttemptResultView({
         </div>
       </section>
       {attempt?.showResultsReport !== false ? (
-        <AssessmentResultsPage embedded resultAttemptId={result.attemptId} hideReturnLink />
+        <Suspense fallback={<p role="status" className="mt-6 text-center text-sm font-bold text-slate-500">جاري تحميل تقرير النتيجة...</p>}>
+          <AssessmentResultsPage embedded resultAttemptId={result.attemptId} hideReturnLink />
+        </Suspense>
       ) : null}
     </main>
   );

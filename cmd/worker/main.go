@@ -32,6 +32,7 @@ func main() {
 	}
 
 	logger := observability.NewLogger(cfg.LogLevel)
+	observability.LogMemoryBudget(logger, "worker")
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -101,13 +102,19 @@ func main() {
 			}
 			return
 		}
-		if result.Claimed > 0 {
+		due, scheduled, depthOK := processor.PendingDepth(ctx)
+		if result.Claimed > 0 || (depthOK && due > 0) {
+			snap := processor.QueueSnapshot()
 			logger.Info(
 				"notification_worker_batch",
 				"claimed", result.Claimed,
 				"sent", result.Sent,
 				"retrying", result.Retrying,
 				"failed", result.Failed,
+				"queue_due", due,
+				"queue_scheduled", scheduled,
+				"queue_depth_known", depthOK,
+				"max_in_flight", snap.MaxInFlight,
 			)
 		}
 	}

@@ -133,11 +133,26 @@ func TestRW2ProductionProducersEndToEndPostgres(t *testing.T) {
 		t.Fatalf("begin qTx: %v", err)
 	}
 	defer qTx.Rollback(ctx)
-	if err := qTx.QueryRow(ctx, `INSERT INTO questions(question_code) VALUES($1) RETURNING id::text`, "Q-"+suffix).Scan(&qID); err != nil {
-		t.Fatalf("insert question: %v", err)
+	// MEAS mastered gate: >=5 evidence on >=5 distinct questions, so the
+	// mastery producers below answer five distinct questions correctly.
+	questionIDs := make([]string, 0, 5)
+	for i := 0; i < 5; i++ {
+		var id string
+		if err := qTx.QueryRow(ctx, `INSERT INTO questions(question_code) VALUES($1) RETURNING id::text`, fmt.Sprintf("Q%d-%s", i, suffix)).Scan(&id); err != nil {
+			t.Fatalf("insert question: %v", err)
+		}
+		if _, err := qTx.Exec(ctx, `INSERT INTO question_versions(question_id, version, question_type, text_content) VALUES($1::uuid, 1, 'mcq', 'سؤال اختبار')`, id); err != nil {
+			t.Fatalf("insert question_version: %v", err)
+		}
+		questionIDs = append(questionIDs, id)
 	}
-	if _, err := qTx.Exec(ctx, `INSERT INTO question_versions(question_id, version, question_type, text_content) VALUES($1::uuid, 1, 'mcq', 'سؤال اختبار')`, qID); err != nil {
-		t.Fatalf("insert question_version: %v", err)
+	qID = questionIDs[0]
+	evidenceFor := func(skill string) []learning.QuestionEvidence {
+		out := make([]learning.QuestionEvidence, 0, len(questionIDs))
+		for _, id := range questionIDs {
+			out = append(out, learning.QuestionEvidence{QuestionID: id, QuestionVersion: 1, SkillIDs: []string{skill}, Answered: true, Correct: true})
+		}
+		return out
 	}
 	if err := qTx.QueryRow(ctx, `INSERT INTO assessments(assessment_code, current_version) VALUES($1, 1) RETURNING id::text`, "A-"+suffix).Scan(&assessmentID); err != nil {
 		t.Fatalf("insert assessment: %v", err)
@@ -194,9 +209,7 @@ func TestRW2ProductionProducersEndToEndPostgres(t *testing.T) {
 			PathID:            pathID,
 			SubjectID:         subjectID,
 			OccurredAt:        time.Now(),
-			Questions: []learning.QuestionEvidence{
-				{QuestionID: qID, QuestionVersion: 1, SkillIDs: []string{skillID}, Answered: true, Correct: true},
-			},
+			Questions:         evidenceFor(skillID),
 		},
 	}
 	attemptSvc1 := assessmentapp.NewAttemptServiceWithLearning(attemptRepo1, learningSvc).WithRewards(sink)
@@ -261,7 +274,7 @@ func TestRW2ProductionProducersEndToEndPostgres(t *testing.T) {
 	evSkill2 := learning.SubmissionEvidence{
 		StudentID: studentID, AttemptID: attempt3ID, AssessmentID: assessmentID, AssessmentVersion: 1,
 		PathID: pathID, SubjectID: subjectID, OccurredAt: time.Now(),
-		Questions: []learning.QuestionEvidence{{QuestionID: qID, QuestionVersion: 1, SkillIDs: []string{skill2ID}, Answered: true, Correct: true}},
+		Questions: evidenceFor(skill2ID),
 	}
 	if err := learningSvc.ApplyAssessmentSubmission(ctx, evSkill2); err != nil {
 		t.Fatalf("ApplyAssessmentSubmission #1 should not fail domain path on transient reward error: %v", err)

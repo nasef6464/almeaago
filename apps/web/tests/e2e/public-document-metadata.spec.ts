@@ -13,7 +13,7 @@ const nonIndexablePages = [
   '/assessment-assignments', '/assessments/example/start', '/my-quizzes', '/my-requests',
   '/reports', '/profile', '/favorites', '/review/practice', '/plan', '/notifications',
   '/achievements', '/cart', '/checkout', '/redeem', '/live-assessment',
-  '/barcode-test/example', '/b/example',
+  '/barcode-test/example', '/b', '/b/example',
 ];
 
 test('hosting excludes account pages and assessment links from search indexing', async () => {
@@ -134,7 +134,13 @@ test('public document restores original SEO, manifest and crawler boundaries at 
   expect(sitemapResponse.status()).toBe(200);
   expect(sitemapResponse.headers()['content-type']).toMatch(/xml/);
   const sitemap = await sitemapResponse.text();
-  expect([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((entry) => entry[1])).toEqual([`${productionOrigin}/`]);
+  // generate-sitemap.mjs emits the 10 static public pages (each verified as a
+  // registered App.tsx route); public-course URLs only join when SITEMAP_API_URL
+  // is opted in, which this harness never sets.
+  expect([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((entry) => entry[1])).toEqual([
+    '/', '/courses', '/mock-exams', '/for-schools', '/blog',
+    '/about', '/faq', '/contact', '/terms', '/privacy',
+  ].map((path) => `${productionOrigin}${path}`));
   expect(robots).toContain('User-agent: *');
   expect(robots).toContain('Allow: /');
   const disallowedPrefixes = [...robots.matchAll(/^Disallow:[ \t]*(\/\S*)/gm)].map(match => match[1]);
@@ -184,5 +190,22 @@ test('public document restores original SEO, manifest and crawler boundaries at 
       body: await page.screenshot({ animations: 'disabled' }),
       contentType: 'image/png',
     });
+  }
+});
+
+test('bare /b barcode link opens directly and survives reload at all RTL widths', async ({ page }) => {
+  test.setTimeout(75_000);
+  await page.route('**/api/v1/auth/me', route => route.fulfill({ status: 401, json: {} }));
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/b', { waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/\/b$/);
+    await expect(page.getByRole('heading', { name: 'اختبار باركود / عام' })).toBeVisible();
+    await expect(page.getByLabel('رمز الاختبار')).toBeVisible();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/\/b$/);
+    await expect(page.getByRole('heading', { name: 'اختبار باركود / عام' })).toBeVisible();
+    await expect(page.getByLabel('رمز الاختبار')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 });

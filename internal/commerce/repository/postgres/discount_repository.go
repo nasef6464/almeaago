@@ -39,7 +39,7 @@ func (r *Repository) loadDiscountScopes(ctx context.Context, ids []string, byID 
 	rows, err := r.db.Query(ctx, `
 SELECT discount_id::text,scope_type,COALESCE(product_id::text,''),COALESCE(product_type,'')
 FROM commerce_discount_scopes
-WHERE discount_id::text=ANY($1::text[])
+WHERE discount_id=ANY($1::uuid[])
 ORDER BY discount_id,scope_type,product_id,product_type
 `, ids)
 	if err != nil {

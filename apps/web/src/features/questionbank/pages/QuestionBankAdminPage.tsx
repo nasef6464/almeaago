@@ -188,6 +188,7 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
 
   return (
     <main dir="rtl" className="mx-auto max-w-7xl space-y-5 pb-12" data-testid="question-bank-admin">
+      {mutations.confirmDialog}
       <QuestionBankHeader
         authoringBusy={authoringBusy}
         isAdmin={isAdmin}
@@ -373,7 +374,6 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
         pending={mutations.bulkPending ? "bulk-workflow" : list.pending}
         onApproveSelected={mutations.bulkApproveSelected}
         onRejectSelected={mutations.bulkRejectSelected}
-        onDeleteSelected={mutations.bulkDeleteSelected}
         onArchiveSelected={mutations.bulkArchiveSelected}
         onBankMembershipChange={mutations.bulkBankMembershipChange}
         onClearSelection={() => mutations.setSelectedQuestionIds(new Set())}
@@ -396,10 +396,10 @@ function QuestionBankWorkspace({ user, isAdmin, isTeacher, getCsrfToken }: {
         openRejectionDialog={mutations.openRejectionDialog}
         workflow={mutations.workflow}
         duplicateQuestion={mutations.duplicateQuestion}
+        archiveQuestion={mutations.archiveQuestion}
         cloneToBuilder={async row => {
           if (await mutations.cloneToBuilder(row)) { setWorkspaceTab('factory'); setFactoryOperation('create'); }
         }}
-        deleteQuestion={mutations.deleteQuestion}
       />
         </>
       )}

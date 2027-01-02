@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { ArrowRight, Bookmark, BookOpen, ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, RotateCcw, Sparkles, Target, Trash2 } from 'lucide-react';
+import { ArrowRight, Bookmark, CheckCircle2, BookOpen, ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, RotateCcw, Sparkles, Target, Trash2 } from 'lucide-react';
 import { Link, Navigate } from 'react-router-dom';
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
-import { ReviewLibraryChoices } from '../components/ReviewLibraryChoices';
+import { ChoiceArtwork } from '../components/ChoiceArtwork';
+import { QuestionDisplayContent } from '../../../shared/components/QuestionDisplayContent';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { pathPresentation } from '../../../shared/questionPresentation';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayout';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { ReviewReadinessPanel } from '../components/ReviewReadinessPanel';
 import type { ReviewTab, SkillProgress } from '../api/learning-client';
@@ -349,8 +349,10 @@ function ScopedReviewLibrary({ scope, embedded, getCsrfToken }: {
                   </button>
                 </div>
 
-                <QuestionStemLayout
-                  text={!item.question.optionsEmbeddedInImage ? (
+                <QuestionDisplayContent
+                  question={{ ...question, pathCode: item.card.pathCode }}
+                  passageNode={null}
+                  stemNode={!item.question.optionsEmbeddedInImage ? (
                     <h2 className="mt-3 text-base font-black leading-7 text-gray-900">
                       <QuestionRichContent value={item.question.text || item.question.imageAlt || 'سؤال بصري'} presentation={presentation} />
                     </h2>
@@ -358,19 +360,38 @@ function ScopedReviewLibrary({ scope, embedded, getCsrfToken }: {
                   figure={item.question.imageAssetId ? (
                     <QuestionAssetImage assetId={item.question.imageAssetId} alt={item.question.imageAlt || 'صورة السؤال'} onZoom={hasImages ? setZoomImage : undefined} />
                   ) : null}
+                  afterStem={!item.question.optionsEmbeddedInImage && item.question.passage ? (
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm font-medium leading-7 text-amber-950">
+                      <QuestionRichContent as="div" className="whitespace-pre-line" value={item.question.passage} presentation={presentation} />
+                    </div>
+                  ) : null}
+                  gridClassName="mt-4 gap-2"
+                  separatesStemArtwork={hasImages && Boolean(question.imageAssetId)}
+                  renderArtwork={(option, label) => <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage} />}
+                  renderChoice={(choice) => {
+                    const revealCorrect = showAnswer && question.correctOptionIndex === choice.index;
+                    return (
+                      <div className={`rounded-xl border text-sm font-bold ${hasImages ? 'choice-artwork-tile p-2' : 'p-3'} ${revealCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-gray-100 bg-gray-50 text-gray-700'}`}>
+                        <div className="min-w-0">
+                          {choice.labelsVisible ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{choice.label}</span> : null}
+                          {choice.text}
+                          {revealCorrect ? <span className="mr-2 inline-flex items-center gap-1 text-xs"><CheckCircle2 size={14} />الإجابة الصحيحة</span> : null}
+                        </div>
+                        {choice.artwork}
+                      </div>
+                    );
+                  }}
                 />
-                {!item.question.optionsEmbeddedInImage && item.question.passage ? (
-                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm font-medium leading-7 text-amber-950">
-                    <QuestionRichContent as="div" className="whitespace-pre-line" value={item.question.passage} presentation={presentation} />
-                  </div>
-                ) : null}
-                <ReviewLibraryChoices question={question} pathCode={item.card.pathCode} hasImages={hasImages} showAnswer={showAnswer} onZoom={setZoomImage} />
                 {showAnswer && (item.question.explanation || item.question.hint || item.question.solvingStrategy) ? (
                   <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-bold leading-7 text-emerald-950">
                     {item.question.explanation ? <p><strong>الشرح:</strong> <QuestionRichContent value={item.question.explanation} presentation={presentation} /></p> : null}
                     {item.question.hint ? <p><strong>تلميح:</strong> <QuestionRichContent value={item.question.hint} presentation={presentation} /></p> : null}
                     {item.question.solvingStrategy ? <p><strong>طريقة الحل:</strong> <QuestionRichContent value={item.question.solvingStrategy} presentation={presentation} /></p> : null}
                   </div>
+                ) : showAnswer && (item.question.correctOptionIndex === undefined || item.question.correctOptionIndex === null) ? (
+                  <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">
+                    هذا السؤال مستحق لإعادة المحاولة الآن — أجب عنه أولًا من تبويب التدريب لإظهار الحل والشرح.
+                  </p>
                 ) : null}
                 <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
                   <button

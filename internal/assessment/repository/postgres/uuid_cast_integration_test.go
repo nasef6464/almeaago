@@ -111,7 +111,7 @@ INSERT INTO assessment_results VALUES
 	repo := New(db, zeroScoreAudit{})
 
 	t.Run("parent snapshots filter student_id uuid[]", func(t *testing.T) {
-		snapshots, err := repo.ParentStudentAssessmentSnapshots(ctx, []string{ucStudent1, ucStudent2}, time.Now().Add(-time.Hour), 3)
+		snapshots, err := repo.ParentStudentAssessmentSnapshots(ctx, []string{ucStudent1, ucStudent2}, time.Now().Add(-time.Hour), time.Now(), 3)
 		if err != nil {
 			t.Fatalf("ParentStudentAssessmentSnapshots: %v", err)
 		}
@@ -121,7 +121,7 @@ INSERT INTO assessment_results VALUES
 				t.Fatalf("snapshot %s: %+v", student, snapshot)
 			}
 		}
-		one, err := repo.ParentStudentAssessmentSnapshots(ctx, []string{ucStudent1}, time.Now().Add(-time.Hour), 3)
+		one, err := repo.ParentStudentAssessmentSnapshots(ctx, []string{ucStudent1}, time.Now().Add(-time.Hour), time.Now(), 3)
 		if err != nil || len(one) != 1 {
 			t.Fatalf("single student uuid[] filter: len=%d err=%v", len(one), err)
 		}
@@ -187,6 +187,109 @@ INSERT INTO assessment_results VALUES
 	})
 	t.Run("read-only study plan preview catalog and HTTP", func(t *testing.T) {
 		verifyStudyPlanPreviewHTTPPostgres(t, ctx, db, repo)
+	})
+	t.Run("parent weekly totals span result pages per child", func(t *testing.T) {
+		const first = "51000000-0000-4000-8000-000000000081"
+		const second = "51000000-0000-4000-8000-000000000082"
+		children := []struct {
+			id           string
+			count, score int
+		}{{first, 21, 70}, {second, 25, 90}}
+		for _, child := range children {
+			_, err := db.Exec(ctx, `
+ WITH attempts AS (
+ INSERT INTO assessment_attempts
+ SELECT gen_random_uuid(),$1::uuid,$2::uuid,NULL,n,'completed'
+ FROM generate_series(0,$3::int) n
+ RETURNING *)
+ INSERT INTO assessment_results
+ SELECT id,student_id,assessment_id,1,$4::int,10,$4::int/10,10-$4::int/10,0,true,60,CASE WHEN attempt_number=0 THEN now()+interval '1 day' ELSE now()-attempt_number*interval '1 minute' END
+ FROM attempts`, child.id, ucNormalExam, child.count, child.score)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		rows, err := repo.ParentStudentAssessmentSnapshots(ctx, []string{first, second}, time.Now().Add(-7*24*time.Hour), time.Now(), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, child := range children {
+			s := rows[child.id]
+			if s.WeeklyAssessmentCount != child.count || s.WeeklyStudySeconds != child.count*60 || s.WeeklyAverageScore != float64(child.score) || len(s.RecentResults) != 1 || s.RecentResults[0].AttemptNumber != 1 {
+				t.Fatalf("wrong weekly totals: %+v", s)
+			}
+			for page, want := range []int{20, child.count - 20} {
+				p, err := repo.ParentStudentResults(ctx, child.id, page+1, 20)
+				if err != nil || len(p.Items) != want || p.HasMore != (page == 0) {
+					t.Fatalf("page %d: items=%d more=%v err=%v", page+1, len(p.Items), p.HasMore, err)
+				}
+				for i, row := range p.Items {
+					if row.AttemptNumber != 20*page+i+1 || row.Score != float64(child.score) {
+						t.Fatalf("unexpected attempt: %+v", row)
+					}
+				}
+			}
+		}
+	})
+
+	t.Run("parent results page forty-five past results and exclude future", func(t *testing.T) {
+		const child = "51000000-0000-4000-8000-000000000083"
+		if _, err := db.Exec(ctx, `
+ WITH attempts AS (
+ INSERT INTO assessment_attempts
+ SELECT gen_random_uuid(),$1::uuid,$2::uuid,NULL,n,'completed'
+ FROM generate_series(1,46) n
+ RETURNING *)
+ INSERT INTO assessment_results
+ SELECT id,student_id,assessment_id,1,80,10,8,2,0,true,60,
+   CASE WHEN attempt_number=46 THEN now()+interval '1 day' ELSE now()-attempt_number*interval '1 minute' END
+ FROM attempts`, child, ucNormalExam); err != nil {
+			t.Fatal(err)
+		}
+		for page, want := range []int{20, 20, 5} {
+			out, err := repo.ParentStudentResults(ctx, child, page+1, 20)
+			if err != nil || len(out.Items) != want || out.HasMore != (page < 2) {
+				t.Fatalf("45-result page %d: items=%d hasMore=%v err=%v", page+1, len(out.Items), out.HasMore, err)
+			}
+			for i, row := range out.Items {
+				if row.AttemptNumber != page*20+i+1 {
+					t.Fatalf("45-result page %d item %d attempt=%d", page+1, i, row.AttemptNumber)
+				}
+			}
+		}
+	})
+
+	t.Run("parent weekly window includes exact boundaries only", func(t *testing.T) {
+		const child = "51000000-0000-4000-8000-000000000084"
+		end := time.Now().UTC().Truncate(time.Second)
+		start := end.Add(-7 * 24 * time.Hour)
+		if _, err := db.Exec(ctx, `
+ WITH attempts AS (
+ INSERT INTO assessment_attempts
+ SELECT gen_random_uuid(),$1::uuid,$2::uuid,NULL,n,'completed'
+ FROM generate_series(1,4) n
+ RETURNING *)
+ INSERT INTO assessment_results
+ SELECT id,student_id,assessment_id,1,attempt_number*10,10,attempt_number,10-attempt_number,0,true,60,
+   CASE attempt_number
+     WHEN 1 THEN $3::timestamptz-interval '1 second'
+     WHEN 2 THEN $3::timestamptz
+     WHEN 3 THEN $4::timestamptz
+     ELSE $4::timestamptz+interval '1 second' END
+ FROM attempts`, child, ucNormalExam, start, end); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := repo.ParentStudentAssessmentSnapshots(ctx, []string{child}, start, end, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snapshot := rows[child]
+		if snapshot.WeeklyAssessmentCount != 2 || snapshot.WeeklyAverageScore != 25 || snapshot.WeeklyStudySeconds != 120 {
+			t.Fatalf("boundary weekly totals: %+v", snapshot)
+		}
+		if len(snapshot.RecentResults) != 3 || snapshot.RecentResults[0].AttemptNumber != 3 || snapshot.RecentResults[2].AttemptNumber != 1 {
+			t.Fatalf("recent results must include up to the exact end and exclude after it: %+v", snapshot.RecentResults)
+		}
 	})
 
 }

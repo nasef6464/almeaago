@@ -157,6 +157,13 @@ func (h *Handler) updatePreferences(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"preferences": out})
 }
 
+// extendStreamDeadline pushes the connection write deadline one bounded
+// window (3 keepalive intervals) ahead. Best-effort: writers that do not
+// support deadlines (tests) keep the server default.
+func extendStreamDeadline(w http.ResponseWriter) {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(90 * time.Second))
+}
+
 func writeSSE(w http.ResponseWriter, event string, data any) error {
 	raw, err := json.Marshal(data)
 	if err != nil {
@@ -192,6 +199,12 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	defer subscription.Close()
 
+	// The server WriteTimeout (30s) is an absolute deadline from header
+	// read, so without extension every stream dies at 30s and hundreds of
+	// students reconnect in lockstep (auth + unread-count query + Redis
+	// subscribe each time). Extend in bounded steps, renewed on keepalive
+	// and events, so a dead client still times out within one window.
+	extendStreamDeadline(w)
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("Connection", "keep-alive")
@@ -214,6 +227,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-ticker.C:
+			extendStreamDeadline(w)
 			if _, err = w.Write([]byte(": keepalive\n\n")); err != nil {
 				return
 			}
@@ -225,6 +239,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 			if event.UserID != authenticated.User.ID {
 				continue
 			}
+			extendStreamDeadline(w)
 			if writeSSE(w, "notification", map[string]any{
 				"type": event.Type, "campaignId": event.CampaignID, "at": event.At,
 			}) != nil {

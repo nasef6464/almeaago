@@ -54,6 +54,10 @@ type Delivery interface {
 
 type DiscardDelivery struct{}
 
+// Available reports that discard delivery cannot deliver anything; callers
+// must fail closed before issuing a token nobody will receive.
+func (DiscardDelivery) Available() bool { return false }
+
 func (DiscardDelivery) SendPasswordReset(context.Context, string, string) error {
 	return nil
 }
@@ -140,7 +144,10 @@ func (s *Service) Register(ctx context.Context, name, email, password string) (A
 		return AuthResult{}, ErrInvalidInput
 	}
 
-	hash, err := security.HashPassword(password)
+	hash, err := security.HashPasswordContext(ctx, password)
+	if errors.Is(err, security.ErrPasswordBusy) {
+		return AuthResult{}, ErrRateLimited
+	}
 	if err != nil {
 		return AuthResult{}, fmt.Errorf("hash password: %w", err)
 	}
@@ -183,6 +190,33 @@ func normalizeArabicIndicDigits(value string) string {
 		}
 		return r
 	}, value)
+}
+
+// DevLogin is a development-only substitute for Google/WhatsApp/email
+// provider sign-in. The HTTP layer only registers it when config explicitly
+// enables DEV_AUTH_ENABLED outside production/staging, and it only accepts
+// seeded local demo accounts. It never creates accounts or grants roles.
+func (s *Service) DevLogin(ctx context.Context, provider, email string) (AuthResult, error) {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "google", "whatsapp", "email":
+	default:
+		return AuthResult{}, ErrInvalidInput
+	}
+	email = normalizeEmail(email)
+	if !strings.HasSuffix(email, "@almeaa.com") && !strings.HasSuffix(email, "@demo.almeaa.local") {
+		return AuthResult{}, ErrInvalidCredentials
+	}
+	user, err := s.repo.UserByEmail(ctx, email)
+	if errors.Is(err, domain.ErrNotFound) {
+		return AuthResult{}, ErrInvalidCredentials
+	}
+	if err != nil {
+		return AuthResult{}, err
+	}
+	if user.IsDisabled() {
+		return AuthResult{}, ErrAccountDisabled
+	}
+	return s.createSession(ctx, user)
 }
 
 func (s *Service) LoginNationalID(ctx context.Context, nationalID, password string) (AuthResult, error) {
@@ -396,6 +430,9 @@ func (s *Service) ForgotPassword(ctx context.Context, email string) error {
 	if user.IsDisabled() || user.Email == "" {
 		return nil
 	}
+	if !s.emailAvailable() {
+		return ErrProviderUnavailable
+	}
 
 	raw, err := security.NewOpaqueToken(32)
 	if err != nil {
@@ -419,7 +456,10 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, password string) 
 		return ErrInvalidInput
 	}
 
-	passwordHash, err := security.HashPassword(password)
+	passwordHash, err := security.HashPasswordContext(ctx, password)
+	if errors.Is(err, security.ErrPasswordBusy) {
+		return ErrRateLimited
+	}
 	if err != nil {
 		return err
 	}
@@ -455,9 +495,17 @@ func (s *Service) ResendEmailVerification(ctx context.Context, auth Authenticate
 	return s.issueEmailVerification(ctx, auth.User)
 }
 
+func (s *Service) emailAvailable() bool {
+	available, ok := s.delivery.(interface{ Available() bool })
+	return !ok || available.Available()
+}
+
 func (s *Service) issueEmailVerification(ctx context.Context, user domain.User) error {
 	if user.Email == "" {
 		return nil
+	}
+	if !s.emailAvailable() {
+		return ErrProviderUnavailable
 	}
 	raw, err := security.NewOpaqueToken(32)
 	if err != nil {
@@ -486,7 +534,16 @@ func (s *Service) loginUser(ctx context.Context, user domain.User, password stri
 	if user.PasswordHash == "" {
 		return AuthResult{}, ErrPasswordUnavailable
 	}
-	if !security.VerifyPassword(user.PasswordHash, password) {
+	verified, err := security.VerifyPasswordContext(ctx, user.PasswordHash, password)
+	if errors.Is(err, security.ErrPasswordBusy) {
+		// Argon2 gate saturated by a login burst: not a wrong password, so
+		// it must not count toward lockout. Ask the client to retry.
+		return AuthResult{}, ErrRateLimited
+	}
+	if err != nil {
+		return AuthResult{}, err
+	}
+	if !verified {
 		_ = s.repo.RecordFailedLogin(ctx, user.ID, user.PasswordHash, maxFailedAttempts, lockDuration)
 		return AuthResult{}, ErrInvalidCredentials
 	}

@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../../shared/upload/unifiedUpload';
 import { FileText, Loader2, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 
@@ -140,15 +142,13 @@ export function CourseFilesTab({
           >
             {uploadingFile ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
             {uploadingFile ? `جاري الرفع (${fileUploadProgress}%)...` : 'رفع ملف PDF للدورة'}
-            <input
-              type="file"
-              accept="application/pdf"
+            <UnifiedFileInput
+              policy={UPLOAD_POLICIES.courseDocument}
               disabled={!canMutate || uploadingFile}
               className="hidden"
-              onChange={async (event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (!file) return;
+              onError={setError}
+              hideInlineError
+              onFile={async ({ file }) => {
                 setError('');
                 setFileUploadProgress(0);
                 setUploadingFile(true);

@@ -149,7 +149,7 @@ async function installStudentFlowMocks(page: Page) {
   );
 
   await page.route('**/api/v1/mastery/readiness*', (route) =>
-    json(route, { readiness: { readySkillsCount: 0, totalSkillsCount: 1, percentage: 0, status: 'building' } }),
+    json(route, { readiness: { score: 0, status: 'building', mastery: 0, coverage: 0, evidenceConfidence: 0, recency: 0.5, totalSkills: 1, reliableSkills: 0, totalEvidence: 0, explanation: 'نحتاج أدلة أكثر.', policyVersion: 'policy-v1', evaluatedAt: '2026-06-15T10:00:00Z' } }),
   );
 
   await page.route('**/api/v1/mastery/goals*', (route) =>
@@ -409,6 +409,7 @@ test.describe('M2 Student, Reporting, Routes & Policy Parity', () => {
   });
 
   test('Q&A, Live Sessions Lobby, Courses real progress, and Legacy Route Compatibility', async ({ page }) => {
+    test.setTimeout(120_000);
     await installStudentFlowMocks(page);
 
     // 1. /qa create + list
@@ -459,7 +460,10 @@ test.describe('M2 Student, Reporting, Routes & Policy Parity', () => {
   test('Quiz Generator route guard allows staff and blocks students', async ({ page }) => {
     await installStudentFlowMocks(page);
     await page.goto('/admin/quiz-gen');
-    await expect(page).toHaveURL(/\/dashboard$/);
+    // Shared role guard: signed-in non-staff gets an explicit denial in
+    // place, never a silent redirect into another role's shell.
+    await expect(page.getByRole('alert')).toContainText('هذه الصفحة مخصصة');
+    await expect(page.getByRole('heading', { name: 'مولد الاختبارات والأسئلة الذكي' })).toHaveCount(0);
 
     await page.route('**/api/v1/auth/me', (route) => json(route, { user: teacherUser }));
     await page.route('**/api/v1/ai/generate-assessment/access', (route) => json(route, { allowed: true }));

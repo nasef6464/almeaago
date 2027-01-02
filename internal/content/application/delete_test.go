@@ -46,8 +46,8 @@ func TestDeleteContentRecordPermissionsAndDependencies(t *testing.T) {
 	repo := &deleteContentRepoStub{
 		canAuthor: true,
 		courses: map[string]content.Course{
-			"c1": {ID: "c1", PathID: "p1", SubjectID: "s1"},
-			"c2": {ID: "c2", PathID: "p1", SubjectID: "s1"},
+			"c1": {ID: "c1", PathID: "p1", SubjectID: "s1", OwnerType: content.OwnerTeacher, OwnerUserID: "t1"},
+			"c2": {ID: "c2", PathID: "p1", SubjectID: "s1", OwnerType: content.OwnerTeacher, OwnerUserID: "t1"},
 		},
 		failID: "c2",
 	}

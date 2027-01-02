@@ -11,16 +11,20 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nasef6464/almeaago/internal/platform/httpguard"
 	"github.com/nasef6464/almeaago/internal/platform/observability"
 	"github.com/nasef6464/almeaago/internal/platform/ratelimit"
 	"github.com/redis/go-redis/v9"
 )
 
 type Dependencies struct {
-	Logger                   *slog.Logger
-	Metrics                  *observability.HTTPMetrics
-	AllowedOrigins           string
-	ProxyPolicy              ratelimit.ProxyPolicy
+	Logger         *slog.Logger
+	Metrics        *observability.HTTPMetrics
+	AllowedOrigins string
+	ProxyPolicy    ratelimit.ProxyPolicy
+	// CSRFVerifier enables the global cookie-session CSRF backstop.
+	// Nil disables it; production wiring in cmd/api always sets it.
+	CSRFVerifier             httpguard.SessionCSRFVerifier
 	DB                       *pgxpool.Pool
 	Redis                    *redis.Client
 	Identity                 http.Handler
@@ -37,6 +41,7 @@ type Dependencies struct {
 	AssessmentSessions       http.Handler
 	PublicAssessmentSessions http.Handler
 	Media                    http.Handler
+	DevMedia                 http.Handler
 	Courses                  http.Handler
 	Lessons                  http.Handler
 	Foundation               http.Handler
@@ -73,13 +78,16 @@ func New(addr string, deps Dependencies) *http.Server {
 	router.Use(
 		middleware.RequestID,
 		requestIDHeader,
+		defaultNoStore,
 		ratelimit.PreservePeerWithPolicy(deps.ProxyPolicy),
 		metrics.Middleware,
 		middleware.Recoverer,
 		middleware.Compress(5),
 		securityHeaders,
 		corsAllowList(deps.AllowedOrigins),
+		httpguard.CSRF(deps.CSRFVerifier),
 		requestLogger(deps.Logger),
+		backpressure(),
 	)
 
 	router.Get("/health/live", func(w http.ResponseWriter, _ *http.Request) {
@@ -90,6 +98,10 @@ func New(addr string, deps Dependencies) *http.Server {
 		ctx, cancel := context.WithTimeout(req.Context(), 2*time.Second)
 		defer cancel()
 
+		if deps.DB == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "not_ready", "dependency": "postgres"})
+			return
+		}
 		if err := deps.DB.Ping(ctx); err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "not_ready", "dependency": "postgres"})
 			return
@@ -107,10 +119,10 @@ func New(addr string, deps Dependencies) *http.Server {
 	})
 
 	if deps.Identity != nil {
-		router.Mount("/api/v1/auth", deps.Identity)
+		mountGuarded(router, "/api/v1/auth", deps.Identity)
 	}
 	if deps.SchoolContracts != nil {
-		router.Mount("/api/v1/school-contracts", deps.SchoolContracts)
+		mountGuarded(router, "/api/v1/school-contracts", deps.SchoolContracts)
 		// Dual-mount contract route at /api/v1/schools/{schoolId}/contract with identical behavior
 		schoolContractBridge := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			schoolID := chi.URLParam(r, "schoolId")
@@ -120,120 +132,123 @@ func New(addr string, deps Dependencies) *http.Server {
 			adaptedReq.URL.RawPath = "/" + schoolID
 			deps.SchoolContracts.ServeHTTP(w, adaptedReq)
 		})
-		router.Get("/api/v1/schools/{schoolId}/contract", schoolContractBridge)
-		router.Put("/api/v1/schools/{schoolId}/contract", schoolContractBridge)
+		router.With(httpguard.UUIDParams("schoolId")).Get("/api/v1/schools/{schoolId}/contract", schoolContractBridge)
+		router.With(httpguard.UUIDParams("schoolId")).Put("/api/v1/schools/{schoolId}/contract", schoolContractBridge)
 	}
 	if deps.Organizations != nil {
-		router.Mount("/api/v1/schools", deps.Organizations)
+		mountGuarded(router, "/api/v1/schools", deps.Organizations)
 	}
 	if deps.Classroom != nil {
-		router.Mount("/api/v1/classroom", deps.Classroom)
+		mountGuarded(router, "/api/v1/classroom", deps.Classroom)
 	}
 	if deps.Parents != nil {
-		router.Mount("/api/v1/parents", deps.Parents)
+		mountGuarded(router, "/api/v1/parents", deps.Parents)
 	}
 	if deps.Taxonomy != nil {
-		router.Mount("/api/v1/taxonomy", deps.Taxonomy)
+		mountGuarded(router, "/api/v1/taxonomy", deps.Taxonomy)
 	}
 	if deps.Search != nil {
-		router.Mount("/api/v1/search", deps.Search)
+		mountGuarded(router, "/api/v1/search", deps.Search)
 	}
 	if deps.PublicArticles != nil {
-		router.Mount("/api/v1/public/articles", deps.PublicArticles)
+		mountGuarded(router, "/api/v1/public/articles", deps.PublicArticles)
 	}
 	if deps.PublicMockExams != nil {
-		router.Handle("/api/v1/public/mock-exams", deps.PublicMockExams)
+		handleGuarded(router, "/api/v1/public/mock-exams", deps.PublicMockExams)
 	}
 	if deps.NavigationPreferences != nil {
-		router.Handle("/api/v1/learning/navigation-preferences", deps.NavigationPreferences)
+		handleGuarded(router, "/api/v1/learning/navigation-preferences", deps.NavigationPreferences)
 	}
 	if deps.LearningEvidence != nil {
-		router.Handle("/api/v1/learning/evidence", deps.LearningEvidence)
+		handleGuarded(router, "/api/v1/learning/evidence", deps.LearningEvidence)
 	}
 	if deps.QuestionBank != nil {
-		router.Mount("/api/v1/questions", deps.QuestionBank)
+		mountGuarded(router, "/api/v1/questions", deps.QuestionBank)
 	}
 	if deps.Assessments != nil {
-		router.Mount("/api/v1/assessments", deps.Assessments)
+		mountGuarded(router, "/api/v1/assessments", deps.Assessments)
 	}
 	if deps.Quizzes != nil {
-		router.Mount("/api/v1/quizzes", deps.Quizzes)
-		router.Mount("/api/quizzes", deps.Quizzes)
+		mountGuarded(router, "/api/v1/quizzes", deps.Quizzes)
+		mountGuarded(router, "/api/quizzes", deps.Quizzes)
 	}
 	if deps.AssessmentAttempts != nil {
-		router.Mount("/api/v1/assessment-attempts", deps.AssessmentAttempts)
+		mountGuarded(router, "/api/v1/assessment-attempts", deps.AssessmentAttempts)
 	}
 	if deps.AssessmentAssignments != nil {
-		router.Mount("/api/v1/assessment-assignments", deps.AssessmentAssignments)
+		mountGuarded(router, "/api/v1/assessment-assignments", deps.AssessmentAssignments)
 	}
 	if deps.AssessmentPlacements != nil {
-		router.Mount("/api/v1/assessment-placements", deps.AssessmentPlacements)
+		mountGuarded(router, "/api/v1/assessment-placements", deps.AssessmentPlacements)
 	}
 	if deps.AssessmentSessions != nil {
-		router.Mount("/api/v1/assessment-sessions", deps.AssessmentSessions)
+		mountGuarded(router, "/api/v1/assessment-sessions", deps.AssessmentSessions)
 	}
 	if deps.PublicAssessmentSessions != nil {
-		router.Mount("/api/v1/public-assessments", deps.PublicAssessmentSessions)
+		mountGuarded(router, "/api/v1/public-assessments", deps.PublicAssessmentSessions)
 	}
 	if deps.Media != nil {
-		router.Mount("/api/v1/media", deps.Media)
+		mountGuarded(router, "/api/v1/media", deps.Media)
+	}
+	if deps.DevMedia != nil {
+		mountGuarded(router, "/api/v1/dev-media", deps.DevMedia)
 	}
 	if deps.Courses != nil {
-		router.Mount("/api/v1/courses", deps.Courses)
+		mountGuarded(router, "/api/v1/courses", deps.Courses)
 	}
 	if deps.Lessons != nil {
-		router.Mount("/api/v1/lessons", deps.Lessons)
+		mountGuarded(router, "/api/v1/lessons", deps.Lessons)
 	}
 	if deps.Foundation != nil {
-		router.Mount("/api/v1/foundation", deps.Foundation)
+		mountGuarded(router, "/api/v1/foundation", deps.Foundation)
 	}
 	if deps.Library != nil {
-		router.Mount("/api/v1/library", deps.Library)
+		mountGuarded(router, "/api/v1/library", deps.Library)
 	}
 	if deps.ContentManagement != nil {
-		router.Mount("/api/v1/content", deps.ContentManagement)
+		mountGuarded(router, "/api/v1/content", deps.ContentManagement)
 	}
 	if deps.LearningSpaces != nil {
-		router.Mount("/api/v1/learning-spaces", deps.LearningSpaces)
+		mountGuarded(router, "/api/v1/learning-spaces", deps.LearningSpaces)
 	}
 	if deps.LearningReview != nil {
-		router.Mount("/api/v1/review", deps.LearningReview)
+		mountGuarded(router, "/api/v1/review", deps.LearningReview)
 	}
 	if deps.Mastery != nil {
-		router.Mount("/api/v1/mastery", deps.Mastery)
+		mountGuarded(router, "/api/v1/mastery", deps.Mastery)
 	}
 	if deps.LearningProgress != nil {
-		router.Mount("/api/v1/learning-progress", deps.LearningProgress)
+		mountGuarded(router, "/api/v1/learning-progress", deps.LearningProgress)
 	}
 	if deps.SessionBookings != nil {
-		router.Mount("/api/v1/session-bookings", deps.SessionBookings)
+		mountGuarded(router, "/api/v1/session-bookings", deps.SessionBookings)
 	}
 	if deps.StudyPlans != nil {
-		router.Mount("/api/v1/study-plans", deps.StudyPlans)
+		mountGuarded(router, "/api/v1/study-plans", deps.StudyPlans)
 	}
 	if deps.Interventions != nil {
-		router.Mount("/api/v1/interventions", deps.Interventions)
+		mountGuarded(router, "/api/v1/interventions", deps.Interventions)
 	}
 	if deps.Notifications != nil {
-		router.Mount("/api/v1/notifications", deps.Notifications)
+		mountGuarded(router, "/api/v1/notifications", deps.Notifications)
 	}
 	if deps.Reports != nil {
-		router.Mount("/api/v1/reports", deps.Reports)
+		mountGuarded(router, "/api/v1/reports", deps.Reports)
 	}
 	if deps.Operations != nil {
-		router.Mount("/api/v1/operations", deps.Operations)
+		mountGuarded(router, "/api/v1/operations", deps.Operations)
 	}
 	if deps.AI != nil {
-		router.Mount("/api/v1/ai", deps.AI)
+		mountGuarded(router, "/api/v1/ai", deps.AI)
 	}
 	if deps.Commerce != nil {
-		router.Mount("/api/v1/commerce", deps.Commerce)
+		mountGuarded(router, "/api/v1/commerce", deps.Commerce)
 	}
 	if deps.Rewards != nil {
-		router.Mount("/api/v1/rewards", deps.Rewards)
+		mountGuarded(router, "/api/v1/rewards", deps.Rewards)
 	}
 	if deps.LegacySchoolAccess != nil {
-		router.Mount("/api/school-access", deps.LegacySchoolAccess)
+		mountGuarded(router, "/api/school-access", deps.LegacySchoolAccess)
 	}
 
 	return &http.Server{
@@ -243,7 +258,25 @@ func New(addr string, deps Dependencies) *http.Server {
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second, // AI_PROVIDER_CHAIN_TIMEOUT_MS must stay below this.
 		IdleTimeout:       60 * time.Second,
+		// Bound header memory per connection (Go default is 1MiB); session
+		// cookies and proxy headers fit far below 64KiB.
+		MaxHeaderBytes: 64 << 10,
 	}
+}
+
+// mountGuarded mounts a domain handler behind the platform UUID guard:
+// malformed id-like path/query identifiers are a 400 before the handler,
+// its authentication, or any SQL uuid cast (which would be a 500). Every
+// mount goes through here so a new domain router is guarded by
+// construction, not by remembering per-route middleware.
+func mountGuarded(router chi.Router, pattern string, handler http.Handler) {
+	router.Mount(pattern, httpguard.GuardUUIDs(handler))
+}
+
+// handleGuarded is mountGuarded for exact-path endpoints: Handle, not
+// Mount, so subpaths keep answering 404 instead of reaching the handler.
+func handleGuarded(router chi.Router, pattern string, handler http.Handler) {
+	router.Handle(pattern, httpguard.GuardUUIDs(handler))
 }
 
 // requestIDHeader echoes the request ID that middleware.RequestID stores in the
@@ -256,6 +289,21 @@ func requestIDHeader(next http.Handler) http.Handler {
 		if requestID := middleware.GetReqID(r.Context()); requestID != "" {
 			w.Header().Set(middleware.RequestIDHeader, requestID)
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// defaultNoStore makes every API response uncacheable unless a handler
+// explicitly opts into caching. Handlers run after this middleware and
+// replace the header with Set when a response is public (catalog, taxonomy)
+// or streaming (SSE no-cache), so the safe default only covers handlers
+// that forget the header — previously those responses had no Cache-Control
+// at all and browsers/shared caches could heuristically store authenticated
+// JSON. It runs before Recoverer/CORS answers too, so early error and
+// preflight responses carry it as well.
+func defaultNoStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
 		next.ServeHTTP(w, r)
 	})
 }

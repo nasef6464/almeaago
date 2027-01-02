@@ -158,16 +158,20 @@ type LessonCheckpointPin struct {
 }
 
 type Lesson struct {
-	ID                     string
-	PathID                 string
-	SubjectID              string
-	Title                  string
-	Description            string
-	LessonType             LessonType
-	ContentText            string
-	DurationSeconds        int
-	VideoURL               string
-	VideoSource            string
+	ID              string
+	PathID          string
+	SubjectID       string
+	Title           string
+	Description     string
+	LessonType      LessonType
+	ContentText     string
+	DurationSeconds int
+	VideoURL        string
+	VideoSource     string
+	// PreviewVideoURL is a short-lived signed URL for staff preview of an
+	// uploaded video. It is never persisted and never accepted on writes:
+	// the canonical VideoURL of an upload stays empty.
+	PreviewVideoURL        string
 	MeetingURL             string
 	MeetingAt              *time.Time
 	RecordingURL           string
@@ -373,6 +377,18 @@ type LibraryWrite struct {
 	PrimaryAssetID         string
 }
 
+// TrainerPermissions are the per-trainer flags an admin can grant on top of
+// path/subject scope. ManageTaxonomy, ManageSkills and ManageFoundation are
+// retained only so stored JSON keeps decoding: taxonomy, skills and
+// foundation topics are platform-admin-only on the server, so these three
+// flags grant a trainer nothing and are normalized to false whenever a
+// trainer scope is read or written. CanPublish only enables question-bank
+// review approval (with ManageQuestions); it never publishes courses or
+// assessments, which stay admin (or school-manager) actions. The remaining
+// Manage* flags do not gate creating/editing (that is path/subject scope
+// plus ownership); they gate deletion together with CanDelete, and
+// ManageQuestions also gates review approval. Full inventory:
+// docs/trainer-permissions-inventory-2027-01-01.md.
 type TrainerPermissions struct {
 	ManageTaxonomy    bool `json:"manageTaxonomy"`
 	ManageSkills      bool `json:"manageSkills"`

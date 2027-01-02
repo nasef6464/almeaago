@@ -11,6 +11,7 @@ import (
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
 	orgapp "github.com/nasef6464/almeaago/internal/organizations/application"
 	org "github.com/nasef6464/almeaago/internal/organizations/domain"
+	"github.com/nasef6464/almeaago/internal/platform/httpguard"
 )
 
 type schoolContractHandler struct {
@@ -23,7 +24,7 @@ func NewSchoolContractHandler(service *orgapp.SchoolContractService, auth Authen
 	r := chi.NewRouter()
 	r.Get("/{schoolId}", h.get)
 	r.Put("/{schoolId}", h.upsert)
-	return r
+	return httpguard.GuardUUIDs(r)
 }
 
 func (h *schoolContractHandler) authenticate(

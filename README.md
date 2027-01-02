@@ -22,6 +22,18 @@ React + TypeScript + Tailwind CSS + Vite + KaTeX · Go + sqlc · PostgreSQL · R
 - CI/Vercel/Render/DB/bandwidth/AI consumption is budgeted.
 - A feature is complete only at `PARITY_PROVEN`.
 
+## Local development (one command)
+
+```bash
+make dev-up     # postgres+redis, migrate, rich demo seed (2 schools), api, worker, web
+make dev-check  # preflight only
+make dev-seed   # infra + migrate + seed only
+```
+
+Local only: loopback database enforced, filesystem media provider and
+labelled dev-login substitutes (`POST /api/v1/auth/dev-login`) are refused
+outside development/test/local. Demo accounts are printed at startup.
+
 ## Start here (canonical authority order)
 1. `AGENTS.md` (binding multi-agent rules, Real-Stack acceptance, Local First / Cloud Last)
 2. `docs/migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md` (sole execution plan)

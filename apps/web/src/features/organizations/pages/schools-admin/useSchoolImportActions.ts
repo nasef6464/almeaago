@@ -38,6 +38,9 @@ export function useSchoolImportActions(workspace: SchoolWorkspaceState) {
     handleStartImport: flow.handleDirectorStartImport,
     downloadTemplate: flow.downloadDirectorTemplate,
     downloadCredentials: flow.downloadDirectorCredentials,
+    credentialAckStatus: current ? flow.credentialAckStatus : 'idle' as const,
+    pendingCredentialCount: current ? flow.pendingCredentialCount : 0,
+    confirmCredentialsSaved: flow.confirmCredentialsSaved,
     clearImport: flow.resetDirectorImport,
   };
 }

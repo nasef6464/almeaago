@@ -6,6 +6,8 @@ import (
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
 
+// ReviewPracticeQuestion is the pre-attempt due-practice projection: no key,
+// explanation, hint, solving strategy or solution video (VideoURL) field.
 type ReviewPracticeQuestion struct {
 	ID                     string                        `json:"id"`
 	Version                int                           `json:"version"`
@@ -15,7 +17,6 @@ type ReviewPracticeQuestion struct {
 	ImageAssetID           string                        `json:"imageAssetId"`
 	ImageAlt               string                        `json:"imageAlt"`
 	OptionsEmbeddedInImage bool                          `json:"optionsEmbeddedInImage"`
-	VideoURL               string                        `json:"videoUrl"`
 	Difficulty             string                        `json:"difficulty"`
 	Options                []ReviewQuestionOption        `json:"options"`
 	LearnerPresentation    *question.LearnerPresentation `json:"learnerPresentation,omitempty"`

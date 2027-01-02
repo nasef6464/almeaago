@@ -153,8 +153,41 @@ func (r *Repository) EnsureAccount(ctx context.Context, subjectType rewards.Subj
 	return acct, nil
 }
 
+// accountForRead returns the account without writing on the common path:
+// a plain SELECT (no INSERT attempt, no FOR UPDATE row lock, no transaction).
+// Only a genuinely missing account falls back to EnsureAccount, preserving
+// first-read creation semantics exactly once.
+func (r *Repository) accountForRead(ctx context.Context, subjectType rewards.SubjectType, subjectID string) (rewards.Account, error) {
+	column := "user_id"
+	if subjectType != rewards.SubjectUser {
+		// Mirror ensureAccountTx: any non-user subject is a school account.
+		subjectType = rewards.SubjectSchool
+		column = "school_id"
+	}
+	var acct rewards.Account
+	err := r.db.QueryRow(ctx, `
+SELECT id::text, subject_type, COALESCE(user_id::text,''), COALESCE(school_id::text,''),
+       xp_balance, ap_available, ap_pending, ap_reserved, ap_spent, ap_expired, ap_reversed,
+       level_code, created_at, updated_at
+FROM reward_accounts
+WHERE subject_type = $1 AND `+column+` = $2::uuid
+`, string(subjectType), subjectID).Scan(
+		&acct.ID, &acct.SubjectType, &acct.UserID, &acct.SchoolID,
+		&acct.XPBalance, &acct.APAvailable, &acct.APPending, &acct.APReserved,
+		&acct.APSpent, &acct.APExpired, &acct.APReversed, &acct.LevelCode,
+		&acct.CreatedAt, &acct.UpdatedAt,
+	)
+	if err == nil {
+		return acct, nil
+	}
+	if err != pgx.ErrNoRows {
+		return acct, mapError(err)
+	}
+	return r.EnsureAccount(ctx, subjectType, subjectID)
+}
+
 func (r *Repository) GetAccountSummary(ctx context.Context, subjectType rewards.SubjectType, subjectID string, limit int) (rewards.AccountSummary, error) {
-	acct, err := r.EnsureAccount(ctx, subjectType, subjectID)
+	acct, err := r.accountForRead(ctx, subjectType, subjectID)
 	if err != nil {
 		return rewards.AccountSummary{}, err
 	}

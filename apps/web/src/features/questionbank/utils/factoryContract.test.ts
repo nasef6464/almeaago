@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { FACTORY_PACKAGE_VALIDATOR_CORE_SOURCE } from './factoryPackageDocuments.ts';
 import test from 'node:test';
 import {
   adaptFactoryPackageToImportItems,
@@ -187,4 +188,16 @@ test('factory adapter rejects a main with active child and accepts a main leaf',
   const accepted=adaptFactoryPackageToImportItems(pkg,leaf,{optionLabelStyle:'arabic',mathDirection:'ltr'});
   assert.deepEqual(accepted.issues,[]);
   assert.deepEqual(accepted.items[0].version.skillLinks,[{skillId:'m',relationType:'main'}]);
+});
+
+test('offline and browser checks warn (not reject) duplicate trimmed options without changing the source', async () => {
+  const offline = await import('data:text/javascript;base64,' + Buffer.from(FACTORY_PACKAGE_VALIDATOR_CORE_SOURCE).toString('base64'));
+  for (const validate of [offline.validatePackage, validateFactoryPackage]) {
+    const pkg = structuredClone(sample);
+    pkg.items[0].options = ['٤', ' ٤ ', '٥', '٦'];
+    assert.deepEqual(validate(pkg, snapshot), [{ index: 0, field: 'options', code: 'duplicate_options', severity: 'warning' }]);
+    assert.equal(pkg.items[0].options[1], ' ٤ ');
+    pkg.items[0].options = ['a', 'A', '٥', '٦'];
+    assert.deepEqual(validate(pkg, snapshot), []);
+  }
 });

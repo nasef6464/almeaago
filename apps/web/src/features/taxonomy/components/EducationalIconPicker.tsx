@@ -1,3 +1,5 @@
+import { UnifiedFileInput } from '../../../shared/components/UnifiedFileInput';
+import { UPLOAD_POLICIES } from '../../../shared/upload/unifiedUpload';
 import React, { useState, useMemo } from 'react';
 import { Search, X, Sparkles } from 'lucide-react';
 import {
@@ -13,7 +15,7 @@ interface EducationalIconPickerProps {
   selectedIconUrl?: string;
   color?: string;
   onSelectIcon: (icon: string) => void;
-  onUploadIconUrl?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onUploadIconUrl?: (file: File) => void;
   onClearIconUrl?: () => void;
   defaultFallback?: string;
   label?: string;
@@ -102,10 +104,9 @@ export const EducationalIconPicker: React.FC<EducationalIconPickerProps> = ({
 
         {onUploadIconUrl && (
           <div className="flex items-center gap-2">
-            <input
-              type="file"
-              accept="image/*"
-              onChange={onUploadIconUrl}
+            <UnifiedFileInput
+              policy={UPLOAD_POLICIES.taxonomyIcon}
+              onFile={({ file }) => onUploadIconUrl(file)}
               className="text-xs text-slate-500 file:mr-2 file:rounded-xl file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-black file:text-indigo-700 hover:file:bg-indigo-100"
             />
             {selectedIconUrl && onClearIconUrl && (

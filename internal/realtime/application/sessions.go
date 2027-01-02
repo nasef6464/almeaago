@@ -2,6 +2,10 @@ package application
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -13,13 +17,15 @@ import (
 func (s *Service) Questions(
 	ctx context.Context,
 	actor identity.User,
-	schoolID, classID, subjectID, search string,
+	schoolID, classID, subjectID, search, skillID string,
 	page, limit int,
 ) (question.ClassroomQuestionPage, error) {
 	schoolID = strings.TrimSpace(schoolID)
 	classID = strings.TrimSpace(classID)
 	subjectID = strings.TrimSpace(subjectID)
-	if schoolID == "" || classID == "" || subjectID == "" {
+	skillID = strings.TrimSpace(skillID)
+	if schoolID == "" || classID == "" || subjectID == "" ||
+		(skillID != "" && !sessionSchoolUUIDPattern.MatchString(skillID)) {
 		return question.ClassroomQuestionPage{}, ErrInvalidInput
 	}
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
@@ -40,7 +46,7 @@ func (s *Service) Questions(
 	if s.questions == nil {
 		return question.ClassroomQuestionPage{}, ErrUnavailable
 	}
-	return s.questions.List(ctx, subjectID, search, page, limit, question.ClassroomScope{SchoolID: schoolID, TeacherID: actor.ID})
+	return s.questions.List(ctx, subjectID, search, page, limit, question.ClassroomScope{SchoolID: schoolID, TeacherID: actor.ID, SkillID: skillID})
 }
 
 func (s *Service) Create(
@@ -52,6 +58,10 @@ func (s *Service) Create(
 	input.ClassID = strings.TrimSpace(input.ClassID)
 	input.SubjectID = strings.TrimSpace(input.SubjectID)
 	input.Day = strings.TrimSpace(input.Day)
+	input.IdempotencyKey = strings.ToLower(strings.TrimSpace(input.IdempotencyKey))
+	if input.IdempotencyKey != "" && !sessionSchoolUUIDPattern.MatchString(input.IdempotencyKey) {
+		return CreateResult{}, ErrInvalidInput
+	}
 	if input.PublishedMode == "" {
 		input.PublishedMode = realtime.PublishedSingle
 	}
@@ -121,28 +131,45 @@ func (s *Service) Create(
 	if len(challenges) != 0 {
 		return CreateResult{}, ErrInvalidInput
 	}
-	pin, err := generatePIN()
-	if err != nil {
-		return CreateResult{}, err
+	fingerprint := createFingerprint(actor.ID, input, refs)
+	// A generated PIN can collide with another draft/live session (unique
+	// partial index). Regenerate instead of failing the teacher's create;
+	// the same loop covers a PIN rotation on an idempotent replay.
+	for attempt := 0; attempt < 8; attempt++ {
+		pin, err := generatePIN()
+		if err != nil {
+			return CreateResult{}, err
+		}
+		session, err := s.repo.CreateSession(ctx, realtime.CreateRecord{
+			ActorUserID:        actor.ID,
+			IdempotencyKey:     input.IdempotencyKey,
+			RequestFingerprint: fingerprint,
+			SchoolID:           input.SchoolID,
+			ClassID:            input.ClassID,
+			SubjectID:          input.SubjectID,
+			TeacherID:          actor.ID,
+			Day:                input.Day,
+			Period:             input.Period,
+			PublishedMode:      input.PublishedMode,
+			PINHash:            s.hashPIN(pin),
+			PINExpiresAt:       s.now().UTC().Add(30 * time.Minute),
+			Questions:          refs,
+		})
+		if errors.Is(err, realtime.ErrPINCollision) {
+			continue
+		}
+		if err != nil {
+			return CreateResult{}, err
+		}
+		if session.CreateReplayed && session.Status != realtime.SessionDraft &&
+			session.Status != realtime.SessionScheduled {
+			// Replay of an already-started session: its PIN was not rotated
+			// (students may hold it), so never hand out the fresh unused PIN.
+			return CreateResult{Session: session, PIN: ""}, nil
+		}
+		return CreateResult{Session: session, PIN: pin}, nil
 	}
-	hash := s.hashPIN(pin)
-	session, err := s.repo.CreateSession(ctx, realtime.CreateRecord{
-		ActorUserID:   actor.ID,
-		SchoolID:      input.SchoolID,
-		ClassID:       input.ClassID,
-		SubjectID:     input.SubjectID,
-		TeacherID:     actor.ID,
-		Day:           input.Day,
-		Period:        input.Period,
-		PublishedMode: input.PublishedMode,
-		PINHash:       hash,
-		PINExpiresAt:  s.now().UTC().Add(30 * time.Minute),
-		Questions:     refs,
-	})
-	if err != nil {
-		return CreateResult{}, err
-	}
-	return CreateResult{Session: session, PIN: pin}, nil
+	return CreateResult{}, ErrConflict
 }
 
 func (s *Service) StaffState(
@@ -473,6 +500,20 @@ func (s *Service) Report(
 	return s.scopedReport(ctx, actor, session)
 }
 
+// AuthorizeStream re-checks current scope for an already-open stream, so a
+// revoked assignment/membership stops further events instead of only being
+// checked once at connect time.
+func (s *Service) AuthorizeStream(ctx context.Context, actor identity.User, sessionID string) error {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return err
+	}
+	if actor.HasRole(identity.RoleStudent) {
+		return s.canStudentAccessSession(ctx, actor, session)
+	}
+	return s.canView(ctx, actor, session)
+}
+
 func (s *Service) StreamSnapshot(
 	ctx context.Context,
 	actor identity.User,
@@ -530,4 +571,22 @@ func (s *Service) ProjectorProgress(ctx context.Context, actor identity.User, se
 	}
 	rows, err := s.repo.ProjectorProgress(ctx, session.ID)
 	return rows, session.Status, err
+}
+
+// createFingerprint binds an idempotency key to one exact create intent.
+func createFingerprint(actorID string, input CreateInput, refs []realtime.QuestionRef) string {
+	period := ""
+	if input.Period != nil {
+		period = fmt.Sprint(*input.Period)
+	}
+	parts := []string{actorID, input.SchoolID, input.ClassID, input.SubjectID, input.Day, period, string(input.PublishedMode)}
+	for _, ref := range refs {
+		duration := ""
+		if ref.ChallengeDurationSeconds != nil {
+			duration = fmt.Sprint(*ref.ChallengeDurationSeconds)
+		}
+		parts = append(parts, ref.ID+":"+fmt.Sprint(ref.Version)+":"+duration)
+	}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
+	return hex.EncodeToString(sum[:])
 }

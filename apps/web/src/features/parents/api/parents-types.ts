@@ -100,10 +100,13 @@ export interface ParentPaymentApproval{
 
 export interface ParentWeeklyReportSendResult{
   ok:boolean;
+  operationId?:string;
   campaignId?:string;
   recipients:number;
   created:number;
+  parts:number;
   studentsReported:number;
+  replayed?:boolean;
   message?:string;
 }
 

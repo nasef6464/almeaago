@@ -55,7 +55,7 @@ test('student golden journey crosses content assessment result review remediatio
  const mastery={pathId:'path-1',subjectId:'subject-1',skillId:'skill-1',mastery:40,status:'weak',attempts:2,evidenceCount:3,lastEvidenceAt:'2026-09-28T08:04:00Z',recommendedAction:'خطة علاج عاجلة: شرح + تدريب + اختبار موجه'};
  await page.route('**/api/v1/mastery/progress?**',route=>json(route,{items:[mastery],page:1,limit:8,hasMore:false}));
  await page.route('**/api/v1/mastery/next-action?**',route=>json(route,{item:mastery}));
- await page.route('**/api/v1/mastery/readiness?**',route=>json(route,{readiness:{score:54,status:'building',mastery:40,coverage:1,evidenceConfidence:1,recency:1,totalSkills:1,reliableSkills:1,totalEvidence:3,explanation:'استمر في العلاج والتدريب قبل إعادة القياس.'}}));
+ await page.route('**/api/v1/mastery/readiness?**',route=>json(route,{readiness:{score:54,status:'building',mastery:40,coverage:1,evidenceConfidence:1,recency:1,totalSkills:1,reliableSkills:1,totalEvidence:3,explanation:'استمر في العلاج والتدريب قبل إعادة القياس.',policyVersion:'policy-v1',evaluatedAt:'2026-06-15T10:00:00Z'}}));
  await page.route('**/api/v1/mastery/goals?**',route=>json(route,{items:[],page:1,limit:20,hasMore:false}));
 
  await page.goto('/learning');

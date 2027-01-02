@@ -66,6 +66,23 @@ test('real mixed drawing is stored in version one and visible intact to a learne
   const question=(await created.json()).question;
   expect(question.currentVersion).toBe(1);
   expect(question.version.imageAssetId).toBe(asset.id);
+
+  // A fresh browser context has no in-memory scene or uploaded source file.
+  const editor=await browser.newPage({baseURL,viewport:{width:1100,height:900}});
+  try{
+    await signIn(editor,'ADMIN');
+    await editor.goto('/tests/e2e/fixtures/drawing-labels.html?restore='+encodeURIComponent(asset.id));
+    const source=editor.waitForResponse(r=>r.url().includes(asset.id)&&r.url().includes('figure-source')&&r.request().method()==='GET');
+    await editor.getByRole('button',{name:'استعادة الرسم المحفوظ'}).click();
+    expect((await source).status()).toBe(200);
+    const restored=editor.locator('[data-figure-label]');
+    await expect(restored).toHaveCount(2);
+    await expect(restored.first()).toContainText('١٧');
+    await editor.getByRole('button',{name:'مسح',exact:true}).click();
+    await expect(restored).toHaveCount(0);
+    await editor.getByRole('button',{name:'تراجع',exact:true}).click();
+    await expect(restored).toHaveCount(2);
+  }finally{await editor.close();}
   const learner=await browser.newPage({baseURL,viewport:{width:390,height:844}});
   try{
     await signIn(learner,'STUDENT');

@@ -118,3 +118,9 @@ test('recognized path aliases agree with authoring defaults while unknown metada
   assert.equal(pathPresentation(stored, 'NAFIS'), stored);
   assert.deepEqual(pathPresentation(stored, 'QDR'), { ...stored, optionLabelStyle: 'arabic', mathDirection: 'rtl' });
 });
+
+test('LTR coordinate pair stays before the trailing Arabic note',()=>{
+  assert.equal(resolveQuestionDirection('Evaluate $(3, 5)$ — مختلط 25%.',{mathDirection:'ltr'}),'ltr');
+  assert.equal(resolveQuestionDirection('احسب $(3, 5)$ — note',{mathDirection:'ltr'}),'rtl');
+  assert.equal(resolveQuestionDirection('$x$ ثم الحل',{mathDirection:'ltr'}),'rtl');
+});

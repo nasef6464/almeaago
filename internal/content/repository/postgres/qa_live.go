@@ -16,8 +16,8 @@ import (
 const learnerQAVisibility = `(q.path_id IS NULL OR EXISTS (SELECT 1 FROM paths p WHERE p.id=q.path_id AND p.status='active' AND COALESCE(p.presentation->>'isVisible','true') <> 'false'))
 AND (q.course_id IS NULL OR EXISTS (SELECT 1 FROM courses c WHERE c.id=q.course_id AND c.workflow_status='approved' AND c.is_published=true AND c.is_visible=true))`
 
-func (r *Repository) ListQAQuestions(ctx context.Context, includeHidden bool, courseID, filter, search string, limit int) (content.QAListResult, error) {
-	out := content.QAListResult{Items: []content.QAQuestion{}}
+func (r *Repository) ListQAQuestions(ctx context.Context, includeHidden bool, courseID, filter, search string, page, limit int) (content.QAListResult, error) {
+	out := content.QAListResult{Items: []content.QAQuestion{}, Page: page, Limit: limit}
 	args := []any{}
 	where := []string{"1=1"}
 
@@ -40,19 +40,39 @@ func (r *Repository) ListQAQuestions(ctx context.Context, includeHidden bool, co
 		)`, idx, idx, idx, idx, idx))
 	}
 
+	// Stats describe the whole matching set, not the truncated page, and keep
+	// both answered/pending counts visible while either filter is selected.
+	statsWhere := where
 	switch filter {
 	case "answered":
-		where = append(where, "EXISTS (SELECT 1 FROM course_qa_replies r WHERE r.question_id=q.id)")
+		where = append(append([]string{}, where...), "EXISTS (SELECT 1 FROM course_qa_replies r WHERE r.question_id=q.id)")
 	case "unanswered", "pending":
-		where = append(where, "NOT EXISTS (SELECT 1 FROM course_qa_replies r WHERE r.question_id=q.id)")
+		where = append(append([]string{}, where...), "NOT EXISTS (SELECT 1 FROM course_qa_replies r WHERE r.question_id=q.id)")
 	case "", "all":
 	default:
 		args = append(args, filter)
-		where = append(where, fmt.Sprintf("(q.subject_name=$%d OR COALESCE(s.name,'')=$%d OR COALESCE(p.name,'')=$%d)", len(args), len(args), len(args)))
+		clause := fmt.Sprintf("(q.subject_name=$%d OR COALESCE(s.name,'')=$%d OR COALESCE(p.name,'')=$%d)", len(args), len(args), len(args))
+		where = append(where, clause)
+		statsWhere = where
+	}
+	if err := r.db.QueryRow(ctx, `
+		SELECT count(*)::int,
+			count(*) FILTER (WHERE EXISTS (SELECT 1 FROM course_qa_replies r WHERE r.question_id=q.id))::int,
+			count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM course_qa_replies r WHERE r.question_id=q.id))::int
+		FROM course_qa_questions q
+		LEFT JOIN courses c ON c.id=q.course_id
+		LEFT JOIN paths p ON p.id=COALESCE(q.path_id, c.path_id)
+		LEFT JOIN subjects s ON s.id=COALESCE(q.subject_id, c.subject_id)
+		LEFT JOIN users u ON u.id=q.author_id
+		WHERE `+strings.Join(statsWhere, " AND "), args...).Scan(&out.Stats.Total, &out.Stats.Answered, &out.Stats.Pending); err != nil {
+		return out, mapError(err)
 	}
 
-	args = append(args, limit)
-	limitIdx := len(args)
+	// Probe one row past the page so hasMore is exact, never inferred
+	// from a full page (which false-positives at exactly `limit` rows).
+	args = append(args, limit+1, (page-1)*limit)
+	limitIdx := len(args) - 1
+	offsetIdx := len(args)
 
 	rows, err := r.db.Query(ctx, `
 		SELECT
@@ -96,7 +116,7 @@ func (r *Repository) ListQAQuestions(ctx context.Context, includeHidden bool, co
 		LEFT JOIN users lru ON lru.id=lr.author_id
 		WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY q.created_at DESC, q.id DESC
-		LIMIT $`+fmt.Sprintf("%d", limitIdx), args...)
+		LIMIT $`+fmt.Sprintf("%d", limitIdx)+` OFFSET $`+fmt.Sprintf("%d", offsetIdx), args...)
 	if err != nil {
 		return out, mapError(err)
 	}
@@ -114,15 +134,13 @@ func (r *Repository) ListQAQuestions(ctx context.Context, includeHidden bool, co
 			return out, scanErr
 		}
 		out.Items = append(out.Items, item)
-		out.Stats.Total++
-		if item.HasAnswer {
-			out.Stats.Answered++
-		} else {
-			out.Stats.Pending++
-		}
 	}
 	if err = rows.Err(); err != nil {
 		return out, err
+	}
+	if len(out.Items) > limit {
+		out.HasMore = true
+		out.Items = out.Items[:limit]
 	}
 	return out, nil
 }
@@ -210,7 +228,7 @@ func (r *Repository) CreateQAQuestion(ctx context.Context, authorID, courseID, p
 	return out, nil
 }
 
-func (r *Repository) ListQAReplies(ctx context.Context, questionID string, includeHidden bool) ([]content.QAReply, error) {
+func (r *Repository) ListQAReplies(ctx context.Context, questionID string, includeHidden bool, page, limit int) ([]content.QAReply, bool, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT r.id::text, r.question_id::text, r.author_id::text, COALESCE(u.name,'مستخدم'), r.body, r.is_instructor, r.created_at
 		FROM course_qa_replies r
@@ -218,10 +236,10 @@ func (r *Repository) ListQAReplies(ctx context.Context, questionID string, inclu
 		LEFT JOIN users u ON u.id=r.author_id
 		WHERE r.question_id=$1::uuid AND ($2 OR (`+learnerQAVisibility+`))
 		ORDER BY r.created_at ASC, r.id ASC
-		LIMIT 100
-	`, questionID, includeHidden)
+		LIMIT $3 OFFSET $4
+	`, questionID, includeHidden, limit+1, (page-1)*limit)
 	if err != nil {
-		return nil, mapError(err)
+		return nil, false, mapError(err)
 	}
 	defer rows.Close()
 
@@ -229,14 +247,18 @@ func (r *Repository) ListQAReplies(ctx context.Context, questionID string, inclu
 	for rows.Next() {
 		var item content.QAReply
 		if scanErr := rows.Scan(&item.ID, &item.QuestionID, &item.AuthorID, &item.AuthorName, &item.Body, &item.IsInstructor, &item.CreatedAt); scanErr != nil {
-			return nil, scanErr
+			return nil, false, scanErr
 		}
 		items = append(items, item)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return items, nil
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	return items, hasMore, nil
 }
 
 func (r *Repository) CreateQAReply(ctx context.Context, questionID, authorID, body, requestID string, isInstructor bool) (content.QAReply, error) {

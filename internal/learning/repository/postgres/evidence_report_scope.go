@@ -30,9 +30,9 @@ func (r *Repository) resolveEvidenceScope(ctx context.Context, actor identity.Us
 			JOIN paths p ON p.id=subj.path_id AND p.status='active'
 			JOIN school_memberships sm ON sm.school_id=s.id AND sm.user_id=ta.teacher_id
 				AND sm.role='teacher' AND sm.status='active'
-			WHERE ta.teacher_id::text=$1 AND ta.status='active'
-				AND ta.subject_id::text=$2
-				AND ($3='' OR s.id::text=$3)
+			WHERE ta.teacher_id=$1::uuid AND ta.status='active'
+				AND ta.subject_id=$2::uuid
+				AND ($3='' OR s.id=NULLIF($3,'')::uuid)
 		`, actor.ID, q.SubjectID, q.SchoolID)
 	case actor.HasRole(identity.RoleSchoolAdmin):
 		if q.SchoolID == "" {
@@ -50,7 +50,7 @@ func (r *Repository) resolveEvidenceScope(ctx context.Context, actor identity.Us
 			JOIN school_contract_modules m ON m.contract_id=sc.id
 				AND m.module_code='SCHOOL_INTELLIGENCE' AND m.enabled
 			LEFT JOIN classes c ON c.school_id=s.id AND c.status='active'
-			WHERE sm.user_id::text=$1 AND sm.school_id::text=$2
+			WHERE sm.user_id=$1::uuid AND sm.school_id=$2::uuid
 				AND sm.role='school_admin' AND sm.status='active'
 		`, actor.ID, q.SchoolID)
 	case actor.HasRole(identity.RoleSupervisor):
@@ -62,8 +62,8 @@ func (r *Repository) resolveEvidenceScope(ctx context.Context, actor identity.Us
 				AND sm.role='supervisor' AND sm.status='active'
 			LEFT JOIN classes c ON c.school_id=s.id AND c.status='active'
 				AND (sc.scope_type='school' OR c.id=sc.class_id)
-			WHERE sc.supervisor_user_id::text=$1 AND sc.status='active'
-				AND ($2='' OR s.id::text=$2)
+			WHERE sc.supervisor_user_id=$1::uuid AND sc.status='active'
+				AND ($2='' OR s.id=NULLIF($2,'')::uuid)
 				AND (sc.scope_type='school' OR c.id IS NOT NULL)
 		`, actor.ID, q.SchoolID)
 	default:

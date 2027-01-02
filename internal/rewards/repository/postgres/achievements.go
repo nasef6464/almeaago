@@ -7,7 +7,7 @@ import (
 )
 
 func (r *Repository) ListAchievements(ctx context.Context, userID string) ([]rewards.AchievementItem, error) {
-	acct, err := r.EnsureAccount(ctx, rewards.SubjectUser, userID)
+	acct, err := r.accountForRead(ctx, rewards.SubjectUser, userID)
 	if err != nil {
 		return nil, err
 	}

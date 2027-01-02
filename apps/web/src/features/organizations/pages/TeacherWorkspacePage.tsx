@@ -3,7 +3,8 @@ import { useAuth } from '../../auth/state/AuthProvider';
 import { matchesSupportAssessment, type TeacherSupportGroup } from '../utils/teacherSupportGroup';
 import type { SchoolComposeIntent } from '../components/supervisor-tests/supervisorTestsTypes';
 import { useTeacherWorkspace, TEACHER_NAV_ITEMS } from './useTeacherWorkspace';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
+import { hasPersona, isPurePlatformTrainer } from '../../auth/utils/role-guard';
 import { Loader2, Presentation, School } from 'lucide-react';
 
 import { TeacherCertificateModal } from '../components/TeacherCertificateModal';
@@ -77,12 +78,20 @@ function TeacherWorkspaceContent() {
     return <main dir="rtl" className="p-10 text-center"><p role="alert" className="font-bold text-rose-700">{workspaceError}</p><button type="button" onClick={() => void loadWorkspace()} className="mt-4 rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white">إعادة المحاولة</button></main>;
   }
 
+  // A pure platform trainer lands here from every teacher entry point
+  // (login, header, bookmarks); send them to their own dashboard instead
+  // of stranding them on an empty school page.
+  if (workspace && isPurePlatformTrainer(workspace.personas) && !hasPersona(user, 'admin')) {
+    return <Navigate replace to="/instructor-dashboard" />;
+  }
+
   if (workspace && selectedSchoolId && !selectedSchool) {
     return <main dir="rtl" className="p-10 text-center"><p role="alert" className="font-bold text-rose-700">المدرسة المحددة لم تعد ضمن تكليفاتك. المدرسة المطلوبة غير متاحة لحسابك.</p><Link to="/school-teacher-dashboard" onClick={() => setSelectedSchoolId('')} className="mt-4 inline-block font-bold text-indigo-700">العودة إلى مدارسي</Link></main>;
   }
 
   if (workspace && !selectedSchool && !selectedSchoolId) {
-    return <main dir="rtl" className="p-10 text-center"><p role="status" className="font-bold text-slate-700">لا توجد مدرسة أو فصول مسندة لهذا الحساب حاليًا.</p><button type="button" onClick={() => void loadWorkspace()} className="mt-4 rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white">إعادة المحاولة</button></main>;
+    const noPersona = !workspace.personas.platformTrainer && !workspace.personas.schoolTeacher;
+    return <main dir="rtl" className="p-10 text-center"><p role="status" className="font-bold text-slate-700">{noPersona ? 'حسابك معلم بلا مدرسة مسندة ولا نطاق مدرب منصة مفعّل حاليًا. تواصل مع إدارة المنصة لربط حسابك بمدرسة أو تفعيل نطاق المدرب.' : 'لا توجد مدرسة أو فصول مسندة لهذا الحساب حاليًا.'}</p>{workspace.personas.platformTrainer ? <Link to="/instructor-dashboard" className="mt-4 inline-block rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white">الذهاب إلى لوحة مدرب المنصة</Link> : null}<button type="button" onClick={() => void loadWorkspace()} className="mt-4 ms-2 rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white">إعادة المحاولة</button></main>;
   }
 
   const studentsByClass = new Map<string, number>();

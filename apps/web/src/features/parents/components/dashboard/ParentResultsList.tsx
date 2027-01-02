@@ -1,3 +1,4 @@
+import { ParentPager } from './ParentPager';
 import { useEffect, useRef, useState } from 'react';
 import { parentsClient } from '../../api/parents-client';
 import type { ParentResultPage } from '../../api/parents-types';
@@ -84,11 +85,7 @@ export function ParentResultsList({ studentId }: { studentId: string }) {
         </div>
       )}
       {(current?.data || page > 1) && (
-        <nav aria-label="صفحات سجل النتائج" className="flex flex-wrap items-center justify-center gap-3 border-t border-slate-100 p-4 text-sm font-bold">
-          <button type="button" disabled={page === 1 || !current} onClick={() => setPage(value => Math.max(1, value - 1))} className="rounded-xl border px-4 py-2 disabled:opacity-50">السابق</button>
-          <span aria-live="polite">صفحة {page}</span>
-          <button type="button" disabled={!current?.data?.hasMore} onClick={() => setPage(value => value + 1)} className="rounded-xl border px-4 py-2 disabled:opacity-50">التالي</button>
-        </nav>
+        <ParentPager label="صفحات سجل النتائج" page={page} busy={!current} hasMore={!!current?.data?.hasMore} onChange={setPage} />
       )}
     </>
   );

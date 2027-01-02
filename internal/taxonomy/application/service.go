@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	"github.com/nasef6464/almeaago/internal/platform/mediapolicy"
 	taxonomy "github.com/nasef6464/almeaago/internal/taxonomy/domain"
 )
 
@@ -143,6 +144,9 @@ func (s *Service) CreatePath(ctx context.Context, actor identity.User, write tax
 	if write.Code == "" || write.Name == "" || write.SortOrder < 0 || utf8.RuneCountInString(write.Name) > 160 || utf8.RuneCountInString(write.Description) > 4000 {
 		return taxonomy.Path{}, ErrInvalidInput
 	}
+	if !validIconURL(write.IconURL) {
+		return taxonomy.Path{}, ErrInvalidInput
+	}
 	write.ShowSubjectCards, write.ShowMockExamCard, write.ShowPackageCard, write.Settings = normalizePathCardSettings(write.ShowSubjectCards, write.ShowMockExamCard, write.ShowPackageCard, write.Settings)
 	return s.repo.CreatePath(ctx, actor.ID, write)
 }
@@ -160,6 +164,9 @@ func (s *Service) UpdatePath(ctx context.Context, actor identity.User, pathID st
 	if pathID == "" || !validCommonPatch(patch.Name, patch.Description, patch.SortOrder, patch.Status, patch.ParentPathID != nil || presentationChanged) {
 		return taxonomy.Path{}, ErrInvalidInput
 	}
+	if !validIconURL(patch.IconURL) {
+		return taxonomy.Path{}, ErrInvalidInput
+	}
 	patch.ShowSubjectCards, patch.ShowMockExamCard, patch.ShowPackageCard, patch.Settings = normalizePathCardSettings(patch.ShowSubjectCards, patch.ShowMockExamCard, patch.ShowPackageCard, patch.Settings)
 	return s.repo.UpdatePath(ctx, actor.ID, pathID, patch)
 }
@@ -169,7 +176,7 @@ func (s *Service) CreateLevel(ctx context.Context, actor identity.User, write ta
 		return taxonomy.Level{}, ErrForbidden
 	}
 	write.PathID, write.Code, write.Name = strings.TrimSpace(write.PathID), normalizeCode(write.Code), strings.TrimSpace(write.Name)
-	if write.PathID == "" || write.Code == "" || write.Name == "" || write.SortOrder < 0 || utf8.RuneCountInString(write.Name) > 160 {
+	if write.PathID == "" || write.Code == "" || write.Name == "" || write.SortOrder < 0 || utf8.RuneCountInString(write.Name) > 160 || !validIconURL(write.IconURL) {
 		return taxonomy.Level{}, ErrInvalidInput
 	}
 	return s.repo.CreateLevel(ctx, actor.ID, write)
@@ -180,7 +187,7 @@ func (s *Service) UpdateLevel(ctx context.Context, actor identity.User, levelID 
 		return taxonomy.Level{}, ErrForbidden
 	}
 	levelID = strings.TrimSpace(levelID)
-	if levelID == "" || !validCommonPatch(patch.Name, nil, patch.SortOrder, patch.Status, patch.IsVisible != nil) {
+	if levelID == "" || !validIconURL(patch.IconURL) || !validCommonPatch(patch.Name, nil, patch.SortOrder, patch.Status, patch.IsVisible != nil || patch.Icon != nil || patch.IconURL != nil) {
 		return taxonomy.Level{}, ErrInvalidInput
 	}
 	return s.repo.UpdateLevel(ctx, actor.ID, levelID, patch)
@@ -191,7 +198,7 @@ func (s *Service) CreateSubject(ctx context.Context, actor identity.User, write 
 		return taxonomy.Subject{}, ErrForbidden
 	}
 	write.PathID, write.LevelID, write.Code, write.Name = strings.TrimSpace(write.PathID), strings.TrimSpace(write.LevelID), normalizeCode(write.Code), strings.TrimSpace(write.Name)
-	if write.PathID == "" || write.Code == "" || write.Name == "" || write.SortOrder < 0 || utf8.RuneCountInString(write.Name) > 160 {
+	if write.PathID == "" || write.Code == "" || write.Name == "" || write.SortOrder < 0 || utf8.RuneCountInString(write.Name) > 160 || !validIconURL(write.IconURL) {
 		return taxonomy.Subject{}, ErrInvalidInput
 	}
 	return s.repo.CreateSubject(ctx, actor.ID, write)
@@ -207,7 +214,7 @@ func (s *Service) UpdateSubject(ctx context.Context, actor identity.User, subjec
 		patch.LevelID = &v
 	}
 	presentationChanged := patch.IsVisible != nil || patch.Color != nil || patch.Icon != nil || patch.IconURL != nil || patch.IconStyle != nil || patch.Settings != nil
-	if subjectID == "" || !validCommonPatch(patch.Name, nil, patch.SortOrder, patch.Status, patch.LevelID != nil || presentationChanged) {
+	if subjectID == "" || !validIconURL(patch.IconURL) || !validCommonPatch(patch.Name, nil, patch.SortOrder, patch.Status, patch.LevelID != nil || presentationChanged) {
 		return taxonomy.Subject{}, ErrInvalidInput
 	}
 	return s.repo.UpdateSubject(ctx, actor.ID, subjectID, patch)
@@ -241,6 +248,12 @@ func (s *Service) UpdateSkill(ctx context.Context, actor identity.User, skillID 
 		return taxonomy.Skill{}, ErrInvalidInput
 	}
 	return s.repo.UpdateSkill(ctx, actor.ID, skillID, patch)
+}
+
+// validIconURL applies the server media policy to a taxonomy icon
+// reference (raster or static SVG, URL or data-URL); nil/empty clears it.
+func validIconURL(iconURL *string) bool {
+	return iconURL == nil || mediapolicy.Validate(mediapolicy.TaxonomyIcon, *iconURL)
 }
 
 func validCommonPatch(name, description *string, sortOrder *int, status *taxonomy.Status, relationChanged bool) bool {

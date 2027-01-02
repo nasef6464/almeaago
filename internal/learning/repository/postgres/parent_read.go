@@ -28,7 +28,7 @@ func (r *Repository) ParentStudentLearningSnapshots(
 	evidenceRows, err := r.db.Query(ctx, `
 		SELECT DISTINCT student_id::text
 		FROM skill_progress
-		WHERE student_id::text=ANY($1::text[])
+		WHERE student_id=ANY($1::uuid[])
 		  AND evidence_count > 0
 	`, studentIDs)
 	if err != nil {
@@ -70,7 +70,7 @@ func (r *Repository) ParentStudentLearningSnapshots(
 				) AS rn
 			FROM skill_progress sp
 			JOIN skills s ON s.id=sp.skill_id
-			WHERE sp.student_id::text=ANY($1::text[])
+			WHERE sp.student_id=ANY($1::uuid[])
 			  AND sp.mastery < 75
 			  AND sp.evidence_count > 0
 			  AND s.status='active'

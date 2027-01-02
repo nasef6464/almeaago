@@ -19,7 +19,7 @@ WITH targets AS MATERIALIZED (
  WHERE g.goal_id=$1::uuid AND g.version=$2 AND g.path_id=$3::uuid AND sub.id=$4::uuid
  AND g.published_at<=CURRENT_TIMESTAMP
  AND s.parent_skill_id IS NOT DISTINCT FROM k.parent_skill_id
- AND k.skill_id::text=ANY($5::text[])
+ AND k.skill_id=ANY($5::uuid[])
  AND EXISTS(SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id=u.id WHERE u.id=$6::uuid AND u.status='active' AND ur.role='admin')
 ), questions AS MATERIALIZED (
  SELECT t.skill_id,count(DISTINCT q.id)::int AS n

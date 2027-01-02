@@ -82,3 +82,33 @@ test('mobile learner gets preview only until Commerce grants the paid course',as
  await expect(page.getByText('محتوى مدفوع')).toBeVisible();
  await page.screenshot({path:'test-results/commerce-course-access-mobile.png',fullPage:true});
 });
+
+test('voucher CSV export neutralizes spreadsheet formula injection',async({page})=>{
+ await auth(page,admin);
+ const product={id:'product-1',code:'PKG-1',productType:'package',name:'+باقة الصيغة',description:'',status:'active',accessMode:'paid',priceMinor:1000,currency:'SAR',courseId:'',isVisible:true,package:{packageKind:'bundle',seatCapacity:10,validityDays:30,items:[]},revision:1,createdAt:'2026-09-26T10:00:00Z',updatedAt:'2026-09-26T10:00:00Z'};
+ await page.route('**/api/v1/commerce/products?**',r=>json(r,{items:[product],page:1,limit:100,hasMore:false}));
+ await page.route('**/api/v1/commerce/entitlements?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/commerce/admin/discounts?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/commerce/admin/payment-requests?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/commerce/admin/access-codes?**',r=>json(r,{items:[
+  {id:'code-1',code:'=HYPERLINK("https://evil.example","x")',productId:'product-1',schoolId:'school-1',currentUses:1,maxUses:5,status:'active',expiresAt:'2027-01-01T00:00:00Z',revision:1},
+  {id:'code-2',code:'SCH-001-ABCD',productId:'product-1',schoolId:'',currentUses:0,maxUses:5,status:'active',expiresAt:'2027-01-01T00:00:00Z',revision:1},
+ ],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/commerce/admin/revenue?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/schools?**',r=>json(r,{schools:[{id:'school-1',name:'@مدرسة الصيغة'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
+ await page.goto('/admin-dashboard/commerce');
+ await expect(page.getByText('SCH-001-ABCD')).toBeVisible();
+ const downloadPromise=page.waitForEvent('download');
+ await page.getByRole('button',{name:'تصدير CSV',exact:true}).click();
+ const download=await downloadPromise;
+ expect(download.suggestedFilename()).toMatch(/^almeaa-vouchers-\d{4}-\d{2}-\d{2}\.csv$/);
+ const stream=await download.createReadStream();
+ const chunks:Buffer[]=[];for await(const chunk of stream)chunks.push(chunk as Buffer);
+ const csv=Buffer.concat(chunks).toString('utf8');
+ expect(csv.startsWith('\uFEFF')).toBe(true);
+ expect(csv).toContain(`"'=HYPERLINK(""https://evil.example"",""x"")"`);
+ expect(csv).toContain(`"'+باقة الصيغة"`);
+ expect(csv).toContain(`"'@مدرسة الصيغة"`);
+ expect(csv).toContain('"SCH-001-ABCD"');
+ expect(csv).not.toContain('\r\n"=HYPERLINK');
+});

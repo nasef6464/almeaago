@@ -9,7 +9,7 @@ import {MathPhysicsToolbar} from '../../../src/features/questionbank/components/
 import {pathPresentation} from '../../../src/shared/questionPresentation';
 import {AttemptQuestionCard} from '../../../src/features/assessment/components/attempt/AttemptQuestionCard';
 import type {Attempt} from '../../../src/features/assessment/api/attempt-client';
-import {ReviewLibraryChoices} from '../../../src/features/learning/components/ReviewLibraryChoices';
+import {QuestionDisplayContent} from '../../../src/shared/components/QuestionDisplayContent';
 import type {ReviewQuestion} from '../../../src/features/learning/api/review-mastery-client';
 import type {QuestionSummary} from '../../../src/features/questionbank/api/questionbank-client';
 const image = 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="110" height="40"><rect width="100" height="35" fill="gray"/></svg>');
@@ -39,7 +39,7 @@ function App(){const [switchPic,setSwitchPic]=useState(false);return <main style
 <article data-testid="tahsili-math-only"><QuestionReviewContent row={numAra} pathDescriptor="TAH-MATH" onZoom={()=>{}}/></article>
 <article data-testid="tahsili-mixed"><QuestionReviewContent row={mixedTahsili} pathDescriptor="TAH-MATH" onZoom={()=>{}}/></article>
 <article data-testid="tahsili-attempt"><AttemptQuestionCard attempt={{id:'mixed',title:'اختبار تحصيلي'} as Attempt} question={mixedAttempt} saved={undefined} isNightMode={false} hasImage={false} resolvedImageUrl={null} imageEmbeddedOptions={false} draftChoice={null} savingAnswer={false} busy={false} onChoose={()=>{}} onZoomImage={()=>{}}/></article>
-<article data-testid="tahsili-library"><ReviewLibraryChoices question={savedReview} pathCode="TAH-MATH" hasImages={false} showAnswer={false} onZoom={()=>{}}/></article>
+<article data-testid="tahsili-library"><QuestionDisplayContent question={{...savedReview,pathCode:"TAH-MATH"}} passageNode={null}/></article>
 <article data-testid="switch"><QuestionReviewContent row={switchPic?pic:eng} pathDescriptor={switchPic?'QUDRAT':'GAT'} onZoom={()=>{}}/></article>
 </main>}
 createRoot(document.getElementById('root')!).render(<App/>)

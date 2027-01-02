@@ -4,6 +4,7 @@ import {
   type QuestionSummary,
   type QuestionWorkflowStatus,
 } from '../api/questionbank-client';
+import type { ConfirmRequestOptions } from '../../../shared/components/ConfirmDialog';
 
 interface UseQuestionBankBulkActionsOptions {
   rows: QuestionSummary[];
@@ -17,6 +18,7 @@ interface UseQuestionBankBulkActionsOptions {
   run: <T>(tag: string, action: (csrf: string) => Promise<T>, success?: string, isCurrent?:()=>boolean) => Promise<T | null>;
   workflow: (status: QuestionWorkflowStatus, targetId: string, notes?: string, options?: {suppressNotice?:boolean; isCurrent?:()=>boolean}) => Promise<unknown>;
   openRejectionDialog: (ids: string[], label: string) => void;
+  askConfirm: (options: ConfirmRequestOptions) => Promise<boolean>;
 }
 
 export function useQuestionBankBulkActions({
@@ -31,6 +33,7 @@ export function useQuestionBankBulkActions({
   run,
   workflow,
   openRejectionDialog,
+  askConfirm,
 }: UseQuestionBankBulkActionsOptions) {
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<string>>(() => new Set());
   const allVisibleSelected =
@@ -43,7 +46,7 @@ export function useQuestionBankBulkActions({
     scopeGeneration.current += 1;
     setSelectedQuestionIds(new Set());
     setBulkPending(false);
-    setPending(value=>value.startsWith("bulk-workflow-")||value.startsWith("bulk-delete-")?"":value);
+    setPending(value=>value.startsWith("bulk-workflow-")?"":value);
     activeBatch.current = false;
     return () => { scopeGeneration.current += 1; };
   }, [filterScopeKey,setPending]);
@@ -63,9 +66,9 @@ export function useQuestionBankBulkActions({
     setSelectedQuestionIds(allVisibleSelected ? new Set() : new Set(rows.map((r) => r.id)));
   }
 
-  async function applySelectedWorkflow(status: 'approved' | 'archived') {
-    if (activeBatch.current || !hasCurrentResults || !selectedQuestionIds.size) return;
-    const ids = [...selectedQuestionIds];
+  async function applySelectedWorkflow(status: 'approved' | 'archived', selectedIds?: string[]) {
+    if (activeBatch.current || !hasCurrentResults || !(selectedIds?.length ?? selectedQuestionIds.size)) return;
+    const ids = selectedIds ?? [...selectedQuestionIds];
     // Every write has a visible, exact version; never invent version 1 for a stale hidden selection.
     if (!ids.every(id=>rows.some(row=>row.id===id))) return;
     const generation = scopeGeneration.current;
@@ -100,56 +103,14 @@ export function useQuestionBankBulkActions({
     openRejectionDialog(Array.from(selectedQuestionIds), `${selectedQuestionIds.size} سؤال محدد`);
   }
 
-  async function bulkDeleteSelected() {
-    if (activeBatch.current || !hasCurrentResults || !selectedQuestionIds.size) return;
-    const count = selectedQuestionIds.size;
-    if (
-      !window.confirm(
-        `هل أنت متأكد من الحذف النهائي لـ ${count} سؤال/أسئلة محددة؟ الأسئلة المرتبطة باختبارات أو محاولات نشطة لن تُحذف.`,
-      )
-    ) {
-      return;
-    }
-    const ids = Array.from(selectedQuestionIds);
-    if (!ids.every(id=>rows.some(row=>row.id===id))) return;
-    const generation = scopeGeneration.current;
-    const isCurrent = () => scopeGeneration.current === generation;
-    activeBatch.current = true;
-    setBulkPending(true);
-    try {
-    await run('bulk-delete-' + generation, async (csrf) => {
-      if (!isCurrent()) return;
-      const res = await questionBankClient.bulkDelete(ids, csrf);
-      if (!isCurrent()) return;
-      if (res.deletedIds.length > 0) {
-        const deletedSet = new Set(res.deletedIds);
-        setRows((prev) => prev.filter((r) => !deletedSet.has(r.id)));
-        setSelectedQuestionIds((prev) => {
-          const next = new Set(prev);
-          res.deletedIds.forEach((id) => next.delete(id));
-          return next;
-        });
-      }
-      if (res.blocked.length > 0) {
-        setNotice(
-          `تم حذف ${res.deletedIds.length} سؤال نهائيًا، وتعذر حذف ${res.blocked.length}: ${[...new Set(res.blocked.map(item=>item.reason))].join("؛ ")}.`,
-        );
-      } else {
-        setNotice(`تم حذف ${res.deletedIds.length} سؤال نهائيًا بنجاح`);
-      }
-      setReload(v=>v+1);
-    }, undefined, isCurrent);
-    } finally {
-      if (isCurrent()) { activeBatch.current=false; setBulkPending(false); }
-    }
-  }
-
   async function bulkArchiveSelected() {
-    const count = selectedQuestionIds.size;
-    if (!window.confirm(`هل أنت متأكد من أرشفة ${count} سؤال/أسئلة محددة؟`)) {
+    const ids = Array.from(selectedQuestionIds);
+    const generationBeforeConfirm = scopeGeneration.current;
+    if (!(await askConfirm({ title: 'تأكيد الأرشفة', description: `هل أنت متأكد من أرشفة ${ids.length} سؤال/أسئلة محددة؟`, confirmLabel: 'أرشفة' }))) {
       return;
     }
-    await applySelectedWorkflow('archived');
+    if (scopeGeneration.current !== generationBeforeConfirm) return;
+    await applySelectedWorkflow('archived', ids);
   }
 
   async function bulkBankMembershipChange(operation: 'add' | 'remove') {
@@ -175,7 +136,6 @@ export function useQuestionBankBulkActions({
     toggleSelectAll,
     bulkApproveSelected,
     bulkRejectSelected,
-    bulkDeleteSelected,
     bulkArchiveSelected,
     bulkBankMembershipChange,
   };

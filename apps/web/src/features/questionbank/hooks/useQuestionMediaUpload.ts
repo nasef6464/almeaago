@@ -102,7 +102,7 @@ export function useQuestionMediaUpload({
     }));
   }
 
-  async function verifyImage(file: File, code: string) {
+  async function verifyImage(file: File, code: string, closeDrawing=false, remember?:(id:string,csrf?:string)=>Promise<boolean>) {
     const request = ++mediaRequest.current;
     setPending('media');
     setError('');
@@ -115,7 +115,11 @@ export function useQuestionMediaUpload({
         setError('لم يكتمل التحقق من الصورة. أعد محاولة الرفع.');
         return;
       }
+      const sourceSaved=remember?await remember(asset.id,csrf):true;
+      if(request!==mediaRequest.current)return;
+      if(!sourceSaved)setNotice('أُدرج الرسم، لكن تعذّر حفظ مصدره القابل للتعديل على الخادم؛ يمكنك تعديله في هذه الجلسة فقط، ولن يُستعاد بعد إغلاق الصفحة.');
       setMediaAsset(asset);
+      if (closeDrawing) setShowDrawingPad(false);
       setCreate((prev) => ({ ...prev, imageAssetId: asset.id }));
     } catch (err) {
       if (request === mediaRequest.current) {
@@ -126,7 +130,7 @@ export function useQuestionMediaUpload({
     }
   }
 
-  async function handleImageFile(file: File) {
+  async function handleImageFile(file: File, closeDrawing=false, remember?:(id:string,csrf?:string)=>Promise<boolean>) {
     if (pending === 'create' || pending === 'media' || optionRequest.current) return;
     if (isAdmin && !questionCode.trim()) { setError('أدخل كود السؤال وتصنيفه قبل إدراج الرسم أو الصورة.'); return; }
     selectImage(file);
@@ -137,25 +141,24 @@ export function useQuestionMediaUpload({
       setCreate((prev) => ({ ...prev, questionCode: code }));
     }
 
-    await verifyImage(file, code);
+    await verifyImage(file, code, closeDrawing, remember);
   }
 
-  async function handleInsertDrawing(dataUrl: string) {
+  async function handleInsertDrawing(dataUrl: string, remember?:(id:string,csrf?:string)=>Promise<boolean>) {
     try {
       const res = await externalFetch(dataUrl);
       const blob = await res.blob();
       const file = new File([blob], `geom-drawing-${Date.now()}.png`, { type: 'image/png' });
-      await handleImageFile(file);
-      setShowDrawingPad(false);
+      await handleImageFile(file,true,remember);
     } catch {
       setError('تعذر حفظ وإدراج الرسم الهندسي.');
     }
   }
 
-  async function uploadOptionImage(index: number, file: File) {
+  async function uploadOptionImage(index: number, file: File, remember?:(id:string,csrf?:string)=>Promise<boolean>) {
     if (!isAdmin || pending || optionRequest.current || (failedOptionUpload !== null && failedOptionUpload !== index) || !questionCode.trim()) {
       setError('أدخل كود السؤال أولاً وتأكد من انتهاء الرفع السابق.');
-      return;
+      return false;
     }
     optionRequest.current = true;
     setPending('media');
@@ -164,13 +167,16 @@ export function useQuestionMediaUpload({
       const csrf = await getCsrfToken();
       const asset = await uploadInitialFigure(file, questionCode.trim(), csrf, scopeKey);
       if (asset.status !== 'active' || !asset.verifiedAt) throw new Error('لم يكتمل التحقق من صورة الخيار.');
-      setFailedOptionUpload(null);
+      const sourceSaved=remember?await remember(asset.id,csrf):true;setFailedOptionUpload(null);
+      if(!sourceSaved)setNotice('أُدرج رسم الخيار، لكن تعذّر حفظ مصدره القابل للتعديل على الخادم؛ يمكنك تعديله في هذه الجلسة فقط، ولن يُستعاد بعد إغلاق الصفحة.');
       setCreate(prev => ({
         ...prev, optionAssetIds: prev.optionAssetIds.map((id, i) => i === index ? asset.id : id),
       }));
+      return true;
     } catch (error) {
       setFailedOptionUpload(index);
       setError(error instanceof Error ? error.message : 'تعذر رفع صورة الخيار.');
+      return false;
     } finally {
       optionRequest.current = false;
       setPending('');

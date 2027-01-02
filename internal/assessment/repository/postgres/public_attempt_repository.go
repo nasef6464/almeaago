@@ -201,15 +201,16 @@ func (r *Repository) getPublicAttempt(ctx context.Context, id string, hash []byt
 	for rows.Next() {
 		var q assessment.LearnerQuestion
 		var presentation []byte
+		var videoURL string
 		if err = rows.Scan(
 			&q.ID, &q.Version, &q.SectionID, &q.SortOrder, &q.Points, &q.Type, &q.Text,
-			&q.ImageAssetID, &q.ImageURL, &q.ImageAlt, &q.OptionsEmbeddedInImage, &q.VideoURL, &q.Difficulty, &presentation, &q.PathCode,
+			&q.ImageAssetID, &q.ImageURL, &q.ImageAlt, &q.OptionsEmbeddedInImage, &videoURL, &q.Difficulty, &presentation, &q.PathCode,
 		); err != nil {
 			return out, err
 		}
 		q.LearnerPresentation = learnerPresentation(presentation)
 		// Public/barcode attempts must not expose solution videos before submission.
-		q.VideoURL = ""
+		_ = videoURL
 		byID[q.ID] = len(out.Questions)
 		out.Questions = append(out.Questions, q)
 	}

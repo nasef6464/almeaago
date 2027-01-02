@@ -7,6 +7,7 @@ import { commerceClient } from '../api/commerce-client';
 import { accessCodeSuccessMessage } from '../access-code-message';
 import { readCheckoutRecovery, rememberCheckoutRecovery } from '../api/checkout-recovery';
 import { publicCommerceClient } from '../../public/header/commerce/commerce-public-client';
+import { fetchAllPages } from '../../../shared/fetchAllPages';
 import type {
   CommerceDiscountPreview,
   CommerceGatewayMode,
@@ -31,6 +32,7 @@ export function useCheckout() {
   const [resolvedProductId, setResolvedProductId] = useState(rawProductId);
   const [product, setProduct] = useState<CommerceProduct | null>(null);
   const [requests, setRequests] = useState<CommercePaymentRequest[]>([]);
+  const [requestsTruncated, setRequestsTruncated] = useState(false);
   const [current, setCurrent] = useState<CommercePaymentRequest | null>(null);
   const [discountCode, setDiscountCode] = useState('');
   const [accessCode, setAccessCode] = useState('');
@@ -69,7 +71,7 @@ export function useCheckout() {
 
   // 1. Resolve productId from courseId if needed
   useEffect(() => {
-    setProduct(null); setCurrent(null); setRequests([]); setPreview(null);
+    setProduct(null); setCurrent(null); setRequests([]); setRequestsTruncated(false); setPreview(null);
     setDiscountCode(''); setAccessCode(''); setSenderName(''); setSenderBank('');
     setTransferRef(''); setReceiptUrl(''); setNotice(''); setError(''); setSaving(false);
     if (authLoading || !user) { setBusy(false); return; }
@@ -98,7 +100,7 @@ export function useCheckout() {
         setResolvedProductId(pId);
         const [p, r] = await Promise.all([
           commerceClient.catalogProduct(pId, c.signal),
-          commerceClient.myPaymentRequests(1, 20, c.signal),
+          fetchAllPages((page) => commerceClient.myPaymentRequests(page, 50, c.signal), { limit: 50 }),
         ]);
 
         if (c.signal.aborted) return;
@@ -106,9 +108,10 @@ export function useCheckout() {
         const restored = savedKey ? await commerceClient.paymentRequestByKey(savedKey, c.signal) : null;
         if (c.signal.aborted) return;
         if (restored && (restored.userId !== user!.id || restored.productId !== pId)) throw new Error('تعذر التحقق من صاحب طلب الدفع.');
-        const items = Array.isArray(r.items) ? r.items : [];
+        const items = r.items;
         setProduct(p.product);
         setRequests(items);
+        setRequestsTruncated(r.truncated);
         const matchedByRequestId = rawRequestId ? items.find((x) => x.id === rawRequestId && x.productId === pId) : null;
         const activeRequest = restored || matchedByRequestId || items.find((x) => x.productId === pId && x.status === 'pending') || null;
         setCurrent(activeRequest);
@@ -192,6 +195,7 @@ export function useCheckout() {
 
   async function submit() {
     if (!product || !user || current) return;
+    if (requestsTruncated) { setError('لديك طلبات دفع كثيرة ولم يكتمل فحصها كلها؛ لا يمكن إنشاء طلب جديد قبل التأكد أنه لا يوجد طلب معلّق لهذا المنتج. تواصل مع الدعم.'); return; }
     const requestScope = scope;
     if (methodsLoading || !availableMethods.includes(method)) { setError('وسيلة الدفع غير متاحة حاليًا.'); return; }
     if (method === 'transfer' && receiptUrl.trim()) {
@@ -261,6 +265,7 @@ export function useCheckout() {
     loadedScope,
     product,
     requests,
+    requestsTruncated,
     current,
     setCurrent,
     discountCode,

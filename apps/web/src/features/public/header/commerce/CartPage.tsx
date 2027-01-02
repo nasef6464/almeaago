@@ -5,6 +5,7 @@ import { useHeaderCart } from './useHeaderCart';
 import { PaymentModal } from './PaymentModal';
 import { EmptyState } from './EmptyState';
 import type { CartItem } from './cart-model';
+import { useConfirmDialog } from '../../../../shared/components/ConfirmDialog';
 
 const typeLabel: Record<CartItem['type'], string> = {
   course: 'دورة',
@@ -17,6 +18,7 @@ const typeLabel: Record<CartItem['type'], string> = {
 export const CartPage: React.FC = () => {
   const { cartItems, removeFromCart, clearCart } = useHeaderCart();
   const [activeItem, setActiveItem] = useState<CartItem | null>(null);
+  const { askConfirm, confirmDialog } = useConfirmDialog();
   const location = useLocation();
   const isCheckoutPage = location.pathname === '/checkout';
 
@@ -29,14 +31,22 @@ export const CartPage: React.FC = () => {
     return Array.from(totals.entries()).map(([currency, amount]) => ({ currency, amount }));
   }, [cartItems]);
 
-  const confirmRemoveItem = (item: CartItem) => {
-    const confirmed = window.confirm(`هل تريد حذف "${item.title}" من السلة؟ يمكنك إضافته مرة أخرى لاحقًا.`);
+  const confirmRemoveItem = async (item: CartItem) => {
+    const confirmed = await askConfirm({
+      title: 'حذف من السلة',
+      description: `هل تريد حذف "${item.title}" من السلة؟ يمكنك إضافته مرة أخرى لاحقًا.`,
+      confirmLabel: 'حذف',
+    });
     if (!confirmed) return;
     removeFromCart(item.id, item.type);
   };
 
-  const confirmClearCart = () => {
-    const confirmed = window.confirm('هل تريد تفريغ السلة بالكامل؟ ستحتاج لإضافة العناصر مرة أخرى قبل الشراء.');
+  const confirmClearCart = async () => {
+    const confirmed = await askConfirm({
+      title: 'تفريغ السلة',
+      description: 'هل تريد تفريغ السلة بالكامل؟ ستحتاج لإضافة العناصر مرة أخرى قبل الشراء.',
+      confirmLabel: 'تفريغ السلة',
+    });
     if (!confirmed) return;
     clearCart();
   };
@@ -65,7 +75,7 @@ export const CartPage: React.FC = () => {
         <button
           type="button"
           data-testid="cart-clear-confirm"
-          onClick={confirmClearCart}
+          onClick={() => void confirmClearCart()}
           className="rounded-xl border border-rose-200 px-4 py-2 text-xs font-black text-rose-700 hover:bg-rose-50"
         >
           تفريغ السلة
@@ -98,7 +108,7 @@ export const CartPage: React.FC = () => {
               <button
                 type="button"
                 data-testid="cart-remove-confirm"
-                onClick={() => confirmRemoveItem(item)}
+                onClick={() => void confirmRemoveItem(item)}
                 className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-4 py-2 text-xs font-black text-gray-600 hover:bg-gray-50"
               >
                 <Trash2 size={14} />
@@ -135,6 +145,7 @@ export const CartPage: React.FC = () => {
         ) : null}
       </div>
 
+      {confirmDialog}
       {activeItem ? (
         <PaymentModal
           isOpen

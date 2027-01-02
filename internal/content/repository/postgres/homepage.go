@@ -42,7 +42,26 @@ func decodeHomepageSettings(row pgx.Row) (content.HomepageSettings, error) {
 	settings["updatedAt"] = updated.UTC().Format(time.RFC3339Nano)
 	return settings, nil
 }
+
+// GetHomepageSettings coalesces concurrent rebuilds after a cache expiry.
 func (r *Repository) GetHomepageSettings(ctx context.Context) (content.HomepageSettings, error) {
+	if r.cache != nil {
+		var cached content.HomepageSettings
+		hit, err := r.cache.GetJSON(ctx, homepageSettingsCacheKey, &cached)
+		if err == nil && hit {
+			return cached, nil
+		}
+	}
+	val, err, _ := r.flights.Do(ctx, homepageSettingsCacheKey, func(loadCtx context.Context) (any, error) {
+		return r.getHomepageSettings(loadCtx)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return val.(content.HomepageSettings), nil
+}
+
+func (r *Repository) getHomepageSettings(ctx context.Context) (content.HomepageSettings, error) {
 	if r.cache != nil {
 		var cached content.HomepageSettings
 		hit, err := r.cache.GetJSON(ctx, homepageSettingsCacheKey, &cached)

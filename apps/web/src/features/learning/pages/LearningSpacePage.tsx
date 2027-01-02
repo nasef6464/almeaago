@@ -119,7 +119,7 @@ export function LearningSpacePage() {
               <Link to="/admin-dashboard/content?tab=courses" className="rounded-lg bg-white px-3 py-1.5 text-indigo-700 shadow-xs hover:bg-indigo-100">
                 الدورات والدروس والتأسيس والمكتبة
               </Link>
-              <Link to="/admin-dashboard/skills" className="rounded-lg bg-white px-3 py-1.5 text-indigo-700 shadow-xs hover:bg-indigo-100">
+              <Link to="/admin-dashboard?tab=skills" className="rounded-lg bg-white px-3 py-1.5 text-indigo-700 shadow-xs hover:bg-indigo-100">
                 المهارات
               </Link>
               <Link to="/admin-dashboard/questions" className="rounded-lg bg-white px-3 py-1.5 text-indigo-700 shadow-xs hover:bg-indigo-100">

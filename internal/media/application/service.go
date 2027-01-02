@@ -2,7 +2,10 @@ package application
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"io"
 	"strings"
 	"time"
 
@@ -18,9 +21,16 @@ var (
 type Repository interface {
 	FindLiveBySHA(ctx context.Context, sha256 string) (media.Asset, error)
 	Reserve(ctx context.Context, actorUserID string, request media.ReserveRequest) (media.Asset, error)
-	RefreshPending(ctx context.Context, actorUserID, assetID string, expiresAt time.Time) (media.Asset, error)
+	// RefreshPending extends a pending reservation. transferOwnership moves
+	// created_by to the actor and is only honoured by the repository while the
+	// previous window is expired; adminOverride lets an admin resume another
+	// staff member's unexpired reservation without taking ownership.
+	RefreshPending(ctx context.Context, actorUserID, assetID string, expiresAt time.Time, transferOwnership, adminOverride bool) (media.Asset, error)
 	Get(ctx context.Context, assetID string) (media.Asset, error)
-	Activate(ctx context.Context, actorUserID, assetID string, info media.ObjectInfo) (media.Asset, error)
+	// Activate re-checks ownership (or adminOverride) and the unexpired
+	// upload window in the UPDATE itself, so a reservation that changed
+	// hands or lapsed while bytes were being verified cannot activate.
+	Activate(ctx context.Context, actorUserID, assetID string, adminOverride bool, info media.ObjectInfo) (media.Asset, error)
 }
 
 type Provider interface {
@@ -28,6 +38,29 @@ type Provider interface {
 	PresignPut(objectKey, mimeType, sha256 string, expires time.Duration) (media.UploadTarget, error)
 	Head(ctx context.Context, objectKey string) (media.ObjectInfo, error)
 	PublicURL(objectKey string) string
+}
+
+// quarantineProvider is the capability a storage provider must offer before
+// any direct upload is authorised. Bytes land in a private quarantine
+// namespace, are streamed back and verified by the server into a unique
+// server-only staged key (the quarantine key stays client-writable for the
+// whole presigned window, so it is never the promotion source), and only the
+// staged copy is promoted server-side to the final key. A provider without
+// this capability (for example the legacy Cloudinary adapter) fails closed:
+// presigning a client PUT straight to a public/active key is never offered
+// again, and no presign exists for staged keys at all.
+type quarantineProvider interface {
+	PresignQuarantinePut(objectKey, mimeType, sha256 string, sizeBytes int64, expires time.Duration) (media.UploadTarget, error)
+	OpenQuarantineObject(ctx context.Context, objectKey string) (io.ReadCloser, media.ObjectInfo, error)
+	BeginStagedObject(ctx context.Context, stagedKey, mimeType, sha256 string, sizeBytes int64) (media.StagedObjectWriter, error)
+	PromoteStagedObject(ctx context.Context, stagedKey, finalKey, mimeType, sha256 string) error
+	DeleteQuarantineObject(ctx context.Context, objectKey string) error
+	DeleteStagedObject(ctx context.Context, objectKey string) error
+}
+
+func (s *Service) quarantine() (quarantineProvider, bool) {
+	provider, ok := s.provider.(quarantineProvider)
+	return provider, ok
 }
 
 type getPresigner interface {
@@ -39,10 +72,17 @@ type Service struct {
 	provider   Provider
 	maxUpload  int64
 	presignTTL time.Duration
+	// draftUploadLane bounds concurrent draft-figure uploads to one. Each
+	// upload holds the full compressed bytes (up to 15MiB) and fully decodes
+	// the WebP to prove validity (up to 16M pixels, ~64MiB decoded), so
+	// unbounded admin concurrency could multiply that transient peak and
+	// starve the student journey sharing the process. One lane keeps the
+	// peak at a single decode; uploads queue on their request context.
+	draftUploadLane chan struct{}
 }
 
 func NewService(repo Repository, provider Provider, maxUpload int64, presignTTL time.Duration) *Service {
-	return &Service{repo: repo, provider: provider, maxUpload: maxUpload, presignTTL: presignTTL}
+	return &Service{repo: repo, provider: provider, maxUpload: maxUpload, presignTTL: presignTTL, draftUploadLane: make(chan struct{}, 1)}
 }
 
 type PresignInput struct {
@@ -83,6 +123,10 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 		return PresignResult{}, err
 	}
 
+	quarantine, ok := s.quarantine()
+	if !ok {
+		return PresignResult{}, media.ErrUnavailable
+	}
 	expiresAt := time.Now().UTC().Add(s.presignTTL)
 	publicURL := ""
 	if !media.IsPrivateObjectKey(expectedKey) {
@@ -106,7 +150,7 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 	if err != nil {
 		return PresignResult{}, err
 	}
-	target, err := s.provider.PresignPut(asset.ObjectKey, asset.MimeType, asset.SHA256, s.presignTTL)
+	target, err := quarantine.PresignQuarantinePut(media.QuarantineKeyFor(asset.ObjectKey), asset.MimeType, asset.SHA256, asset.SizeBytes, s.presignTTL)
 	if err != nil {
 		return PresignResult{}, err
 	}
@@ -131,15 +175,32 @@ func (s *Service) presignExisting(ctx context.Context, actor identity.User, asse
 	if !hasExpectedPublicURL(asset, s.provider) {
 		return PresignResult{}, media.ErrConflict
 	}
-	if asset.CreatedBy != actor.ID && !actor.HasRole(identity.RoleAdmin) {
+	// An unexpired pending reservation belongs to its creator (admins may
+	// resume it). Once the signed window lapses the reservation is dead: the
+	// next staff member asking for the same hash takes it over and ownership
+	// moves, so a poisoned/abandoned reservation cannot block the hash (or
+	// be completed by its original creator) forever. Quarantine bytes are
+	// re-uploaded and verified before promotion either way.
+	expired := asset.UploadExpiresAt == nil || !time.Now().UTC().Before(asset.UploadExpiresAt.UTC())
+	owner := asset.CreatedBy == actor.ID
+	admin := actor.HasRole(identity.RoleAdmin)
+	if !owner && !admin && !expired {
 		return PresignResult{}, ErrForbidden
 	}
+	quarantine, ok := s.quarantine()
+	if !ok {
+		return PresignResult{}, media.ErrUnavailable
+	}
 	expiresAt := time.Now().UTC().Add(s.presignTTL)
-	refreshed, err := s.repo.RefreshPending(ctx, actor.ID, asset.ID, expiresAt)
+	refreshed, err := s.repo.RefreshPending(ctx, actor.ID, asset.ID, expiresAt, !owner && expired, !owner && admin && !expired)
+	if errors.Is(err, media.ErrNotFound) {
+		// Lost a takeover/refresh race or the reservation left pending state.
+		return PresignResult{}, media.ErrConflict
+	}
 	if err != nil {
 		return PresignResult{}, err
 	}
-	target, err := s.provider.PresignPut(refreshed.ObjectKey, refreshed.MimeType, refreshed.SHA256, s.presignTTL)
+	target, err := quarantine.PresignQuarantinePut(media.QuarantineKeyFor(refreshed.ObjectKey), refreshed.MimeType, refreshed.SHA256, refreshed.SizeBytes, s.presignTTL)
 	if err != nil {
 		return PresignResult{}, err
 	}
@@ -150,6 +211,13 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 	assetID = strings.TrimSpace(assetID)
 	if assetID == "" || strings.TrimSpace(actor.ID) == "" {
 		return media.Asset{}, ErrInvalidInput
+	}
+	// Completion is a staff operation (the same roles that may presign).
+	// Check the role before reading or returning anything: the idempotent
+	// active-asset path below must not hand asset data to a student, parent
+	// or other non-staff caller who merely knows an asset ID.
+	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
+		return media.Asset{}, ErrForbidden
 	}
 	asset, err := s.repo.Get(ctx, assetID)
 	if err != nil {
@@ -182,15 +250,59 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 	if !hasExpectedPublicURL(asset, s.provider) {
 		return media.Asset{}, media.ErrConflict
 	}
-	info, err := s.provider.Head(ctx, asset.ObjectKey)
+	quarantine, ok := s.quarantine()
+	if !ok {
+		return media.Asset{}, media.ErrUnavailable
+	}
+	// Verify the actual quarantined bytes (streamed SHA-256, size, magic and
+	// image dimensions) while writing that exact stream to a unique staged
+	// key no client capability exists for. Provider metadata such as a
+	// claimed hash header is uploader-supplied and never trusted, and the
+	// quarantine key is never the promotion source: its presigned PUT stays
+	// reusable until expiry, so its bytes could be swapped after
+	// verification (TOCTOU). Only the staged copy is promoted.
+	stagedKey, err := newStagedKey(asset.ObjectKey)
+	if err != nil {
+		return media.Asset{}, media.ErrUnavailable
+	}
+	info, err := verifyAndStageQuarantinedObject(ctx, quarantine, asset, stagedKey)
 	if err != nil {
 		return media.Asset{}, err
 	}
-	if !info.Exists || info.SizeBytes != asset.SizeBytes || !sameMime(info.MimeType, asset.MimeType) ||
-		!strings.EqualFold(strings.TrimSpace(info.SHA256), asset.SHA256) {
-		return media.Asset{}, media.ErrConflict
+	if err := quarantine.PromoteStagedObject(ctx, stagedKey, asset.ObjectKey, asset.MimeType, asset.SHA256); err != nil {
+		_ = quarantine.DeleteStagedObject(ctx, stagedKey)
+		if errors.Is(err, media.ErrNotFound) {
+			return media.Asset{}, media.ErrConflict
+		}
+		return media.Asset{}, err
 	}
-	return s.repo.Activate(ctx, actor.ID, asset.ID, info)
+	activated, err := s.repo.Activate(ctx, actor.ID, asset.ID, actor.HasRole(identity.RoleAdmin), info)
+	if err != nil {
+		_ = quarantine.DeleteStagedObject(ctx, stagedKey)
+		if errors.Is(err, media.ErrNotFound) {
+			// The guarded UPDATE matched nothing: ownership moved, the
+			// window lapsed during verification, or the row left pending.
+			return media.Asset{}, media.ErrConflict
+		}
+		return media.Asset{}, err
+	}
+	// Best-effort cleanup: the asset is active and the final object is the
+	// verified staged copy; leftover quarantine/staged objects are private,
+	// unreferenced and left for bucket lifecycle expiry rather than failing
+	// completion.
+	_ = quarantine.DeleteQuarantineObject(ctx, media.QuarantineKeyFor(asset.ObjectKey))
+	_ = quarantine.DeleteStagedObject(ctx, stagedKey)
+	return activated, nil
+}
+
+// newStagedKey mints an unguessable staged key for one completion attempt,
+// so concurrent completions never share (or overwrite) a staged object.
+func newStagedKey(finalKey string) (string, error) {
+	token := make([]byte, 16)
+	if _, err := rand.Read(token); err != nil {
+		return "", err
+	}
+	return media.StagedKeyFor(finalKey, hex.EncodeToString(token)), nil
 }
 
 func hasExpectedPublicURL(asset media.Asset, provider Provider) bool {
@@ -235,7 +347,7 @@ func (s *Service) PresignGet(ctx context.Context, assetID string, expires time.D
 	if err != nil {
 		return "", err
 	}
-	if asset.Status != media.StatusActive || media.IsDraftFigureKey(asset.ObjectKey) {
+	if asset.Status != media.StatusActive || media.IsDraftFigureKey(asset.ObjectKey) || media.IsQuarantineKey(asset.ObjectKey) || media.IsStagedKey(asset.ObjectKey) {
 		return "", media.ErrNotFound
 	}
 	presigner, ok := s.provider.(getPresigner)

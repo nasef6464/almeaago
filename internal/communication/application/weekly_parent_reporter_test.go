@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -91,5 +92,71 @@ func TestWeeklyParentReporterUsesCanonicalReportAndExplicitWhatsAppOptIn(t *test
 	}
 	if !strings.Contains(repo.campaign.Message.Body, "ليس قياس الأسبوع") || !strings.Contains(repo.campaign.Message.Body, "الخطوة التالية") {
 		t.Fatalf("unexpected weekly body %q", repo.campaign.Message.Body)
+	}
+}
+
+func TestWeeklyParentReporterIncludesEveryActiveChildBeyondThree(t *testing.T) {
+	repo := &repoStub{preferences: map[string]communication.Preferences{}}
+	audience := &audienceStub{rows: []identity.NotificationRecipient{
+		{ID: "parent-1", Name: "ولي 1", Roles: []identity.Role{identity.RoleParent}},
+	}}
+	children := make([]parents.WeeklyChildReport, 0, 5)
+	for i := 1; i <= 5; i++ {
+		children = append(children, parents.WeeklyChildReport{
+			LinkedStudent:   parents.LinkedStudent{StudentID: fmt.Sprintf("student-%d", i), Name: fmt.Sprintf("child-%d", i)},
+			AssessmentCount: i,
+			AverageScore:    80,
+		})
+	}
+	reporter := NewWeeklyParentReporter(NewService(repo, audience), &weeklyParentReaderStub{
+		reports: map[string]parents.WeeklyReport{"parent-1": {Children: children}},
+	})
+	out, err := reporter.Run(context.Background(), time.Date(2026, 9, 27, 5, 5, 0, 0, time.UTC))
+	if err != nil || out.Sent != 1 {
+		t.Fatalf("scheduled run: out=%+v err=%v", out, err)
+	}
+	for i := 1; i <= 5; i++ {
+		if !strings.Contains(repo.campaign.Message.Body, fmt.Sprintf("child-%d:", i)) {
+			t.Fatalf("scheduled body silently omitted child %d: %q", i, repo.campaign.Message.Body)
+		}
+	}
+}
+
+func TestWeeklyParentReporterSplitsLongReportWithinMessageLimit(t *testing.T) {
+	repo := &repoStub{preferences: map[string]communication.Preferences{}}
+	audience := &audienceStub{rows: []identity.NotificationRecipient{
+		{ID: "parent-1", Name: "ولي 1", Roles: []identity.Role{identity.RoleParent}},
+	}}
+	children := make([]parents.WeeklyChildReport, 0, 12)
+	for i := 1; i <= 12; i++ {
+		children = append(children, parents.WeeklyChildReport{
+			LinkedStudent:   parents.LinkedStudent{StudentID: fmt.Sprintf("student-%d", i), Name: fmt.Sprintf("child-%02d-%s", i, strings.Repeat("طويل", 100))},
+			AssessmentCount: 1,
+			AverageScore:    80,
+		})
+	}
+	reporter := NewWeeklyParentReporter(NewService(repo, audience), &weeklyParentReaderStub{
+		reports: map[string]parents.WeeklyReport{"parent-1": {Children: children}},
+	})
+	out, err := reporter.Run(context.Background(), time.Date(2026, 9, 27, 5, 5, 0, 0, time.UTC))
+	if err != nil || out.Sent != 1 || len(repo.campaigns) < 2 {
+		t.Fatalf("long scheduled run: out=%+v campaigns=%d err=%v", out, len(repo.campaigns), err)
+	}
+	joined := ""
+	keys := map[string]bool{}
+	for _, campaign := range repo.campaigns {
+		if len([]rune(campaign.Message.Body)) > 4000 {
+			t.Fatalf("scheduled body exceeds downstream 4000-rune limit: %d", len([]rune(campaign.Message.Body)))
+		}
+		if keys[campaign.IdempotencyKey] {
+			t.Fatalf("duplicate idempotency key for split report: %q", campaign.IdempotencyKey)
+		}
+		keys[campaign.IdempotencyKey] = true
+		joined += campaign.Message.Body + "\n"
+	}
+	for i := 1; i <= 12; i++ {
+		if !strings.Contains(joined, fmt.Sprintf("child-%02d-", i)) {
+			t.Fatalf("split scheduled report omitted child %d", i)
+		}
 	}
 }

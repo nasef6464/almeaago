@@ -8,16 +8,24 @@ export function useTrainerOverviewState() {
   const [overview, setOverview] = useState<TrainerOverview | null>(null);
 
   const [overviewLoading, setOverviewLoading] = useState(false);
+  const [overviewError, setOverviewError] = useState('');
 
   const loadOverview = (signal?: AbortSignal) => {
       setOverviewLoading(true);
+      setOverviewError('');
       reportingClient
         .trainerOverview(signal)
         .then((res) => {
           if (!signal?.aborted) setOverview(res);
         })
-        .catch(() => {
-          if (!signal?.aborted) setOverview(null);
+        .catch((err: unknown) => {
+          if (signal?.aborted) return;
+          setOverview(null);
+          setOverviewError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'تعذر تحميل نظرة المدرب العامة.',
+          );
         })
         .finally(() => {
           if (!signal?.aborted) setOverviewLoading(false);
@@ -29,6 +37,7 @@ export function useTrainerOverviewState() {
     setOverview,
     overviewLoading,
     setOverviewLoading,
+    overviewError,
     loadOverview,
   };
 }

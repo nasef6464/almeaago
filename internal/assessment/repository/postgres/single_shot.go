@@ -56,7 +56,7 @@ func (r *Repository) SingleShotSubmit(
 	if req.SubmissionKey != "" {
 		var owner, status string
 		var sameAssessment, direct bool
-		err := tx.QueryRow(ctx, singleShotAttemptByKey, req.SubmissionKey, assessmentID).Scan(&matchedID, &owner, &status, &sameAssessment, &direct)
+		err := tx.QueryRow(ctx, singleShotAttemptByKey, req.SubmissionKey, assessmentID, uuidParamOrNil(assessmentID)).Scan(&matchedID, &owner, &status, &sameAssessment, &direct)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return assessment.ResultDetail{}, err
 		}

@@ -1,6 +1,7 @@
 import { PackagePlus } from 'lucide-react';
 import { pathPackageFormFromProduct, packageContentLabels } from '../../../pathPackageScope';
 import { useTaxonomyAdmin } from '../TaxonomyAdminContext';
+import { useConfirmDialog } from '../../../../../shared/components/ConfirmDialog';
 
 export function PathPackagesTab() {
   const {
@@ -11,12 +12,15 @@ export function PathPackagesTab() {
     packages,
     subjects,
     selectedPath,
+    packageScopeGeneration,
     togglePackageVisibility,
   } = useTaxonomyAdmin();
+  const { askConfirm, confirmDialog } = useConfirmDialog();
   if (!selectedPath) return null;
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <div className="flex items-center justify-between rounded-2xl bg-white p-4 border shadow-xs">
         <div>
           <h3 className="font-black text-slate-900 text-base">باقات وعروض مسار {selectedPath.name}</h3>
@@ -86,8 +90,11 @@ export function PathPackagesTab() {
                 <button type="button" disabled={!!pending} onClick={() => {
                   const items=pkg.package?.items||[];
                   const shared=items.length>1||items.some(item=>item.scopeType==='all'||item.scopeType==='content_type');
-                  if(shared&&!window.confirm('سيتم تغيير ظهور الباقة في جميع النطاقات المرتبطة بها، مع بقاء وصول المشتركين. هل تريد المتابعة؟'))return;
-                  void togglePackageVisibility(pkg);
+                  void (async () => {
+                    const generationBeforeConfirm = packageScopeGeneration();
+                    if (shared && !(await askConfirm({ title: 'تغيير ظهور الباقة', description: 'سيتم تغيير ظهور الباقة في جميع النطاقات المرتبطة بها، مع بقاء وصول المشتركين. هل تريد المتابعة؟', confirmLabel: 'متابعة', variant: 'primary' }))) return;
+                    void togglePackageVisibility(pkg, generationBeforeConfirm);
+                  })();
                 }}
                   className="mt-3 block rounded-xl border px-3 py-2 text-xs font-black text-indigo-700 disabled:opacity-50">
                   {pkg.isVisible ? 'إخفاء الباقة' : 'إظهار الباقة'}

@@ -13,6 +13,7 @@ import {
   type AdminTaxonomyBootstrap,
   type AdminTaxonomySkill,
 } from '../api/taxonomy-admin-client';
+import { useConfirmDialog } from '../../../shared/components/ConfirmDialog';
 
 const EMPTY: AdminTaxonomyBootstrap = { paths: [], levels: [], subjects: [], skills: [] };
 type SkillDraft = { id?: string; kind: 'main' | 'sub'; subjectId: string; parentSkillId: string; code: string; name: string; description: string; sortOrder: number };
@@ -44,6 +45,7 @@ export function SkillsAdminPage() {
   const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const isAdmin = user?.roles.includes('admin') ?? false;
+  const { askConfirm, confirmDialog } = useConfirmDialog();
 
   const toggleSkillSelection = (id: string) => {
     setSelectedSkillIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
@@ -51,7 +53,7 @@ export function SkillsAdminPage() {
 
   async function deleteSingleSkill(skill: AdminTaxonomySkill) {
     if (pending) return;
-    if (!window.confirm(`هل أنت متأكد من حذف المهارة «${skill.name}» نهائيًا؟ لن يُحذف إذا كانت مرتبطة بأسئلة أو دروس أو مهارات فرعية.`)) return;
+    if (!(await askConfirm({ title: 'تأكيد حذف المهارة', description: `هل أنت متأكد من حذف المهارة «${skill.name}» نهائيًا؟ لن يُحذف إذا كانت مرتبطة بأسئلة أو دروس أو مهارات فرعية.`, confirmLabel: 'حذف نهائي' }))) return;
     setPending(true); setError(''); setNotice('');
     try {
       await taxonomyAdminClient.deleteRecord('skill', skill.id, await getCsrfToken());
@@ -65,10 +67,11 @@ export function SkillsAdminPage() {
 
   async function bulkDeleteSelectedSkills() {
     if (selectedSkillIds.length === 0 || bulkDeleting) return;
-    if (!window.confirm(`هل أنت متأكد من حذف ${selectedSkillIds.length} مهارة محددة؟ العناصر المرتبطة ببيانات لن تُحذف.`)) return;
+    const ids = [...selectedSkillIds];
+    if (!(await askConfirm({ title: 'تأكيد حذف المهارات المحددة', description: `هل أنت متأكد من حذف ${ids.length} مهارة محددة؟ العناصر المرتبطة ببيانات لن تُحذف.`, confirmLabel: 'حذف نهائي' }))) return;
     setBulkDeleting(true); setError(''); setNotice('');
     try {
-      const res = await taxonomyAdminClient.bulkDelete('skill', selectedSkillIds, await getCsrfToken());
+      const res = await taxonomyAdminClient.bulkDelete('skill', ids, await getCsrfToken());
       setSelectedSkillIds([]);
       if (res.blocked.length > 0) {
         setNotice(`تم حذف ${res.deletedIds.length} مهارة، وتعذر حذف ${res.blocked.length} لوجود ارتباطات.`);
@@ -83,7 +86,7 @@ export function SkillsAdminPage() {
 
   async function deleteLinkedLesson(lesson: LessonSummary) {
     if (lessonPendingId) return;
-    if (!window.confirm(`هل أنت متأكد من حذف الدرس «${lesson.title}» نهائيًا؟`)) return;
+    if (!(await askConfirm({ title: 'تأكيد حذف الدرس', description: `هل أنت متأكد من حذف الدرس «${lesson.title}» نهائيًا؟`, confirmLabel: 'حذف نهائي' }))) return;
     setLessonPendingId(lesson.id); setLessonError(''); setLessonNotice('');
     try {
       await contentClient.deleteRecord('lesson', lesson.id, await getCsrfToken());
@@ -203,7 +206,7 @@ export function SkillsAdminPage() {
   if (authLoading) return <main className="p-10 text-center font-black">جاري التحقق من الصلاحيات...</main>;
   if (!isAdmin) return <main dir="rtl" className="p-10 text-center font-black text-rose-700">مركز المهارات متاح لمدير المنصة فقط.</main>;
 
-  return <main dir="rtl" data-testid="admin-skills-center" className="space-y-6 pb-12">
+  return <main dir="rtl" data-testid="admin-skills-center" className="space-y-6 pb-12">{confirmDialog}
     <header className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
       <div>
         <h1 className="text-2xl font-bold text-gray-800">مركز المهارات</h1>

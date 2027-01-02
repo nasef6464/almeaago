@@ -14,6 +14,7 @@ import type {
   ClassroomAttendanceStatus,
   ClassroomAttendanceRow,
 } from '../../api/classroom-types';
+import { joinMethodLabel } from '../../utils/classroomJoinMethod';
 
 interface ClassroomRosterDrawerProps {
   isOpen: boolean;
@@ -209,7 +210,7 @@ export const ClassroomRosterDrawer: React.FC<ClassroomRosterDrawerProps> = ({
                         ) : (
                           <span>لم ينضم بعد</span>
                         )}
-                        {row.joinedMethod && <span>({row.joinedMethod})</span>}
+                        {row.joinedMethod && <span>({joinMethodLabel(row.joinedMethod)})</span>}
                       </div>
                     </div>
                   </div>

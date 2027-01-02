@@ -16,6 +16,7 @@ type repoStub struct {
 	template        communication.Template
 	templateWrite   communication.TemplateWrite
 	campaign        communication.CampaignCommand
+	campaigns       []communication.CampaignCommand
 	campaignCalls   int
 	inboxUser       string
 	deliveries      communication.DeliveryPage
@@ -40,6 +41,7 @@ func (r *repoStub) UpsertTemplate(_ context.Context, _ string, write communicati
 func (r *repoStub) CreateCampaign(_ context.Context, command communication.CampaignCommand) (communication.CampaignResult, error) {
 	r.campaignCalls++
 	r.campaign = command
+	r.campaigns = append(r.campaigns, command)
 	return communication.CampaignResult{CampaignID: "campaign-1", Recipients: len(command.Recipients), Created: len(command.Recipients) * len(command.Message.Channels)}, nil
 }
 func (r *repoStub) ListInbox(_ context.Context, userID string, _, _ int) (communication.DeliveryPage, error) {

@@ -139,13 +139,20 @@ type BackupExportPayload struct {
 type BackupExportResult struct {
 	ExportRecord BackupExportRecord  `json:"exportRecord"`
 	Payload      BackupExportPayload `json:"payload"`
+	// PayloadBytes is the compact-JSON size of Payload; ValidateMaxBytes is
+	// the ceiling the validate endpoint accepts. Together they show the
+	// restore-inspection headroom at export time (see backup.go policy).
+	PayloadBytes     int64 `json:"payloadBytes"`
+	ValidateMaxBytes int64 `json:"validateMaxBytes"`
 }
 
+// BackupValidateInput is the counted shape of a backup payload: validation
+// never materializes collection rows (see DecodeBackupValidate).
 type BackupValidateInput struct {
-	Kind          string           `json:"kind"`
-	SchemaVersion int              `json:"schemaVersion"`
-	Summary       map[string]int   `json:"summary"`
-	Collections   map[string][]any `json:"collections"`
+	Kind             string
+	SchemaVersion    int
+	Summary          map[string]int
+	CollectionCounts map[string]int
 }
 
 type BackupValidateResult struct {

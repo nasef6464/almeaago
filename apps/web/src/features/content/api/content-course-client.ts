@@ -151,7 +151,7 @@ export const courseContentClient = {
     const pathMap = {
       course: `/api/v1/courses/${encodeURIComponent(id)}`,
       lesson: `/api/v1/lessons/${encodeURIComponent(id)}`,
-      foundation_topic: `/api/v1/foundation-topics/${encodeURIComponent(id)}`,
+      foundation_topic: `/api/v1/foundation/topics/${encodeURIComponent(id)}`,
       library_item: `/api/v1/library/${encodeURIComponent(id)}`,
       course_module: `/api/v1/courses/modules/${encodeURIComponent(id)}`,
     };
@@ -169,7 +169,7 @@ export const courseContentClient = {
     const pathMap = {
       course: '/api/v1/courses/bulk-delete',
       lesson: '/api/v1/lessons/bulk-delete',
-      foundation_topic: '/api/v1/foundation-topics/bulk-delete',
+      foundation_topic: '/api/v1/foundation/topics/bulk-delete',
       library_item: '/api/v1/library/bulk-delete',
     };
     return request<{ deletedIds: string[]; blocked: Array<{ id: string; reason: string }> }>(pathMap[kind], {

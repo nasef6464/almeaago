@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,7 @@ func (s stubStudents) ParentStudentProfiles(context.Context, []string) ([]identi
 
 type stubAssess struct{}
 
-func (stubAssess) ParentStudentAssessmentSnapshots(context.Context, []string, time.Time, int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
+func (stubAssess) ParentStudentAssessmentSnapshots(context.Context, []string, time.Time, time.Time, int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
 	return map[string]assessment.ParentStudentAssessmentSnapshot{
 		"child-1": {WeeklyAssessmentCount: 2, WeeklyAverageScore: 84, WeeklyStudySeconds: 600},
 	}, nil
@@ -92,18 +93,22 @@ type stubSender struct {
 	called bool
 	title  string
 	body   string
+	titles []string
+	bodies []string
 }
 
 func (s *stubSender) SendParentWeeklySummary(_ context.Context, _, _, title, body string) (string, int, int, error) {
 	s.called = true
 	s.title = title
 	s.body = body
+	s.titles = append(s.titles, title)
+	s.bodies = append(s.bodies, body)
 	return "camp-1", 1, 1, nil
 }
 
 type weeklyAssess struct{ stubAssess }
 
-func (weeklyAssess) ParentStudentAssessmentSnapshots(context.Context, []string, time.Time, int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
+func (weeklyAssess) ParentStudentAssessmentSnapshots(context.Context, []string, time.Time, time.Time, int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
 	return map[string]assessment.ParentStudentAssessmentSnapshot{
 		"taken": {WeeklyAssessmentCount: 1, WeeklyAverageScore: 0},
 	}, nil
@@ -118,8 +123,8 @@ func TestWeeklyNotificationDistinguishesNoMeasurementFromZero(t *testing.T) {
 		}}},
 		stubStudents{items: []identity.ParentStudentProfile{{ID: "idle", Name: "سارة"}, {ID: "taken", Name: "أحمد"}}},
 		weeklyAssess{}, stubLearning{},
-	).WithExtras(nil, nil, sender)
-	_, err := svc.SendWeeklyReport(context.Background(), identity.User{ID: "p", Roles: []identity.Role{identity.RoleParent}})
+	).WithExtras(nil, nil, sender).WithWeeklyReportOperationStore(&memoryOperationStore{})
+	_, err := svc.SendWeeklyReport(context.Background(), identity.User{ID: "p", Roles: []identity.Role{identity.RoleParent}}, "018f0000-0000-7000-b000-0000000000c1")
 	if err != nil || !strings.Contains(sender.body, "سارة: لا قياس هذا الأسبوع") || !strings.Contains(sender.body, "أحمد: 1 اختبار (متوسط 0%)") {
 		t.Fatalf("weekly report: %q, err=%v", sender.body, err)
 	}
@@ -144,14 +149,14 @@ func TestParentM3Actions(t *testing.T) {
 		stubStudents{items: []identity.ParentStudentProfile{{ID: "child-1", Name: "سارة"}}},
 		stubAssess{},
 		stubLearning{},
-	).WithExtras(approvals, links, sender)
+	).WithExtras(approvals, links, sender).WithWeeklyReportOperationStore(&memoryOperationStore{})
 
 	// 1. Weekly report send
-	res, err := svc.SendWeeklyReport(context.Background(), parentActor)
+	res, err := svc.SendWeeklyReport(context.Background(), parentActor, "018f0000-0000-7000-b000-0000000000c2")
 	if err != nil || !res.OK || !sender.called || res.StudentsReported != 1 {
 		t.Fatalf("expected weekly report send success, got res=%+v err=%v", res, err)
 	}
-	if _, err := svc.SendWeeklyReport(context.Background(), studentActor); !errors.Is(err, ErrForbidden) {
+	if _, err := svc.SendWeeklyReport(context.Background(), studentActor, "018f0000-0000-7000-b000-0000000000c3"); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected ErrForbidden for student, got %v", err)
 	}
 
@@ -196,8 +201,55 @@ func TestParentM3Actions(t *testing.T) {
 	}
 
 	// 4. Parent with 0 linked children cannot send weekly report
-	emptySvc := NewService(stubAuthority{}, stubStudents{}, stubAssess{}, stubLearning{}).WithExtras(approvals, links, sender)
-	if _, err := emptySvc.SendWeeklyReport(context.Background(), parentActor); !errors.Is(err, ErrNoLinkedChildren) {
+	emptySvc := NewService(stubAuthority{}, stubStudents{}, stubAssess{}, stubLearning{}).WithExtras(approvals, links, sender).WithWeeklyReportOperationStore(&memoryOperationStore{})
+	if _, err := emptySvc.SendWeeklyReport(context.Background(), parentActor, "018f0000-0000-7000-b000-0000000000c4"); !errors.Is(err, ErrNoLinkedChildren) {
 		t.Fatalf("expected ErrNoLinkedChildren, got %v", err)
+	}
+}
+
+func TestSendWeeklyReportIncludesMoreThanFiftyChildrenWithinBodyLimit(t *testing.T) {
+	authority, profiles := manyChildren(55)
+	sender := &stubSender{}
+	svc := NewService(authorityStub{value: authority}, &studentDirectoryStub{rows: profiles}, &assessmentReaderStub{}, &learningReaderStub{}).
+		WithExtras(nil, nil, sender).WithWeeklyReportOperationStore(&memoryOperationStore{})
+	res, err := svc.SendWeeklyReport(context.Background(), parentActor(), "018f0000-0000-7000-b000-0000000000c5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StudentsReported != 55 {
+		t.Fatalf("studentsReported=%d, want all 55 children actually included", res.StudentsReported)
+	}
+	joined := strings.Join(sender.bodies, "\n")
+	for i := 1; i <= 55; i++ {
+		name := fmt.Sprintf("child-%02d:", i)
+		if strings.Count(joined, name) != 1 {
+			t.Fatalf("child %d appears %d times in sent bodies: %q", i, strings.Count(joined, name), joined)
+		}
+	}
+	for _, body := range sender.bodies {
+		if len([]rune(body)) > 480 {
+			t.Fatalf("sent body exceeds 480 runes: %d", len([]rune(body)))
+		}
+	}
+	if len(sender.bodies) < 2 {
+		t.Fatalf("55 children must be split across bounded notifications, got %d", len(sender.bodies))
+	}
+	if res.Created != len(sender.bodies) {
+		t.Fatalf("created=%d, want one created notification per part (%d)", res.Created, len(sender.bodies))
+	}
+}
+
+func TestSendWeeklyReportBoundsOneOverlongChildLineExplicitly(t *testing.T) {
+	authority, profiles := manyChildren(1)
+	profiles[0].Name = strings.Repeat("طويل", 200)
+	sender := &stubSender{}
+	svc := NewService(authorityStub{value: authority}, &studentDirectoryStub{rows: profiles}, &assessmentReaderStub{}, &learningReaderStub{}).
+		WithExtras(nil, nil, sender).WithWeeklyReportOperationStore(&memoryOperationStore{})
+	res, err := svc.SendWeeklyReport(context.Background(), parentActor(), "018f0000-0000-7000-b000-0000000000c5")
+	if err != nil || res.StudentsReported != 1 || len(sender.bodies) != 1 {
+		t.Fatalf("overlong line send: res=%+v bodies=%d err=%v", res, len(sender.bodies), err)
+	}
+	if len([]rune(sender.body)) > 480 || !strings.HasSuffix(sender.body, "...") {
+		t.Fatalf("overlong line must be bounded with an explicit ellipsis: %d runes", len([]rune(sender.body)))
 	}
 }

@@ -54,7 +54,7 @@ func (d dummyAIRepo) UsageSummary(context.Context, time.Time) (ai.UsageSummary, 
 func (d dummyAIRepo) ResetCircuitBreakers(context.Context, string) ([]ai.ProviderSetting, error) {
 	return []ai.ProviderSetting{}, nil
 }
-func (d dummyAIRepo) ListSchoolQuotas(context.Context) ([]ai.SchoolQuota, error) {
+func (d dummyAIRepo) ListSchoolQuotas(context.Context, int, int) ([]ai.SchoolQuota, error) {
 	return []ai.SchoolQuota{}, nil
 }
 func (d dummyAIRepo) ResetSchoolQuota(_ context.Context, _ string, schoolID string) (ai.SchoolQuota, error) {

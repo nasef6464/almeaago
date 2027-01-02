@@ -48,6 +48,7 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
     openCreate,
     openEdit,
     closeEdit,
+    confirmDialog,
   } = useUsersAdmin(defaultRoleFilter);
 
   const title =
@@ -221,6 +222,7 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
         onSubmit={handleUpdate}
       />
 
+      {confirmDialog}
       <DeleteUserModal
         deletingUser={deletingUser}
         isSubmitting={isSubmitting}

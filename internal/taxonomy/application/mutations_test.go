@@ -116,3 +116,35 @@ func TestSubjectPresentationOnlyPatch(t *testing.T) {
 		}
 	}
 }
+
+// A trainer's manageTaxonomy/manageSkills flags grant nothing: every
+// taxonomy and skill mutation (and the admin bootstrap) stays admin-only.
+func TestTaxonomyAndSkillsForbiddenForTrainer(t *testing.T) {
+	s := NewService(&mutationRepoStub{})
+	teacher := taxonomyActor(identity.RoleTeacher)
+	ctx := context.Background()
+	if _, err := s.AdminBootstrap(ctx, teacher); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("admin bootstrap: %v", err)
+	}
+	if _, err := s.CreatePath(ctx, teacher, taxonomy.PathWrite{Code: "P1", Name: "Path"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("create path: %v", err)
+	}
+	if _, err := s.UpdatePath(ctx, teacher, "path-1", taxonomy.PathPatch{}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("update path: %v", err)
+	}
+	if _, err := s.CreateSubject(ctx, teacher, taxonomy.SubjectWrite{PathID: "path-1", Code: "S1", Name: "Subject"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("create subject: %v", err)
+	}
+	if _, err := s.UpdateSubject(ctx, teacher, "subject-1", taxonomy.SubjectPatch{}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("update subject: %v", err)
+	}
+	if _, err := s.CreateSkill(ctx, teacher, taxonomy.SkillWrite{SubjectID: "subject-1", Code: "K1", Name: "Skill", Kind: "main"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("create skill: %v", err)
+	}
+	if _, err := s.UpdateSkill(ctx, teacher, "skill-1", taxonomy.SkillPatch{}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("update skill: %v", err)
+	}
+	if err := s.DeleteTaxonomy(ctx, teacher, "skill", "skill-1"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("delete skill: %v", err)
+	}
+}

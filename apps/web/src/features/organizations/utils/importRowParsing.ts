@@ -93,45 +93,45 @@ export const canonicalizeHeader = <TKey extends string>(
  * Splits CSV, TSV (tab-delimited Noor data), or semicolon-separated text into rows and columns.
  */
 export const parseTextToRows = (rawText: string): string[][] => {
-  const cleaned = rawText.replace(/\uFEFF/g, '').trim();
-  if (!cleaned) return [];
-
-  const lines = cleaned.split(/\r?\n/).filter((line) => line.trim().length > 0);
-  if (lines.length === 0) return [];
-
-  // Determine delimiter from the header line
-  const firstLine = lines[0];
-  let delimiter = '\t';
-  if (firstLine.includes('\t')) {
-    delimiter = '\t';
-  } else if (firstLine.includes(',')) {
-    delimiter = ',';
-  } else if (firstLine.includes(';')) {
-    delimiter = ';';
-  }
-
-  return lines.map((line) => {
-    if (delimiter === ',') {
-      // Basic CSV field parser handling quoted strings
-      const result: string[] = [];
-      let current = '';
-      let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        if (char === '"') {
-          inQuotes = !inQuotes;
-        } else if (char === ',' && !inQuotes) {
-          result.push(current.trim());
-          current = '';
+  const rows: string[][] = [];
+  let delimiter = ',';
+  // One physical line per student; never join a broken record to the next student.
+  for (const [index, line] of rawText.replace(/^\uFEFF/, '').split(/\r\n?|\n/).entries()) {
+    if (!line.trim()) continue;
+    if (!rows.length) delimiter = line.includes('\t') ? '\t' : line.includes(',') ? ',' : ';';
+    const cells: string[] = [];
+    let quoted = false;
+    let closed = false;
+    let value = '';
+    const malformed = () => new Error(`راجع علامات الاقتباس وعدد الأعمدة في الصف ${index + 1} ثم أعد رفع الكشف.`);
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"') {
+        if (quoted && line[i + 1] === '"') {
+          value += '"';
+          i++;
+        } else if (quoted) {
+          quoted = false;
+          closed = true;
         } else {
-          current += char;
+          if (closed || value.trim()) throw malformed();
+          quoted = true;
         }
+      } else if (!quoted && char === delimiter) {
+        cells.push(value.trim());
+        if (rows.length && cells.length >= rows[0].length) throw malformed();
+        value = '';
+        closed = false;
+      } else {
+        if (closed && char.trim()) throw malformed();
+        value += char;
       }
-      result.push(current.trim());
-      return result;
     }
-    return line.split(delimiter).map((cell) => cell.trim());
-  });
+    if (quoted) throw malformed();
+    cells.push(value.trim());
+    rows.push(cells);
+  }
+  return rows;
 };
 
 /**
@@ -147,6 +147,11 @@ export const parseImportRows = (rows: unknown[][]): ImportRow[] => {
     return normalizeImportHeader(canonical ?? header);
   });
 
+  for (const key of ['name', 'email', 'civilid', 'classname', 'password']) {
+    if (headers.indexOf(key) !== headers.lastIndexOf(key)) {
+      throw new Error('يوجد عمود مكرر في عناوين الكشف. احذف التكرار ثم أعد رفع الملف.');
+    }
+  }
   const nameIndex = headers.findIndex((h) => h === 'name');
   const emailIndex = headers.findIndex((h) => h === 'email');
   const civilIdIndex = headers.findIndex((h) => h === 'civilid');

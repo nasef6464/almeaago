@@ -71,72 +71,27 @@ func New(cfg Config) *Client {
 	}
 }
 
+// Available requires a distinct private bucket: every direct upload now
+// lands in private quarantine first, so a client that could only write to
+// the public bucket must fail closed instead of presigning final keys.
 func (c *Client) Available() bool {
-	return c != nil && c.accountID != "" && c.bucket != "" && c.publicBaseURL != "" && c.accessKeyID != "" && c.secretAccessKey != ""
+	return c != nil && c.accountID != "" && c.bucket != "" && c.privateBucket != "" &&
+		!strings.EqualFold(c.privateBucket, c.bucket) &&
+		c.publicBaseURL != "" && c.accessKeyID != "" && c.secretAccessKey != ""
 }
 
+// PresignPut is deliberately disabled. A client-writable capability for a
+// final (potentially public/active) key let unverified bytes occupy a
+// hash-addressed object before completion checks ran. Direct uploads use
+// PresignQuarantinePut, which binds the declared content length and targets
+// the private quarantine namespace only.
 func (c *Client) PresignPut(objectKey, mimeType, sha256sum string, expires time.Duration) (media.UploadTarget, error) {
-	if !c.Available() || media.IsDraftFigureKey(objectKey) {
-		return media.UploadTarget{}, media.ErrUnavailable
-	}
-	if expires < time.Minute || expires > time.Hour {
-		return media.UploadTarget{}, fmt.Errorf("invalid presign expiry")
-	}
-
-	now := c.clock().UTC()
-	amzDate := now.Format("20060102T150405Z")
-	dateStamp := now.Format("20060102")
-	scope := credentialScope(dateStamp)
-	cc := cacheControlForKey(objectKey)
-	signedHeaders := "cache-control;content-type;host;x-amz-meta-sha256"
-	canonicalHeaders := strings.Join([]string{
-		"cache-control:" + canonicalHeaderValue(cc),
-		"content-type:" + canonicalHeaderValue(mimeType),
-		"host:" + c.host(),
-		"x-amz-meta-sha256:" + canonicalHeaderValue(sha256sum),
-	}, "\n") + "\n"
-
-	query := url.Values{}
-	query.Set("X-Amz-Algorithm", algorithm)
-	query.Set("X-Amz-Credential", c.accessKeyID+"/"+scope)
-	query.Set("X-Amz-Date", amzDate)
-	query.Set("X-Amz-Expires", strconv.FormatInt(int64(expires/time.Second), 10))
-	query.Set("X-Amz-SignedHeaders", signedHeaders)
-
-	uri, err := c.canonicalURI(objectKey)
-	if err != nil {
-		return media.UploadTarget{}, err
-	}
-	canonicalRequest := strings.Join([]string{
-		http.MethodPut,
-		uri,
-		query.Encode(),
-		canonicalHeaders,
-		signedHeaders,
-		unsignedPayload,
-	}, "\n")
-	stringToSign := strings.Join([]string{
-		algorithm,
-		amzDate,
-		scope,
-		sha256Hex(canonicalRequest),
-	}, "\n")
-	query.Set("X-Amz-Signature", c.signature(dateStamp, stringToSign))
-
-	return media.UploadTarget{
-		URL: c.endpoint() + uri + "?" + query.Encode(),
-		Headers: map[string]string{
-			"Content-Type":      mimeType,
-			"Cache-Control":     cc,
-			"x-amz-meta-sha256": sha256sum,
-		},
-		ExpiresAt: now.Add(expires),
-	}, nil
+	return media.UploadTarget{}, media.ErrUnavailable
 }
 
 // PresignGet issues a short-lived AWS SigV4 presigned GET URL for private object delivery.
 func (c *Client) PresignGet(objectKey string, expires time.Duration) (string, error) {
-	if !c.Available() || media.IsDraftFigureKey(objectKey) {
+	if !c.Available() || media.IsDraftFigureKey(objectKey) || media.IsQuarantineKey(objectKey) || media.IsStagedKey(objectKey) {
 		return "", media.ErrUnavailable
 	}
 	if expires < time.Minute || expires > time.Hour {

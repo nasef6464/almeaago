@@ -18,6 +18,8 @@ export function useClassroomWhiteboardSync({
   const [showWhiteboard, setShowWhiteboard] = useState(false);
   const [whiteboardElements, setWhiteboardElements] = useState<WhiteboardElement[]>([]);
   const [whiteboardTheme, setWhiteboardTheme] = useState<WhiteboardTheme>('math_grid');
+  const [whiteboardSyncError, setWhiteboardSyncError] = useState('');
+  const lastPayloadRef = useRef<{ elements: WhiteboardElement[]; theme: WhiteboardTheme } | null>(null);
   const wbTimerRef = useRef<number | undefined>(undefined);
   const wbPendingRef = useRef(false);
   const wbInFlightRef = useRef(0);
@@ -31,6 +33,8 @@ export function useClassroomWhiteboardSync({
     wbPendingRef.current = false;
     wbInFlightRef.current = 0;
     wbDirtySeqRef.current += 1;
+    setWhiteboardSyncError('');
+    lastPayloadRef.current = null;
   }, []);
 
   const resetWhiteboardState = useCallback(() => {
@@ -74,6 +78,7 @@ export function useClassroomWhiteboardSync({
       if (!session || session.status !== 'live') return;
       const targetSessionId = session.id;
       const saveEpoch = scopeEpoch.current;
+      lastPayloadRef.current = { elements: nextElements, theme: nextTheme };
       wbDirtySeqRef.current += 1;
       wbPendingRef.current = true;
       setWhiteboardElements(nextElements);
@@ -96,8 +101,17 @@ export function useClassroomWhiteboardSync({
             { theme: nextTheme, elements: nextElements },
             csrf,
           );
-        } catch {
-          // Keep local drawing state even if transient sync fails
+          if (saveEpoch === scopeEpoch.current) setWhiteboardSyncError('');
+        } catch (e) {
+          // Keep local drawing, but never fail silently: students are not
+          // seeing this board until a retry succeeds.
+          if (saveEpoch === scopeEpoch.current) {
+            setWhiteboardSyncError(
+              e instanceof Error && e.message
+                ? `لم تصل السبورة إلى الطلاب: ${e.message}`
+                : 'لم تصل السبورة إلى الطلاب. تحقق من الاتصال ثم أعد المحاولة.',
+            );
+          }
         } finally {
           if (saveEpoch === scopeEpoch.current) {
             wbInFlightRef.current = Math.max(0, wbInFlightRef.current - 1);
@@ -108,7 +122,14 @@ export function useClassroomWhiteboardSync({
     [activeLiveSessionRef, getCsrfToken, scopeEpoch, session],
   );
 
+  const retryWhiteboardSync = useCallback(() => {
+    const last = lastPayloadRef.current;
+    if (last) handleWhiteboardSync(last.elements, last.theme);
+  }, [handleWhiteboardSync]);
+
   return {
+    whiteboardSyncError,
+    retryWhiteboardSync,
     showWhiteboard,
     setShowWhiteboard,
     whiteboardElements,

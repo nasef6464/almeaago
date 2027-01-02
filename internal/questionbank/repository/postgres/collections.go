@@ -87,7 +87,7 @@ func replaceCollectionsTx(ctx context.Context, tx pgx.Tx, id, path, subject stri
 		return nil
 	}
 	result, err := tx.Exec(ctx, `INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id)
- SELECT id,$1::uuid,path_id,subject_id FROM question_collections WHERE path_id=$2::uuid AND subject_id=$3::uuid AND id::text=ANY($4::text[]) ON CONFLICT (collection_id,question_id) DO UPDATE SET is_excluded=false`, id, path, subject, ids)
+ SELECT id,$1::uuid,path_id,subject_id FROM question_collections WHERE path_id=$2::uuid AND subject_id=$3::uuid AND id=ANY($4::uuid[]) ON CONFLICT (collection_id,question_id) DO UPDATE SET is_excluded=false`, id, path, subject, ids)
 	if err != nil {
 		return mapError(err)
 	}

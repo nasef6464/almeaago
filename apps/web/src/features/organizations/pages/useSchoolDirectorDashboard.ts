@@ -32,6 +32,7 @@ export function useSchoolDirectorDashboard() {
   const [students,setStudents]=useState<DirectorStudent[]>([]);
   const [exportingStudents,setExportingStudents]=useState(false);
   const exportingRef=useRef(false);
+  const addOperationIds=useRef(new Map<string,string>());
   const [studentTotal,setStudentTotal]=useState(0);
   const [studentPage,setStudentPage]=useState(1);
   const STUDENT_PAGE_SIZE=50;
@@ -102,6 +103,9 @@ export function useSchoolDirectorDashboard() {
     handleDirectorStartImport,
     downloadDirectorTemplate,
     downloadDirectorCredentials,
+    credentialAckStatus,
+    pendingCredentialCount,
+    confirmCredentialsSaved,
   } = useDirectorNoorImport({
     schoolId: selectedSchool?.schoolId,
     schoolName: selectedSchool?.schoolName,
@@ -314,7 +318,10 @@ export function useSchoolDirectorDashboard() {
     if(!selectedSchool||!draft.classId)return;
     const visit=schoolVisitEpoch.current;
     await run('add',async csrf=>{
-      const result=await organizationsClient.addDirectorStudent(selectedSchool.schoolId,draft,csrf);
+      const operationKey=`${selectedSchool.schoolId}:${draft.email.trim().toLowerCase()}`;
+      if(!addOperationIds.current.has(operationKey))addOperationIds.current.set(operationKey,crypto.randomUUID());
+      const result=await organizationsClient.addDirectorStudent(selectedSchool.schoolId,{...draft,operationId:addOperationIds.current.get(operationKey)!,passwordMode:'provided'},csrf);
+      addOperationIds.current.delete(operationKey);
       if(activeSchoolId.current!==selectedSchool.schoolId||schoolVisitEpoch.current!==visit)return;
       setShowAdd(false);setDraft({name:'',email:'',password:'',classId:classes[0]?.id||''});
       await refresh(search);
@@ -473,6 +480,7 @@ export function useSchoolDirectorDashboard() {
     section, showImportModal, setShowImportModal, importRows, importSummary,
     isImporting, importCredentials, importFailures, importError, importPreviewStats,
     clearDirectorImport, handleDirectorImportFile, handleDirectorStartImport, downloadDirectorTemplate, downloadDirectorCredentials,
+    credentialAckStatus, pendingCredentialCount, confirmCredentialsSaved,
     refresh, addStudent, moveStudent, saveStudent, toggleStudent,
     createClass, renameClass, saveAssignment, stopAssignment, changeSchool,
     exportStudentsCSV, exportingStudents,

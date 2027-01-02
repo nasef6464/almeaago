@@ -55,6 +55,10 @@ func NewManagementWithAnnouncements(
 		r.Get("/homepage-settings", h.getHomepageSettings)
 		r.Patch("/homepage-settings", h.patchHomepageSettings)
 	}
+	// Explicit self route: the trainer dashboard reads /trainer-scopes/me,
+	// which must not fall into {userId} (the platform UUID guard would
+	// reject "me" as a malformed identifier before auth).
+	r.Get("/trainer-scopes/me", h.getMyTrainerScope)
 	r.Get("/trainer-scopes/{userId}", h.getTrainerScope)
 	r.Put("/trainer-scopes/{userId}", h.setTrainerScope)
 	return r
@@ -72,6 +76,20 @@ func (h *Handler) getPublicContactWidget(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, settings.PublicView())
+}
+
+func (h *Handler) getMyTrainerScope(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	auth, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	scope, err := h.service.TrainerScope(r.Context(), auth.User, "me")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"scope": presentTrainerScope(scope)})
 }
 
 func (h *Handler) getTrainerScope(w http.ResponseWriter, r *http.Request) {

@@ -164,11 +164,38 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 		key := strings.TrimLeft(r.URL.Path, "/")
 		switch r.Method {
 		case http.MethodPut:
+			if source := r.Header.Get("X-Amz-Copy-Source"); source != "" {
+				// PromoteStagedObject: copy staged bytes to the final key.
+				srcKey := strings.TrimPrefix(source, "/")
+				mu.Lock()
+				data, ok := objects[srcKey]
+				if !ok {
+					if i := strings.Index(srcKey, "/"); i >= 0 {
+						data, ok = objects[srcKey[i+1:]]
+					}
+				}
+				if ok {
+					objects[key] = data
+				}
+				mu.Unlock()
+				if !ok {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				w.Header().Set("Content-Type", "application/xml")
+				_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><CopyObjectResult><ETag>"spec35"</ETag></CopyObjectResult>`))
+				return
+			}
 			body, _ := io.ReadAll(r.Body)
 			mu.Lock()
 			objects[key] = body
 			mu.Unlock()
 			w.WriteHeader(http.StatusOK)
+		case http.MethodDelete:
+			mu.Lock()
+			delete(objects, key)
+			mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
 		case http.MethodHead:
 			mu.Lock()
 			data, ok := objects[key]
@@ -183,7 +210,9 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 			w.Header().Set("X-Amz-Meta-Sha256", hex.EncodeToString(sum[:]))
 			w.WriteHeader(http.StatusOK)
 		case http.MethodGet:
-			if !verifySigV4Get(r, "test-key", "test-secret", time.Now().UTC()) {
+			// Quarantine reads are header-signed; library downloads are
+			// query-presigned and verified strictly.
+			if r.Header.Get("Authorization") == "" && !verifySigV4Get(r, "test-key", "test-secret", time.Now().UTC()) {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
@@ -194,7 +223,10 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 				w.WriteHeader(http.StatusNotFound)
 				return
 			}
+			sum := sha256.Sum256(data)
 			w.Header().Set("Content-Type", "application/pdf")
+			w.Header().Set("Content-Length", itoa(len(data)))
+			w.Header().Set("X-Amz-Meta-Sha256", hex.EncodeToString(sum[:]))
 			_, _ = w.Write(data)
 		}
 	}))

@@ -46,6 +46,7 @@ export function SupervisorDashboardPage() {
 
   return (
     <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-gray-50 px-3 py-5 sm:px-6 sm:py-7">
+      {vm.confirmDialog}
       <div className="mx-auto max-w-6xl space-y-5">
         <header className="rounded-2xl border bg-white p-5 sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -173,6 +174,15 @@ export function SupervisorDashboardPage() {
                 ))}
               </select>
             </label>
+
+            {vm.currentSchool?.modules.includes('INTERVENTION_CENTER') ? (
+              <Link
+                to={`/supervisor-dashboard/interventions?schoolId=${encodeURIComponent(vm.schoolId)}`}
+                className="inline-flex min-h-11 items-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-black text-indigo-800 hover:bg-indigo-100"
+              >
+                التدخلات والخطط العلاجية
+              </Link>
+            ) : null}
 
             {vm.tab === 'overview' ? (
               <SupervisorOverviewTab

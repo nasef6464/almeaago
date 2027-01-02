@@ -59,6 +59,11 @@ func (s *Service) DeleteQuestion(ctx context.Context, actor identity.User, id st
 		if err != nil {
 			return err
 		}
+		// Ownership in addition to permission+scope: no deleting platform,
+		// school, or another teacher's questions via direct API.
+		if !((row.OwnerType == question.OwnerTeacher && row.OwnerID == actor.ID) || row.AssignedTeacherID == actor.ID) {
+			return ErrForbidden
+		}
 		if err := s.requireDeletePermission(ctx, actor, row.PathID, row.SubjectID); err != nil {
 			return err
 		}

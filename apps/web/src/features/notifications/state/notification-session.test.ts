@@ -99,3 +99,27 @@ test('failed/invalid unread refresh retains valid list but count is unknown',asy
   assert.equal(session.snapshot().unreadCount,null);assert.equal(session.snapshot().notifications.length,1);assert.match(session.snapshot().error,/العدد/);session.dispose();
  }
 });
+
+test('loadMore appends older pages without duplicates and stops at hasMore=false',async()=>{
+  const pages:Record<number,string[]>={1:['n1','n2'],2:['n2','n3'],3:['n4']};
+  const reads:number[]=[];
+  const client={
+    inbox:async(page:number,limit:number)=>{reads.push(page);return {items:(pages[page]||[]).map(id=>row(id)),page,limit,hasMore:page<3}},
+    unread:async()=>({unreadCount:4}),markRead:async()=>({notification:row('n1','a','2026-01-01T01:00:00Z')}),markAllRead:async()=>({modifiedCount:0}),streamURL:()=>'/mock',
+  };
+  const session=createNotificationSession({accountId:'a',client,getCsrfToken:async()=> 'csrf',initialLimit:50});
+  await session.refresh();
+  assert.equal(session.snapshot().hasMore,true);assert.equal(session.snapshot().loadedPages,1);
+  await session.loadMore();
+  assert.deepEqual(session.snapshot().notifications.map(r=>r.id),['n1','n2','n3']);
+  assert.equal(session.snapshot().loadedPages,2);assert.equal(session.snapshot().hasMore,true);
+  await session.loadMore();
+  assert.deepEqual(session.snapshot().notifications.map(r=>r.id),['n1','n2','n3','n4']);
+  assert.equal(session.snapshot().hasMore,false);
+  await session.loadMore();
+  assert.deepEqual(reads,[1,2,3]);
+  await session.refresh();
+  assert.deepEqual(session.snapshot().notifications.map(r=>r.id),['n1','n2']);
+  assert.equal(session.snapshot().loadedPages,1);
+  session.dispose();
+});

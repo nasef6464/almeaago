@@ -83,8 +83,16 @@ func comparePublishedCoverageGoal(ctx context.Context, q coverageQueryer, input 
 	if page.HasMore {
 		return CoverageComparison{}, errors.New("current path readiness exceeds comparison limit")
 	}
+	page.Items, err = skillProgressAsOf(ctx, q, input.StudentID, input.Goal.PathID, "", page.Items, input.EvaluatedAt)
+	if err != nil {
+		return CoverageComparison{}, err
+	}
+	totalSkillsInScope, err := countSkillsInScope(ctx, q, input.Goal.PathID, "")
+	if err != nil {
+		return CoverageComparison{}, err
+	}
 	return CoverageComparison{
 		GoalCoverage: goalCoverage,
-		CurrentPath:  learning.MasteryReadinessFrom(page.Items, input.EvaluatedAt),
+		CurrentPath:  learning.MasteryReadinessInScope(page.Items, totalSkillsInScope, input.EvaluatedAt),
 	}, nil
 }

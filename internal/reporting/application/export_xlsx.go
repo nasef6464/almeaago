@@ -62,38 +62,58 @@ func validSpreadsheetText(value string) bool {
 	return true
 }
 
-func (s *Service) ExportXLSX(ctx context.Context, actor identity.User, input reporting.Query, writer io.Writer) (int, error) {
+func (s *Service) PrepareExportXLSX(ctx context.Context, actor identity.User, input reporting.Query) (*PreparedExport, error) {
 	rows, total, err := s.exportRows(ctx, actor, input)
+	prepared := &PreparedExport{total: total}
 	if err != nil {
-		return total, err
+		return prepared, err
 	}
 	// Preflight the entire bounded data set, before producing any bytes. Reject
 	// illegal XML or reserved spreadsheet escapes instead of silently altering data.
 	textBytes := 0
 	for _, row := range rows {
 		if err = ctx.Err(); err != nil {
-			return 0, err
+			return prepared, err
 		}
 		if math.IsNaN(row.Score) || math.IsInf(row.Score, 0) {
-			return 0, ErrExportContent
+			return prepared, ErrExportContent
 		}
 		for _, cell := range resultCells(row) {
 			if cell.kind != "inlineStr" {
 				continue
 			}
 			if !validSpreadsheetText(cell.value) {
-				return 0, ErrExportContent
+				return prepared, ErrExportContent
 			}
 			textBytes += len(cell.value)
 			if textBytes > maxWorkbookTextBytes {
-				return total, ErrTooLarge
+				return prepared, ErrTooLarge
 			}
 		}
 	}
-	if err = writeResultWorkbook(ctx, writer, rows); err != nil {
+	prepared.write = func(ctx context.Context, writer io.Writer) error {
+		return writeResultWorkbook(ctx, writer, rows)
+	}
+	return prepared, nil
+}
+
+func (s *Service) ExportXLSX(ctx context.Context, actor identity.User, input reporting.Query, writer io.Writer) (int, error) {
+	prepared, err := s.PrepareExportXLSX(ctx, actor, input)
+	if err != nil {
+		// Preserve the historical totals: content/context failures report 0,
+		// size failures report the row total.
+		if errors.Is(err, ErrTooLarge) {
+			return prepared.Total(), err
+		}
+		if errors.Is(err, ErrForbidden) || errors.Is(err, ErrInvalidInput) {
+			return prepared.Total(), err
+		}
 		return 0, err
 	}
-	return total, nil
+	if err := prepared.Write(ctx, writer); err != nil {
+		return 0, err
+	}
+	return prepared.Total(), nil
 }
 
 const xlsxContentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`

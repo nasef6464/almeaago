@@ -1,8 +1,7 @@
 import { BookOpen } from 'lucide-react';
 import { PracticeAnswerFeedback } from './PracticeAnswerFeedback';
 import './attemptChoice.css';
-import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
-import { QuestionStemLayout } from '../../../../shared/components/QuestionStemLayout';
+import { QuestionDisplayContent } from '../../../../shared/components/QuestionDisplayContent';
 import { ChoiceArtwork } from '../../../learning/components/ChoiceArtwork';
 import { BankBadges } from '../../../questionbank/components/BankFilters';
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
@@ -10,11 +9,8 @@ import { QuestionRichContent } from '../../../../shared/components/QuestionRichC
 import type { Attempt } from '../../api/attempt-client';
 import {
   isLongMathChoice,
-  assessmentOptionLabel,
-  showOptionLabels,
   showOptionText,
   pathPresentation,
-  stripDuplicateOptionLabel,
 } from '../../questionPresentation';
 
 interface AttemptQuestionCardProps {
@@ -80,39 +76,19 @@ export function AttemptQuestionCard({
         </div>
       ) : null}
 
-      {!imageEmbeddedOptions && question.passage ? (
-        <div
-          className={`mb-4 rounded-2xl border p-4 text-xs leading-relaxed ${
-            isNightMode
-              ? 'border-slate-700 bg-slate-800 text-slate-200'
-              : 'border-amber-200 bg-amber-50/70 text-amber-950'
-          }`}
-        >
-          <div className="mb-2 flex items-center gap-1.5 font-black text-amber-600">
-            <BookOpen size={15} />
-            <span>قطعة استيعاب المقروء:</span>
+      <QuestionDisplayContent
+        question={{ ...question, optionsEmbeddedInImage: imageEmbeddedOptions }}
+        title={attempt.title}
+        passageNode={!imageEmbeddedOptions && question.passage ? (
+          <div className={`mb-4 rounded-2xl border p-4 text-xs leading-relaxed ${isNightMode ? 'border-slate-700 bg-slate-800 text-slate-200' : 'border-amber-200 bg-amber-50/70 text-amber-950'}`}>
+            <div className="mb-2 flex items-center gap-1.5 font-black text-amber-600"><BookOpen size={15} /><span>قطعة استيعاب المقروء:</span></div>
+            <QuestionRichContent as="div" className="whitespace-pre-line text-sm font-medium leading-relaxed" value={question.passage} presentation={presentation} />
           </div>
-          <QuestionRichContent
-            as="div"
-            className="whitespace-pre-line text-sm font-medium leading-relaxed"
-            value={question.passage}
-            presentation={presentation}
-          />
-        </div>
-      ) : null}
-
-      <QuestionStemLayout
-        text={!imageEmbeddedOptions && question.text ? (
-          <h2 className="text-base sm:text-lg font-black leading-relaxed">
-            <QuestionRichContent value={question.text} presentation={presentation} />
-          </h2>
+        ) : null}
+        stemNode={!imageEmbeddedOptions && question.text ? (
+          <h2 className="text-base sm:text-lg font-black leading-relaxed"><QuestionRichContent value={question.text} presentation={presentation} /></h2>
         ) : !hasImage ? (
-          <h2 className="text-base font-black">
-            <QuestionRichContent
-              value={question.text || 'سؤال بصري'}
-              presentation={presentation}
-            />
-          </h2>
+          <h2 className="text-base font-black"><QuestionRichContent value={question.text || 'سؤال بصري'} presentation={presentation} /></h2>
         ) : null}
         figure={hasImage ? (
         // Replacing src on the same img can leave the previous bitmap on screen until the new request finishes.
@@ -130,7 +106,8 @@ export function AttemptQuestionCard({
               title="اضغط لتكبير الصورة وفحص الرسم البياني أو الهندسي"
             >
               <img
-                loading="lazy"
+                loading="eager"
+                fetchPriority="high"
                 decoding="async"
                 src={resolvedImageUrl}
                 alt={question.imageAlt || 'صورة السؤال'}
@@ -149,94 +126,44 @@ export function AttemptQuestionCard({
           </div> : null}
         </div>
         ) : null}
-      />
-
-      <AutomaticChoiceGrid stemText={!imageEmbeddedOptions ? question.text : null} presentation={presentation}
-        className={`attempt-choice-fit ${dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-6 gap-3'} ${hasChoiceImages ? 'attempt-choice-with-art' : ''}`}
-        changeKey={JSON.stringify([question.id, question.version, showsText, question.options])}
-        count={question.options.length}
-        hasImages={hasChoiceImages}
-        separatesStemArtwork={dualArtwork}
+        gridClassName={`attempt-choice-fit ${dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-6 gap-3'} ${hasChoiceImages ? 'attempt-choice-with-art' : ''}`}
+        choiceTextClassName="attempt-choice-text"
         hasLongMath={hasLongMath}
-      >
-        {question.options.map((option, displayIndex) => {
-          const label = assessmentOptionLabel(attempt.title, question, option, displayIndex);
-          const isSelected =
-            (draftChoice?.attemptId === attempt.id && draftChoice.questionId === question.id
-              ? draftChoice.option
-              : saved?.selectedOptionIndex) === option.index;
-          const isUnsaved =
-            isSelected &&
-            draftChoice?.attemptId === attempt.id &&
-            draftChoice.questionId === question.id &&
-            !savingAnswer;
-
+        separatesStemArtwork={dualArtwork}
+        renderArtwork={(option, label) => <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الاختيار ${label}`} onZoom={onZoomImage} />}
+        renderChoice={(choice) => {
+          const option = choice.option;
+          const label = choice.label;
+          const isSelected = (draftChoice?.attemptId === attempt.id && draftChoice.questionId === question.id ? draftChoice.option : saved?.selectedOptionIndex) === option.index;
+          const isUnsaved = isSelected && draftChoice?.attemptId === attempt.id && draftChoice.questionId === question.id && !savingAnswer;
           const colors = isSelected
-            ? isUnsaved
-              ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-200'
-              : isNightMode
-                ? 'border-indigo-400 bg-indigo-500/25 text-white ring-2 ring-indigo-400/40'
-                : 'border-amber-500 bg-indigo-50/90 text-indigo-900 ring-2 ring-indigo-200 shadow-xs'
-            : isNightMode
-              ? 'border-slate-700 bg-slate-800 text-slate-100 hover:border-indigo-400 hover:bg-slate-700/60'
-              : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-slate-50';
-
+            ? isUnsaved ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-200'
+              : isNightMode ? 'border-indigo-400 bg-indigo-500/25 text-white ring-2 ring-indigo-400/40'
+              : 'border-amber-500 bg-indigo-50/90 text-indigo-900 ring-2 ring-indigo-200 shadow-xs'
+            : isNightMode ? 'border-slate-700 bg-slate-800 text-slate-100 hover:border-indigo-400 hover:bg-slate-700/60'
+            : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-slate-50';
           return (
-            <div
-              key={option.index}
-              className={`attempt-choice-tile relative min-w-0 rounded-2xl border-2 transition-colors ${colors} ${hasChoiceImages ? (dualArtwork ? 'choice-artwork-tile p-1 sm:p-2' : 'choice-artwork-tile p-2') : 'flex'}`}
-            >
-              <button
-                type="button"
-                aria-pressed={isSelected}
-                aria-label={
-                  !imageEmbeddedOptions && (option.assetId || option.imageUrl)
-                    ? `${label} ${option.text || ''} صورة الاختيار ${label}`
-                    : undefined
-                }
+            <div className={`attempt-choice-tile relative min-w-0 rounded-2xl border-2 transition-colors ${colors} ${hasChoiceImages ? (dualArtwork ? 'choice-artwork-tile p-1 sm:p-2' : 'choice-artwork-tile p-2') : 'flex'}`}>
+              <button type="button" aria-pressed={isSelected}
+                aria-label={!imageEmbeddedOptions && (option.assetId || option.imageUrl) ? `${label} ${option.text || ''} صورة الاختيار ${label}` : undefined}
                 disabled={savingAnswer || busy || answerLocked || (pendingFirstChoice != null && pendingFirstChoice !== option.index)}
                 onClick={() => onChoose(option.index)}
-                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : dualArtwork ? 'min-h-12' : 'min-h-[72px]'} ${hasChoiceImages ? 'choice-stretched-select p-1.5' : 'px-4 py-3'} flex min-w-0 flex-1 flex-col justify-center rounded-2xl text-right`}
-              >
+                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : dualArtwork ? 'min-h-12' : 'min-h-[72px]'} ${hasChoiceImages ? 'choice-stretched-select p-1.5' : 'px-4 py-3'} flex min-w-0 flex-1 flex-col justify-center rounded-2xl text-right`}>
                 <div className="attempt-choice-row flex h-full items-center justify-between gap-2.5">
                   <span className="attempt-choice-body min-w-0 flex-1 text-sm font-black leading-6">
-                    {showOptionLabels(presentation, imageEmbeddedOptions) ? (
-                      <span
-                        className={`ml-2 inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs font-black ${
-                          isSelected
-                            ? 'bg-indigo-600 text-white'
-                            : isNightMode
-                            ? 'bg-slate-700 text-slate-200'
-                            : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {label}
-                      </span>
-                    ) : null}
-                    {showsText ? (
-                      <QuestionRichContent className="choice-fit-text attempt-choice-text" value={stripDuplicateOptionLabel(option.text, label, Boolean(option.imageUrl || option.assetId), showOptionLabels(presentation, imageEmbeddedOptions))} presentation={presentation} />
-                    ) : null}
+                    {choice.labelsVisible ? <span className={`ml-2 inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs font-black ${isSelected ? 'bg-indigo-600 text-white' : isNightMode ? 'bg-slate-700 text-slate-200' : 'bg-slate-100 text-slate-700'}`}>{label}</span> : null}
+                    {choice.text}
                   </span>
-
-                  <span
-                    className={`attempt-choice-indicator flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                      isSelected
-                        ? 'border-indigo-600 bg-indigo-600 text-white'
-                        : isNightMode
-                        ? 'border-slate-500'
-                        : 'border-slate-300'
-                    }`}
-                  >
+                  <span className={`attempt-choice-indicator flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${isSelected ? 'border-indigo-600 bg-indigo-600 text-white' : isNightMode ? 'border-slate-500' : 'border-slate-300'}`}>
                     {isSelected ? <span className="h-2 w-2 rounded-full bg-white" /> : null}
                   </span>
                 </div>
               </button>
-
-              {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الاختيار ${label}`} onZoom={onZoomImage} /> : null}
+              {choice.artwork}
             </div>
           );
-        })}
-      </AutomaticChoiceGrid>
+        }}
+      />
       {feedbackEnabled ? (
         <PracticeAnswerFeedback
           key={question.id}

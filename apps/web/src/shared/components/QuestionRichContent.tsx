@@ -35,7 +35,7 @@ export function QuestionRichContent({
   const contentDirection = useMemo(() => resolveQuestionDirection(value, presentation), [value, presentation]);
   const digits = resolveNumericStyles(presentation,contentDirection,direction);
   useEffect(() => {if (direction === 'rtl' || digits.math === 'arabic-indic' || value?.includes('\\almeaaRTL{')) loadRtlMathCss();}, [direction,digits.math,value]);
-  const html = useMemo(() => normalizeQuestionHtml(value, direction, digits.text,digits.math,presentation?.numericStyle==='context'), [value, direction, digits.text,digits.math,presentation?.numericStyle]);
+  const html = useMemo(() => normalizeQuestionHtml(value, direction, digits.text,digits.math,presentation?.numericStyle==='context',contentDirection), [value, direction, digits.text,digits.math,presentation?.numericStyle]);
   return (
     <Tag
       dir={contentDirection}

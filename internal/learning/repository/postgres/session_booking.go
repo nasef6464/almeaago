@@ -163,17 +163,17 @@ func (r *Repository) CreateSessionBooking(ctx context.Context, userID string, in
 	return booking, created, nil
 }
 
-func (r *Repository) ListMySessionBookings(ctx context.Context, userID string, limit int) ([]learning.SessionBooking, error) {
+func (r *Repository) ListMySessionBookings(ctx context.Context, userID string, page, limit int) ([]learning.SessionBooking, bool, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT `+sessionBookingSelectCols+`
 		FROM session_bookings sb
 		LEFT JOIN users u ON u.id=sb.user_id
 		WHERE sb.user_id=$1::uuid
 		ORDER BY sb.created_at DESC, sb.id DESC
-		LIMIT $2
-	`, userID, limit)
+		LIMIT $2 OFFSET $3
+	`, userID, limit+1, (page-1)*limit)
 	if err != nil {
-		return nil, mapError(err)
+		return nil, false, mapError(err)
 	}
 	defer rows.Close()
 
@@ -181,14 +181,20 @@ func (r *Repository) ListMySessionBookings(ctx context.Context, userID string, l
 	for rows.Next() {
 		item, scanErr := scanSessionBooking(rows)
 		if scanErr != nil {
-			return nil, scanErr
+			return nil, false, scanErr
 		}
 		items = append(items, item)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return items, nil
+	// Exact hasMore from the limit+1 probe: exactly `limit` rows is not
+	// truncation (the old full-page heuristic false-positived there).
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	return items, hasMore, nil
 }
 
 func (r *Repository) CancelMySessionBooking(ctx context.Context, userID, bookingID string) (learning.SessionBooking, error) {
@@ -243,17 +249,17 @@ func (r *Repository) CancelMySessionBooking(ctx context.Context, userID, booking
 	return out, nil
 }
 
-func (r *Repository) ListTeacherSessionBookings(ctx context.Context, teacherID string, limit int) ([]learning.SessionBooking, error) {
+func (r *Repository) ListTeacherSessionBookings(ctx context.Context, teacherID string, page, limit int) ([]learning.SessionBooking, bool, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT `+sessionBookingSelectCols+`
 		FROM session_bookings sb
 		LEFT JOIN users u ON u.id=sb.user_id
 		WHERE sb.teacher_id=$1::uuid
 		ORDER BY sb.created_at DESC, sb.id DESC
-		LIMIT $2
-	`, teacherID, limit)
+		LIMIT $2 OFFSET $3
+	`, teacherID, limit+1, (page-1)*limit)
 	if err != nil {
-		return nil, mapError(err)
+		return nil, false, mapError(err)
 	}
 	defer rows.Close()
 
@@ -261,14 +267,20 @@ func (r *Repository) ListTeacherSessionBookings(ctx context.Context, teacherID s
 	for rows.Next() {
 		item, scanErr := scanSessionBooking(rows)
 		if scanErr != nil {
-			return nil, scanErr
+			return nil, false, scanErr
 		}
 		items = append(items, item)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return items, nil
+	// Exact hasMore from the limit+1 probe: exactly `limit` rows is not
+	// truncation (the old full-page heuristic false-positived there).
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	return items, hasMore, nil
 }
 
 func (r *Repository) RejectTeacherSessionBooking(ctx context.Context, teacherID, bookingID string) (learning.SessionBooking, error) {
@@ -323,8 +335,8 @@ func (r *Repository) RejectTeacherSessionBooking(ctx context.Context, teacherID,
 	return out, nil
 }
 
-func (r *Repository) ListAdminSessionBookings(ctx context.Context, status string, limit int) ([]learning.SessionBooking, error) {
-	args := []any{limit}
+func (r *Repository) ListAdminSessionBookings(ctx context.Context, status string, page, limit int) ([]learning.SessionBooking, bool, error) {
+	args := []any{limit + 1, (page - 1) * limit}
 	whereClause := ""
 	if status != "" && status != "all" {
 		args = append(args, status)
@@ -336,10 +348,10 @@ func (r *Repository) ListAdminSessionBookings(ctx context.Context, status string
 		LEFT JOIN users u ON u.id=sb.user_id
 		`+whereClause+`
 		ORDER BY sb.created_at DESC, sb.id DESC
-		LIMIT $1
+		LIMIT $1 OFFSET $2
 	`, args...)
 	if err != nil {
-		return nil, mapError(err)
+		return nil, false, mapError(err)
 	}
 	defer rows.Close()
 
@@ -347,14 +359,20 @@ func (r *Repository) ListAdminSessionBookings(ctx context.Context, status string
 	for rows.Next() {
 		item, scanErr := scanSessionBooking(rows)
 		if scanErr != nil {
-			return nil, scanErr
+			return nil, false, scanErr
 		}
 		items = append(items, item)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return items, nil
+	// Exact hasMore from the limit+1 probe: exactly `limit` rows is not
+	// truncation (the old full-page heuristic false-positived there).
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	return items, hasMore, nil
 }
 
 func (r *Repository) AdminUpdateSessionBooking(ctx context.Context, actorID, bookingID string, patch learning.SessionBookingAdminPatch) (learning.SessionBooking, error) {

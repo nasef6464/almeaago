@@ -56,7 +56,10 @@ async function setupTrack4Mocks(page: Page, user = adminUser) {
     if (route.request().url().includes('/coverage')) {
       return json(route, { totalQuestions: 0, coveredSkills: 0, totalSkills: 0, skills: [] });
     }
-    return json(route, { items: [], total: 0, page: 1, limit: 50, totalPages: 1 });
+    if (route.request().url().includes('/classroom-templates')) {
+      return json(route, { templates: [] });
+    }
+    return json(route, { items: [], total: 0, page: 1, limit: 50, totalPages: 1, hasMore: false });
   });
   await page.route('**/api/v1/schools/teacher-workspace**', (route) =>
     json(route, {
@@ -143,7 +146,7 @@ async function setupTrack4Mocks(page: Page, user = adminUser) {
   await page.route('**/api/v1/ai/admin/interactions**', (route) =>
     json(route, { items: [], total: 0, page: 1, limit: 50, totalPages: 1 })
   );
-  await page.route('**/api/v1/ai/admin/school-quotas', (route) =>
+  await page.route('**/api/v1/ai/admin/school-quotas**', (route) =>
     json(route, {
       items: [
         {
@@ -189,6 +192,7 @@ async function setupTrack4Mocks(page: Page, user = adminUser) {
           updatedAt: '2026-11-22T08:00:00Z',
         },
       ],
+      page: 1, limit: 100, hasMore: false,
     })
   );
   await page.route('**/api/v1/ai/admin/school-quotas/*/reset', (route) => {

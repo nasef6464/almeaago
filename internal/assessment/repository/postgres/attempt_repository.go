@@ -191,12 +191,9 @@ func (r *Repository) GetAttempt(ctx context.Context, id string) (assessment.Atte
 	var expires, submitted *time.Time
 	var sectionState []byte
 	var serverTime time.Time
-	e := r.db.QueryRow(ctx, `SELECT x.id::text,x.assessment_id::text,x.assessment_version,x.student_id::text,x.attempt_number,x.status,v.title,x.started_at,x.expires_at,x.submitted_at,v.show_progress_bar,v.require_answer_before_next,v.allow_question_review,v.randomize_options,v.show_results_report,v.assessment_kind,COALESCE(v.mock_presentation_mode,''),v.mock_strict_section_lock,x.section_state,clock_timestamp(),v.option_layout,v.practice_feedback_mode,COALESCE(v.normal_mode,'') FROM assessment_attempts x JOIN assessment_versions v ON v.assessment_id=x.assessment_id AND v.version=x.assessment_version WHERE x.id=$1::uuid`, id).Scan(&a.ID, &a.AssessmentID, &a.AssessmentVersion, &a.StudentID, &a.AttemptNumber, &a.Status, &a.Title, &a.StartedAt, &expires, &submitted, &a.ShowProgressBar, &a.RequireAnswerBeforeNext, &a.AllowQuestionReview, &a.RandomizeOptions, &a.ShowResultsReport, &a.Kind, &a.MockPresentationMode, &a.MockStrictSectionLock, &sectionState, &serverTime, &a.OptionLayout, &a.PracticeFeedbackMode, &a.NormalMode)
+	e := r.db.QueryRow(ctx, `SELECT x.id::text,x.assessment_id::text,x.assessment_version,x.student_id::text,x.attempt_number,x.status,v.title,x.started_at,x.expires_at,x.submitted_at,v.show_progress_bar,v.require_answer_before_next,v.allow_question_review,v.randomize_options,v.show_results_report,v.assessment_kind,COALESCE(v.mock_presentation_mode,''),v.mock_strict_section_lock,x.section_state,clock_timestamp(),(SELECT count(*) FROM assessment_version_questions q WHERE q.assessment_id=x.assessment_id AND q.assessment_version=x.assessment_version),v.option_layout,v.practice_feedback_mode,COALESCE(v.normal_mode,'') FROM assessment_attempts x JOIN assessment_versions v ON v.assessment_id=x.assessment_id AND v.version=x.assessment_version WHERE x.id=$1::uuid`, id).Scan(&a.ID, &a.AssessmentID, &a.AssessmentVersion, &a.StudentID, &a.AttemptNumber, &a.Status, &a.Title, &a.StartedAt, &expires, &submitted, &a.ShowProgressBar, &a.RequireAnswerBeforeNext, &a.AllowQuestionReview, &a.RandomizeOptions, &a.ShowResultsReport, &a.Kind, &a.MockPresentationMode, &a.MockStrictSectionLock, &sectionState, &serverTime, &a.TotalQuestions, &a.OptionLayout, &a.PracticeFeedbackMode, &a.NormalMode)
 	if e != nil {
 		return a, mapError(e)
-	}
-	if e = r.db.QueryRow(ctx, `SELECT count(*) FROM assessment_version_questions WHERE assessment_id=$1::uuid AND assessment_version=$2`, a.AssessmentID, a.AssessmentVersion).Scan(&a.TotalQuestions); e != nil {
-		return a, e
 	}
 	a.ExpiresAt = expires
 	a.ServerTime = &serverTime

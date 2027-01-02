@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Zap, Flame, Clock, Award, CheckCircle, ChevronLeft, Sparkles } from 'lucide-react';
 import {
-  getDailyQuestions,
   loadDailyDrillRecord,
   DailyDrillRecord,
-  getTodayDateKey,
+  SpeedDrillDay,
 } from './dailySpeedDrillData';
+import { speedDrillClient } from '../api/speed-drill-client';
 import { DailySpeedDrillModal } from './DailySpeedDrillModal';
 
 interface DailySpeedDrillCardProps {
@@ -19,13 +19,42 @@ export const DailySpeedDrillCard: React.FC<DailySpeedDrillCardProps> = ({
 }) => {
   const [record, setRecord] = useState<DailyDrillRecord | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [day, setDay] = useState<SpeedDrillDay | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reload, setReload] = useState(0);
 
+  // Questions and grading are server-side; the bundle carries no bank,
+  // answer key or speed trick. The server date key owns the local record.
   useEffect(() => {
-    setRecord(loadDailyDrillRecord(userId));
-  }, [userId]);
+    const controller = new AbortController();
+    setLoadFailed(false);
+    speedDrillClient.today(controller.signal)
+      .then((loaded) => {
+        if (controller.signal.aborted) return;
+        setDay(loaded);
+        // The server-persisted attempt is the only completion authority:
+        // a local record alone never marks the day done or claims a reward.
+        const local = loadDailyDrillRecord(userId, loaded.dateKey);
+        setRecord(loaded.attempt ? {
+          dateKey: loaded.attempt.dateKey,
+          completed: true,
+          score: loaded.attempt.score,
+          totalQuestions: loaded.attempt.totalQuestions,
+          timeSpentSeconds: local?.timeSpentSeconds ?? 0,
+          answers: loaded.attempt.items.map((item) => item.selectedOptionIndex),
+          completedAt: local?.completedAt ?? Date.now(),
+          items: loaded.attempt.items,
+          recorded: false,
+        } : null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadFailed(true);
+      });
+    return () => controller.abort();
+  }, [userId, reload]);
 
-  const questions = getDailyQuestions();
-  const isDoneToday = Boolean(record && record.completed && record.dateKey === getTodayDateKey());
+  const questions = day?.questions ?? [];
+  const isDoneToday = Boolean(day && record && record.completed && record.dateKey === day.dateKey);
 
   const handleDrillFinished = (newRecord: DailyDrillRecord) => {
     setRecord(newRecord);
@@ -77,6 +106,7 @@ export const DailySpeedDrillCard: React.FC<DailySpeedDrillCardProps> = ({
                 </div>
                 <button
                   data-testid="start-daily-drill-btn"
+                  disabled={!day}
                   onClick={() => setIsModalOpen(true)}
                   className="px-4 py-2.5 rounded-xl bg-white text-amber-700 font-black text-xs sm:text-sm hover:bg-amber-50 transition-all active:scale-95 shadow-xs flex items-center gap-1.5"
                 >
@@ -93,10 +123,11 @@ export const DailySpeedDrillCard: React.FC<DailySpeedDrillCardProps> = ({
                 </div>
                 <button
                   data-testid="start-daily-drill-btn"
-                  onClick={() => setIsModalOpen(true)}
+                  disabled={!day && !loadFailed}
+                  onClick={() => loadFailed ? setReload((v) => v + 1) : setIsModalOpen(true)}
                   className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white text-orange-600 font-black text-xs sm:text-sm hover:bg-amber-50 hover:shadow-lg transition-all active:scale-95 shadow-md flex items-center justify-center gap-1.5"
                 >
-                  <span>ابدأ التحدي الآن</span>
+                  <span>{loadFailed ? 'تعذر التحميل، أعد المحاولة' : day ? 'ابدأ التحدي الآن' : 'جارٍ تجهيز تحدي اليوم...'}</span>
                   <ChevronLeft size={16} />
                 </button>
               </div>
@@ -106,8 +137,9 @@ export const DailySpeedDrillCard: React.FC<DailySpeedDrillCardProps> = ({
       </div>
 
       <DailySpeedDrillModal
-        isOpen={isModalOpen}
+        isOpen={isModalOpen && Boolean(day)}
         onClose={() => setIsModalOpen(false)}
+        dateKey={day?.dateKey ?? ''}
         questions={questions}
         userId={userId}
         existingRecord={record}

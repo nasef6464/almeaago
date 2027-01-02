@@ -7,6 +7,7 @@ import {
 } from '../api/questionbank-client';
 import { questionStatusLabel } from '../questionLabels';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import { DataTable } from '../../../shared/components/DataTable';
 import {pathPresentation} from '../../../shared/questionPresentation';
 import { prepareDraftStemFigure } from '../utils/prepareDraftStemFigure';
 import { separateFigureSourceMeta } from '../utils/separateFigureRevision';
@@ -17,7 +18,7 @@ import {
   figureStem,
   isWrittenQuestionAlreadyUpdated,
   isWrittenQuestionContentCurrent,
-  parseWrittenQuestionUpdates,
+  parseWrittenQuestionUpdates, downloadWrittenGuide,
   type WrittenQuestionUpdate,
 } from '../utils/writtenQuestionUpdates';
 
@@ -141,6 +142,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
             if (matches.length >= 1 || !page.hasMore) break;
           }
           if (matches.length === 0) {
+            if(item.expectedVersion!==undefined)throw new Error('كود التحديث غير موجود. راجع existingQuestionCode، لن يتم إنشاء سؤال.');
             const targetSkillLinks=item.skillLinks??selectedLinks;
             checked.push(creationScopeReady && validQuestionSkillLinks(createSubjectId,targetSkillLinks,skills)
               ? { item, current: null, state: 'create', message: 'غير موجود؛ سيُنشأ جديدًا بنفس الكود والتصنيف المعروض للمراجعة.', targetSkillLinks, figureSha256, optionFigureSha256 }
@@ -156,6 +158,8 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
             continue;
           }
           assertCurrent(); const current = (await questionBankClient.get(matches[0].id)).question; assertCurrent();
+          if(item.expectedVersion!==undefined&&((current.version.imageAssetId&&!item.figure)||current.options.some((opt,i)=>opt.assetId&&!item.options[i]?.figure)))throw new Error('أرفق رسم السؤال وكل اختيار مصور في figure قبل التحديث حتى لا تفقد الصور.');
+          if(item.expectedVersion!==undefined && current.currentVersion!==item.expectedVersion)throw new Error('تغيّر الإصدار. راجع السؤال وأعد تجهيز expectedVersion.');
           const sourceMetaOk = current.version.sourceMeta == null || (typeof current.version.sourceMeta === 'object' && !Array.isArray(current.version.sourceMeta));
           const voiceOk = current.version.voiceExplanation == null || (typeof current.version.voiceExplanation === 'object' && !Array.isArray(current.version.voiceExplanation));
           const conversionMetaOk = !current.version.optionsEmbeddedInImage || Boolean(separateFigureSourceMeta(current.version.sourceMeta));
@@ -349,6 +353,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-black text-emerald-950">تحديث أو إنشاء أسئلة بملف مكتوب</h2>
+          <button type="button" disabled={Boolean(busy)} onClick={()=>downloadWrittenGuide(rows)} className="rounded-lg border border-emerald-600 bg-white px-3 py-2 text-sm font-bold">تنزيل قالب تحديث JSON مع التعليمات {rows.some(row=>row.current)?'للأسئلة الموجودة بالفحص':''}</button>
           <p className="mt-1 max-w-3xl text-sm font-semibold leading-7 text-emerald-900">
             للمسؤول فقط. ارفع ملف JSON والرسوم واختر تصنيف الأسئلة غير الموجودة، وافحص أولًا: الفحص لا يكتب شيئًا ويميّز «سيُحدّث» من «سيُنشأ»؛ التنفيذ يحدّث الموجود أو ينشئ الجديد بنفس كوده ويحفظه للمراجعة فقط بلا اعتماد تلقائي، ويتوقف عند أول فشل. كل اختيار يقبل نصًا أو رسمًا أو الاثنين واتجاه رياضيات. إعادة نفس الملف لا تكرر المنشأ.
           </p>
@@ -447,48 +452,36 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
       {message && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-white p-3 text-sm font-black leading-7 text-emerald-900">{message}</p>}
 
       {rows.length > 0 && (
-        <div className="mt-4 overflow-x-auto rounded-xl border border-emerald-200 bg-white">
-          <table className="min-w-[1100px] w-full text-right text-sm">
-            <thead className="bg-emerald-100 text-emerald-950">
-              <tr>
-                <th className="p-3 font-black">رقم السؤال</th>
-                <th className="p-3 font-black">الكود</th>
-                <th className="p-3 font-black">الإصدار والحالة الحالية</th>
-                <th className="p-3 font-black">المهارة</th>
-                <th className="p-3 font-black">النص الحالي</th>
-                <th className="p-3 font-black">النص الجديد</th>
-                <th className="p-3 font-black">النتيجة</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.item.existingQuestionCode} className="border-t border-slate-100 align-top">
-                  <td className="p-3 font-black">{row.item.number}</td>
-                  <td className="p-3 font-mono text-xs" dir="ltr">{row.item.existingQuestionCode}</td>
-                  <td className="p-3 font-semibold">
-                    {row.current ? `v${row.current.currentVersion} · ${questionStatusLabel[row.current.workflowStatus]}` : 'غير موجود'}
-                  </td>
-                  <td className="p-3 font-semibold">
-                    {row.current?.skillLinks.map((link) => skillNames.get(link.skillId) ?? link.skillId).join('، ') || '—'}
-                    {row.targetSkillLinks?<span className="block text-emerald-800">التصنيف المطلوب: {row.targetSkillLinks.map(link=>skillNames.get(link.skillId)??link.skillId).join('، ')}</span>:null}
-                  </td>
-                  <td className="max-w-xs p-3 font-semibold leading-6">
-                    <QuestionRichContent value={row.current?.version.text || '—'} presentation={pathPresentation(row.current?.learnerPresentation,row.current?.pathCode||paths.find(p=>p.id===row.current?.pathId)?.code)} />
-                  </td>
-                  <td className="max-w-xs p-3 font-semibold leading-6">
-                    <QuestionRichContent value={row.item.text} presentation={pathPresentation({...(row.current?.learnerPresentation??resolveQuestionPresentationDefaults(subjects.find(s=>s.id===createSubjectId),paths.find(p=>p.id===createPathId))),...(row.item.mathDirection?{mathDirection:row.item.mathDirection}:{}),...(row.item.numericStyle?{numericStyle:row.item.numericStyle}:{})},row.current?.pathCode||paths.find(p=>p.id===(row.current?.pathId??createPathId))?.code)} />
-                    {row.item.figure ? <span className="block text-xs text-slate-500">مع رسم: {row.item.figure.alt}</span> : null}
-                    {row.item.options.some((option) => option.figure) ? <span className="block text-xs text-slate-500">رسوم اختيارات: {row.item.options.filter((option) => option.figure).length}</span> : null}
-                  </td>
-                  <td className="p-3">
-                    <span className="font-black">{stateLabel[row.state]}</span>
-                    <span className="block text-xs font-semibold leading-6 text-slate-600">{row.message}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          caption="معاينة تحديث الأسئلة المكتوبة"
+          containerClassName="mt-4 overflow-hidden rounded-xl border border-emerald-200 bg-white"
+          scrollClassName="overflow-x-auto"
+          tableClassName="min-w-[1100px] w-full text-right text-sm"
+          theadClassName="bg-emerald-100 text-emerald-950"
+          tbodyClassName=""
+          rowClassName="border-t border-slate-100 align-top"
+          rows={rows}
+          rowKey={(row)=>row.item.existingQuestionCode}
+          columns={[
+            {id:'number',header:'رقم السؤال',headerClassName:'p-3 font-black',className:'p-3 font-black',cell:(row)=>row.item.number},
+            {id:'code',header:'الكود',headerClassName:'p-3 font-black',className:'p-3 font-mono text-xs',dir:'ltr',cell:(row)=>row.item.existingQuestionCode},
+            {id:'version',header:'الإصدار والحالة الحالية',headerClassName:'p-3 font-black',className:'p-3 font-semibold',cell:(row)=>row.current ? `v${row.current.currentVersion} · ${questionStatusLabel[row.current.workflowStatus]}` : 'غير موجود'},
+            {id:'skill',header:'المهارة',headerClassName:'p-3 font-black',className:'p-3 font-semibold',cell:(row)=><>
+              {row.current?.skillLinks.map((link) => skillNames.get(link.skillId) ?? link.skillId).join('، ') || '—'}
+              {row.targetSkillLinks?<span className="block text-emerald-800">التصنيف المطلوب: {row.targetSkillLinks.map(link=>skillNames.get(link.skillId)??link.skillId).join('، ')}</span>:null}
+            </>},
+            {id:'currentText',header:'النص الحالي',headerClassName:'p-3 font-black',className:'max-w-xs p-3 font-semibold leading-6',cell:(row)=><QuestionRichContent value={row.current?.version.text || '—'} presentation={pathPresentation(row.current?.learnerPresentation,row.current?.pathCode||paths.find(p=>p.id===row.current?.pathId)?.code)} />},
+            {id:'newText',header:'النص الجديد',headerClassName:'p-3 font-black',className:'max-w-xs p-3 font-semibold leading-6',cell:(row)=><>
+              <QuestionRichContent value={row.item.text} presentation={pathPresentation({...(row.current?.learnerPresentation??resolveQuestionPresentationDefaults(subjects.find(s=>s.id===createSubjectId),paths.find(p=>p.id===createPathId))),...(row.item.mathDirection?{mathDirection:row.item.mathDirection}:{}),...(row.item.numericStyle?{numericStyle:row.item.numericStyle}:{})},row.current?.pathCode||paths.find(p=>p.id===(row.current?.pathId??createPathId))?.code)} />
+              {row.item.figure ? <span className="block text-xs text-slate-500">مع رسم: {row.item.figure.alt}</span> : null}
+              {row.item.options.some((option) => option.figure) ? <span className="block text-xs text-slate-500">رسوم اختيارات: {row.item.options.filter((option) => option.figure).length}</span> : null}
+            </>},
+            {id:'result',header:'النتيجة',headerClassName:'p-3 font-black',className:'p-3',cell:(row)=><>
+              <span className="font-black">{stateLabel[row.state]}</span>
+              <span className="block text-xs font-semibold leading-6 text-slate-600">{row.message}</span>
+            </>},
+          ]}
+        />
       )}
     </section>
   );

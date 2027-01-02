@@ -16,6 +16,7 @@ import (
 
 type repoStub struct {
 	progress      learning.SkillProgressPage
+	totalInScope  int
 	progressPages map[int]learning.SkillProgressPage
 	progressErrAt int
 	progressCalls []int
@@ -38,6 +39,8 @@ type repoStub struct {
 	answerResult  learning.ReviewSubmission
 	answerEvent   learning.ReviewAnswerEvent
 	answerCalls   int
+	speedAttempts map[string]learning.SpeedDrillGradeResult
+	speedErr      error
 	err           error
 }
 
@@ -55,6 +58,10 @@ func (r *repoStub) ListSkillProgress(_ context.Context, student, path, subject s
 		return r.progressPages[page], r.err
 	}
 	return r.progress, r.err
+}
+func (r *repoStub) ReadinessSnapshot(ctx context.Context, student, path, subject string, limit int, _ time.Time) (learning.SkillProgressPage, int, error) {
+	page, err := r.ListSkillProgress(ctx, student, path, subject, 1, limit)
+	return page, r.totalInScope, err
 }
 func (r *repoStub) WeakestSkillProgress(_ context.Context, student, path, subject string) (*learning.SkillProgress, error) {
 	r.lastStudent, r.lastPath, r.lastSubject = student, path, subject
@@ -87,6 +94,35 @@ func (r *repoStub) ApplyReviewAnswer(_ context.Context, event learning.ReviewAns
 	r.answerCalls++
 	r.answerEvent = event
 	return r.answerResult, r.err
+}
+
+func (r *repoStub) GetSpeedDrillAttempt(_ context.Context, student, dateKey string) (*learning.SpeedDrillGradeResult, error) {
+	if r.speedErr != nil {
+		return nil, r.speedErr
+	}
+	stored, ok := r.speedAttempts[student+"|"+dateKey]
+	if !ok {
+		return nil, nil
+	}
+	stored.Recorded = false
+	return &stored, nil
+}
+
+func (r *repoStub) RecordSpeedDrillAttempt(_ context.Context, student string, candidate learning.SpeedDrillGradeResult) (learning.SpeedDrillGradeResult, bool, error) {
+	if r.speedErr != nil {
+		return learning.SpeedDrillGradeResult{}, false, r.speedErr
+	}
+	if r.speedAttempts == nil {
+		r.speedAttempts = map[string]learning.SpeedDrillGradeResult{}
+	}
+	key := student + "|" + candidate.DateKey
+	if stored, ok := r.speedAttempts[key]; ok {
+		stored.Recorded = false
+		return stored, false, nil
+	}
+	candidate.Recorded = false
+	r.speedAttempts[key] = candidate
+	return candidate, true, nil
 }
 
 type questionReaderStub struct {
@@ -162,15 +198,15 @@ func TestProgressAndReviewReadsAreStudentOwnedAndBounded(t *testing.T) {
 func TestReadinessUsesOneCompleteScopedQuery(t *testing.T) {
 	rows := make([]learning.SkillProgress, 101)
 	for i := range rows {
-		rows[i] = learning.SkillProgress{PathID: "path-1", SubjectID: "subject-1", Mastery: 90, EvidenceCount: 3}
+		rows[i] = learning.SkillProgress{PathID: "path-1", SubjectID: "subject-1", Mastery: 90, EvidenceCount: 3, LastEvidenceAt: time.Now().UTC()}
 	}
 	rows[100].Mastery = 0
-	repo := &repoStub{progress: learning.SkillProgressPage{Items: rows}}
+	repo := &repoStub{progress: learning.SkillProgressPage{Items: rows}, totalInScope: 101}
 	actual, err := NewService(repo, nil).Readiness(context.Background(), learner("student-1"), " path-1 ", " subject-1 ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if actual.TotalSkills != 101 || actual.TotalEvidence != 303 || actual.Score != 89 {
+	if actual.TotalSkills != 101 || actual.TotalEvidence != 303 || actual.Score != 94 || actual.PolicyVersion != learning.MasteryPolicyVersion || actual.EvaluatedAt.IsZero() {
 		t.Fatalf("incomplete readiness: %+v", actual)
 	}
 	if len(repo.progressCalls) != 1 || repo.lastPage != 1 || repo.lastLimit != 10000 || repo.lastStudent != "student-1" || repo.lastPath != "path-1" || repo.lastSubject != "subject-1" {
@@ -230,10 +266,10 @@ type cancelAfterReadRepo struct {
 	cancel context.CancelFunc
 }
 
-func (r *cancelAfterReadRepo) ListSkillProgress(ctx context.Context, student, path, subject string, page, limit int) (learning.SkillProgressPage, error) {
-	result, err := r.repoStub.ListSkillProgress(ctx, student, path, subject, page, limit)
+func (r *cancelAfterReadRepo) ReadinessSnapshot(ctx context.Context, student, path, subject string, limit int, asOf time.Time) (learning.SkillProgressPage, int, error) {
+	result, total, err := r.repoStub.ReadinessSnapshot(ctx, student, path, subject, limit, asOf)
 	r.cancel()
-	return result, err
+	return result, total, err
 }
 
 func TestReadinessCancelledDuringQuery(t *testing.T) {

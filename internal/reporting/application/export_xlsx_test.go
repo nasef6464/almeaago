@@ -16,7 +16,7 @@ import (
 )
 
 func TestExportXLSXUsesAuthorizedRowsAndTypedSafeCells(t *testing.T) {
-	repo := &reportRepoStub{scope: reporting.ResolvedScope{Kind: reporting.ScopeSchool, CanExport: true}, exportTotal: 1, exportRows: []reporting.ResultItem{{
+	repo := &reportRepoStub{scope: reporting.ResolvedScope{Kind: reporting.ScopeSchool, CanDetail: true, CanExport: true}, exportTotal: 1, exportRows: []reporting.ResultItem{{
 		AttemptID: "attempt-1", StudentID: "student-1", StudentName: "=اختبار < & عربي",
 		AssessmentID: "assessment-1", AssessmentVersion: 2, Title: "+Math", PathID: "path-1", SubjectID: "subject-1",
 		Score: 82.125, Passed: true, CorrectAnswers: 8, WrongAnswers: 2, TimeSpentSeconds: 300, FinalizedAt: time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC),
@@ -88,11 +88,11 @@ func TestExportXLSXRejectsBeforeWritingUnauthorizedOversizeOrUnsupported(t *test
 	if _, err := s.ExportXLSX(context.Background(), reportActor(identity.RoleTeacher), reporting.Query{}, &out); !errors.Is(err, ErrForbidden) || out.Len() != 0 {
 		t.Fatalf("forbidden export: %v %d", err, out.Len())
 	}
-	s = NewService(&reportRepoStub{scope: reporting.ResolvedScope{Kind: reporting.ScopeSchool, CanExport: true}, exportTotal: MaxExportRows + 1})
+	s = NewService(&reportRepoStub{scope: reporting.ResolvedScope{Kind: reporting.ScopeSchool, CanDetail: true, CanExport: true}, exportTotal: MaxExportRows + 1})
 	if _, err := s.ExportXLSX(context.Background(), reportActor(identity.RoleAdmin), reporting.Query{}, &out); !errors.Is(err, ErrTooLarge) || out.Len() != 0 {
 		t.Fatalf("oversized export: %v %d", err, out.Len())
 	}
-	s = NewService(&reportRepoStub{scope: reporting.ResolvedScope{Kind: reporting.ScopeSchool, CanExport: true}, exportTotal: 1, exportRows: []reporting.ResultItem{{StudentName: "invalid\x00text"}}})
+	s = NewService(&reportRepoStub{scope: reporting.ResolvedScope{Kind: reporting.ScopeSchool, CanDetail: true, CanExport: true}, exportTotal: 1, exportRows: []reporting.ResultItem{{StudentName: "invalid\x00text"}}})
 	if _, err := s.ExportXLSX(context.Background(), reportActor(identity.RoleAdmin), reporting.Query{}, &out); err == nil || out.Len() != 0 {
 		t.Fatalf("unsupported XML export: %v %d", err, out.Len())
 	}
@@ -100,7 +100,7 @@ func TestExportXLSXRejectsBeforeWritingUnauthorizedOversizeOrUnsupported(t *test
 
 func TestExportXLSXRejectsCellLimitAndReservedSpreadsheetEscapes(t *testing.T) {
 	for _, name := range []string{strings.Repeat("ع", 32768), strings.Repeat("😀", 16384), "name_x003D_text", string([]byte{0xff})} {
-		repo := &reportRepoStub{scope: reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanExport: true}, exportTotal: 1, exportRows: []reporting.ResultItem{{StudentName: name}}}
+		repo := &reportRepoStub{scope: reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanDetail: true, CanExport: true}, exportTotal: 1, exportRows: []reporting.ResultItem{{StudentName: name}}}
 		var out bytes.Buffer
 		if _, err := NewService(repo).ExportXLSX(context.Background(), reportActor(identity.RoleAdmin), reporting.Query{}, &out); !errors.Is(err, ErrExportContent) || out.Len() != 0 {
 			t.Fatalf("expected safe rejection, err=%v bytes=%d", err, out.Len())
@@ -112,7 +112,7 @@ func BenchmarkScopedResultsExport5000(b *testing.B) {
 	for i := range rows {
 		rows[i] = reporting.ResultItem{StudentName: "طالب اصطناعي للتقارير", Title: "اختبار الرياضيات للشواهد", AssessmentVersion: 1, Score: 75.5, Passed: true, CorrectAnswers: 15, WrongAnswers: 5, TimeSpentSeconds: 360, FinalizedAt: time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC)}
 	}
-	s := NewService(&reportRepoStub{scope: reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanExport: true}, exportTotal: len(rows), exportRows: rows})
+	s := NewService(&reportRepoStub{scope: reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanDetail: true, CanExport: true}, exportTotal: len(rows), exportRows: rows})
 	actor := reportActor(identity.RoleAdmin)
 	b.Run("CSV", func(b *testing.B) {
 		b.ReportAllocs()

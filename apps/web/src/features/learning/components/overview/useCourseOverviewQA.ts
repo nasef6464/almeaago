@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { contentClient } from '../../../content/api/content-client';
 import type { CourseOverviewData, TabType } from './courseOverviewTypes';
+import { fetchAllPages } from '../../../../shared/fetchAllPages';
 
 export type CourseQAItem = Awaited<ReturnType<typeof contentClient.qaList>>['items'][number];
 export type CourseQAReply = Awaited<ReturnType<typeof contentClient.qaReplies>>['items'][number];
@@ -26,6 +27,10 @@ export function useCourseOverviewQA({
   const [openRepliesId, setOpenRepliesId] = useState<string>('');
   const [repliesByQuestion, setRepliesByQuestion] = useState<Record<string, CourseQAReply[]>>({});
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [qaPage, setQaPage] = useState(1);
+  const [qaHasMore, setQaHasMore] = useState(false);
+  const [qaLoadingMore, setQaLoadingMore] = useState(false);
+  const [repliesTruncatedByQuestion, setRepliesTruncatedByQuestion] = useState<Record<string, boolean>>({});
 
   const loadCourseQA = useCallback(
     async (signal?: AbortSignal) => {
@@ -33,8 +38,10 @@ export function useCourseOverviewQA({
       setQaLoading(true);
       setQaError('');
       try {
-        const res = await contentClient.qaList({ courseId: course.id, limit: 30 }, signal);
+        const res = await contentClient.qaList({ courseId: course.id, page: 1, limit: 30 }, signal);
         setQaItems(res.items || []);
+        setQaPage(1);
+        setQaHasMore(Boolean(res.hasMore));
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
           setQaError(err instanceof Error ? err.message : 'تعذر تحميل أسئلة الدورة.');
@@ -45,6 +52,25 @@ export function useCourseOverviewQA({
     },
     [course.id, user],
   );
+
+  const loadMoreQA = useCallback(async () => {
+    if (!user || qaLoadingMore || !qaHasMore) return;
+    setQaLoadingMore(true);
+    try {
+      const next = qaPage + 1;
+      const res = await contentClient.qaList({ courseId: course.id, page: next, limit: 30 });
+      setQaItems((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...(res.items || []).filter((x) => !seen.has(x.id))];
+      });
+      setQaPage(next);
+      setQaHasMore(Boolean(res.hasMore));
+    } catch (err) {
+      setQaError(err instanceof Error ? err.message : 'تعذر تحميل أسئلة أقدم.');
+    } finally {
+      setQaLoadingMore(false);
+    }
+  }, [course.id, qaHasMore, qaLoadingMore, qaPage, user]);
 
   useEffect(() => {
     if (activeTab !== 'qa' || !user) return;
@@ -100,8 +126,12 @@ export function useCourseOverviewQA({
     }
     setOpenRepliesId(questionId);
     try {
-      const r = await contentClient.qaReplies(questionId);
+      const r = await fetchAllPages(
+        (page) => contentClient.qaReplies(questionId, undefined, page, 100),
+        { limit: 100 },
+      );
       setRepliesByQuestion((prev) => ({ ...prev, [questionId]: r.items || [] }));
+      setRepliesTruncatedByQuestion((prev) => ({ ...prev, [questionId]: r.truncated }));
     } catch {
       // keep existing UI state
     }
@@ -144,5 +174,9 @@ export function useCourseOverviewQA({
     resolveQuestion,
     toggleReplies,
     submitReply,
+    qaHasMore,
+    qaLoadingMore,
+    loadMoreQA,
+    repliesTruncatedByQuestion,
   };
 }

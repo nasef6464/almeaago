@@ -46,7 +46,8 @@ test('non-admin cannot open the font editor or its save controls',async({page})=
  await auth(page,['student']);
  await page.route('**/api/v1/content/platform-font-settings',r=>r.fulfill({json:{}}));
  await page.goto('/admin-dashboard/platform-fonts');
- await expect(page.getByText('لا تملك صلاحية إدارة خطوط المنصة.',{exact:true})).toBeVisible();
+ await expect(page.getByText('هذه الصفحة مخصصة لمدير المنصة.',{exact:true})).toBeVisible();
+ await expect(page.getByTestId('admin-dashboard-sidebar')).toHaveCount(0);
  await expect(page.getByRole('button',{name:'حفظ التعديلات'})).toHaveCount(0);
  await expect(page.getByRole('link',{name:'إدارة خطوط المنصة',exact:true})).toHaveCount(0);
 });
@@ -88,7 +89,7 @@ test('original admin font tab links preserve hash priority, refresh, back and fo
  }
  await page.goto('/admin-dashboard?path=p1&subject=s1&tab=overview');
  await page.getByRole('link',{name:'إدارة خطوط المنصة',exact:true}).click();
- await expect(page).toHaveURL(/\/admin-dashboard\?path=p1&subject=s1#\/admin-dashboard\?tab=platform-fonts$/);
+ await expect(page).toHaveURL(/\/admin-dashboard\/platform-fonts\?path=p1&subject=s1$/);
  await expect(page.getByRole('heading',{name:'إدارة خطوط المنصة',exact:true})).toBeVisible();
  await page.goBack();
  await expect(page.getByRole('heading',{name:'إدارة خطوط المنصة',exact:true})).toHaveCount(0);

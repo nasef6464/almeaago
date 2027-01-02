@@ -317,6 +317,28 @@ func (s *Service) resolveUploadedVideoURL(ctx context.Context, detail *content.L
 	return nil
 }
 
+// attachStaffPreviewVideoURL issues the same short-lived signed URL the
+// learner path uses, but into PreviewVideoURL so reopening the lesson editor
+// (or the owner preview) can play an uploaded video whose canonical VideoURL
+// is empty by contract. Callers must already have authorized the staff actor.
+// Best-effort: a signer outage or malformed association leaves the preview
+// empty instead of blocking editing, workflow or placement reads.
+func (s *Service) attachStaffPreviewVideoURL(ctx context.Context, row *content.Lesson) {
+	if row == nil || s.mediaPresigner == nil {
+		return
+	}
+	if row.LessonType != content.LessonVideo || row.VideoSource != "upload" ||
+		strings.TrimSpace(row.VideoURL) != "" || len(row.AssetIDs) != 1 ||
+		strings.TrimSpace(row.AssetIDs[0]) == "" {
+		return
+	}
+	signed, err := s.mediaPresigner.PresignGet(ctx, strings.TrimSpace(row.AssetIDs[0]), 15*time.Minute)
+	if err != nil || strings.TrimSpace(signed) == "" {
+		return
+	}
+	row.PreviewVideoURL = signed
+}
+
 func (s *Service) LearnerCourseFileDownloadURL(ctx context.Context, actor identity.User, courseID, assetID string) (string, error) {
 	courseID = strings.TrimSpace(courseID)
 	assetID = strings.TrimSpace(assetID)

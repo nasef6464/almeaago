@@ -19,6 +19,17 @@ func (r *Repository) ClassroomList(
 		args = append(args, pattern)
 		searchClause = ` AND (q.question_code ILIKE $6 ESCAPE E'\\' OR qv.text_content ILIKE $6 ESCAPE E'\\')`
 	}
+	skillClause := ""
+	if scope.SkillID != "" {
+		args = append(args, scope.SkillID)
+		// Only an active skill of this same subject filters the list; a skill
+		// from another subject matches nothing instead of leaking across.
+		skillClause = fmt.Sprintf(` AND EXISTS(
+			SELECT 1 FROM published_question_skills qsl
+			JOIN skills sk ON sk.id=qsl.skill_id AND sk.status='active' AND sk.subject_id=q.subject_id
+			WHERE qsl.question_id=q.id AND qsl.version=q.version AND qsl.skill_id=$%d::uuid
+		)`, len(args))
+	}
 	rows, err := r.db.Query(ctx, `
 		SELECT q.id::text,q.version,qv.question_type,qv.text_content,COALESCE(qv.difficulty,'')
 		FROM published_question_revisions q
@@ -28,7 +39,7 @@ func (r *Repository) ClassroomList(
 		    OR (q.owner_type='school' AND q.owner_id=NULLIF($4,'')::uuid)
 		    OR (q.owner_type='teacher' AND q.owner_id=NULLIF($5,'')::uuid))
 		  AND qv.question_type IN ('mcq','true_false')
-	`+searchClause+`
+	`+searchClause+skillClause+`
 		ORDER BY q.updated_at DESC,q.id DESC
 		LIMIT $2 OFFSET $3
 	`, args...)
@@ -89,7 +100,7 @@ func (r *Repository) ClassroomBatch(
 				ORDER BY CASE qsl.relation_type WHEN 'main' THEN 0 WHEN 'sub' THEN 1 ELSE 2 END,qsl.skill_id
 			)::text[]
 		FROM requested
-		JOIN published_question_revisions q ON q.id::text=requested.id
+		JOIN published_question_revisions q ON q.id=CASE WHEN requested.id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN requested.id::uuid END
 		JOIN question_versions qv
 		  ON qv.question_id=q.id AND qv.version=q.version
 		LEFT JOIN subjects subject ON subject.id=q.subject_id

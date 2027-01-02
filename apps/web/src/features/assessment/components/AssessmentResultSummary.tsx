@@ -8,6 +8,8 @@ import { formatResultDuration } from '../relativeDate';
 import { ResultDonutChart } from './ResultDonutChart';
 import { AssessmentSubjectResults } from './AssessmentSubjectResults';
 import { AssessmentSectionResults } from './AssessmentSectionResults';
+import { ReportPrintSheet } from '../../../shared/components/ReportPrintSheet';
+import { PrintTable } from '../../../shared/components/PrintTable';
 
 type Props = {
   detail: ResultDetail;
@@ -119,6 +121,34 @@ export function AssessmentResultSummary({ detail, navigation, full, onToggleFull
           </div>
         </div>
       </section>
+      <ReportPrintSheet id="assessment-result-print">
+        <div className="space-y-4">
+          <header className="border-b pb-3">
+            <p className="text-xs font-bold">المئة · ملخص نتيجة الاختبار</p>
+            <p className="mt-1 break-words text-xl font-black">{detail.title}</p>
+            <p className="mt-1 text-sm">{tone.title} · تاريخ المحاولة: {new Date(result.finalizedAt).toLocaleDateString('ar-SA')}</p>
+            <p className="mt-2 text-3xl font-black">{formatResultPercent(result.score)}% <span className="text-sm font-bold">{detail.assessmentKind === "mock" ? "نقاط المحاكي" : "درجتك"}</span></p>
+          </header>
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {stats.map(({ label, value }) => <div key={label} className="rounded-lg border p-2"><dt className="text-xs font-bold">{label}</dt><dd className="mt-1 break-words text-base font-black">{value}</dd></div>)}
+          </dl>
+          <ul className="flex flex-wrap gap-3 text-sm font-bold" aria-label="توزيع الإجابات للطباعة">
+            {distribution.map(({ name, value }) => <li key={name}>{name}: {value}</li>)}
+          </ul>
+          {detail.subjectResults?.length ? (
+            <section className="space-y-2">
+              <p className="font-black">الأداء لكل مادة</p>
+              <PrintTable caption="الأداء لكل مادة" columns={['المادة', 'الدرجة', 'صحيح', 'خطأ', 'دون إجابة', 'الأسئلة']} rows={detail.subjectResults.map(subject => [subject.subjectName || 'مادة بدون اسم محفوظ', `${subject.score}٪`, subject.correct, subject.wrong, subject.unanswered, subject.total])} />
+            </section>
+          ) : null}
+          {detail.sectionResults?.length ? (
+            <section className="space-y-2">
+              <p className="font-black">تفاصيل أقسام الاختبار</p>
+              <PrintTable caption="تفاصيل أقسام الاختبار" columns={['القسم', 'الدرجة', 'صحيح', 'خطأ', 'دون إجابة', 'الأسئلة']} rows={detail.sectionResults.map(section => [section.sectionName, `${section.score}٪`, section.correct, section.wrong, section.unanswered, section.total])} />
+            </section>
+          ) : null}
+        </div>
+      </ReportPrintSheet>
     </>
   );
 }

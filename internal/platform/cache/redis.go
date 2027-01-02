@@ -3,6 +3,9 @@ package cache
 import (
 	"context"
 	"fmt"
+	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -22,6 +25,20 @@ func OpenOptional(url string) (*redis.Client, error) {
 	opts.MaxRetries = 1
 	opts.DialerRetries = 2 // one initial dial plus one retry
 	opts.ContextTimeoutEnabled = true
+	// The library default pool is 10x GOMAXPROCS connections, each with its
+	// own buffers. Cache/rate-limit/realtime-publish operations are short,
+	// so a small VPS can cap the pool (REDIS_POOL_SIZE, e.g. 16) to bound
+	// that resident memory; unset keeps the library default.
+	if raw := strings.TrimSpace(os.Getenv("REDIS_POOL_SIZE")); raw != "" {
+		poolSize, err := strconv.Atoi(raw)
+		if err != nil || poolSize < 1 || poolSize > 256 {
+			return nil, fmt.Errorf("REDIS_POOL_SIZE must be an integer between 1 and 256")
+		}
+		opts.PoolSize = poolSize
+		if opts.MinIdleConns > poolSize {
+			opts.MinIdleConns = poolSize
+		}
+	}
 	return redis.NewClient(opts), nil
 }
 

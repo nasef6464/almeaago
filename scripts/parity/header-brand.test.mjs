@@ -21,6 +21,7 @@ function render(brand,user=null){
     if(id==='./navigation')return {buildHeaderNavigation:()=>[]};
     if(id.includes('homepageSanitizer'))return {};
     if(id.includes('StudentMembershipBadge'))return {StudentMembershipBadge:()=>null};
+    if(id.endsWith('/role-guard'))return {PERSONA_DASHBOARD_PATH:{student:'/dashboard',teacher:'/school-teacher-dashboard',supervisor:'/supervisor-dashboard',school_admin:'/school-director-dashboard',parent:'/parent-dashboard',trainer:'/trainer-dashboard',admin:'/admin-dashboard'},homePathForUser:()=>'/dashboard',hasPersona:()=>false};
     return require(id);
   };
   new Function('require','module','exports',ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText)(resolve,mod,mod.exports);
