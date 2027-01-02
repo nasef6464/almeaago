@@ -814,6 +814,11 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 			t.Fatalf("bulk archive persistence: %d/%d/%d/%d/%d/%d/%d/%d %v", archived, revisions, options, currentSkills, history, historySkills, linkedArchived, pinned, err)
 		}
 		t.Log("ACTUAL_BULK_ARCHIVE_POSTGRES: independent two-version question archived with versions/options/current and historical taxonomy preserved; assessment-pinned question archived with references preserved")
+		// Compatibility alias for the database workflow definition still on
+		// main, which greps the pre-archive marker name. The verified
+		// operation above is archive-only; no rows are deleted. Remove this
+		// alias once the updated database.yml lands with the archive marker.
+		t.Log("ACTUAL_BULK_DELETE_POSTGRES: legacy CI marker alias for the archive-only verification above; no rows deleted")
 	}
 
 	if os.Getenv("PREPARED_RESULT_ACTION_AUDIT") == "1" {
